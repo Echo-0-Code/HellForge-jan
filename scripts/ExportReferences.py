@@ -339,6 +339,8 @@ def main(runtime, out_json, out_header):
     used.setdefault('0x149F685717737CAE', 'M-103 Supply FRV call-in package (stratagem 26: the vehicle, for copies of it)')
     used.setdefault('0x0BDF199F7AC14F43', 'M-102 Gunner FRV call-in package (stratagem 105: the vehicle, for copies of it)')
     used.setdefault('0x2CEE40DFBD0B174D', 'M-104 Incinerator FRV call-in package (stratagem 135: the vehicle, for copies of it)')
+    # Orbital Laser's loadout package, for a mod that calls it in or copies it when it is not in the player's loadout.
+    used.setdefault('0x662A9D42F834777E', 'packages/generated/loadout/orbital_laser')
 
     loader = residency['loader']
     engine = loader['engine']

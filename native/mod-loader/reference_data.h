@@ -151,6 +151,7 @@ static const RefPackage kRefPackages[] = {
     {0x6369816737A36A40ull, "packages/generated/loadout/orbital_gas"},
     {0x64C37A90C0D906DEull, "packages/generated/loadout/pistol_smart_missile"},
     {0x65EE777B72347CB4ull, "packages/generated/loadout/tank_storm"},
+    {0x662A9D42F834777Eull, "packages/generated/loadout/orbital_laser"},
     {0x67B87368042C8B99ull, "packages/generated/loadout/he_grenade"},
     {0x681275AF9E93CB2Cull, "packages/generated/loadout/hellbomb"},
     {0x68E80476C1C602F5ull, "packages/generated/loadout/manned_turret"},
@@ -269,204 +270,204 @@ typedef struct RefRow { uint32_t type; uint16_t package, package2; uint8_t missi
 /* Projectile types other weapons fire or ammo items load, with the packages they need (one that fires it) */
 static const RefRow kRefProjectiles[] = {
     {1u, 8, 65, 0, 0}, /* SHOTGUN 10g. DUAL SABOT (ammo) */
-    {3u, 174, 0, 0, 0}, /* PISTOL-SMG 12x25mm. FULL METAL JACKET (ammo) */
-    {4u, 113, 0, 0, 0}, /* PISTOL-SMG 9x20mm. PLASMA (ammo) */
-    {7u, 155, 0, 0, 0}, /* AR-23P Liberator Penetrator */
-    {12u, 162, 0, 0, 0}, /* ROCKET 15x100mm. THERMITE (ammo) */
+    {3u, 175, 0, 0, 0}, /* PISTOL-SMG 12x25mm. FULL METAL JACKET (ammo) */
+    {4u, 114, 0, 0, 0}, /* PISTOL-SMG 9x20mm. PLASMA (ammo) */
+    {7u, 156, 0, 0, 0}, /* AR-23P Liberator Penetrator */
+    {12u, 163, 0, 0, 0}, /* ROCKET 15x100mm. THERMITE (ammo) */
     {13u, 60, 0, 0, 0}, /* TD-220 Bastion MK XVI / attach_tank_gun */
     {14u, 8, 65, 0, 0}, /* SHOTGUN 10g. SCATTER SHOT (ammo) */
-    {15u, 129, 0, 0, 0}, /* P-113 Verdict */
+    {15u, 130, 0, 0, 0}, /* P-113 Verdict */
     {16u, 26, 0, 0, 0}, /* Eagle Smoke Strike */
     {19u, 4, 0, 0, 0}, /* REVOLVER 13x40mm. MAGNUM (ammo) */
-    {20u, 162, 0, 0, 0}, /* ROCKET 15x100mm. TOXIC (ammo) */
-    {21u, 162, 0, 0, 0}, /* ROCKET 15x100mm. PLASMA (ammo) */
+    {20u, 163, 0, 0, 0}, /* ROCKET 15x100mm. TOXIC (ammo) */
+    {21u, 163, 0, 0, 0}, /* ROCKET 15x100mm. PLASMA (ammo) */
     {28u, 4, 0, 0, 0}, /* REVOLVER 13x40mm. HOLLOW POINT (ammo) */
-    {34u, 189, 0, 0, 0}, /* EAT-411 Leveller */
-    {35u, 155, 0, 0, 0}, /* RIFLE 9x70mm. SOCOM ASSASSIN (ammo) */
+    {34u, 190, 0, 0, 0}, /* EAT-411 Leveller */
+    {35u, 156, 0, 0, 0}, /* RIFLE 9x70mm. SOCOM ASSASSIN (ammo) */
     {36u, 60, 0, 0, 0}, /* TD-220 Bastion MK XVI */
     {37u, 8, 65, 0, 0}, /* SHOTGUN 10g. HIGH VELOCITY SABOT (ammo) */
-    {38u, 120, 0, 0, 0}, /* SMG/FLAM-34 Stoker */
-    {40u, 162, 0, 0, 0}, /* R-36 Eruptor */
-    {44u, 151, 0, 0, 0}, /* AR-61 Tenderizer */
-    {46u, 162, 0, 0, 0}, /* ROCKET 15x100mm. HIGH VELOCITY (ammo) */
+    {38u, 121, 0, 0, 0}, /* SMG/FLAM-34 Stoker */
+    {40u, 163, 0, 0, 0}, /* R-36 Eruptor */
+    {44u, 152, 0, 0, 0}, /* AR-61 Tenderizer */
+    {46u, 163, 0, 0, 0}, /* ROCKET 15x100mm. HIGH VELOCITY (ammo) */
     {47u, 8, 53, 0, 0}, /* SHOTGUN 10g. TRI-BALL (ammo) */
-    {57u, 146, 0, 0, 0}, /* SG-8P Punisher Plasma */
-    {59u, 155, 0, 0, 0}, /* RIFLE 5,5x50mm. RIPPER (ammo) */
+    {57u, 147, 0, 0, 0}, /* SG-8P Punisher Plasma */
+    {59u, 156, 0, 0, 0}, /* RIFLE 5,5x50mm. RIPPER (ammo) */
     {62u, 53, 0, 0, 0}, /* M90A Shotgun */
-    {68u, 94, 0, 0, 0}, /* EXO-55 Breakthrough Exosuit / right_gun */
+    {68u, 95, 0, 0, 0}, /* EXO-55 Breakthrough Exosuit / right_gun */
     {73u, 8, 0, 0, 0}, /* SHOTGUN 10g. MAGNUM TRIBALL (ammo) */
     {74u, 22, 0, 0, 0}, /* Orbital EMS Strike */
-    {76u, 108, 0, 0, 0}, /* SMG-203 Gallant */
-    {77u, 93, 0, 0, 0}, /* Orbital Gatling Barrage */
-    {80u, 141, 0, 0, 0}, /* Orbital Walking Barrage */
-    {82u, 138, 0, 0, 0}, /* Eagle 110mm Rocket Pods */
-    {83u, 81, 0, 0, 0}, /* E/MG-101 HMG Emplacement */
+    {76u, 109, 0, 0, 0}, /* SMG-203 Gallant */
+    {77u, 94, 0, 0, 0}, /* Orbital Gatling Barrage */
+    {80u, 142, 0, 0, 0}, /* Orbital Walking Barrage */
+    {82u, 139, 0, 0, 0}, /* Eagle 110mm Rocket Pods */
+    {83u, 82, 0, 0, 0}, /* E/MG-101 HMG Emplacement */
     {86u, 10, 0, 0, 0}, /* R/40-K Hot-Shot Marksman Rifle */
-    {89u, 175, 0, 0, 0}, /* GL-28 Belt-Fed Grenade Launcher */
+    {89u, 176, 0, 0, 0}, /* GL-28 Belt-Fed Grenade Launcher */
     {91u, 8, 53, 0, 0}, /* SHOTGUN 12g. BUGSHOT (ammo) */
-    {94u, 117, 0, 0, 0}, /* VG-70 Variable */
-    {95u, 155, 162, 0, 0}, /* RIFLE 8x60mm. EXPLOSIVE (ammo) */
+    {94u, 118, 0, 0, 0}, /* VG-70 Variable */
+    {95u, 156, 163, 0, 0}, /* RIFLE 8x60mm. EXPLOSIVE (ammo) */
     {97u, 4, 0, 0, 0}, /* REVOLVER 13x40mm. RIPPER (ammo) */
-    {98u, 98, 0, 0, 0}, /* AR-32 Pacifier */
-    {100u, 154, 0, 0, 0}, /* Orbital Precision Strike */
-    {101u, 155, 0, 0, 0}, /* RIFLE 8x60mm. DEVASTATOR (ammo) */
-    {103u, 131, 0, 0, 0}, /* GP-20 Ultimatum */
-    {104u, 155, 0, 0, 0}, /* RIFLE 9x70mm. SUPER URANIUM CORE (ammo) */
-    {105u, 174, 0, 0, 0}, /* PISTOL-SMG 12x25mm. HOLLOW POINT (ammo) */
-    {108u, 27, 155, 0, 0}, /* RIFLE 8x60mm. LIBERTY FIRE (ammo) */
-    {109u, 174, 0, 0, 0}, /* PISTOL-SMG 12x25mm. Ripper (ammo) */
+    {98u, 99, 0, 0, 0}, /* AR-32 Pacifier */
+    {100u, 155, 0, 0, 0}, /* Orbital Precision Strike */
+    {101u, 156, 0, 0, 0}, /* RIFLE 8x60mm. DEVASTATOR (ammo) */
+    {103u, 132, 0, 0, 0}, /* GP-20 Ultimatum */
+    {104u, 156, 0, 0, 0}, /* RIFLE 9x70mm. SUPER URANIUM CORE (ammo) */
+    {105u, 175, 0, 0, 0}, /* PISTOL-SMG 12x25mm. HOLLOW POINT (ammo) */
+    {108u, 27, 156, 0, 0}, /* RIFLE 8x60mm. LIBERTY FIRE (ammo) */
+    {109u, 175, 0, 0, 0}, /* PISTOL-SMG 12x25mm. Ripper (ammo) */
     {110u, 7, 0, 0, 0}, /* EXO-51 Lumberer Exosuit / right_gun */
-    {113u, 162, 0, 0, 0}, /* ROCKET 15x100mm. EMP-ROUNDS (ammo) */
-    {114u, 4, 155, 0, 0}, /* REVOLVER 13x40mm. PENETRATOR (ammo) */
-    {115u, 83, 0, 0, 0}, /* AC-8 Autocannon */
-    {118u, 155, 0, 0, 0}, /* RIFLE 8x60mm. AIRBURST (ammo) */
-    {119u, 188, 0, 0, 0}, /* MA5C Assault Rifle */
+    {113u, 163, 0, 0, 0}, /* ROCKET 15x100mm. EMP-ROUNDS (ammo) */
+    {114u, 4, 156, 0, 0}, /* REVOLVER 13x40mm. PENETRATOR (ammo) */
+    {115u, 84, 0, 0, 0}, /* AC-8 Autocannon */
+    {118u, 156, 0, 0, 0}, /* RIFLE 8x60mm. AIRBURST (ammo) */
+    {119u, 189, 0, 0, 0}, /* MA5C Assault Rifle */
     {120u, 11, 0, 0, 0}, /* GATER Oil Rig / turret */
     {123u, 12, 0, 0, 0}, /* SMG-32 Reprimand */
-    {125u, 86, 0, 0, 0}, /* S-11 Speargun */
+    {125u, 87, 0, 0, 0}, /* S-11 Speargun */
     {130u, 26, 0, 0, 0}, /* Eagle Smoke Strike */
-    {132u, 159, 0, 0, 0}, /* EAT-17 Expendable Anti-Tank */
-    {133u, 148, 0, 0, 0}, /* LAS-99 Quasar Cannon */
-    {134u, 155, 0, 0, 0}, /* RIFLE 9x70mm. SELF PROPELLED (ammo) */
-    {135u, 122, 0, 0, 0}, /* BR-14 Adjudicator */
-    {138u, 170, 0, 0, 0}, /* AR-2 Coyote */
+    {132u, 160, 0, 0, 0}, /* EAT-17 Expendable Anti-Tank */
+    {133u, 149, 0, 0, 0}, /* LAS-99 Quasar Cannon */
+    {134u, 156, 0, 0, 0}, /* RIFLE 9x70mm. SELF PROPELLED (ammo) */
+    {135u, 123, 0, 0, 0}, /* BR-14 Adjudicator */
+    {138u, 171, 0, 0, 0}, /* AR-2 Coyote */
     {139u, 55, 0, 0, 0}, /* AR-59 Suppressor */
-    {141u, 158, 0, 0, 0}, /* Eagle Napalm Airstrike */
-    {142u, 144, 0, 0, 0}, /* PLAS-1 Scorcher */
-    {144u, 99, 0, 0, 0}, /* LAS-58 Talon */
+    {141u, 159, 0, 0, 0}, /* Eagle Napalm Airstrike */
+    {142u, 145, 0, 0, 0}, /* PLAS-1 Scorcher */
+    {144u, 100, 0, 0, 0}, /* LAS-58 Talon */
     {148u, 25, 0, 0, 0}, /* EXO-45 Patriot Exosuit / right_gun */
-    {149u, 85, 0, 0, 0}, /* LAS-16 Sickle */
-    {153u, 84, 0, 0, 0}, /* GR-8 Recoilless Rifle */
+    {149u, 86, 0, 0, 0}, /* LAS-16 Sickle */
+    {153u, 85, 0, 0, 0}, /* GR-8 Recoilless Rifle */
     {154u, 54, 0, 0, 0}, /* A/M-23 EMS Mortar Sentry */
     {155u, 45, 0, 0, 0}, /* PLAS-39 Accelerator Rifle */
-    {156u, 113, 0, 0, 0}, /* PISTOL-SMG 9x20mm. TOXIC (ammo) */
+    {156u, 114, 0, 0, 0}, /* PISTOL-SMG 9x20mm. TOXIC (ammo) */
     {157u, 4, 0, 0, 0}, /* SMG-72 Pummeler */
-    {158u, 178, 0, 0, 0}, /* Orbital Airburst Strike */
+    {158u, 179, 0, 0, 0}, /* Orbital Airburst Strike */
     {160u, 8, 0, 0, 0}, /* SHOTGUN 12g. MAGNUM (ammo) */
-    {163u, 155, 0, 0, 0}, /* RIFLE 8x60mm. SUPER URANIUM CORE (ammo) */
-    {168u, 174, 0, 0, 0}, /* PISTOL-SMG 12x25mm. HIGH VELOCITY (ammo) */
+    {163u, 156, 0, 0, 0}, /* RIFLE 8x60mm. SUPER URANIUM CORE (ammo) */
+    {168u, 175, 0, 0, 0}, /* PISTOL-SMG 12x25mm. HIGH VELOCITY (ammo) */
     {170u, 21, 0, 0, 0}, /* Eagle Airstrike */
-    {173u, 113, 162, 0, 0}, /* PISTOL-SMG 9x20mm. EXPLOSIVE (ammo) */
-    {174u, 145, 0, 0, 0}, /* SG-225SP Breaker Spray&Pray */
+    {173u, 114, 163, 0, 0}, /* PISTOL-SMG 9x20mm. EXPLOSIVE (ammo) */
+    {174u, 146, 0, 0, 0}, /* SG-225SP Breaker Spray&Pray */
     {177u, 13, 0, 0, 0}, /* JAR-5 Dominator */
-    {179u, 145, 0, 0, 0}, /* SG-225 Breaker */
+    {179u, 146, 0, 0, 0}, /* SG-225 Breaker */
     {183u, 65, 0, 0, 0}, /* SHOTGUN 10g. FLECHETTES (ammo) */
-    {186u, 95, 0, 0, 0}, /* RS-422 Railgun */
-    {188u, 152, 0, 0, 0}, /* Eagle Gas Airstrike */
-    {189u, 155, 0, 0, 0}, /* RIFLE 5,5x50mm. SUPER URANIUM CORE (ammo) */
+    {186u, 96, 0, 0, 0}, /* RS-422 Railgun */
+    {188u, 153, 0, 0, 0}, /* Eagle Gas Airstrike */
+    {189u, 156, 0, 0, 0}, /* RIFLE 5,5x50mm. SUPER URANIUM CORE (ammo) */
     {191u, 65, 0, 0, 0}, /* SHOTGUN 10g. Stun (ammo) */
     {194u, 29, 0, 0, 0}, /* Orbital 120mm HE Barrage */
     {197u, 76, 0, 0, 0}, /* Orbital Gas Strike */
     {199u, 8, 53, 0, 0}, /* SHOTGUN 10g. BUGSHOT (ammo) */
-    {200u, 155, 0, 0, 0}, /* RIFLE 9x70mm. PENETRATOR (ammo) */
-    {202u, 109, 0, 0, 0}, /* P/40-K Bolt Pistol */
-    {204u, 174, 0, 0, 0}, /* PISTOL-SMG 12x25mm. TOXIC (ammo) */
-    {205u, 155, 0, 0, 0}, /* RIFLE 5,5x50mm. HOLLOW-POINT (ammo) */
-    {206u, 162, 0, 0, 0}, /* ROCKET 15x100mm. HIGH EXPLOSIVE (ammo) */
+    {200u, 156, 0, 0, 0}, /* RIFLE 9x70mm. PENETRATOR (ammo) */
+    {202u, 110, 0, 0, 0}, /* P/40-K Bolt Pistol */
+    {204u, 175, 0, 0, 0}, /* PISTOL-SMG 12x25mm. TOXIC (ammo) */
+    {205u, 156, 0, 0, 0}, /* RIFLE 5,5x50mm. HOLLOW-POINT (ammo) */
+    {206u, 163, 0, 0, 0}, /* ROCKET 15x100mm. HIGH EXPLOSIVE (ammo) */
     {207u, 27, 0, 0, 0}, /* R-4 Hyena */
-    {211u, 155, 0, 0, 0}, /* RIFLE 8x60mm. HIGH VELOCITY (ammo) */
-    {212u, 155, 0, 0, 0}, /* RIFLE 8x60mm. DOUBLE POWER (ammo) */
+    {211u, 156, 0, 0, 0}, /* RIFLE 8x60mm. HIGH VELOCITY (ammo) */
+    {212u, 156, 0, 0, 0}, /* RIFLE 8x60mm. DOUBLE POWER (ammo) */
     {215u, 3, 0, 0, 0}, /* MP-98 Knight */
     {217u, 8, 0, 0, 0}, /* SHOTGUN 10g. MAGNUM (ammo) */
     {222u, 63, 0, 0, 0}, /* GL-52 De-Escalator */
-    {226u, 169, 0, 0, 0}, /* APW-1 Anti-Materiel Rifle */
+    {226u, 170, 0, 0, 0}, /* APW-1 Anti-Materiel Rifle */
     {227u, 8, 0, 0, 0}, /* SHOTGUN 12g. TRI-BALL (ammo) */
-    {230u, 162, 174, 0, 0}, /* PISTOL-SMG 12x25mm. Explosive (ammo) */
+    {230u, 163, 175, 0, 0}, /* PISTOL-SMG 12x25mm. Explosive (ammo) */
     {232u, 8, 53, 0, 0}, /* SHOTGUN 10g. BIRDSHOT (ammo) */
-    {234u, 110, 0, 0, 0}, /* Orbital Napalm Barrage */
+    {234u, 111, 0, 0, 0}, /* Orbital Napalm Barrage */
     {236u, 31, 0, 0, 0}, /* LAS-12 Sai */
     {237u, 72, 0, 0, 0}, /* P-69 Veto */
-    {239u, 115, 0, 0, 0}, /* Eagle 500kg Bomb */
+    {239u, 116, 0, 0, 0}, /* Eagle 500kg Bomb */
     {241u, 27, 0, 0, 0}, /* R-63CS Diligence Counter Sniper */
-    {244u, 113, 0, 0, 0}, /* PISTOL-SMG 9x20mm. RIPPER (ammo) */
-    {247u, 137, 0, 0, 0}, /* Orbital Smoke Strike */
-    {249u, 132, 0, 0, 0}, /* CB-9 Exploding Crossbow */
-    {252u, 155, 0, 0, 0}, /* SHOTGUN 12g. SCATTER SHOT (ammo) */
-    {255u, 155, 0, 0, 0}, /* RIFLE 5,5x50mm. DOUBLE POWER (ammo) */
-    {257u, 162, 0, 0, 0}, /* ROCKET 15x100mm. FRAGMENTATION (ammo) */
-    {258u, 155, 0, 0, 0}, /* RIFLE 8x60mm. SNIPER ARMOR PIERCING (ammo) */
+    {244u, 114, 0, 0, 0}, /* PISTOL-SMG 9x20mm. RIPPER (ammo) */
+    {247u, 138, 0, 0, 0}, /* Orbital Smoke Strike */
+    {249u, 133, 0, 0, 0}, /* CB-9 Exploding Crossbow */
+    {252u, 156, 0, 0, 0}, /* SHOTGUN 12g. SCATTER SHOT (ammo) */
+    {255u, 156, 0, 0, 0}, /* RIFLE 5,5x50mm. DOUBLE POWER (ammo) */
+    {257u, 163, 0, 0, 0}, /* ROCKET 15x100mm. FRAGMENTATION (ammo) */
+    {258u, 156, 0, 0, 0}, /* RIFLE 8x60mm. SNIPER ARMOR PIERCING (ammo) */
     {259u, 74, 0, 0, 0}, /* EAT-700 Expendable Napalm */
-    {260u, 165, 0, 0, 0}, /* SHOTGUN 10g. BUCKSHOT (ammo) */
-    {261u, 167, 0, 0, 0}, /* EXO-49 Emancipator Exosuit / left_gun */
-    {262u, 105, 0, 0, 0}, /* SG-97 Sweeper */
-    {264u, 155, 0, 0, 0}, /* RIFLE 9x70mm. Sniper Armor Piercing (ammo) */
+    {260u, 166, 0, 0, 0}, /* SHOTGUN 10g. BUCKSHOT (ammo) */
+    {261u, 168, 0, 0, 0}, /* EXO-49 Emancipator Exosuit / left_gun */
+    {262u, 106, 0, 0, 0}, /* SG-97 Sweeper */
+    {264u, 156, 0, 0, 0}, /* RIFLE 9x70mm. Sniper Armor Piercing (ammo) */
     {265u, 8, 53, 0, 0}, /* SHOTGUN 12g. FLECHETTES (ammo) */
-    {275u, 104, 0, 0, 0}, /* MG-206 Heavy Machine Gun */
-    {276u, 155, 0, 0, 0}, /* AR-23 Liberator */
-    {277u, 177, 0, 0, 0}, /* Orbital Railcannon Strike */
-    {278u, 155, 0, 0, 0}, /* RIFLE 5,5x50mm. DEVASTATOR (ammo) */
+    {275u, 105, 0, 0, 0}, /* MG-206 Heavy Machine Gun */
+    {276u, 156, 0, 0, 0}, /* AR-23 Liberator */
+    {277u, 178, 0, 0, 0}, /* Orbital Railcannon Strike */
+    {278u, 156, 0, 0, 0}, /* RIFLE 5,5x50mm. DEVASTATOR (ammo) */
     {280u, 1, 0, 0, 0}, /* GL-21 Grenade Launcher */
-    {283u, 113, 0, 0, 0}, /* PISTOL-SMG 9x20mm. THERMITE (ammo) */
-    {286u, 180, 0, 0, 0}, /* Eagle Cluster Bomb */
-    {288u, 182, 0, 0, 0}, /* AR-11 Arbitrator */
-    {291u, 113, 0, 0, 0}, /* PISTOL-SMG 9x20mm. FULL METAL JACKET (ammo) */
+    {283u, 114, 0, 0, 0}, /* PISTOL-SMG 9x20mm. THERMITE (ammo) */
+    {286u, 181, 0, 0, 0}, /* Eagle Cluster Bomb */
+    {288u, 183, 0, 0, 0}, /* AR-11 Arbitrator */
+    {291u, 114, 0, 0, 0}, /* PISTOL-SMG 9x20mm. FULL METAL JACKET (ammo) */
     {292u, 8, 0, 0, 0}, /* SHOTGUN 10g. LIBERTY FIRE (ammo) */
-    {297u, 165, 0, 0, 0}, /* GL-15 Evictor */
+    {297u, 166, 0, 0, 0}, /* GL-15 Evictor */
     {299u, 2, 0, 0, 0}, /* R-6 Deadeye */
-    {300u, 86, 0, 0, 0}, /* S-11 Speargun (spare twin) */
+    {300u, 87, 0, 0, 0}, /* S-11 Speargun (spare twin) */
     {305u, 27, 0, 0, 0}, /* R-63 Diligence */
-    {306u, 126, 0, 0, 0}, /* M-1000 Maxigun */
+    {306u, 127, 0, 0, 0}, /* M-1000 Maxigun */
     {307u, 8, 0, 0, 0}, /* SHOTGUN 12g. MAGNUM TRIBALL (ammo) */
     {308u, 34, 0, 0, 0}, /* M6C/SOCOM Pistol */
-    {309u, 101, 0, 0, 0}, /* REVOLVER 13x40mm. FULL METAL JACKET (ammo) */
-    {310u, 155, 0, 0, 0}, /* AR-23C Liberator Concussive */
-    {312u, 181, 0, 0, 0}, /* RL-77 Airburst Rocket Launcher */
+    {309u, 102, 0, 0, 0}, /* REVOLVER 13x40mm. FULL METAL JACKET (ammo) */
+    {310u, 156, 0, 0, 0}, /* AR-23C Liberator Concussive */
+    {312u, 182, 0, 0, 0}, /* RL-77 Airburst Rocket Launcher */
     {314u, 40, 0, 0, 0}, /* SG-225IE Breaker Incendiary */
     {318u, 30, 0, 0, 0}, /* P-11 Stim Pistol */
     {320u, 14, 0, 0, 0}, /* A/MLS-4X Rocket Sentry */
-    {321u, 155, 0, 0, 0}, /* RIFLE 5,5x50mm. SELF PROPELLED (ammo) */
+    {321u, 156, 0, 0, 0}, /* RIFLE 5,5x50mm. SELF PROPELLED (ammo) */
     {324u, 70, 0, 0, 0}, /* TD-110 Maelstrom / slot_2 */
-    {325u, 112, 0, 0, 0}, /* R-72 Censor */
-    {327u, 168, 0, 0, 0}, /* R-2 Amendment */
+    {325u, 113, 0, 0, 0}, /* R-72 Censor */
+    {327u, 169, 0, 0, 0}, /* R-2 Amendment */
     {332u, 8, 65, 0, 0}, /* SHOTGUN 10g. DUAL SABOT (ammo) */
-    {333u, 155, 0, 0, 0}, /* RIFLE 8x60mm. PENETRATOR (ammo) */
+    {333u, 156, 0, 0, 0}, /* RIFLE 8x60mm. PENETRATOR (ammo) */
     {334u, 59, 0, 0, 0}, /* AR/GL-21 One-Two */
-    {337u, 136, 0, 0, 0}, /* PISTOL-SMG 9x20mm. HOLLOW POINT (ammo) */
-    {340u, 163, 0, 0, 0}, /* M7S SMG */
-    {342u, 87, 0, 0, 0}, /* A/GM-17 Gas Mortar Sentry */
+    {337u, 137, 0, 0, 0}, /* PISTOL-SMG 9x20mm. HOLLOW POINT (ammo) */
+    {340u, 164, 0, 0, 0}, /* M7S SMG */
+    {342u, 88, 0, 0, 0}, /* A/GM-17 Gas Mortar Sentry */
     {343u, 19, 0, 0, 0}, /* P-35 Re-Educator */
-    {345u, 155, 0, 0, 0}, /* RIFLE 5,5x50mm. HIGH VELOCITY (ammo) */
-    {346u, 102, 0, 0, 0}, /* A/M-12 Mortar Sentry */
+    {345u, 156, 0, 0, 0}, /* RIFLE 5,5x50mm. HIGH VELOCITY (ammo) */
+    {346u, 103, 0, 0, 0}, /* A/M-12 Mortar Sentry */
 };
 /* Explosion types: the packages their effects need; mission: a mission's effects package (not loaded) */
 static const RefRow kRefExplosions[] = {
     {6u, 0, 0, 0, 0}, /* boomer (impact) */
     {7u, 69, 0, 0, 0}, /* RL-77 Airburst Rocket Launcher (function expiry, shrapnel expiry) */
-    {8u, 156, 0, 0, 1}, /* G-7 Pineapple (detonation) */
+    {8u, 157, 0, 0, 1}, /* G-7 Pineapple (detonation) */
     {9u, 0, 0, 0, 0}, /* big_walker_turret_cannon (impact) */
     {10u, 0, 0, 0, 0}, /* Rupture Charger (ability) */
     {11u, 62, 0, 0, 0}, /* TD-110 Maelstrom slot 3 (fired explosive 40) */
     {17u, 0, 0, 0, 0}, /* cyborg_elite_rusher (inventory detonation) */
     {19u, 0, 0, 0, 0}, /* CQC-20 Breaching Hammer (ability) */
     {26u, 74, 0, 0, 1}, /* EAT-700 Expendable Napalm (impact, shrapnel impact) */
-    {28u, 134, 0, 0, 0}, /* G-3 Smoke (detonation) */
+    {28u, 135, 0, 0, 0}, /* G-3 Smoke (detonation) */
     {30u, 0, 0, 0, 0}, /* turret_autocannons (ability) */
     {31u, 0, 0, 0, 0}, /* hive_lord (ability) */
-    {32u, 128, 0, 0, 0}, /* G-8 Immolation (detonation) */
+    {32u, 129, 0, 0, 0}, /* G-8 Immolation (detonation) */
     {35u, 0, 0, 0, 0}, /* Gunship (vehicle crash) */
     {38u, 78, 0, 0, 0}, /* TD-110 Maelstrom slot 2 (ability) */
     {39u, 0, 0, 0, 0}, /* Gunship (behavior) */
     {40u, 47, 0, 0, 0}, /* lieutenant_artillery (behavior) */
     {41u, 63, 0, 0, 0}, /* GL-52 De-Escalator (impact) */
-    {42u, 154, 0, 0, 0}, /* seaf_gun (impact) */
-    {43u, 184, 0, 0, 0}, /* Gunship (behavior) #2 */
-    {44u, 156, 0, 0, 0}, /* G-7 Pineapple (detonation, shrapnel expiry) */
+    {42u, 155, 0, 0, 0}, /* seaf_gun (impact) */
+    {43u, 185, 0, 0, 0}, /* Gunship (behavior) #2 */
+    {44u, 157, 0, 0, 0}, /* G-7 Pineapple (detonation, shrapnel expiry) */
     {46u, 73, 0, 0, 0}, /* E/AT-12 Anti-Tank Emplacement (impact) */
     {47u, 0, 0, 0, 0}, /* canister (detonation) */
     {49u, 0, 0, 0, 0}, /* turret_autocannons (behavior) */
-    {50u, 138, 0, 0, 0}, /* Eagle 110mm Rocket Pods (impact) */
-    {52u, 177, 0, 0, 0}, /* Orbital Railcannon Strike (orbital expiry) */
+    {50u, 139, 0, 0, 0}, /* Eagle 110mm Rocket Pods (impact) */
+    {52u, 178, 0, 0, 0}, /* Orbital Railcannon Strike (orbital expiry) */
     {53u, 0, 0, 0, 0}, /* turret_autocannons (ability) #2 */
     {57u, 0, 0, 0, 0}, /* Gazer (behavior) */
     {58u, 0, 0, 0, 0}, /* illuminate_attack_ship (vehicle crash) */
-    {59u, 132, 0, 0, 0}, /* CB-9 Exploding Crossbow (impact) */
-    {62u, 184, 0, 0, 0}, /* caltrops_mine (detonation) */
-    {63u, 110, 0, 0, 0}, /* Orbital Napalm Barrage (shell impact) */
-    {67u, 148, 0, 0, 0}, /* LAS-99 Quasar Cannon (impact) */
-    {69u, 127, 0, 0, 0}, /* G-13 Incendiary Impact (detonation) */
+    {59u, 133, 0, 0, 0}, /* CB-9 Exploding Crossbow (impact) */
+    {62u, 185, 0, 0, 0}, /* caltrops_mine (detonation) */
+    {63u, 111, 0, 0, 0}, /* Orbital Napalm Barrage (shell impact) */
+    {67u, 149, 0, 0, 0}, /* LAS-99 Quasar Cannon (impact) */
+    {69u, 128, 0, 0, 0}, /* G-13 Incendiary Impact (detonation) */
     {71u, 0, 0, 0, 0}, /* scavenger_spitter (behavior) */
     {72u, 43, 0, 0, 0}, /* MD-I4 Incendiary Mines (mine) */
-    {74u, 110, 0, 0, 0}, /* Orbital Napalm Barrage (shell impact) #2 */
+    {74u, 111, 0, 0, 0}, /* Orbital Napalm Barrage (shell impact) #2 */
     {75u, 26, 0, 0, 0}, /* Eagle Smoke Strike (payload impact) */
     {76u, 0, 0, 0, 0}, /* obj_asset_hijack_tech_hub_nexus_machine (ability) */
     {80u, 50, 0, 0, 0}, /* TED-63 Dynamite (detonation) */
@@ -478,24 +479,24 @@ static const RefRow kRefExplosions[] = {
     {89u, 0, 0, 0, 0}, /* hive_lord (ability) #2 */
     {91u, 0, 0, 0, 0}, /* soldier_rpg (impact) */
     {93u, 0, 0, 0, 0}, /* illuminate_war_machine (ragdoll crash) */
-    {94u, 190, 0, 0, 0}, /* Orbital 380mm HE Barrage (shell impact) */
+    {94u, 191, 0, 0, 0}, /* Orbital 380mm HE Barrage (shell impact) */
     {96u, 39, 0, 0, 0}, /* G-48 Giga Grenade (detonation) */
-    {97u, 86, 0, 0, 0}, /* S-11 Speargun (expiry) */
+    {97u, 87, 0, 0, 0}, /* S-11 Speargun (expiry) */
     {99u, 0, 0, 0, 0}, /* Gatekeeper (impact) */
     {100u, 0, 0, 0, 0}, /* conscript_backpack_lmg (detonation) */
     {105u, 0, 0, 0, 1}, /* hive_lord (ability) #3 */
-    {106u, 178, 0, 0, 0}, /* Orbital Airburst Strike (shell expiry, shrapnel impact) */
+    {106u, 179, 0, 0, 0}, /* Orbital Airburst Strike (shell expiry, shrapnel impact) */
     {107u, 0, 0, 0, 0}, /* siege_engine (impact) */
-    {109u, 176, 0, 0, 0}, /* Eagle 110mm Rocket Pods (magazine impact) */
+    {109u, 177, 0, 0, 0}, /* Eagle 110mm Rocket Pods (magazine impact) */
     {116u, 0, 0, 0, 0}, /* hive_lord (ability, shrapnel impact) */
-    {117u, 183, 0, 0, 1}, /* TM-1 Lure Mine (detonation) */
+    {117u, 184, 0, 0, 1}, /* TM-1 Lure Mine (detonation) */
     {118u, 0, 0, 0, 0}, /* Bile Titan (spray impact) */
     {119u, 25, 0, 0, 0}, /* EXO-45 Patriot Exosuit (vehicle crash) */
     {120u, 0, 0, 0, 0}, /* explosive_gas_chimney (ability) */
     {122u, 0, 0, 0, 0}, /* cyborg_siege_engine_sarcophagus (gib) */
     {125u, 44, 0, 0, 0}, /* B-100 Portable Hellbomb (behavior) */
     {126u, 0, 0, 1, 0}, /* PLAS-15 Loyalist (charge 2 impact) */
-    {127u, 176, 0, 0, 0}, /* P-34 Breacher (fired detonation) */
+    {127u, 177, 0, 0, 0}, /* P-34 Breacher (fired detonation) */
     {131u, 0, 0, 0, 0}, /* conscript_shotgun (detonation) */
     {132u, 0, 0, 0, 0}, /* lieutenant_jetpack (detonation) */
     {133u, 0, 0, 0, 0}, /* conscript_jumppack (detonation) */
@@ -505,42 +506,42 @@ static const RefRow kRefExplosions[] = {
     {143u, 47, 0, 0, 0}, /* jet_champion (behavior) */
     {146u, 0, 0, 0, 0}, /* siege_engine (ability) #2 */
     {147u, 0, 0, 0, 0}, /* helldiver_dummy (behavior) */
-    {148u, 139, 0, 0, 0}, /* MLS-4X Commando (impact) */
+    {148u, 140, 0, 0, 0}, /* MLS-4X Commando (impact) */
     {150u, 54, 0, 0, 0}, /* A/M-23 EMS Mortar Sentry (impact) */
     {153u, 0, 0, 0, 0}, /* Dropship (behavior) */
     {154u, 77, 0, 0, 0}, /* P-33 Missile Pistol (impact) */
     {155u, 0, 0, 1, 0}, /* PLAS-1 Scorcher (impact) */
-    {157u, 157, 0, 0, 0}, /* G-31 Arc (detonation) */
+    {157u, 158, 0, 0, 0}, /* G-31 Arc (detonation) */
     {158u, 0, 0, 1, 1}, /* R-36 Eruptor (impact) */
-    {159u, 173, 0, 0, 1}, /* G/SH-39 Shield (detonation) */
+    {159u, 174, 0, 0, 1}, /* G/SH-39 Shield (detonation) */
     {161u, 47, 0, 0, 0}, /* habs_barrel_fuel (detonation) */
-    {162u, 178, 0, 0, 0}, /* Eagle Cluster Bomb (payload expiry, shrapnel impact) */
+    {162u, 179, 0, 0, 0}, /* Eagle Cluster Bomb (payload expiry, shrapnel impact) */
     {163u, 0, 0, 0, 1}, /* hive_lord (ability) #4 */
-    {165u, 154, 0, 0, 0}, /* Rupture Charger (ability) #2 */
-    {166u, 133, 0, 0, 0}, /* B/MD C4 Pack (detonation) */
-    {167u, 176, 0, 0, 0}, /* P-34 Breacher (impact) */
+    {165u, 155, 0, 0, 0}, /* Rupture Charger (ability) #2 */
+    {166u, 134, 0, 0, 0}, /* B/MD C4 Pack (detonation) */
+    {167u, 177, 0, 0, 0}, /* P-34 Breacher (impact) */
     {172u, 33, 0, 0, 0}, /* MS-11 Solo Silo (ability) */
     {174u, 0, 0, 0, 0}, /* illuminate_warmachine_bombball (detonation) */
-    {175u, 79, 0, 0, 0}, /* G-12 High Explosive (detonation) */
+    {175u, 80, 0, 0, 0}, /* G-12 High Explosive (detonation) */
     {176u, 29, 0, 0, 0}, /* Orbital 120mm HE Barrage (shell impact) */
     {177u, 28, 0, 0, 0}, /* G-4 Gas (detonation) */
     {178u, 15, 0, 0, 0}, /* MD-17 Anti-Tank Mines (mine) */
     {179u, 11, 0, 0, 0}, /* M-102 Gunner FRV (ability) */
     {180u, 54, 0, 0, 0}, /* A/M-23 EMS Mortar Sentry (expiry) */
-    {184u, 189, 0, 0, 0}, /* EAT-411 Leveller (impact) */
-    {185u, 87, 0, 0, 0}, /* A/GM-17 Gas Mortar Sentry (impact) */
-    {187u, 184, 0, 0, 0}, /* soldier_rpg (behavior) */
+    {184u, 190, 0, 0, 0}, /* EAT-411 Leveller (impact) */
+    {185u, 88, 0, 0, 0}, /* A/GM-17 Gas Mortar Sentry (impact) */
+    {187u, 185, 0, 0, 0}, /* soldier_rpg (behavior) */
     {188u, 22, 0, 0, 0}, /* Orbital EMS Strike (shell impact) */
     {190u, 47, 0, 0, 0}, /* LAS-98 Laser Cannon (ability) */
     {191u, 0, 0, 1, 0}, /* PLAS-101 Purifier (impact) */
-    {193u, 115, 0, 0, 0}, /* Eagle 500kg Bomb (payload impact) */
+    {193u, 116, 0, 0, 0}, /* Eagle 500kg Bomb (payload impact) */
     {194u, 21, 0, 0, 0}, /* Eagle Airstrike (payload impact) */
     {195u, 0, 0, 1, 0}, /* PLAS-101 Purifier (charge 1 impact) */
     {196u, 0, 0, 0, 0}, /* Rupture Spewer (inventory detonation) */
     {197u, 0, 0, 1, 0}, /* PLAS-15 Loyalist (charge 1 impact) */
-    {201u, 161, 0, 0, 0}, /* G-123 Thermite (detonation) */
+    {201u, 162, 0, 0, 0}, /* G-123 Thermite (detonation) */
     {202u, 0, 0, 0, 0}, /* illuminate_war_machine (ragdoll crash) #2 */
-    {204u, 159, 0, 0, 0}, /* EAT-17 Expendable Anti-Tank (backblast) */
+    {204u, 160, 0, 0, 0}, /* EAT-17 Expendable Anti-Tank (backblast) */
     {212u, 0, 0, 0, 0}, /* pathfinder_lightspear (impact) */
     {213u, 29, 0, 0, 0}, /* Orbital 120mm HE Barrage (shell impact) #2 */
     {218u, 0, 0, 0, 0}, /* siege_engine (ability) #3 */
@@ -550,8 +551,8 @@ static const RefRow kRefExplosions[] = {
     {226u, 0, 0, 0, 0}, /* turret_autocannons (behavior) #2 */
     {227u, 0, 0, 1, 0}, /* PLAS-45 Epoch (impact) */
     {228u, 0, 0, 0, 0}, /* illuminate_attack_ship (vehicle crash) #2 */
-    {229u, 138, 0, 0, 0}, /* Eagle 110mm Rocket Pods (payload impact) */
-    {230u, 114, 0, 0, 0}, /* caltrops_grenade (detonation) */
+    {229u, 139, 0, 0, 0}, /* Eagle 110mm Rocket Pods (payload impact) */
+    {230u, 115, 0, 0, 0}, /* caltrops_grenade (detonation) */
     {231u, 0, 0, 0, 0}, /* Spore Burst Bile Titan (behavior) */
     {232u, 62, 0, 0, 0}, /* eagle_missile (missile impact) */
     {234u, 69, 0, 0, 0}, /* A/AC-8 Autocannon Sentry (impact) */
@@ -559,48 +560,48 @@ static const RefRow kRefExplosions[] = {
     {237u, 24, 0, 0, 0}, /* G-89 Smokescreen (detonation) */
     {239u, 0, 0, 0, 0}, /* Rupture Charger (ability) #3 */
     {241u, 0, 0, 0, 0}, /* illuminate_adept_circle (detonation) */
-    {242u, 80, 0, 0, 0}, /* NUX-223 Hellbomb (behavior) */
-    {244u, 159, 0, 0, 0}, /* soldier_riotgun (impact) */
+    {242u, 81, 0, 0, 0}, /* NUX-223 Hellbomb (behavior) */
+    {244u, 160, 0, 0, 0}, /* soldier_riotgun (impact) */
     {246u, 0, 0, 0, 0}, /* Crusher (ability) */
-    {248u, 84, 0, 0, 0}, /* GR-8 Recoilless Rifle (impact) */
+    {248u, 85, 0, 0, 0}, /* GR-8 Recoilless Rifle (impact) */
     {250u, 32, 0, 0, 0}, /* M-104 Incinerator FRV (ability) */
-    {252u, 127, 0, 0, 0}, /* lieutenant_ivory_legion (impact) */
-    {254u, 82, 0, 0, 0}, /* LIFT-182 Warp Pack (displacement) */
+    {252u, 128, 0, 0, 0}, /* lieutenant_ivory_legion (impact) */
+    {254u, 83, 0, 0, 0}, /* LIFT-182 Warp Pack (displacement) */
     {255u, 0, 0, 0, 1}, /* hive_lord (ability) #5 */
-    {256u, 115, 0, 0, 0}, /* M-104 Incinerator FRV (ability) #2 */
-    {257u, 90, 0, 0, 1}, /* G-6 Frag (detonation) */
+    {256u, 116, 0, 0, 0}, /* M-104 Incinerator FRV (ability) #2 */
+    {257u, 91, 0, 0, 1}, /* G-6 Frag (detonation) */
     {260u, 0, 0, 0, 0}, /* hive_lord (ability) #6 */
     {262u, 0, 0, 0, 0}, /* Bile Titan (ability) */
     {263u, 0, 0, 0, 0}, /* assault_walker (inventory detonation) */
-    {264u, 139, 0, 0, 0}, /* MLS-4X Commando (backblast) */
+    {264u, 140, 0, 0, 0}, /* MLS-4X Commando (backblast) */
     {265u, 0, 0, 0, 0}, /* Spore Burst Warrior (behavior) */
-    {266u, 93, 0, 0, 0}, /* Orbital Gatling Barrage (shell impact) */
+    {266u, 94, 0, 0, 0}, /* Orbital Gatling Barrage (shell impact) */
     {267u, 29, 0, 0, 0}, /* TD-220 Bastion MK XVI attach_tank_gun (impact) */
-    {268u, 165, 0, 0, 0}, /* GL-15 Evictor (impact) */
-    {269u, 144, 0, 0, 0}, /* PLAS-101 Purifier (overcharge) */
-    {270u, 172, 0, 0, 0}, /* MD-8 Gas Mines (mine) */
+    {268u, 166, 0, 0, 0}, /* GL-15 Evictor (impact) */
+    {269u, 145, 0, 0, 0}, /* PLAS-101 Purifier (overcharge) */
+    {270u, 173, 0, 0, 0}, /* MD-8 Gas Mines (mine) */
     {272u, 0, 0, 0, 0}, /* tank_rocketlauncher (behavior) */
     {274u, 0, 0, 0, 0}, /* hive_lord (ability) #7 */
     {275u, 0, 0, 0, 1}, /* boomer (ability) */
-    {277u, 115, 0, 0, 0}, /* Eagle 500kg Bomb (payload expiry) */
+    {277u, 116, 0, 0, 0}, /* Eagle 500kg Bomb (payload expiry) */
     {280u, 0, 0, 0, 0}, /* beamer_champion_gun_direct (impact) */
     {286u, 0, 0, 0, 0}, /* hive_lord (ability) #8 */
-    {287u, 154, 0, 0, 0}, /* il_city_cannon (impact) */
+    {287u, 155, 0, 0, 0}, /* il_city_cannon (impact) */
     {289u, 0, 0, 0, 0}, /* Watcher (ability) */
     {290u, 0, 0, 1, 0}, /* SG-8P Punisher Plasma (impact) */
     {291u, 0, 0, 0, 0}, /* tank_turret_rocketlauncher (backblast) */
     {292u, 0, 0, 0, 0}, /* Rupture Charger (ability) #4 */
-    {293u, 116, 149, 0, 0}, /* Cyborg Production Unit (ability) */
-    {294u, 84, 0, 0, 0}, /* GR-8 Recoilless Rifle (function impact) */
-    {295u, 111, 0, 0, 0}, /* siege_engine (ability) #4 */
+    {293u, 117, 150, 0, 0}, /* Cyborg Production Unit (ability) */
+    {294u, 85, 0, 0, 0}, /* GR-8 Recoilless Rifle (function impact) */
+    {295u, 112, 0, 0, 0}, /* siege_engine (ability) #4 */
     {296u, 0, 0, 0, 0}, /* scavenger_gloom (behavior) */
     {297u, 78, 0, 0, 0}, /* TD-110 Maelstrom slot 3 (fired ability) */
     {298u, 0, 0, 0, 0}, /* turret_autocannons (ability) #3 */
     {300u, 0, 0, 1, 1}, /* RL-77 Airburst Rocket Launcher (function expiry) */
-    {301u, 190, 0, 0, 0}, /* Orbital 380mm HE Barrage (shell impact) #2 */
+    {301u, 191, 0, 0, 0}, /* Orbital 380mm HE Barrage (shell impact) #2 */
     {304u, 66, 0, 0, 0}, /* FAF-14 Spear (impact) */
     {306u, 0, 0, 0, 0}, /* Gunship (vehicle crash) #2 */
-    {307u, 84, 0, 0, 0}, /* GR-8 Recoilless Rifle (backblast) */
+    {307u, 85, 0, 0, 0}, /* GR-8 Recoilless Rifle (backblast) */
     {308u, 0, 0, 0, 0}, /* B/FLAM-80 Cremator (ability) */
     {310u, 0, 0, 0, 0}, /* warrior_acid (behavior) */
     {313u, 0, 0, 0, 0}, /* siege_engine (ability) #5 */
@@ -610,65 +611,65 @@ static const RefRow kRefExplosions[] = {
     {318u, 0, 0, 0, 0}, /* conscript_grenade_incendiary (detonation) */
     {319u, 0, 0, 0, 0}, /* Gatekeeper (impact) #2 */
     {320u, 0, 0, 0, 0}, /* Rupture Charger (ability) #5 */
-    {321u, 125, 0, 0, 0}, /* 40-K Meltagun (overcharge) */
+    {321u, 126, 0, 0, 0}, /* 40-K Meltagun (overcharge) */
     {322u, 0, 0, 0, 0}, /* hive_lord (ability) #9 */
     {325u, 0, 0, 1, 1}, /* RL-77 Airburst Rocket Launcher (impact) */
     {326u, 45, 0, 0, 0}, /* PLAS-39 Accelerator Rifle (overcharge) */
     {327u, 0, 0, 0, 0}, /* AR/GL-21 One-Two / underbarrel (impact) */
     {329u, 0, 0, 0, 0}, /* cyborg_elite_female (inventory detonation) */
     {330u, 0, 0, 0, 0}, /* cha_battlefront_seaf_medic (inventory detonation) */
-    {331u, 152, 0, 0, 0}, /* Eagle Gas Airstrike (payload impact) */
+    {331u, 153, 0, 0, 0}, /* Eagle Gas Airstrike (payload impact) */
     {332u, 0, 0, 0, 0}, /* Watcher (vehicle crash) */
-    {334u, 176, 0, 0, 0}, /* idle_sam_site (impact) */
+    {334u, 177, 0, 0, 0}, /* idle_sam_site (impact) */
     {339u, 0, 0, 0, 0}, /* Primary_Airburst */
-    {341u, 131, 0, 0, 0}, /* GP-20 Ultimatum (impact) */
+    {341u, 132, 0, 0, 0}, /* GP-20 Ultimatum (impact) */
     {342u, 24, 0, 0, 0}, /* G-16 Impact (detonation) */
-    {343u, 154, 0, 0, 0}, /* Orbital Precision Strike (shell impact) */
+    {343u, 155, 0, 0, 0}, /* Orbital Precision Strike (shell impact) */
     {344u, 0, 0, 0, 0}, /* illuminate_attack_ship (impact) */
     {345u, 0, 0, 0, 0}, /* Spore Burst Bile Titan (spray impact) */
-    {351u, 153, 0, 0, 0}, /* G-60 Anti-Tank Seeker (detonation) */
+    {351u, 154, 0, 0, 0}, /* G-60 Anti-Tank Seeker (detonation) */
     {352u, 0, 0, 0, 0}, /* Bile Titan (ragdoll crash) */
     {355u, 0, 0, 1, 0}, /* PLAS-15 Loyalist (impact) */
     {356u, 0, 0, 0, 0}, /* hive_lord (impact) */
     {357u, 0, 0, 0, 0}, /* cyborg_elite (impact) */
     {358u, 0, 0, 0, 0}, /* beamer_champion_gun (impact) */
-    {359u, 158, 0, 0, 0}, /* Eagle Napalm Airstrike (payload impact) */
-    {360u, 102, 0, 0, 1}, /* A/M-12 Mortar Sentry (impact) */
+    {359u, 159, 0, 0, 0}, /* Eagle Napalm Airstrike (payload impact) */
+    {360u, 103, 0, 0, 1}, /* A/M-12 Mortar Sentry (impact) */
     {361u, 1, 0, 0, 0}, /* GL-21 Grenade Launcher (impact) */
     {363u, 0, 0, 0, 0}, /* jet_champion_grenade_he (detonation) */
-    {366u, 121, 0, 0, 0}, /* MD-6 Anti-Personnel Minefield (mine) */
+    {366u, 122, 0, 0, 0}, /* MD-6 Anti-Personnel Minefield (mine) */
     {367u, 0, 0, 0, 0}, /* turret_autocannons (ability) #4 */
-    {368u, 150, 0, 0, 0}, /* G/40-K Melta Mine (detonation) */
+    {368u, 151, 0, 0, 0}, /* G/40-K Melta Mine (detonation) */
     {369u, 37, 0, 0, 0}, /* G-109 Urchin (detonation) */
     {370u, 0, 0, 0, 0}, /* turret_autocannons (ability) #5 */
     {372u, 0, 0, 0, 0}, /* assault_walker (impact) */
     {373u, 71, 0, 0, 0}, /* StA-X3 W.A.S.P. Launcher (impact) */
-    {374u, 138, 0, 0, 0}, /* Eagle 110mm Rocket Pods (magazine impact) #2 */
-    {376u, 159, 0, 0, 0}, /* EAT-17 Expendable Anti-Tank (impact) */
+    {374u, 139, 0, 0, 0}, /* Eagle 110mm Rocket Pods (magazine impact) #2 */
+    {376u, 160, 0, 0, 0}, /* EAT-17 Expendable Anti-Tank (impact) */
     {378u, 0, 0, 0, 0}, /* hive_lord (ability) #10 */
-    {379u, 178, 0, 0, 1}, /* Orbital Airburst Strike (shell expiry) */
+    {379u, 179, 0, 0, 1}, /* Orbital Airburst Strike (shell expiry) */
     {380u, 0, 0, 1, 1}, /* AC-8 Autocannon (function impact) */
     {381u, 0, 0, 0, 0}, /* tank_turret_base (impact) */
     {383u, 0, 0, 0, 0}, /* power_generator (behavior) */
     {384u, 0, 0, 0, 0}, /* Rupture Charger (ability) #6 */
-    {385u, 179, 0, 0, 0}, /* G-50 Seeker (detonation) */
+    {385u, 180, 0, 0, 0}, /* G-50 Seeker (detonation) */
     {386u, 0, 0, 0, 0}, /* Dropship (vehicle crash) #2 */
-    {388u, 109, 0, 0, 0}, /* P/40-K Bolt Pistol (impact) */
+    {388u, 110, 0, 0, 0}, /* P/40-K Bolt Pistol (impact) */
     {391u, 0, 0, 0, 0}, /* siege_engine (impact) #2 */
-    {393u, 175, 0, 0, 1}, /* GL-28 Belt-Fed Grenade Launcher (impact) */
+    {393u, 176, 0, 0, 1}, /* GL-28 Belt-Fed Grenade Launcher (impact) */
     {394u, 0, 0, 0, 0}, /* turret_autocannons (ability) #6 */
     {397u, 0, 0, 0, 0}, /* assault_walker (impact) #2 */
     {399u, 0, 0, 0, 0}, /* turret_autocannons (ability) #7 */
     {401u, 0, 0, 0, 0}, /* impaler_tentacle (ability) #2 */
     {402u, 0, 0, 0, 0}, /* spawner (ragdoll crash) */
-    {404u, 83, 0, 0, 1}, /* AC-8 Autocannon (impact) */
-    {407u, 123, 0, 0, 0}, /* PLAS-45 Epoch (charge 2 expiry) */
+    {404u, 84, 0, 0, 1}, /* AC-8 Autocannon (impact) */
+    {407u, 124, 0, 0, 0}, /* PLAS-45 Epoch (charge 2 expiry) */
     {408u, 0, 0, 0, 0}, /* tank_turret_rocketlauncher (impact) */
     {409u, 18, 0, 0, 0}, /* G-142 Pyrotech (detonation) */
     {413u, 0, 0, 1, 0}, /* PLAS-39 Accelerator Rifle (impact) */
     {414u, 0, 0, 0, 0}, /* cha_hive_lord_back_shell (gib) */
-    {416u, 184, 0, 0, 0}, /* EXO-45 Patriot Exosuit slot 0 (impact) */
-    {417u, 180, 0, 0, 1}, /* Eagle Cluster Bomb (payload expiry) */
+    {416u, 185, 0, 0, 0}, /* EXO-45 Patriot Exosuit slot 0 (impact) */
+    {417u, 181, 0, 0, 1}, /* Eagle Cluster Bomb (payload expiry) */
     {418u, 0, 0, 0, 0}, /* bug_larva_container_backpack (behavior) */
     {420u, 33, 0, 0, 0}, /* MS-11 Solo Silo (explosive 40) */
     {422u, 25, 0, 0, 0}, /* EXO-45 Patriot Exosuit (vehicle crash) #2 */
@@ -676,11 +677,11 @@ static const RefRow kRefExplosions[] = {
 /* Mounted weapons a vehicle slot can hold: entity resource, package (index + 1; 0 none) */
 typedef struct RefMount { uint64_t resource; uint16_t package; } RefMount;
 static const RefMount kRefMounts[] = {
-    {0x968211C0033DCE64ull, 155}, /* mounted-weapon/v1/assault-rifle/1e4767cc1bb3f867 */
+    {0x968211C0033DCE64ull, 156}, /* mounted-weapon/v1/assault-rifle/1e4767cc1bb3f867 */
     {0x17C5D12D8D5DEE2Cull, 7}, /* mounted-weapon/v1/combat-walker-anti-tank-cannon/7b5046ba53f31e10 */
-    {0xE5F64DCC3BFE9DD1ull, 167}, /* mounted-weapon/v1/combat-walker-autocannon-left/cb15fea8423aa2f6 */
-    {0xFF9878576A4C543Bull, 167}, /* mounted-weapon/v1/combat-walker-autocannon-right/54728c643193e559 */
-    {0xDF51FE8D62F294BEull, 94}, /* mounted-weapon/v1/combat-walker-flak-cannon/84989fb7944d6bba */
+    {0xE5F64DCC3BFE9DD1ull, 168}, /* mounted-weapon/v1/combat-walker-autocannon-left/cb15fea8423aa2f6 */
+    {0xFF9878576A4C543Bull, 168}, /* mounted-weapon/v1/combat-walker-autocannon-right/54728c643193e559 */
+    {0xDF51FE8D62F294BEull, 95}, /* mounted-weapon/v1/combat-walker-flak-cannon/84989fb7944d6bba */
     {0x0736BEE2D6328726ull, 7}, /* mounted-weapon/v1/combat-walker-flamethrower/61d1fb4e55fd37dd */
     {0x824B7E0C4C879EB5ull, 25}, /* mounted-weapon/v1/combat-walker-missle-launcher/b69f79ed51aeb683 */
     {0x08F6089289C83D22ull, 25}, /* mounted-weapon/v1/combat-walker-turret/ec85bacd57e03497 */
@@ -691,17 +692,17 @@ static const RefMount kRefMounts[] = {
     {0xCD28A27A79BE53D5ull, 0}, /* mounted-weapon/v1/cyborg-turret-command-bunker-hmg/c31affd2be6199f5 */
     {0x65CD4325BA23F3C6ull, 0}, /* mounted-weapon/v1/drone-flamethrower-mount/4eef657729c544ac */
     {0xB729A2BA153BCAEDull, 0}, /* mounted-weapon/v1/drone-gas-projector-mount/fa183017e162b3a1 */
-    {0x2C66C201B2543D2Cull, 147}, /* mounted-weapon/v1/drone-laser-rifle-mount/d24c7f3b6e85858c */
+    {0x2C66C201B2543D2Cull, 148}, /* mounted-weapon/v1/drone-laser-rifle-mount/d24c7f3b6e85858c */
     {0xA32621E3BDE13379ull, 0}, /* mounted-weapon/v1/drone-mg-weapon/473e6c3f3ecb9759 */
-    {0xA0532C3616528CBFull, 91}, /* mounted-weapon/v1/drone-stun-gun-mount/7f06093280ceb95e */
+    {0xA0532C3616528CBFull, 92}, /* mounted-weapon/v1/drone-stun-gun-mount/7f06093280ceb95e */
     {0xFCE722B5EF57E4B6ull, 0}, /* mounted-weapon/v1/eagle-gunpod/111e7291542a80cd */
-    {0x444880F62CA7EAE8ull, 92}, /* mounted-weapon/v1/frv-flamethrower/52eb6d862f0c81ce */
-    {0x085C1EDB038EC24Eull, 104}, /* mounted-weapon/v1/frv-mg/87956cec45a21b90 */
+    {0x444880F62CA7EAE8ull, 93}, /* mounted-weapon/v1/frv-flamethrower/52eb6d862f0c81ce */
+    {0x085C1EDB038EC24Eull, 105}, /* mounted-weapon/v1/frv-mg/87956cec45a21b90 */
     {0x9872EEB31A5F88FDull, 11}, /* mounted-weapon/v1/gater-oil-rig-turret-weapon/3aba6f3418fada66 */
     {0xF196069E7E14C497ull, 0}, /* mounted-weapon/v1/illuminate-turret-wm-cannon-head-l/d7ec908c4f54021f */
     {0x7ACB4BD753B71DE0ull, 0}, /* mounted-weapon/v1/illuminate-turret-wm-cannon-head-r/60d5f153deb23159 */
     {0x27EE1ED8F6FB6356ull, 49}, /* mounted-weapon/v1/laser-rifle/9c4d326f378d8900 */
-    {0x4DF41F84668D07FBull, 185}, /* mounted-weapon/v1/m-103-supply-frv-gun-weapon/34d73fd6e0ab1d96 */
+    {0x4DF41F84668D07FBull, 186}, /* mounted-weapon/v1/m-103-supply-frv-gun-weapon/34d73fd6e0ab1d96 */
     {0x8365609B35EF6672ull, 0}, /* mounted-weapon/v1/shuttle-gunship-turret-hmg/d6d6cd9052e6709e */
     {0x1D2AE78E0354C855ull, 0}, /* mounted-weapon/v1/soldier-flamer/45e032b636439337 */
     {0xD1F232A6929E6D44ull, 0}, /* mounted-weapon/v1/soldier-machinegun-flm/892c5a848f371242 */
@@ -710,7 +711,7 @@ static const RefMount kRefMounts[] = {
     {0xD58AE6A04EDB10DEull, 67}, /* mounted-weapon/v1/td-110-maelstrom-attach-tank-gun-weapon/dd2241a292c7330b */
     {0x3A061009AA31E9CBull, 70}, /* mounted-weapon/v1/td-110-maelstrom-slot-2-weapon/3a06c77a110e70c2 */
     {0x8AFF7F0793A5BCEDull, 6}, /* mounted-weapon/v1/td-110-maelstrom-slot-3-weapon/605fcfcd1be790c4 */
-    {0x439F9E65C18567DAull, 118}, /* mounted-weapon/v1/td-220-bastion-mk-xvi-attach-tank-gun-mg-weapon/10e4809cf1704447 */
+    {0x439F9E65C18567DAull, 119}, /* mounted-weapon/v1/td-220-bastion-mk-xvi-attach-tank-gun-mg-weapon/10e4809cf1704447 */
     {0x1FA1F596769225C2ull, 60}, /* mounted-weapon/v1/td-220-bastion-mk-xvi-attach-tank-gun-weapon/e90a7fd19ec0d437 */
     {0x36390775D61159EBull, 0}, /* mounted-weapon/v1/unnamed-mounted-weapon/07d8504a50bdc316 */
     {0x972BAAC825D4D165ull, 0}, /* mounted-weapon/v1/unnamed-mounted-weapon/0d330840f4f578e9 */
@@ -831,74 +832,74 @@ static const uint16_t kRefMountAllowed[] = {
 typedef struct RefPickup { uint64_t resource; uint16_t package; } RefPickup;
 static const RefPickup kRefPickups[] = {
     {0x49119612EB284A48ull, 0}, /* Ammo Box (pod) */
-    {0x79CCFFD281E3F3A9ull, 96}, /* Ammo Box (world) */
-    {0x255EBC5767D7CEECull, 135}, /* AX/AR-23 Guard Dog */
-    {0xC28DA712B12E3DFAull, 166}, /* AX/ARC-3 K-9 */
-    {0x3015626AA69F8D4Dull, 100}, /* AX/FLAM-75 Hot Dog */
+    {0x79CCFFD281E3F3A9ull, 97}, /* Ammo Box (world) */
+    {0x255EBC5767D7CEECull, 136}, /* AX/AR-23 Guard Dog */
+    {0xC28DA712B12E3DFAull, 167}, /* AX/ARC-3 K-9 */
+    {0x3015626AA69F8D4Dull, 101}, /* AX/FLAM-75 Hot Dog */
     {0xAF9B683CCB6DDC02ull, 42}, /* AX/LAS-5 Rover */
     {0xBFFCB4CD971A8EDAull, 46}, /* AX/TX-13 Dog Breath */
-    {0xE75CD68E858A12ACull, 164}, /* Air Burst Rocket Backpack */
+    {0xE75CD68E858A12ACull, 165}, /* Air Burst Rocket Backpack */
     {0xE60AE045E0090F4Cull, 57}, /* Automatic Cannon Backpack */
     {0x4EF9A47109239A58ull, 64}, /* B-1 Supply Pack */
     {0x9ACE8638421ABC8Eull, 44}, /* B-100 Portable Hellbomb */
-    {0x43EB1C3C1A1860E0ull, 160}, /* B/FLAM-80 Cremator Backpack */
-    {0x5F9AEAC72B738298ull, 186}, /* Ballistic Shield Backpack Small */
-    {0x2A18F81C44A26771ull, 133}, /* C4 Charge Backpack */
-    {0xE88A5AA58ABB9D81ull, 119}, /* Drone Assault Rifle Backpack */
+    {0x43EB1C3C1A1860E0ull, 161}, /* B/FLAM-80 Cremator Backpack */
+    {0x5F9AEAC72B738298ull, 187}, /* Ballistic Shield Backpack Small */
+    {0x2A18F81C44A26771ull, 134}, /* C4 Charge Backpack */
+    {0xE88A5AA58ABB9D81ull, 120}, /* Drone Assault Rifle Backpack */
     {0x8EC3026B5F2E579Aull, 66}, /* Faf Missile Launcher Backpack */
     {0xB8FEB0CC191C1EF3ull, 71}, /* Faf Missile Launcher Helghast Backpack */
-    {0xBB4B15B588F974FDull, 175}, /* GL-28 Belt-Fed Grenade Launcher Backpack */
-    {0xB49756795D9B0E68ull, 82}, /* LIFT-182 Warp Pack */
+    {0xBB4B15B588F974FDull, 176}, /* GL-28 Belt-Fed Grenade Launcher Backpack */
+    {0xB49756795D9B0E68ull, 83}, /* LIFT-182 Warp Pack */
     {0x59C5CA839449B379ull, 51}, /* LIFT-850 Jump Pack */
     {0x5EC80F4F1CDB66CFull, 20}, /* LIFT-860 Hover Pack */
-    {0x056DE1C5E21E723Eull, 126}, /* M-1000 Maxigun Backpack */
-    {0x0A55E504092B981Dull, 88}, /* Medic Backpack (pod) */
+    {0x056DE1C5E21E723Eull, 127}, /* M-1000 Maxigun Backpack */
+    {0x0A55E504092B981Dull, 89}, /* Medic Backpack (pod) */
     {0x96DFC6542AA22980ull, 17}, /* Recoilless Rifle Backpack */
-    {0x967ED15E0BAE363Bull, 186}, /* SH-20 Ballistic Shield Backpack */
+    {0x967ED15E0BAE363Bull, 187}, /* SH-20 Ballistic Shield Backpack */
     {0x12C8D71AC3897A5Cull, 56}, /* SH-32 Shield Generator Pack */
-    {0xA4E796F84801B40Aull, 106}, /* SH-51 Directional Shield */
-    {0x97AF34FBF093409Cull, 187}, /* Grenade Box */
+    {0xA4E796F84801B40Aull, 107}, /* SH-51 Directional Shield */
+    {0x97AF34FBF093409Cull, 188}, /* Grenade Box */
     {0x3B8D16C646A729A8ull, 0}, /* Health Pack (pod) */
-    {0xB4CA4C5B922F7965ull, 97}, /* Health Pack (world) */
+    {0xB4CA4C5B922F7965ull, 98}, /* Health Pack (world) */
     {0xA94913CA014F7579ull, 61}, /* Supply Box */
-    {0x6CFCC7F8801A0266ull, 125}, /* 40-K Meltagun */
-    {0xA8CFFB316F0B5C5Full, 83}, /* AC-8 Autocannon */
-    {0x89C5493E08CA4207ull, 169}, /* APW-1 Anti-Materiel Rifle */
+    {0x6CFCC7F8801A0266ull, 126}, /* 40-K Meltagun */
+    {0xA8CFFB316F0B5C5Full, 84}, /* AC-8 Autocannon */
+    {0x89C5493E08CA4207ull, 170}, /* APW-1 Anti-Materiel Rifle */
     {0x96DE9CD50F7306E6ull, 35}, /* ARC-3 Arc Thrower */
-    {0x78A8185F63A70795ull, 160}, /* B/FLAM-80 Cremator */
-    {0x51F50D6321F52F3Dull, 133}, /* C4 Charge Detonator */
-    {0xB0F1B354BA1D38D8ull, 142}, /* CQC-1 One True Flag */
+    {0x78A8185F63A70795ull, 161}, /* B/FLAM-80 Cremator */
+    {0x51F50D6321F52F3Dull, 134}, /* C4 Charge Detonator */
+    {0xB0F1B354BA1D38D8ull, 143}, /* CQC-1 One True Flag */
     {0x5F3EC9BDA2BD8553ull, 48}, /* CQC-20 Breaching Hammer */
     {0xE85E623F93F96FB3ull, 58}, /* CQC-72 Entrenchment Tool */
-    {0xBF4CFD2AEABFB5A4ull, 171}, /* CQC-9 Defoliation Tool */
+    {0xBF4CFD2AEABFB5A4ull, 172}, /* CQC-9 Defoliation Tool */
     {0xC5BCBC1F64B68B9Cull, 0}, /* Cargo Backpack */
-    {0x80932FA0ED6901D3ull, 159}, /* EAT-17 Expendable Anti-Tank */
-    {0x7617642765AC38C7ull, 189}, /* EAT-411 Leveller */
+    {0x80932FA0ED6901D3ull, 160}, /* EAT-17 Expendable Anti-Tank */
+    {0x7617642765AC38C7ull, 190}, /* EAT-411 Leveller */
     {0xB2B5E0D185605F9Eull, 74}, /* EAT-700 Expendable Napalm */
     {0x25AA2FD4643CF4EEull, 66}, /* FAF-14 Spear */
-    {0x39AB99895147A3BFull, 92}, /* FLAM-40 Flamethrower */
+    {0x39AB99895147A3BFull, 93}, /* FLAM-40 Flamethrower */
     {0x02EECD0B1FA49630ull, 1}, /* GL-21 Grenade Launcher */
-    {0x88C2D09AD85A7C9Full, 175}, /* GL-28 Belt-Fed Grenade Launcher */
+    {0x88C2D09AD85A7C9Full, 176}, /* GL-28 Belt-Fed Grenade Launcher */
     {0xFE3B29B2CFA63F9Bull, 63}, /* GL-52 De-Escalator */
-    {0x9F80D67A12A7E40Full, 84}, /* GR-8 Recoilless Rifle */
-    {0xD54B9505C0F72873ull, 148}, /* LAS-98 Laser Cannon */
-    {0x35A61296619CC47Eull, 148}, /* LAS-99 Quasar Cannon */
-    {0x43A58CB89CFA197Cull, 126}, /* M-1000 Maxigun */
-    {0xA6A735ACCB4A327Full, 103}, /* M-105 Stalwart */
-    {0x2152D5147B0AC418ull, 104}, /* MG-206 Heavy Machine Gun (pod) */
-    {0x085C1EDB038EC24Eull, 104}, /* MG-206 Heavy Machine Gun (world) */
-    {0x11C27D3BABB38956ull, 140}, /* MG-43 Machine Gun */
-    {0xB16C9D490AA59B77ull, 130}, /* MGX-42 Bullet Storm */
-    {0x5990123D142B16CBull, 139}, /* MLS-4X Commando */
+    {0x9F80D67A12A7E40Full, 85}, /* GR-8 Recoilless Rifle */
+    {0xD54B9505C0F72873ull, 149}, /* LAS-98 Laser Cannon */
+    {0x35A61296619CC47Eull, 149}, /* LAS-99 Quasar Cannon */
+    {0x43A58CB89CFA197Cull, 127}, /* M-1000 Maxigun */
+    {0xA6A735ACCB4A327Full, 104}, /* M-105 Stalwart */
+    {0x2152D5147B0AC418ull, 105}, /* MG-206 Heavy Machine Gun (pod) */
+    {0x085C1EDB038EC24Eull, 105}, /* MG-206 Heavy Machine Gun (world) */
+    {0x11C27D3BABB38956ull, 141}, /* MG-43 Machine Gun */
+    {0xB16C9D490AA59B77ull, 131}, /* MGX-42 Bullet Storm */
+    {0x5990123D142B16CBull, 140}, /* MLS-4X Commando */
     {0x7CAE1BE9DBD3A56Dull, 0}, /* Medic Backpack (world) */
-    {0xE8D5F49AD7780E54ull, 123}, /* PLAS-45 Epoch */
-    {0x26E40437EA275296ull, 181}, /* RL-77 Airburst Rocket Launcher */
-    {0x2E9D0BDC48B09E60ull, 95}, /* RS-422 Railgun */
-    {0x3828E2051AA9E897ull, 86}, /* S-11 Speargun */
+    {0xE8D5F49AD7780E54ull, 124}, /* PLAS-45 Epoch */
+    {0x26E40437EA275296ull, 182}, /* RL-77 Airburst Rocket Launcher */
+    {0x2E9D0BDC48B09E60ull, 96}, /* RS-422 Railgun */
+    {0x3828E2051AA9E897ull, 87}, /* S-11 Speargun */
     {0x52071F49263415E4ull, 41}, /* SG-88 Break-Action Shotgun */
-    {0x372481E910C05A76ull, 124}, /* Shoulder Mounted Camera */
+    {0x372481E910C05A76ull, 125}, /* Shoulder Mounted Camera */
     {0xCC786F6491FE7E65ull, 71}, /* StA-X3 W.A.S.P. Launcher */
-    {0x88F61AFFF48AC8A4ull, 89}, /* TX-41 Sterilizer */
+    {0x88F61AFFF48AC8A4ull, 90}, /* TX-41 Sterilizer */
 };
 /* Hellpod rack slots HellForge may change: the rack entity, the slot (0-3: +64 each), its vanilla item (0: empty) */
 typedef struct RefPodSlot { uint64_t rack; uint32_t slot; uint64_t vanilla; } RefPodSlot;

@@ -138,6 +138,8 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **`load_package` takes Orbital Laser's package.** A mod that calls in or copies the Orbital Laser can load its assets
+  when it is not in the player's loadout. Before, the package was refused as not in the catalogue.
 - **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
   Incinerator FRV can load its base's package, which holds the vehicle's models and animations. Without it the copy
   showed a purple "?" and crashed as it landed. Package ids read by Yui Astin (#555).
