@@ -231,7 +231,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 22: a mod's own text (docs/modding/ui.md; check hf->size)
 
-- `add_text`: `uint32_t (HfMod* mod, const char* key, const char* text)`. A text of the mod's under key (unique within the mod), for the game's own UI where it takes a text id (a tab bar's labels): the id, served from then on, or 0 refused. The same key again gives the same id. Any thread.
+- `add_text`: `uint32_t (HfMod* mod, const char* key, const char* text)`. A text of the mod's under key (unique within the mod), for the game's own UI where it takes a text id (a tab bar's labels): the id, served from then on, or 0 refused. The same key again gives the same id, and a new text for it takes the old one's place. A mod has room for 128 keys. Any thread.
 
 ### SDK 23: vanilla stratagems in the selection screen (docs/modding/content.md; check hf->size)
 
@@ -249,7 +249,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 26: a mod's tab on the Armory's tab bar (hellforge_world.h, docs/modding/ui.md; check hf->size)
 
-- `add_armory_tab`: `uint32_t (HfMod* mod, uint32_t list, const char* label, HfArmoryTabCallback on_select, void* user)`. Adds label after the vanilla labels of one of the Armory's tab lists (HF_ARMORY_TABS_...); a click or Q/E reaches it as the game's own. The game's select is not run for it: the page keeps what it showed, for the mod to change. on_select runs on the game thread, selected 1 when picked, 0 when another tab is or the Armory closes. Any thread. Its handle (1 and up), or 0 refused (the mod's log says why: no room on the bar, or another game build). SDK 45: HF_ARMORY_TABS_SKINS puts it on the SKINS page (an older HellForge refuses it: fall back to WEAPONS).
+- `add_armory_tab`: `uint32_t (HfMod* mod, uint32_t list, const char* label, HfArmoryTabCallback on_select, void* user)`. Adds label after the vanilla labels of one of the Armory's tab lists (HF_ARMORY_TABS_...); a click or Q/E reaches it as the game's own. The game's select is not run for it: the page keeps what it showed, for the mod to change. on_select runs on the game thread, selected 1 when picked, 0 when another tab is or the Armory closes. Any thread. Its handle (1 and up), or 0 refused (the mod's log says why: no room on the bar, or another game build). A tab is not shown either when the menus' code is not the reviewed one: the mod's log says so once the game has loaded. A mod's tabs go when it is taken out. SDK 45: HF_ARMORY_TABS_SKINS puts it on the SKINS page (an older HellForge refuses it: fall back to WEAPONS).
 
 ### SDK 27: a mod's tab on any of the game's tab bars (hellforge_world.h, docs/modding/ui.md; check hf->size)
 

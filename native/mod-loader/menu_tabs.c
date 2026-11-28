@@ -343,6 +343,18 @@ static int AtOnShow(uintptr_t* at)
     return -1;
 }
 
+/* Each mod that was given a handle before the menus' code could be checked reads the refusal in its own log. */
+static void AtSayOff(const char* why)
+{
+    AtTab tabs[AT_TABS];
+    AcquireSRWLockShared(&g_atLock);
+    uint32_t count = g_atCount;
+    memcpy(tabs, g_atTabs, sizeof tabs[0] * count);
+    ReleaseSRWLockShared(&g_atLock);
+    for (uint32_t i = 0; i < count; i++)
+        if (tabs[i].mod != &g_atMod && tabs[i].kind != AT_KIND_GONE) ApiLog(tabs[i].mod, "add_menu_tab: tab %u is not shown: %s", tabs[i].handle, why);
+}
+
 static void AtInstall(void)
 {
     g_atGame = ApiModuleBase("game.dll", NULL);
@@ -358,6 +370,7 @@ static void AtInstall(void)
     g_atState = why ? -1 : 1;
     if (why) Note("menu tabs: off: %s; mods' tabs are not shown", why);
     else Note("menu tabs: on, %u mod tabs", g_atCount);
+    if (why) AtSayOff(why);
 }
 
 static void AtTick(HfMod* mod, float dt, void* user)
@@ -403,6 +416,17 @@ static uint32_t AtSkinsCategory(void)
     return g_atSkinsTab;
 }
 
+/* 1 (logged) when no tab can be added now. The build is known before any mod is set up, so a mod asking in its init
+ * gets its 0 and can show its own UI. */
+static int AtRefused(HfMod* mod, const char* call, const char* label)
+{
+    if (ModGone(mod)) ApiLog(mod, "%s(%s): refused: the mod is being taken out", call, label);
+    else if (strcmp(g_build, "25480438")) ApiLog(mod, "%s(%s): refused: menu tabs are for game build 25480438, not %s", call, label, g_build);
+    else if (g_atState < 0) ApiLog(mod, "%s(%s): refused: menu tabs are off (modloader.log says why)", call, label);
+    else return 0;
+    return 1;
+}
+
 /* SDK 27, add_menu_tab (and SDK 26 add_armory_tab, its first four kinds): a label of the mod's on one of the game's
  * tab bars; its handle, or 0 refused (logged). */
 static uint32_t ApiAddMenuTab(HfMod* mod, uint32_t kind, const char* label, HfArmoryTabCallback on_select, void* user)
@@ -411,7 +435,7 @@ static uint32_t ApiAddMenuTab(HfMod* mod, uint32_t kind, const char* label, HfAr
     const char* call = armory ? "add_armory_tab" : "add_menu_tab";
     if (mod == NULL || kind >= AT_KINDS || label == NULL || label[0] == 0 || on_select == NULL)
     { ApiLog(mod, "add_menu_tab: refused: it needs an HF_MENU_TABS_ bar, a label and a callback"); return 0; }
-    if (g_atState < 0) { ApiLog(mod, "%s(%s): refused: menu tabs are off (modloader.log says why)", call, label); return 0; }
+    if (AtRefused(mod, call, label)) return 0;
     char key[160];
     /* The Armory's keep SDK 26's text keys, so a label's id stays the same. */
     snprintf(key, sizeof key, "%s/%u/%s", armory ? "armory_tab" : "menu_tab", kind, label);
