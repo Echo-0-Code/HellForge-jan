@@ -5,7 +5,7 @@
  * Grid thumbnails (0x1392D10, a weapon or throwable request) fit to that same box query, so their box takes the fit too.
  * Until its refits are done a new item would show at the last item's box, or at the box of a unit still streaming in
  * (smaller, so the camera comes closer): an item with a fit shows its last fitted box meanwhile, and a refit never
- * shrinks it, as a box only grows while its parts stream in. The first view of an item in a session can still jump. */
+ * shrinks it, as a box only grows while its parts stream in. The boxes are kept across sessions (preview-boxes.txt). */
 #define PREVIEW_FIT_UPDATE 0x18EA830u
 #define PREVIEW_FIT_ITEM 0x7E4u
 #define PREVIEW_FIT_KIND 0x7DCu /* the view kind asked for: the update fits anew, to the box of (slot, kind), when it changes */
@@ -33,7 +33,7 @@ static int g_previewFitRefits;
 static int g_previewFitLogs;
 /* A box is the game's for an item's view kind (a paint picked in CUSTOMIZE asks for another kind), so each kind keeps
  * its own: one kind's box held over another's would never let the smaller one show. */
-typedef struct PreviewFitSeen { uint32_t item, kind; float size, centre[3]; } PreviewFitSeen;
+typedef struct PreviewFitSeen { uint32_t item, kind; float size, centre[3], scale, offset[3]; } PreviewFitSeen; /* + the fit it was taken with */
 static PreviewFitSeen g_previewFitSeen[PREVIEW_FIT_MAX]; /* the game thread's: each fitted item's last box, per kind */
 static uint32_t g_previewFitSeenCount;
 typedef void (*PreviewFitThumbFn)(uintptr_t manager, int32_t* request, uint64_t target, uint32_t layer);
@@ -98,12 +98,51 @@ static void PreviewFitScale(uint8_t* preview, uint32_t item)
     memcpy(preview + PREVIEW_FIT_PREV_CENTRE, centre, 3 * sizeof(float));
 }
 
+/* The boxes persist across sessions in mod-options\\hellforge.preview-boxes.txt (mod_options.c's folder), so a card's
+ * first view in a session shows its last box at once instead of the last item's box. A line counts only while its
+ * item's fit is the one it was taken with. */
+static int OptionFilePath(const char* modId, wchar_t* out, size_t count, int make); /* mod_options.c */
+#define PREVIEW_FIT_BOXES "hellforge.preview-boxes"
+static void PreviewFitSeenLoad(void)
+{
+    static int loaded;
+    wchar_t path[MAX_PATH];
+    if (loaded || !OptionFilePath(PREVIEW_FIT_BOXES, path, MAX_PATH, 0)) return;
+    loaded = 1;
+    FILE* f = _wfopen(path, L"r");
+    if (f == NULL) return;
+    char line[256];
+    PreviewFitSeen s;
+    while (g_previewFitSeenCount < PREVIEW_FIT_MAX && fgets(line, sizeof line, f))
+        if (sscanf(line, "%x %u %f %f %f %f %f %f %f %f", &s.item, &s.kind, &s.size, &s.centre[0], &s.centre[1], &s.centre[2],
+                &s.scale, &s.offset[0], &s.offset[1], &s.offset[2]) == 10 && s.size > 0 && s.size == s.size)
+            g_previewFitSeen[g_previewFitSeenCount++] = s;
+    fclose(f);
+}
+static void PreviewFitSeenSave(void)
+{
+    wchar_t path[MAX_PATH], temp[MAX_PATH];
+    if (!OptionFilePath(PREVIEW_FIT_BOXES, path, MAX_PATH, 1) || swprintf(temp, MAX_PATH, L"%ls.new", path) < 0) return;
+    FILE* f = _wfopen(temp, L"w");
+    if (f == NULL) return;
+    for (uint32_t i = 0; i < g_previewFitSeenCount; i++)
+    {
+        const PreviewFitSeen* s = &g_previewFitSeen[i];
+        if (s->size > 0)
+            fprintf(f, "%08x %u %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", s->item, s->kind, (double)s->size, (double)s->centre[0],
+                (double)s->centre[1], (double)s->centre[2], (double)s->scale, (double)s->offset[0], (double)s->offset[1], (double)s->offset[2]);
+    }
+    if (fclose(f) == 0) MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING);
+    else DeleteFileW(temp);
+}
+
 static PreviewFitSeen* PreviewFitSeenOf(uint32_t item, uint32_t kind, int create)
 {
+    PreviewFitSeenLoad();
     for (uint32_t i = 0; i < g_previewFitSeenCount; i++)
         if (g_previewFitSeen[i].item == item && g_previewFitSeen[i].kind == kind) return &g_previewFitSeen[i];
     if (!create || g_previewFitSeenCount == PREVIEW_FIT_MAX) return NULL;
-    g_previewFitSeen[g_previewFitSeenCount] = (PreviewFitSeen){item, kind, 0, {0, 0, 0}};
+    g_previewFitSeen[g_previewFitSeenCount] = (PreviewFitSeen){item, kind, 0, {0, 0, 0}, 0, {0, 0, 0}};
     return &g_previewFitSeen[g_previewFitSeenCount++];
 }
 
@@ -116,6 +155,18 @@ static void PreviewFitShow(uint8_t* preview, float size, const float centre[3])
     memcpy(preview + PREVIEW_FIT_PREV_CENTRE, centre, 3 * sizeof(float));
 }
 
+/* The box the refits ended on, kept for the item's next view (saved when it changed). */
+static void PreviewFitKeep(PreviewFitSeen* seen, const uint8_t* preview, const PreviewFitRow* fit)
+{
+    const float size = *(const float*)(preview + PREVIEW_FIT_SIZE);
+    const int changed = seen->size != size || memcmp(seen->centre, preview + PREVIEW_FIT_CENTRE, sizeof seen->centre);
+    seen->size = size;
+    memcpy(seen->centre, preview + PREVIEW_FIT_CENTRE, sizeof seen->centre);
+    seen->scale = fit->scale;
+    memcpy(seen->offset, fit->offset, sizeof seen->offset);
+    if (changed) PreviewFitSeenSave();
+}
+
 /* While the refits run: an item with a fit shows its last box, and a refit's box never comes out smaller. Once they
  * are done, the box is kept for the item's next view. */
 static void PreviewFitHold(uint8_t* preview, uint32_t item, int fitted)
@@ -124,13 +175,10 @@ static void PreviewFitHold(uint8_t* preview, uint32_t item, int fitted)
     if (!item || !PreviewFitFind(item, &fit)) return;
     PreviewFitSeen* seen = PreviewFitSeenOf(item, *(uint32_t*)(preview + PREVIEW_FIT_KIND), fitted && g_previewFitRefits == 0);
     float* size = (float*)(preview + PREVIEW_FIT_SIZE);
+    if (seen != NULL && (seen->scale != fit.scale || memcmp(seen->offset, fit.offset, sizeof fit.offset))) seen->size = 0; /* another fit */
     if (seen != NULL && seen->size > 0 && (!fitted || *size < seen->size))
         PreviewFitShow(preview, seen->size, fitted ? (const float*)(preview + PREVIEW_FIT_CENTRE) : seen->centre);
-    if (seen != NULL && fitted && g_previewFitRefits == 0)
-    {
-        seen->size = *size;
-        memcpy(seen->centre, preview + PREVIEW_FIT_CENTRE, sizeof seen->centre);
-    }
+    if (seen != NULL && fitted && g_previewFitRefits == 0) PreviewFitKeep(seen, preview, &fit);
 }
 
 /* The refits start over when the game is about to fit anew to its own box: another preview, another item, or another
