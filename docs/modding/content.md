@@ -615,9 +615,8 @@ HfStratagem sentry = {sizeof sentry, .base = HF_STRATAGEM_AG16_GATLING_SENTRY, .
 
 ### Vanilla stratagems under your headings
 
-`place_stratagem` (SDK 23) lists a vanilla stratagem under one of the headings. A mod can sort the whole selection
-screen its own way, such as Eagles, Orbitals, Sentries and Support Weapons in place of Offensive, Supply and
-Defensive. `set_stratagem_icon` gives a vanilla stratagem an icon of the mod's:
+`place_stratagem` (SDK 23) lists a vanilla stratagem under one of the headings, so a mod can sort the whole selection
+screen its own way. `set_stratagem_icon` gives a vanilla stratagem an icon of the mod's:
 
 ```c
 HfStratagemCategory heading = {sizeof heading, .name = "eagles", .title = "Eagles", .sort_order = 10};
@@ -628,6 +627,8 @@ hf->place_stratagem(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, eagles, 2);
 hf->set_stratagem_icon(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, "yourname/your_mod/icons/eagle_airstrike");
 ```
 
+- Both are experimental. Not yet checked in the game: the emptied heading hidden, controller navigation, and the icon
+  on the HUD and beacon.
 - Both are for `hellforge_mod_init`, and for the game's own types (1 to 149); a mod's own stratagems take
   `selection_category` and `icon` in `HfStratagem`.
 - A vanilla heading with nothing left under it is hidden. Moving every vanilla stratagem out of Offensive, Supply and
@@ -635,12 +636,12 @@ hf->set_stratagem_icon(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, "yourname/your_mod/ico
 - Under a heading, `selection_order` decides; equal orders go by type, so vanilla stratagems come before mods' ones.
 - Only the listing changes. The HUD, beacon and ping keep the stratagem's colour (its `category`), and saved loadouts
   keep their stratagems.
-- One mod per vanilla stratagem: a second mod placing it under another heading, or giving it another icon, is refused
-  with a line in its log. The same placement or icon again is fine.
+- One mod per vanilla stratagem: a second mod's other heading or icon is refused with a line in its log. The same
+  placement or icon again is fine.
 - The icon is a data spec `icon` entry ([Icon](#icon)), red where it takes the category's colour. The HUD shows it too.
   Mod stratagems copying that vanilla one keep the game's icon unless they name their own. An icon named but not built
   crashes the game.
-- A stratagem players cannot pick is not listed, wherever it is placed; the mod's log says so.
+- A stratagem players cannot pick is not listed; the mod's log says so.
 
 `place_mod_stratagem` (SDK 24) does the same for another mod's stratagem, by the name its `add_stratagem` gave it,
 such as `"giblett/amw20_apex/apex"` (the adding mod's log names each one). It applies only where that mod leaves
