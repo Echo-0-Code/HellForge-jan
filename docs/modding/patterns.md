@@ -217,6 +217,9 @@ the game's own five.
   its paints and held with its stratagem. One whose paints the catalogue has no room for takes no pattern either.
 - **When they get them.** The paints need a mod that adds a weapon (`add_weapon`). In a session without one, these
   weapons get none and `modloader.log` says so.
+- **Without the larger arrays.** When the game keeps its own 4,096 catalogue items, only a weapon that a pattern of
+  a game paint names in `weapons` gets the paints. The backend's log says so. Mods' attachments get their room before
+  the paints.
 - **Entity copies of support weapons.** A stratagem's weapon made with `add_entity` and `own_all = 1` gets a paint
   package of its own, the game's paints and the patterns, all held from the start. Without `own_all` it shares its
   base's record and takes no paints of its own.
