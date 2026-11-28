@@ -274,8 +274,9 @@ if (HAS(hf, set_visibility)) hf->set_visibility(mod, frv, 0.33f);
 
 ## Limits
 
-- 256 effects at once across all mods and players. A new one past that takes the oldest one's place in the table, and
-  the oldest can then no longer be stopped.
+- 256 effects at once across all mods and players. An effect counts until you stop it or the game's state changes,
+  also after its particles ended. A new one past that stops the oldest (as `HF_EFFECT_STOP` does) and takes its
+  place; the log says so once.
 - 64 shared effect messages a second from one machine. Past that, the effect plays on this machine only, and your log
   says so.
 - A shared effect needs an entity the other machines know: a networked one, such as a player. An entity with no
