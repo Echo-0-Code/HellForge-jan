@@ -395,7 +395,7 @@ drum.weapon_count = 1;
 ### Ammunition of your own
 
 The game has an ammunition slot (6) that the Armory never shows. Its items set the projectile a weapon fires, and
-vanilla weapons carry one as a default (the Liberator's is 5,5x50mm Full Metal Jacket). A mod can make ammunition
+vanilla weapons carry one as a default. A mod can make ammunition
 types of its own from them and let players pick one in its own screen (SDK 25):
 
 1. Copy a vanilla ammunition item with `add_attachment`, its `set` naming your projectile:
@@ -415,17 +415,18 @@ types of its own from them and let players pick one in its own screen (SDK 25):
    ```
 
 2. Give the weapon its default: `HfWeapon.ammunition` is an item id, such as your standard copy's. It becomes the
-   weapon's default in slot 6, and slot 6 becomes one the player may change.
+   weapon's default in slot 6, which the player may then change.
 3. Pick: `hf->set_weapon_pick(mod, weapon, 6, item)` puts the item in the slot, as the Armory's customize
-   screen does for the others. `hf->weapon_pick(mod, weapon, 6)` reads the pick back.
+   screen does. `hf->weapon_pick(mod, weapon, 6)` reads the pick back.
 
 - A pick is saved with the player's customizations and sent with the loadout. A friend's game builds the weapon with
-  the same item, so the same projectile, as long as both have the mod.
+  the same item if both have the mod.
 - A pick can be made at any time. In a mission the weapon in hand is not rebuilt: the pick shows when the game next
-  builds it. A mod that wants picks in the lobby only checks `game_state` first.
-- An item must be for the slot it goes in, and an attachment must be offered on the weapon.
+  builds it. For picks in the lobby only, check `game_state` first.
+- An item must be for the slot it goes in. An attachment must be offered on the weapon. A game item must be the
+  weapon's default of the slot, or offered by the weapon in a slot the player may change.
 - Its delta sets the projectile when the weapon is built, over `HfWeapon.projectile`. A weapon with a projectile and no
-  ammunition has none, as before.
+  ammunition has none.
 - The `set` may name a vanilla round that only ammunition items load, such as 206 (15x100mm High Explosive rocket),
   118 (8x60mm Airburst) or 191 (the Halt's stun pellets). `mappings/ammo-rounds.json` lists the 65 HellForge accepts
   and the packages each loads. The 10g Slug (240), 10g Fragmentation (322) and 12x25mm Thermite (287) rounds are not
