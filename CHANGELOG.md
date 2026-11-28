@@ -126,6 +126,12 @@ On `dev`, since 0.5.0-beta.
   NEW INSIGHT and WAYWARD, at Super Earth's spot with no sector. The map drew them on top of Super Earth, so its
   tooltip and a click went to WAYWARD. They're now left out of the map, the planet search and Custom planets. All
   planets open no longer gives them a campaign.
+- **Smaller faults in effects, texts, menu tabs, stratagem icons, weapon picks, paints and skinned models.** A full
+  effects table stops its oldest effect. `add_text` keeps its texts apart from a live change, so a live mod's text
+  shows at once. `add_menu_tab` returns 0 on another game build. `set_stratagem_icon` checks the build before it
+  writes. `set_weapon_pick` refuses a game item the weapon does not offer. Mods' attachments get catalogue room before
+  the automatic paints, and without the larger arrays only weapons a pattern names are painted. A skinned vertex with
+  no weight no longer fails the build.
 
 ### For mod makers
 
