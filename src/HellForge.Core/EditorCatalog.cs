@@ -75,6 +75,10 @@ public static class EditorCatalog
     // the index no longer names. Each is written whole (a .partial file moved over it); the index last.
     public static void Write(string folder)
     {
+        // Building the catalogue to compare it took most of a session's start, so files this build wrote and nothing
+        // changed since are taken as they are.
+        var stampPath = Path.Combine(folder, StampFile);
+        if (Stamp(folder) is { } written && File.Exists(stampPath) && File.ReadAllText(stampPath) == written) return;
         var files = Files();
         foreach (var (name, text) in files.Skip(1).Append(files[0]))
         {
@@ -86,6 +90,22 @@ public static class EditorCatalog
         var named = files.Select(f => f.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var stale in Directory.GetFiles(folder, CategoryFile("*")).Where(f => !named.Contains(Path.GetFileName(f))))
             File.Delete(stale);
+        File.WriteAllText(stampPath, Stamp(folder));
+    }
+
+    public const string StampFile = "editor-catalog.stamp";
+
+    // This HellForge build (its Core's module id) and each catalogue file's size and write time; null without an index.
+    static string? Stamp(string folder)
+    {
+        if (!File.Exists(Path.Combine(folder, FileName))) return null;
+        var text = new System.Text.StringBuilder(typeof(EditorCatalog).Assembly.ManifestModule.ModuleVersionId.ToString()).Append('\n');
+        foreach (var file in Directory.GetFiles(folder, CategoryFile("*")).Append(Path.Combine(folder, FileName)).Order(StringComparer.OrdinalIgnoreCase))
+        {
+            var info = new FileInfo(file);
+            text.Append(info.Name).Append('|').Append(info.Length).Append('|').Append(info.LastWriteTimeUtc.Ticks).Append('\n');
+        }
+        return text.ToString();
     }
 
     static string Serialize(JsonObject catalog) => catalog.ToJsonString(new JsonSerializerOptions { WriteIndented = false }) + "\n";

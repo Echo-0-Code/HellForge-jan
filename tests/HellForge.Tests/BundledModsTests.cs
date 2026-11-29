@@ -18,6 +18,7 @@ static class BundledModsTests
             check(File.ReadAllText(Path.Combine(target, "hellforge_editor.dll")) == "version 1" && lines.Count == 1, "Installed: " + string.Join(" | ", lines));
             var catalog = Path.Combine(target, EditorCatalog.FileName);
             check(File.Exists(catalog) && new FileInfo(catalog).Length > 1000, "The catalogue is made in the installation.");
+            check(File.Exists(Path.Combine(target, EditorCatalog.StampFile)), "Its stamp is written, so the next session skips building it.");
             check(!File.Exists(Path.Combine(target, HellForge.Core.GameData.EditorIcons.FileName)), "No game copy: no icons, and no problem.");
 
             File.WriteAllText(Path.Combine(target, "editor-settings.json"), "{\"mine\": true}");
