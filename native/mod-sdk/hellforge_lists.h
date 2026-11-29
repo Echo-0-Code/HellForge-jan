@@ -10,20 +10,23 @@
 /* The lists (HfListRow.list, and the list argument of the calls) */
 #define HF_LIST_ARMORY_WEAPONS 1u /* the Armory's weapon grids: PRIMARY, SECONDARY, THROWABLE and the tabs mods add */
 #define HF_LIST_STRATAGEMS 2u     /* the stratagem picker of the loadout screen */
+#define HF_LIST_ARMORY_ARMOUR 3u  /* SDK 57: the Armory's armour, helmet and cape grids */
 
 /* One row the game is about to list. Names are UTF-8 in the player's language, as the list shows them. */
 typedef struct HfListRow
 {
     uint32_t size;        /* sizeof(HfListRow) */
     uint32_t list;        /* HF_LIST_... */
-    uint32_t type;        /* the Armory's grid type (1 primary, 3 secondary, 4 throwable) or the row's StratagemType */
+    uint32_t type;        /* the weapon grid's type (1 primary, 3 secondary, 4 throwable), the armour grid's (0 armour,
+                           * 1 helmet, 2 cape) or the row's StratagemType */
     uint32_t item;        /* the Armory row's item id; 0 for a stratagem */
     uint64_t entity;      /* the Armory row's entity; 0 for a stratagem */
     const char* name;     /* "AR-23 Liberator", "Orbital Precision Strike"; "" when it has none */
     /* SDK 44: the heading the list shows the row under ("SHOTGUN", the picker's group); "" when it has none or the
      * game's code is not the reviewed one. A filter "#text" matches it instead of the name. */
     const char* category;
-    /* SDK 50: the trait lines its card shows ("CRYO, LIGHT ARMOR PENETRATING"), joined by ", "; "" when it has none.
+    /* SDK 50: the trait lines its card shows ("CRYO, LIGHT ARMOR PENETRATING"), joined by ", "; an armour piece's
+     * passive (SDK 57); "" when it has none.
      * A filter "@text" matches them instead of the name. */
     const char* traits;
 } HfListRow;

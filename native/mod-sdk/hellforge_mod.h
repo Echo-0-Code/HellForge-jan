@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 56
+#define HF_MOD_SDK_VERSION 57
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1832,6 +1832,7 @@ typedef struct HfApi
     int (*set_visibility)(HfMod* mod, uint32_t entity, float scale);
     /* SDK 56 adds no call: HfFixedGunDef (spool, a camera-aimed turret), HfFixedGunState and HfMoverState (a flier's
      * thrust) grow in hellforge_move.h (docs/modding/movers.md). Check hf->version >= 56 before setting them. */
+    /* SDK 57 adds no call: HF_LIST_ARMORY_ARMOUR, the armour page's grids, for the list calls (hellforge_lists.h). */
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
