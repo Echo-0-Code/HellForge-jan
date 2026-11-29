@@ -341,6 +341,14 @@ static int LfArmoryTab(uintptr_t screen)
     return g_atSkins == 2 ? LF_TAB_SKINS : -1;
 }
 
+/* The Armory's armour or third category page is open: its grid is the weapon page's grid object. */
+static int LfOtherPage(uintptr_t screen)
+{
+    uint32_t mode = 0;
+    uint8_t open = 0;
+    return screen && !SafeRead(screen + 0x30, &mode, 4) && mode != 0 && !SafeRead(screen + 0x34, &open, 1) && open;
+}
+
 /* ---- the band at the top of a list ---- */
 /* The grids' root widget: .1 the list column (.0 its scroll track, .1 its viewport), .2 the category heading bar,
  * whose position is its bottom edge. The game places both only when it builds the page, so a band given once stays
@@ -378,8 +386,8 @@ static float LfBandTotal(uint32_t list)
     return total > LF_BAND_MAX ? LF_BAND_MAX : total;
 }
 
-/* Moves the heading and the list down by the bands of the list, and the list's bottom stays. Game thread. */
-static void LfBandApply(uint32_t list, uintptr_t root)
+/* Moves the heading and the list down by want units, and the list's bottom stays. Game thread. */
+static void LfBandApply(uint32_t list, uintptr_t root, float want)
 {
     LfBandAt* at = &g_lfBandAt[list - 1];
     const uintptr_t column = LfChild(root, 1), heading = LfChild(root, 2), track = LfChild(column, 0);
@@ -389,7 +397,7 @@ static void LfBandApply(uint32_t list, uintptr_t root)
      * which hides the list without a build) keeps its band, or it would be given twice */
     if (at->applied != 0 && (root != at->root || h[1] != at->headY)) at->applied = 0;
     at->root = root;
-    const float dy = LfBandTotal(list) - at->applied;
+    const float dy = want - at->applied;
     if (dy != 0)
     {
         LfShift(heading, dy, 1), LfShift(column, dy, 1);
@@ -612,8 +620,12 @@ static void LfTick(HfMod* mod, float dt, void* user)
     const int armory = armoryPage && LfShown(screen + LF_ARMORY_GRID), picker = pickerPage && LfShown((uintptr_t)g_lfPickerArgs[0]);
     g_lfState[0].open = (uint32_t)armory, g_lfState[1].open = (uint32_t)picker;
     LfRebuildNow();
-    if (armory) LfBandApply(HF_LIST_ARMORY_WEAPONS, screen + LF_ARMORY_GRID);
-    if (picker) LfBandApply(HF_LIST_STRATAGEMS, (uintptr_t)g_lfPickerArgs[0]);
+    if (armory) LfBandApply(HF_LIST_ARMORY_WEAPONS, screen + LF_ARMORY_GRID, LfBandTotal(HF_LIST_ARMORY_WEAPONS));
+    /* The armour and third category pages share the grid's widgets, and their builders place them only on a layout
+     * change: the band would stay on a list that reads the full height, which cuts off its last row. */
+    else if (g_lfBandAt[0].applied != 0 && LfOtherPage(screen) && LfShown(screen + LF_ARMORY_GRID))
+        LfBandApply(HF_LIST_ARMORY_WEAPONS, screen + LF_ARMORY_GRID, 0);
+    if (picker) LfBandApply(HF_LIST_STRATAGEMS, (uintptr_t)g_lfPickerArgs[0], LfBandTotal(HF_LIST_STRATAGEMS));
     /* the tab and the band given say, without a screenshot, whether a mod's box had a place on that tab */
     static int seen = -1;
     const int band = armory ? (int)g_lfBandAt[0].applied : 0;
