@@ -36,6 +36,7 @@ out this way without another build.
 | `edge-join-late` | The navmesh edge queries are waited for at the first pass that reads them, not before the world update | At about 1,000 enemies: the game thread's wait before the world update 2.6 ms to 0.75 ms a frame; the moved wait finds the queries answered |
 | `steer-lod` | Enemies over 100 m from every Helldiver steer every third frame | At about 1,000 enemies, 37% of the steering updates skipped; the fps change stayed inside the sessions' spread |
 | `heap-trim` | The game's allocator caches are emptied once more when a load ends on the ship or a mission | 16 km maps: 0.5 to 5.5 ms a trim on the game thread, 10 to 72 MB given back each time; not measured at normal size |
+| `armory-hold` | The Armory preview's item packages stay loaded for the ship visit instead of unloading at each item change or page close | Not measured yet |
 | `scatter-cameras` | The level generator's water and fog cameras are left out of the engine's scatter update, so its node vectors stay the size of real views | 16 km map: 4,205 MB less memory on entering play. Normal size: not measured, an estimated 1/64 of that |
 | `knn-grid` | The Hive Lord graph links its points through a grid instead of trying every pair, with the same result | Level generation on a 4 km map: 1,447 ms to 24 ms; on a 16 km map about 400 s saved |
 | `spread-sort` | Map generation's location spreading sorts its candidates with the game's own steps, the comparison inlined | The sort alone, outside the game: 55 to 28 ms for 460,000 candidates, 0.61 to 0.32 ms for 7,200 |
@@ -389,6 +390,23 @@ game trims only as a load starts, so the memory that load frees stays cached unt
 - **Pins.** The trim (`0x3245F0` in the executable), the calls it makes and both of `game.dll`'s calls of it must read
   as on build 25480438, and the engine slot must hold the trim. Otherwise the fix stays off with a `heap trim: off`
   line.
+
+## armory-hold
+
+The Armory preview keeps each item's packages loaded for the rest of the ship visit
+(`native/mod-loader/perf_armory_hold.c`). Without it, looking at an item again loads its packages again, one at a time.
+
+- **What it changes.** When the preview despawns an item, the game releases the item's packages and the engine
+  unloads them. Just before, the loader takes one reference of its own on each, so they stay loaded.
+- **Which packages.** The same list the game releases: the item's own package and each customization item's. Weapons,
+  armour, helmets, capes and mod items alike. At most 192, the least recently shown let go first.
+- **When they go.** All at once when the game leaves the ship, when free memory drops below 2 GB, or when the package
+  system is replaced. Each release writes an `armory hold` line to `modloader.log` with the visit's counts.
+- **Why the game's results stay the same.** A held package is one the game loaded itself. The extra reference only
+  delays its unload; the game's own references are untouched.
+- **Limits.** Held packages cost memory while on the ship. Nothing is held in a mission.
+- **Pins.** The two despawns (`0x18EB9E0`, `0x18E8470`), the package lookups (`0x4F5680`, `0xFD25A0`) and the package
+  request and release must read as on build 25480438. Otherwise the fix stays off with an `armory hold: off` line.
 
 ## tree-cell-limits
 

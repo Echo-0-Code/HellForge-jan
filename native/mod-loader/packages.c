@@ -435,6 +435,7 @@ static void RearmTick(void);            /* stratagem_rearm.c */
 static void AiPathBudgetTick(void); /* perf_ai_path_budget.c */
 static void PerfCorpseFreezeTick(void); /* perf_corpse_freeze.c */
 static void HeapTrimTick(void); /* perf_heap_trim.c */
+static void ArmoryHoldTick(void); /* perf_armory_hold.c */
 static void EnemyDensityTick(void); /* perf_steer_lod.c: HELLFORGE_PERF_DENSITY only */
 static void CopyUnitNamesTick(void); /* copy_units.c: copies found by their id (minefield mines) */
 static void TickDetour(void* manager, float dt)
@@ -456,6 +457,7 @@ static void TickDetour(void* manager, float dt)
     AiPathBudgetTick();
     PerfCorpseFreezeTick();
     HeapTrimTick();
+    ArmoryHoldTick();
     EnemyDensityTick();
     CopyUnitNamesTick();
     TickTable* ticks = g_ticks;
