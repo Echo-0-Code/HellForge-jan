@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46248276228"
-          TAG: "test-3d2250a"
-          TARGET: "3d2250a4069ede47617d11159492db93cac084be"
-          TITLE: "Test build 3d2250a, Loadout box crash fix: feaffd7 + extra box guards (run 46248276228)"
+          RUN_ID: "46252024559"
+          TAG: "test-880ec30"
+          TARGET: "880ec30698c6ddfbbcd84aeb3cf4292f7713295d"
+          TITLE: "Test build 880ec30, Orbital Laser package + upstream 570 572 573 on 3d2250a (run 46252024559)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
