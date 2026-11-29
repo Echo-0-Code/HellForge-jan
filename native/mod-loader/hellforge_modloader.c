@@ -1115,7 +1115,7 @@ static void NoteLoadFailure(const HfMod* mod, DWORD loadError)
 /* The SDK's table of functions, handed to every mod. */
 static void ApiInit(void)
 {
-    g_api = (HfApi){HF_MOD_SDK_VERSION, sizeof(HfApi), ApiLog, ApiBuildId, ApiModId, ApiModFolder, ApiOn, ApiModuleBase, ApiFindPattern, SafeRead, ApiModWrite, ApiModWriteU32If, ApiHook,
+    g_api = (HfApi){HF_MOD_SDK_VERSION, sizeof(HfApi), ApiLog, ApiBuildId, ApiModId, ApiModFolder, ApiOn, ApiModuleBase, ApiFindPatternLive, ApiMemoryRead, ApiModWrite, ApiModWriteU32If, ApiHook,
         ApiNetworkFieldType, ApiSetNetworkFieldBits, ApiComponentRecord, ApiAddWeapon, ApiWeaponEntity, ApiAddProjectile, ApiProjectileRow, ApiAddDamage, ApiDamageRow, ApiResourceHash,
         ApiAddStratagem, ApiStratagemRow, ApiAddEntity, ApiAddBehaviour, ApiAddDifficulty, ApiDifficultyRow, ApiRegisterEntity, ApiCopyField, ApiSetField, ApiSetTag, ApiMount, ApiRecord, ApiFind,
         ApiEditEntity, ApiSetLive, ApiGetLive, ApiSetPassives, ApiGetPassives, ApiOnGameThread, ApiLoadPackage, ApiLastLog, ApiLogsFolder, ApiGetStat, ApiSession, ApiSubscribe, ApiGameState,

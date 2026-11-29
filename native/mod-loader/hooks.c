@@ -80,13 +80,20 @@ static MH_STATUS HookEnable(void* target)
     if (status == MH_OK) InterlockedExchange(&g_hookQueued, 1); /* after the queue: the apply that clears it sees ours */
     return status;
 }
-static void HooksBatchBegin(void) { t_hookBatch++; }
-static void HooksBatchEnd(void)
+static void HooksFlush(void)
 {
-    if (--t_hookBatch > 0 || !InterlockedExchange(&g_hookQueued, 0)) return;
+    if (!InterlockedExchange(&g_hookQueued, 0)) return;
     MH_STATUS status = MH_ApplyQueued();
     if (status != MH_OK) Note("hooks: MinHook %d putting in the queued hooks", (int)status);
 }
+static void HooksBatchBegin(void) { t_hookBatch++; }
+static void HooksBatchEnd(void)
+{
+    if (--t_hookBatch == 0) HooksFlush();
+}
+/* A mod reading memory or searching code sees the hooks placed before, as it did when each went in at once. */
+static int ApiMemoryRead(uintptr_t address, void* buffer, size_t size) { HooksFlush(); return SafeRead(address, buffer, size); }
+static uintptr_t ApiFindPatternLive(const char* module, const char* pattern) { HooksFlush(); return ApiFindPattern(module, pattern); }
 
 /* A relative jump at the target: its destination hooked with MinHook. */
 static int FarHookFollow(uintptr_t target, const uint8_t* code, void* detour, void** original, const char** how)

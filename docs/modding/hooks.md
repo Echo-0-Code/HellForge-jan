@@ -301,7 +301,8 @@ function's first bytes, and what was tried. HellForge hooks with MinHook. Where 
 
 A hook placed from `hellforge_mod_init` or from a game-thread callback goes live when that pass ends, together with
 the others placed in it. The set-up ends before the game goes on, and a callback's pass ends before the game's own
-update, so the hook is live by the time the game runs that code.
+update, so the hook is live by the time the game runs that code. A `read` or `find_pattern` puts any waiting hooks
+in first, so it sees them.
 
 ## Writing a detour
 
