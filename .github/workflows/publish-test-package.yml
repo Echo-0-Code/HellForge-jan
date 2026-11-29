@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46203186476"
-          TAG: "test-feaffd7"
-          TARGET: "feaffd738f8f0ffa6123a1c935fd25a8a8399969"
-          TITLE: "Test build feaffd7, Combined build: PR fixes + preview spawn fix 06e72ea (run 46203186476)"
+          RUN_ID: "46248276228"
+          TAG: "test-3d2250a"
+          TARGET: "3d2250a4069ede47617d11159492db93cac084be"
+          TITLE: "Test build 3d2250a, Loadout box crash fix: feaffd7 + extra box guards (run 46248276228)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
