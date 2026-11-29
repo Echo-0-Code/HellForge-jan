@@ -25,6 +25,8 @@
 
 /* HF_ON_ORDER (SDK 31): a player gave an order on the comms wheel, on every machine of the lobby. HellForge raises it
  * once an order, however it arrives (this machine's wheel, the game's own message, HellForge's). */
+#define HF_ON_ORDER 19 /* HfOrderEvent: a player gave Follow me or Hold position on the comms wheel (every machine); 18 until
+                          * upstream's HF_ON_ANIMATION took it */
 typedef struct HfOrderEvent
 {
     HfEventInfo info;

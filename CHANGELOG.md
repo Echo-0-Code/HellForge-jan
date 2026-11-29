@@ -138,6 +138,8 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **`HF_ON_ORDER` is event kind 19 (was 18).** Upstream's `HF_ON_ANIMATION` (#573) took 18. A mod built with an older
+  header that listens for orders needs a rebuild; until then it would get animation events instead.
 - **`load_package` takes Orbital Laser's package.** A mod that calls in or copies the Orbital Laser can load its assets
   when it is not in the player's loadout. Before, the package was refused as not in the catalogue.
 - **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
@@ -149,6 +151,21 @@ On `dev`, since 0.5.0-beta.
 - **11 UI element functions by name, to build your own UI.** `hf_fn_` now reaches the game's calls that set up a UI
   element or a text element and add it to a parent. Others set its position, size, pivot, anchor, opacity and layer,
   and lay it out ([SDK reference](docs/sdk-reference.md#functions)). They are for calling, not hooking (#570).
+
+### For mod makers
+
+- **Animation events and states by name.** `hf_fn_TriggerAnimationEvent` and `hf_fn_SetAnimationVariable` send an
+  entity's animation state machine an event or a variable, as the game's own code does, and both can be hooked.
+  `hf_global_AnimationManager` is the manager they use. Three more start one part of the way in or at a speed,
+  like the game's reloads. Seven unit calls reach a unit's state machine directly. They check for an event and send
+  one now, queued, or with a start and a speed. Others read each layer's state, switch a layer straight to a state,
+  or queue a variable ([SDK reference](docs/sdk-reference.md#functions)) (#572).
+- **First-person animations.** First person is a unit of its own with its own state machine, and
+  `hf_global_AvatarManager`'s `first_person_unit` names it, so the unit calls reach it. `hf_fn_AbilityAnimationEvent`
+  sends the Helldiver's reloads and draws to both views, and can be hooked (#572).
+- **Animation events as a game event.** `hf_on_animation` tells a mod each event the game sends an entity's animation
+  state machine: the entity, the event's name hash and whether it also goes to the other machines
+  ([Logic at run time](docs/modding/runtime.md#game-events)) (#573).
 
 ## 0.5.0-beta (2026-11-18)
 
