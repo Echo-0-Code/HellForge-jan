@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46287370181"
-          TAG: "test-b8563ea"
-          TARGET: "b8563ea53ac572d86efb562b3cc4ee5e37e26563"
-          TITLE: "Test build b8563ea, Hooks together + Armory hold all tabs + armour list fix (b8563ea) (run 46287370181)"
+          RUN_ID: "46288857504"
+          TAG: "test-a774978"
+          TARGET: "a77497861d4665e4b86d5775c474978e54078e2d"
+          TITLE: "Test build a774978, SDK 57 armour list filters and bands on b8563ea (run 46288857504)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
