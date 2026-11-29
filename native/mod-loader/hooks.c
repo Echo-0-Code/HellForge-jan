@@ -68,6 +68,26 @@ static size_t FarJump(uint8_t* at, uint64_t target)
 
 #define FAR_CODE 32 /* the bytes FarHook reads at its target */
 
+/* MinHook freezes every thread of the process for each enable, about 20 ms with the game's threads up; a start puts in
+ * some 200. Inside a batch (per thread: the mods' set-up, a watch pass, a game-thread update) the enables are queued
+ * and the batch's end applies them all under one freeze, so a hook goes live when the pass that placed it ends. */
+static _Thread_local int t_hookBatch;
+static volatile LONG g_hookQueued;
+static MH_STATUS HookEnable(void* target)
+{
+    if (t_hookBatch == 0) return MH_EnableHook(target);
+    MH_STATUS status = MH_QueueEnableHook(target);
+    if (status == MH_OK) InterlockedExchange(&g_hookQueued, 1); /* after the queue: the apply that clears it sees ours */
+    return status;
+}
+static void HooksBatchBegin(void) { t_hookBatch++; }
+static void HooksBatchEnd(void)
+{
+    if (--t_hookBatch > 0 || !InterlockedExchange(&g_hookQueued, 0)) return;
+    MH_STATUS status = MH_ApplyQueued();
+    if (status != MH_OK) Note("hooks: MinHook %d putting in the queued hooks", (int)status);
+}
+
 /* A relative jump at the target: its destination hooked with MinHook. */
 static int FarHookFollow(uintptr_t target, const uint8_t* code, void* detour, void** original, const char** how)
 {
@@ -76,7 +96,7 @@ static int FarHookFollow(uintptr_t target, const uint8_t* code, void* detour, vo
     uintptr_t next = target + (code[0] == 0xE9 ? 5 : 2) + (intptr_t)rel;
     MakeExecutable(next);
     MH_STATUS status = MH_CreateHook((void*)next, detour, original);
-    if (status == MH_OK) status = MH_EnableHook((void*)next);
+    if (status == MH_OK) status = HookEnable((void*)next);
     *how = status == MH_OK ? "a jump followed, its destination hooked" : "a jump followed, its destination not hookable either";
     return status == MH_OK ? 0 : 1;
 }
@@ -326,7 +346,7 @@ static int HookInstall(HookTarget* h, char* why, size_t whySize)
     if (g_hooksReady != 1) { snprintf(why, whySize, "MinHook did not start"); return 1; }
     MakeExecutable(h->target);
     MH_STATUS status = MH_CreateHook((void*)h->target, h->stubs, StubPointer(h->stubs + 16));
-    if (status == MH_OK) status = MH_EnableHook((void*)h->target);
+    if (status == MH_OK) status = HookEnable((void*)h->target);
     if (status == MH_OK) { h->savedSize = HOOK_SAVED; return 0; }
     if (status == MH_ERROR_MEMORY_ALLOC)
     {

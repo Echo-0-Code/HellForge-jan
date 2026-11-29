@@ -299,6 +299,10 @@ if (hellforge->hook(mod, target, (void*)Detour, (void**)&original) == 0) hellfor
 function's first bytes, and what was tried. HellForge hooks with MinHook. Where there is no memory near the function
 (code behind an overlay's stub, for one), it takes over the overlay's stub or uses a far jump, and says so.
 
+A hook placed from `hellforge_mod_init` or from a game-thread callback goes live when that pass ends, together with
+the others placed in it. The set-up ends before the game goes on, and a callback's pass ends before the game's own
+update, so the hook is live by the time the game runs that code.
+
 ## Writing a detour
 
 - Match the signature exactly. Windows x64 has one calling convention: the first four parameters in `rcx`, `rdx`,
