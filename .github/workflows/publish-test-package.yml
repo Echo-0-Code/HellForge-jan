@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46278993890"
-          TAG: "test-a0c4dd0"
-          TARGET: "a0c4dd034d9b48382e157a23320e81b1c1204703"
-          TITLE: "Test build a0c4dd0, Preview refit frames show the fitted box: 51535b8 + 6ccba8b (run 46278993890)"
+          RUN_ID: "46280260840"
+          TAG: "test-15be80b"
+          TARGET: "15be80bb5830473d08efd489bf3682ed0ee0b611"
+          TITLE: "Test build 15be80b, Armory hold + preview refit fix: 51535b8 + 6ccba8b + 6e65d1e (run 46280260840)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
