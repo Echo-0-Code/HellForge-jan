@@ -464,7 +464,7 @@ static void TickDetour(void* manager, float dt)
     TickTable* ticks = g_ticks;
     LONG count = ticks ? ticks->count : 0;
     for (LONG i = 0; i < count; i++) ticks->entries[i].callback(ticks->entries[i].mod, dt, ticks->entries[i].user);
-    HooksSetupEnd();
+    HooksUpdateEnd();
     g_tickOriginal(manager, dt);
 }
 

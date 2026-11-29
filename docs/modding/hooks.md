@@ -307,7 +307,7 @@ HellForge puts hooks in together, so they do not each stop the game's threads:
 - Any other hook in `game.dll` goes live within a second.
 - A hook outside `game.dll`, such as USER32 or dxgi, goes live at once.
 - The `original` pointer is set when the hook call returns, so a detour can chain at once.
-- A `read` or `find_pattern` puts any waiting hooks in first, so it sees them.
+- A `read` or `find_pattern` over a waiting hook's bytes puts the waiting hooks in first, so it sees them.
 
 ## Writing a detour
 

@@ -71,11 +71,14 @@ static size_t FarJump(uint8_t* at, uint64_t target)
 /* MinHook freezes every thread of the process for each enable, about 20 ms with the game's threads up; a start puts in
  * some 300, and a freeze holds MinHook's lock, which every MH_CreateHook waits for. Inside a batch (per thread: the
  * mods' set-up, a watch pass, a game-thread update) the hook is made at once (its original is set) and only the enable
- * is queued. The set-up's end and the game-thread update's end apply at once; the watch thread applies on a load event
- * or at most every HOOK_APPLY_MS. Hooks outside game.dll (USER32, dxgi...) go live at once: their callers check them. */
+ * is queued. The set-up's end, and a game-thread update that queued its own, apply at once; the watch thread applies
+ * on a load event or at most every HOOK_APPLY_MS. Hooks outside game.dll (USER32, dxgi...) go live at once. */
 #define HOOK_APPLY_MS 1000
-static _Thread_local int t_hookBatch;
-static volatile LONG g_hookQueued, g_hookQueuedCount;
+#define HOOK_QUEUE 512
+static _Thread_local int t_hookBatch, t_hookQueuedHere; /* t_hookQueuedHere: this thread queued since its batch began */
+static volatile LONG g_hookQueued, g_hookQueuedCount, g_hookNow;
+static uintptr_t g_hookQueuedAt[HOOK_QUEUE]; /* the queued targets, for HooksBeforeRead */
+static SRWLOCK g_hookQueueLock = SRWLOCK_INIT;
 static ULONGLONG g_hookAppliedAt;
 static int HookInGame(void* target)
 {
@@ -85,25 +88,52 @@ static int HookInGame(void* target)
 }
 static MH_STATUS HookEnable(void* target)
 {
-    if (t_hookBatch == 0 || !HookInGame(target)) return MH_EnableHook(target);
+    if (t_hookBatch == 0 || !HookInGame(target))
+    {
+        if (t_hookBatch) InterlockedIncrement(&g_hookNow); /* counted in the next apply's line */
+        return MH_EnableHook(target);
+    }
     MH_STATUS status = MH_QueueEnableHook(target);
-    if (status == MH_OK) InterlockedIncrement(&g_hookQueuedCount), InterlockedExchange(&g_hookQueued, 1); /* the flag last */
+    if (status != MH_OK) return status;
+    AcquireSRWLockExclusive(&g_hookQueueLock);
+    LONG n = g_hookQueuedCount;
+    if (n < HOOK_QUEUE) g_hookQueuedAt[n] = (uintptr_t)target;
+    g_hookQueuedCount = n + 1;
+    ReleaseSRWLockExclusive(&g_hookQueueLock);
+    t_hookQueuedHere = 1, InterlockedExchange(&g_hookQueued, 1); /* the flag last */
     return status;
 }
-static void HooksFlush(void)
+static void HooksFlush(const char* why)
 {
     if (!InterlockedExchange(&g_hookQueued, 0)) return;
-    LONG count = InterlockedExchange(&g_hookQueuedCount, 0);
+    AcquireSRWLockExclusive(&g_hookQueueLock);
+    LONG count = g_hookQueuedCount;
+    g_hookQueuedCount = 0;
+    ReleaseSRWLockExclusive(&g_hookQueueLock);
+    LONG now = InterlockedExchange(&g_hookNow, 0);
     LARGE_INTEGER from, to, rate;
     QueryPerformanceCounter(&from);
     MH_STATUS status = MH_ApplyQueued();
     QueryPerformanceCounter(&to), QueryPerformanceFrequency(&rate);
     g_hookAppliedAt = GetTickCount64();
-    Note("hooks: %ld put in together, the threads stopped %.1f ms%s", (long)count, (double)(to.QuadPart - from.QuadPart) * 1000.0 / (double)rate.QuadPart,
-        status == MH_OK ? "" : " (MinHook refused some)");
+    Note("hooks: %ld put in together (%s), the threads stopped %.1f ms; %ld outside game.dll went in at once since%s", (long)count, why,
+        (double)(to.QuadPart - from.QuadPart) * 1000.0 / (double)rate.QuadPart, (long)now, status == MH_OK ? "" : " (MinHook refused some)");
 }
-static void HooksBatchBegin(void) { t_hookBatch++; }
-static void HooksSetupEnd(void) { if (--t_hookBatch == 0) HooksFlush(); } /* also a game-thread update's end */
+/* 1 when a queued hook's patched bytes lie in [from, to): a read or search there must see them. A full list counts. */
+static int HookQueuedIn(uintptr_t from, uintptr_t to)
+{
+    int hit = 0;
+    AcquireSRWLockShared(&g_hookQueueLock);
+    LONG n = g_hookQueuedCount;
+    hit = n > HOOK_QUEUE;
+    for (LONG i = 0; i < n && i < HOOK_QUEUE && !hit; i++) hit = g_hookQueuedAt[i] + 32 > from && g_hookQueuedAt[i] < to;
+    ReleaseSRWLockShared(&g_hookQueueLock);
+    return hit;
+}
+static void HooksBatchBegin(void) { if (t_hookBatch++ == 0) t_hookQueuedHere = 0; }
+static void HooksSetupEnd(void) { if (--t_hookBatch == 0) HooksFlush("set-up end"); }
+/* A game-thread update's end: only its own hooks force an apply; the watch thread's wait for its timer. */
+static void HooksUpdateEnd(void) { if (--t_hookBatch == 0 && t_hookQueuedHere) HooksFlush("game-thread update"); }
 
 /* A relative jump at the target: its destination hooked with MinHook. */
 static int FarHookFollow(uintptr_t target, const uint8_t* code, void* detour, void** original, const char** how)
@@ -582,13 +612,26 @@ static void HooksPassEnd(void)
     for (int e = 0; e <= HF_EVENT_SESSION_END; e++) events += g_fired[e] != 0;
     int fired = events != eventsSeen; /* a load event this pass (game loaded, entities ready...): apply at once */
     eventsSeen = events;
-    if (--t_hookBatch == 0 && g_hookQueued && (fired || GetTickCount64() - g_hookAppliedAt >= HOOK_APPLY_MS)) HooksFlush();
+    if (--t_hookBatch == 0 && g_hookQueued && (fired || GetTickCount64() - g_hookAppliedAt >= HOOK_APPLY_MS)) HooksFlush(fired ? "load event" : "timer");
 }
 
-/* A mod reading memory or searching code sees the hooks placed before, as it did when each went in at once. */
-static void HooksBeforeRead(void) { HooksFlush(); }
-static int ApiMemoryRead(uintptr_t address, void* buffer, size_t size) { HooksBeforeRead(); return SafeRead(address, buffer, size); }
-static uintptr_t ApiFindPatternLive(const char* module, const char* pattern) { HooksBeforeRead(); return ApiFindPattern(module, pattern); }
+/* A mod reading memory or searching code sees the hooks placed before, as it did when each went in at once; only a
+ * read or a search over a queued hook's bytes applies the queue. */
+static int ApiMemoryRead(uintptr_t address, void* buffer, size_t size)
+{
+    if (g_hookQueued && HookQueuedIn(address, address + size)) HooksFlush("read of a queued hook");
+    return SafeRead(address, buffer, size);
+}
+static uintptr_t ApiFindPatternLive(const char* module, const char* pattern)
+{
+    uintptr_t found = ApiFindPattern(module, pattern);
+    if (!g_hookQueued) return found;
+    size_t size = 0;
+    uintptr_t base = ApiModuleBase(module, &size);
+    if (found ? !HookQueuedIn(found, found + 64) : !HookQueuedIn(base, base + size)) return found;
+    HooksFlush("find_pattern over a queued hook");
+    return ApiFindPattern(module, pattern);
+}
 
 /* Every hook of mod `mod` out of its chain (a live change takes the mod out: live_code.c). The number taken out. */
 static int HookRemoveMod(const HfMod* mod)
