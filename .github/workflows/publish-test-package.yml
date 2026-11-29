@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46320177975"
-          TAG: "test-2380a8b"
-          TARGET: "2380a8bb6f8bb4ff9f6a4434696368ce4b94ac1c"
-          TITLE: "Test build 2380a8b, Game-thread hooks handed to the watch thread, freezes logged (2380a8b) (run 46320177975)"
+          RUN_ID: "46323199002"
+          TAG: "test-2dcadd5"
+          TARGET: "2dcadd5a3b5935c20ed6efdfa24ec534110d575b"
+          TITLE: "Test build 2dcadd5, Hooks: no game-thread hand-off, non-game hooks at once, 1 s apply floor (run 46323199002)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
