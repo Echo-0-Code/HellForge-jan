@@ -224,7 +224,8 @@ public static unsafe class ModLoaderSmoke
             "hook_function takes a mapped name and refuses an unknown one and a call-only one: " + hook);
         expect(waitFor(() => log("mod-test.hook.log").Contains("hooked FakeNamed by name") && log("mod-test.hook2.log").Contains("hooked FakeNamed by name")),
             "Both hooks by name go in once the game is loaded");
-        expect(((delegate* unmanaged<int, int>)named)(5) == 210, "Both hooks by name run, each calling the next, then the original");
+        // A hook placed after the mods' set-up goes live within about 250 ms (docs/modding/hooks.md), not with its log line.
+        expect(waitFor(() => ((delegate* unmanaged<int, int>)named)(5) == 210), "Both hooks by name run, each calling the next, then the original");
         hook = log("mod-test.hook.log");
         expect(hook.Contains("function by name found"), "function finds a mapped function once the game is loaded");
         var loader = log("modloader.log");
