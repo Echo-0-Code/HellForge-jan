@@ -263,17 +263,17 @@ sealed partial class PlaySession(PlayOptions options)
 
     void Prepare(string profileDirectory)
     {
-        CheckPreconditions();
+        StartStepClock(); CheckPreconditions(); Step("preconditions");
         ThrowIfStopRequested();
-        FindNormalGame();
+        FindNormalGame(); Step("find normal game");
         result["normalGame"] = normal;
         profileName = Path.GetFileName(profileDirectory);
         if (!System.Text.RegularExpressions.Regex.IsMatch(profileName, "^[a-z0-9-]{1,32}$")) throw new SessionFailure("The profile folder name is not a valid profile name.");
         RecoverStandIns();
         ThrowIfStopRequested();
-        LearnAccountUnderWine();
+        LearnAccountUnderWine(); Step("stand-ins and account");
         ThrowIfStopRequested();
-        StageMods(profileDirectory);
+        StageMods(profileDirectory); Step("mods-stage (cli-output.txt has its steps)");
         ThrowIfStopRequested();
         if (OperatingSystem.IsLinux())
         {
@@ -292,8 +292,8 @@ sealed partial class PlaySession(PlayOptions options)
         // The player's mods are held read-only so nothing the game runs can change or plant a mod.
         try { modsHold = ModsHold.Take(install.Mods); }
         catch (IOException error) { throw new SessionFailure(error.Message); }
-        result["modsHeld"] = modsHold.Held;
-        HoldGameFiles();
+        result["modsHeld"] = modsHold.Held; Step("hold mods");
+        HoldGameFiles(); Step("hold game files");
         ThrowIfStopRequested();
         CheckGameLanguages();
         PrepareSessionData(profileDirectory);
@@ -444,8 +444,9 @@ sealed partial class PlaySession(PlayOptions options)
             result["sandboxCopiedIn"] = new JsonObject { ["files"] = copiedIn.Files, ["bytes"] = copiedIn.Bytes, ["skipped"] = copiedIn.Skipped };
             prepare = [.. prepare, "--user-data", SandboxUserData];
         }
+        Step("languages and shader cache");
         var prepared = Tools.ParseJson(HellForgeCli(prepare) ?? "")
-            ?? throw new SessionFailure("Session preparation failed; see cli-output.txt in this session's log folder.");
+            ?? throw new SessionFailure("Session preparation failed; see cli-output.txt in this session's log folder."); Step("prepare-session");
         result["hashedFiles"] = (int?)prepared["hashedFiles"] ?? 0;
         if (prepared["problems"] is JsonArray { Count: > 0 } problems)
         {
@@ -457,7 +458,7 @@ sealed partial class PlaySession(PlayOptions options)
         result["verifiedFiles"] = (prepared["gameFiles"] as JsonArray)?.Count ?? 0;
         result["appFilesHeld"] = HoldAppFiles();
         result["userData"] = prepared["profileData"]?.DeepClone();
-        result["userDataSeeded"] = prepared["profileSeeded"]?.DeepClone();
+        result["userDataSeeded"] = prepared["profileSeeded"]?.DeepClone(); Step("hold app files");
         result["gameExeSha256"] = Tools.Sha256(exe);
         result["gameDllSha256"] = Tools.Sha256(gameDll);
         if (normal != null)
@@ -468,6 +469,7 @@ sealed partial class PlaySession(PlayOptions options)
             catch (IOException) when (GameProcesses.MultiInstance) { result["installedExeHeldElsewhere"] = true; }
             result["installedDllSha256"] = Tools.Sha256(Path.Combine(normal, "data", "game", "game.dll"));
         }
+        Step("hash game files");
         profileDirectoryUsed = profileDirectory;
     }
 
@@ -750,23 +752,23 @@ sealed partial class PlaySession(PlayOptions options)
         var build = Tools.ReadJson(Path.Combine(Shims, "build.json"))!;
         result["sdkShims"] = options.Multiplayer;
         if (options.Multiplayer) SwapInShims(build);
-        ThrowIfStopRequested();
+        ThrowIfStopRequested(); Step("game guard and stand-ins");
         Ownership(Path.Combine(copy, "bin", CloudName), Path.Combine(run, "ownership.json"));
-        result["ownershipConfirmed"] = true;
+        result["ownershipConfirmed"] = true; Step("ownership");
         var realTarget = SwapInCloud(build);
         ThrowIfStopRequested();
         HoldInstalledGame();
         WriteAppIdHint();
         StartBackend(realTarget);
-        result["steamOnline"] = true;
+        result["steamOnline"] = true; Step("backend");
         ThrowIfStopRequested();
         var blockRules = SetUpNetworkBlock(out var linuxNamespace, out var wfpOnly);
-        ProveNetworkBlock(linuxNamespace, wfpOnly);
+        ProveNetworkBlock(linuxNamespace, wfpOnly); Step("network block");
         // Confirm genuine Steam sign-in and ownership with the game's rules active.
         Ownership(realTarget, Path.Combine(run, "ownership-with-firewall.json"));
-        result["steamOwnershipWithRules"] = true;
+        result["steamOwnershipWithRules"] = true; Step("ownership with rules");
         ThrowIfStopRequested();
-        var requestLog = PrepareProfileFolder();
+        var requestLog = PrepareProfileFolder(); Step("profile folder");
         if (linuxSandbox)
         {
             var started = StartSandboxDomain();
@@ -776,9 +778,9 @@ sealed partial class PlaySession(PlayOptions options)
             ObserveSandbox(started, requestLog, blockRules);
             return;
         }
-        LaunchGame();
+        LaunchGame(); Step("launch game");
         ThrowIfStopRequested();
-        var playFab = ApplyLaunchEdits();
+        var playFab = ApplyLaunchEdits(); Step("launch edits");
         ThrowIfStopRequested();
         // The local backend enables from the genuine sign-in; kept aligned each second below. With the local PlayFab
         // stand-in the sign-in completes on loopback, so this is left as it is.

@@ -385,16 +385,22 @@ try
             // The installation's mods: data mods are staged into the copy, and the plan and modlist digest are printed.
             var modInstall = new InstallLayout(Required("--install"));
             if (!modInstall.Exists) throw new InvalidDataException($"{modInstall.Root} is not a HellForge installation.");
+            var steps = new StepClock(Console.Error.WriteLine);
             // Staged links written over since the last session first (ModStaging.CheckLinks): what HellForge keeps of them is
             // made again as the mods load; they are not problems of this session's mods, which all load. Then the mods
             // HellForge ships (the in-game editor) are put in place, or updated.
             foreach (var line in ModStaging.CheckLinks(modInstall)) Console.Error.WriteLine(line); // the Mods page shows a mod's (Notices)
+            steps.Mark("mods-stage check links");
             var bundledProblems = BundledMods.Sync(modInstall, Console.Error.WriteLine);
+            steps.Mark("mods-stage bundled mods");
             // a .rar or .7z dropped into mods/ is added as a folder first (ModInstaller.TakeDropped)
             bundledProblems.AddRange(ModInstaller.TakeDropped(modInstall));
             // a mod that ships a recipe for its game patch files has them rebuilt from this PC's game first (ModAssets)
+            steps.Mark("mods-stage dropped archives");
             var assetProblems = ModAssets.PrepareAll(modInstall, Console.Error.WriteLine);
+            steps.Mark("mods-stage mod assets");
             var (mods, modProblems) = ModCatalog.Load(Path.Combine(modInstall.Root, "mods"));
+            steps.Mark("mods-stage catalogue");
             modProblems.InsertRange(0, bundledProblems);
             var loadOrder = ModCatalog.LoadOrder(ModCatalog.Active(mods)); // bottom of the Mods page first
             // --sync: the session after a mod sync plays the host's gameplay mods (ModSyncSession); if they are not all here
@@ -436,16 +442,19 @@ try
             loadOrder = premium.Loaded;
             modProblems.AddRange(premium.Problems);
             if (options.TryGetValue("--premium-locked", out var lockedFile)) PremiumMods.WriteLocked(lockedFile, premium.Locked);
+            steps.Mark("mods-stage sync and premium");
             // Mods with a data spec get their data built from the copy's game data first (once per game data and spec);
             // a mod whose data cannot be built is not loaded.
             var (active, dataProblems) = ModDataCache.Prepare(modInstall, loadOrder, Console.Error.WriteLine);
             modProblems.AddRange(dataProblems);
+            steps.Mark("mods-stage data cache");
             // Source mods are built (or their cached build reused) for this session; one that does not compile stays off.
             var progressFile = options.GetValueOrDefault("--progress");
             var (built, buildProblems) = ModBuilds.Prepare(modInstall, ModSdk.Find(modInstall.Root), active, SupportedBuild.Current.BuildId, Console.Error.WriteLine,
                 progress: p => WriteProgress(progressFile, p));
             active = built;
             modProblems.AddRange(buildProblems);
+            steps.Mark("mods-stage builds");
             // Warbonds the loaded mods add (ModWarbonds: hellforge-warbonds.json), checked and written for the backend
             // (--mod-warbonds, which the session passes on); one with a mistake is left out and the session says why.
             List<ModWarbonds.Warbond> modWarbonds = [];
@@ -471,6 +480,7 @@ try
             }
             // Super Credits are dressed as Forge Credits (ForgeCredits): the pickup's textures and the currency icon. Art that
             // cannot be built stays as it is; the session goes on.
+            steps.Mark("mods-stage warbonds and locks");
             string? forgeCredits = null;
             try
             {
@@ -491,7 +501,9 @@ try
             {
                 modProblems.Add("Mod warbond art: the game's placeholder this session (" + error.Message + ").");
             }
+            steps.Mark("mods-stage forge credits and warbond art");
             var staged = ModStaging.Stage(modInstall, active, [.. new[] { forgeCredits, warbondLocks, warbondArt }.OfType<string>()]);
+            steps.Mark("mods-stage stage files");
             // Code, stats and legacy component mods all need the in-process loader plan.
             var code = active.Where(m => m.NeedsLoader).ToList();
             if (options.TryGetValue("--plan", out var planPath))
@@ -500,11 +512,14 @@ try
                     modInstall.BackendPort));
             // The gameplay mods with their content hashes, for the backend (mod sync: joiners whose mods differ get it), and
             // the digest's mods one by one (ModlistDiff's wire form), so a refused co-op join can say which differ.
+            steps.Mark("mods-stage loader plan");
             var modSet = ModSet.Of(active);
             if (options.TryGetValue("--modset", out var modSetPath)) modSet.Write(modSetPath);
+            steps.Mark("mods-stage mod set");
             // --session-mods: the mods the session runs, so its backend can change them live (LiveModPlan)
             if (options.TryGetValue("--session-mods", out var sessionModsPath)) SessionMods.Of(loadOrder, active, syncedWith ?? "").Write(sessionModsPath);
             var (digest, compared) = (modSet.Digest, modSet.Fingerprints());
+            steps.Mark("mods-stage session mods and digest");
             result = new
             {
                 mods = active.Select(m => new { m.Id, m.Name, m.Version, m.Gameplay, native = m.HasNative, code = m.CodeDll, source = m.HasSource, dataFiles = m.DataFiles.Count, dataSpec = m.HasDataSpec }),
