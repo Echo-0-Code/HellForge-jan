@@ -159,7 +159,7 @@ const char* apc_pressure_text(int reason);
 
 /* apc_policy.c: the lease policy */
 #define APC_LEARNED 192
-#define APC_LEASE_LIMIT 256 /* jan.1: 128 -> 256, as the leases now last the whole ship visit */
+#define APC_LEASE_LIMIT 512 /* jan.2: a full Armory visit asks for about 464 packages with attachments; 256 evicted the first tabs */
 typedef struct ApcLease { uint64_t id; uint64_t owner[2]; double used; } ApcLease;
 typedef struct ApcPolicy
 {

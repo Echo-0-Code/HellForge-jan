@@ -1033,12 +1033,12 @@ static void IndependentReferencesStay(void)
     CHECK_EQ(LeaseRowCount(), 1);
 }
 
-/* A table with 1008 rows refuses a new package (no release obligation follows); an unbalanced call is an error. */
+/* A table with 640 rows refuses a new package (no release obligation follows); an unbalanced call is an error. */
 static void LeaseTableBounds(void)
 {
     BuildWorld();
     ForgetProfile();
-    for (int i = 0; i < 1008; i++) LeasePut(i, 0x5000000000000000ull + (uint64_t)i, 1);
+    for (int i = 0; i < 640; i++) LeasePut(i, 0x5000000000000000ull + (uint64_t)i, 1);
     Boot();
     Frames(12);
     Top(5, 1);
@@ -1047,7 +1047,7 @@ static void LeaseTableBounds(void)
     Top(3, 1);
     Frames(6);
     CHECK_EQ(e.releases, 0);
-    CHECK_EQ(LeaseRowCount(), 1008);
+    CHECK_EQ(LeaseRowCount(), 640);
     /* An acquire that does not balance is an error (logged). The failed step leaves the last step's "settled", so while
      * nothing changes the next steps replay it and do not try again: the Lua's assignment after its tick is skipped the
      * same way. */

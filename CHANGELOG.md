@@ -12,7 +12,7 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
-- **The Armory stops reloading items you already looked at.** The new `armory-hold` performance fix keeps the preview's item packages loaded for the ship visit ([performance fixes](docs/performance.md#armory-hold)). The bundled Vanilla Plus Megapack's Armory Preview Cache keeps its leases between Armory visits on the ship, holds up to 256, and now leases mod items too.
+- **The Armory stops reloading items you already looked at.** The new `armory-hold` performance fix keeps the preview's item packages loaded for the ship visit ([performance fixes](docs/performance.md#armory-hold)). The bundled Vanilla Plus Megapack's Armory Preview Cache keeps its leases between Armory visits on the ship, holds up to 512 while leaving room in the reference map for a mission, and now leases mod items too.
 - **Gun turrets and spin-up for fliers' fixed guns, and a flier's thrust (SDK 56).** `HfFixedGunDef.spool` gives a
   rotary gun its spin-up. `aim` `HF_GUN_AIM_VIEW` makes it a chin turret that follows the firing seat's camera within
   an arc, a joiner's included. `mover_state` gives a flier's `thrust` and `vertical_speed`, so a mod can animate rotors
