@@ -20,12 +20,15 @@
 #define LB_BOX_TYPE 0x3000u
 #define LB_BOX_ID 0x3004u
 #define LB_BOX_TRANSFORM 0x1158u
+#define LB_BOX_IMAGE 0x1268u     /* the transform's preview image element; +0xF8 its Gui */
 #define LB_BOX_CELL 0x1918u
 #define LB_BOX_ITEM 0x19D0u       /* the item art widget's item (+0x9C0 + 0x1010), shown item, kind */
 #define LB_KIND 3u                /* drawn as a secondary weapon's box: the art and its framing */
 #define LB_UI_ID 0x58EFE12Eu
 #define LB_MOUSE 0x347CF18u       /* +0xE1AD4: 1 while the menus follow the mouse */
 #define LB_MENU 0x347CE38u        /* +0x60 the Armory screen, +0x5F0 the cursor */
+#define LB_STATE 0x347CE28u       /* +0x4294: 5 while the Armory runs its box loop */
+#define LB_SCREEN_PAGE 0x30u      /* the Armory screen's page: 0..1 the overview pages */
 #define LB_SOUND_MOVE 0xA03A5EDFu
 #define LB_RENDERER 0x347CD80u    /* the preview renderer: 6 slots of 0x718 (state +0x728), cell marks +0x2AB0 */
 #define LB_SLOTS 6u
@@ -97,6 +100,7 @@ static int g_lbState;           /* 0 not installed, 1 hooked, -1 off (modloader.
 static uintptr_t g_lbO;         /* the overview our boxes were built into, 0 none yet */
 static int g_lbSel = -1;        /* our selected box, -1 none */
 static int g_lbShown;           /* our boxes are set up on a WEAPONRY overview now */
+static int g_lbParked;          /* let go when the Armory closed; set up again when it runs */
 static uint32_t g_lbSlot = LB_NONE; /* our preview renderer slot while they show */
 static LbConstructFn g_lbConstruct;
 static LbOFn g_lbSetup;
@@ -140,7 +144,7 @@ static void LbBuild(uintptr_t o)
         LB_CALL(LbLinkFn, 0x144C5C0u)(parent, box);
         LB_CALL(LbOFn, 0x144C2C0u)(parent);
     }
-    g_lbO = o, g_lbSel = -1, g_lbShown = 0;
+    g_lbO = o, g_lbSel = -1, g_lbShown = 0, g_lbParked = 0;
     Note("loadout boxes: %u built after the overview's 3", g_lbCount);
 }
 
@@ -320,24 +324,8 @@ static void LbConstructDetour(uintptr_t o, uint64_t position, uint64_t anchor, u
 static void LbSetupDetour(uintptr_t o)
 {
     g_lbSetup(o);
+    if (o == g_lbO) g_lbParked = 0;
     if (g_lbCount) LbSetUp(o);
-}
-
-/* The game's per-frame box loop, for ours, and the mouse over them (the game tests only its frame's area). */
-static void LbUpdateDetour(uintptr_t screen, float dt)
-{
-    g_lbUpdate(screen, dt);
-    uintptr_t o = screen + LB_SCREEN_O, menu = 0;
-    if (o != g_lbO) /* the screen was built before HellForge's hooks were placed */
-    {
-        LbBuild(o);
-        if (!*(const uint8_t*)(o + LB_O_HIDDEN)) LbSetUp(o);
-    }
-    if (!g_lbShown || o != g_lbO || *(const uint8_t*)(o + LB_O_HIDDEN)) return;
-    for (uint32_t k = 0; k < g_lbCount; k++) LB_CALL(LbFrameFn, 0x18DC5D0u)(LbBoxAt(k) + LB_BOX_TRANSFORM, dt);
-    if (!LbMouse() || !EvpPtr(g_game + LB_MENU, &menu) || !menu) return;
-    int k = LbHit(menu + 0x5F0u);
-    if (k >= 0) LbPick(o, k, 1);
 }
 
 /* Moves and confirm while the game's box is selected: right from THROWABLE, or a click on one of ours. */
@@ -371,12 +359,9 @@ static void LbSelectDetour(uintptr_t o, uint32_t index, uint8_t sound)
     if (index != 0xFFFFFFFFu && o == g_lbO && g_lbSel >= 0) LbPick(o, -1, 0);
 }
 
-/* Hidden, the overview gives its preview slot back, and ours goes back too. */
-static void LbHideDetour(uintptr_t o, uint8_t hide)
+/* Our boxes' transforms let go of their cells and our preview slot given back, as the game does with its own. */
+static void LbRelease(void)
 {
-    uint8_t was = *(const uint8_t*)(o + LB_O_HIDDEN);
-    g_lbHide(o, hide);
-    if (!hide || was || o != g_lbO || !g_lbShown) return;
     for (uint32_t k = 0; k < g_lbCount; k++)
     {
         uintptr_t box = LbBoxAt(k);
@@ -385,6 +370,55 @@ static void LbHideDetour(uintptr_t o, uint8_t hide)
     }
     LbFreeSlot();
     g_lbShown = 0;
+}
+
+/* The game's own guards on its box loop: the Armory running (state 5) on an overview page (0..1). */
+static int LbArmoryOpen(uintptr_t screen, int* armory)
+{
+    uintptr_t state = 0;
+    *armory = EvpPtr(g_game + LB_STATE, &state) && state && *(const uint32_t*)(state + 0x4294u) == 5;
+    return *armory && *(const uint32_t*)(screen + LB_SCREEN_PAGE) <= 1;
+}
+
+/* Outside the Armory our boxes let go (as on hide) and are set up again when it runs; the image goes nowhere
+   without a Gui. */
+static int LbMayFrame(uintptr_t screen, uintptr_t o)
+{
+    int armory = 0, open = LbArmoryOpen(screen, &armory);
+    if (!armory && g_lbShown && o == g_lbO) LbRelease(), g_lbParked = 1;
+    if (open && g_lbParked && o == g_lbO && !*(const uint8_t*)(o + LB_O_HIDDEN)) g_lbParked = 0, LbSetUp(o);
+    return open;
+}
+
+/* The game's per-frame box loop, for ours, and the mouse over them (the game tests only its frame's area). */
+static void LbUpdateDetour(uintptr_t screen, float dt)
+{
+    g_lbUpdate(screen, dt);
+    uintptr_t o = screen + LB_SCREEN_O, menu = 0;
+    if (o != g_lbO) /* the screen was built before HellForge's hooks were placed */
+    {
+        LbBuild(o);
+        if (!*(const uint8_t*)(o + LB_O_HIDDEN)) LbSetUp(o);
+    }
+    if (!LbMayFrame(screen, o) || !g_lbShown || o != g_lbO || *(const uint8_t*)(o + LB_O_HIDDEN)) return;
+    for (uint32_t k = 0; k < g_lbCount; k++)
+    {
+        uintptr_t box = LbBoxAt(k);
+        if (*(const uintptr_t*)(box + LB_BOX_IMAGE + 0xF8u)) LB_CALL(LbFrameFn, 0x18DC5D0u)(box + LB_BOX_TRANSFORM, dt);
+    }
+    if (!LbMouse() || !EvpPtr(g_game + LB_MENU, &menu) || !menu) return;
+    int k = LbHit(menu + 0x5F0u);
+    if (k >= 0) LbPick(o, k, 1);
+}
+
+/* Hidden, the overview gives its preview slot back, and ours goes back too. */
+static void LbHideDetour(uintptr_t o, uint8_t hide)
+{
+    uint8_t was = *(const uint8_t*)(o + LB_O_HIDDEN);
+    g_lbHide(o, hide);
+    if (hide && o == g_lbO) g_lbParked = 0;
+    if (!hide || was || o != g_lbO || !g_lbShown) return;
+    LbRelease();
 }
 
 /* The highlight animates a box from 326 to 500 wide and back; set_loadout_layout's widths take their place. */

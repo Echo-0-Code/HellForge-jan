@@ -57,6 +57,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A crash after the Armory with an extra loadout box.** A box such as Melee Slot's MELEE now updates only while
+  the Armory shows its overview. Outside it the box lets go of its preview, and it is set up again on return.
 - **Search on the Armory's mod pages, and stratagems by designation.** A list filter now also works on the pages mods
   add under SKINS, and stratagem rows are named as the game labels them, so `MG-43` finds the Machine Gun. A preview's
   fit survives a click on a paint in CUSTOMIZE. A helicopter's rotors no longer strike the craft that drops it, and a
