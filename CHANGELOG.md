@@ -34,6 +34,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Mods can add more vehicles.** The game's five vehicle tables (80, Vehicle, VehicleMotion, VehicleElectrics and
+  279) grow like the weapon and stratagem tables, so a tenth vehicle copy is no longer refused as "component 80's table
+  is full" (#NNN).
+
 - **The editor no longer says NEXT BOOT for changes the game already took.** An attachment's or default magazine's
   stats and a status multiplier change when you apply them. A weapon takes them when it is next built. Their pages
   still said NEXT BOOT, while the CHANGES list said EDITED. A stratagem's unlimited mission uses now read "next
