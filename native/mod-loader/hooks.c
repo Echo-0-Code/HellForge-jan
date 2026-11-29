@@ -69,10 +69,13 @@ static size_t FarJump(uint8_t* at, uint64_t target)
 #define FAR_CODE 32 /* the bytes FarHook reads at its target */
 
 /* MinHook freezes every thread of the process for each enable, about 20 ms with the game's threads up; a start puts in
- * some 200. Inside a batch (per thread: the mods' set-up, a watch pass, a game-thread update) the enables are queued
- * and the batch's end applies them all under one freeze, so a hook goes live when the pass that placed it ends. */
+ * some 300, and a freeze holds MinHook's lock, which every MH_CreateHook waits for. Inside a batch (per thread: the
+ * mods' set-up, a watch pass, a game-thread update) the enables are queued. The set-up's end applies them at once; the
+ * watch thread applies the rest at most every HOOK_APPLY_MS, so the game thread never freezes the process itself. */
+#define HOOK_APPLY_MS 250
 static _Thread_local int t_hookBatch;
 static volatile LONG g_hookQueued;
+static ULONGLONG g_hookAppliedAt;
 static MH_STATUS HookEnable(void* target)
 {
     if (t_hookBatch == 0) return MH_EnableHook(target);
@@ -83,13 +86,16 @@ static MH_STATUS HookEnable(void* target)
 static void HooksFlush(void)
 {
     if (!InterlockedExchange(&g_hookQueued, 0)) return;
+    g_hookAppliedAt = GetTickCount64();
     MH_STATUS status = MH_ApplyQueued();
     if (status != MH_OK) Note("hooks: MinHook %d putting in the queued hooks", (int)status);
 }
 static void HooksBatchBegin(void) { t_hookBatch++; }
-static void HooksBatchEnd(void)
+static void HooksBatchEnd(void) { t_hookBatch--; } /* a game-thread update: the watch thread applies its hooks */
+static void HooksSetupEnd(void) { if (--t_hookBatch == 0) HooksFlush(); }
+static void HooksPassEnd(void) /* the watch thread's pass: one freeze for whatever queued in the last HOOK_APPLY_MS */
 {
-    if (--t_hookBatch == 0) HooksFlush();
+    if (--t_hookBatch == 0 && g_hookQueued && GetTickCount64() - g_hookAppliedAt >= HOOK_APPLY_MS) HooksFlush();
 }
 /* A mod reading memory or searching code sees the hooks placed before, as it did when each went in at once. */
 static int ApiMemoryRead(uintptr_t address, void* buffer, size_t size) { HooksFlush(); return SafeRead(address, buffer, size); }

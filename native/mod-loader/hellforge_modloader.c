@@ -926,7 +926,7 @@ static DWORD WINAPI Watch(void* parameter)
         ULONGLONG elapsed = GetTickCount64() - started;
         WatchRegion(elapsed);
         WatchWaiting();
-        WatchRunning(), HooksBatchEnd();
+        WatchRunning(), HooksPassEnd();
         WatchPause(elapsed < 180000 ? 5 : 250); /* ends early when the session runner stops the session */
     }
     return 0;
@@ -1187,7 +1187,7 @@ __declspec(dllexport) int hellforge_loader_start(const wchar_t* plan)
     if (g_modCount > 1) Note("code mods are set up in the order of their ids (the same on every machine); their edits apply in load order");
     g_modsSettingUp = 1, HooksBatchBegin(); /* hooks.c: the mods' hooks go live together, after the last set-up */
     for (int k = 0; k < g_modCount; k++) SetupMod(&g_mods[setupOrder[k]]);
-    HooksBatchEnd(), DataPaintsAdd(), g_modsSettingUp = 0; /* data_paints.c: the data mods' paints, then no mod is setting up */
+    HooksSetupEnd(), DataPaintsAdd(), g_modsSettingUp = 0; /* data_paints.c: the data mods' paints, then no mod is setting up */
     StatsResolveAll(); /* stats.c: the plan's names of mods' content, now that the mods added it */
     FinishSetupEdits(); /* fields.c: the edits queued while the mods set up, reported and applied in load order */
     CoopDiagStart(); /* coop_diag.c: before the event sources install (they hook the kinds someone listens to) */

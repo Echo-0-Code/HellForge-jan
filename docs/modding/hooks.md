@@ -299,10 +299,11 @@ if (hellforge->hook(mod, target, (void*)Detour, (void**)&original) == 0) hellfor
 function's first bytes, and what was tried. HellForge hooks with MinHook. Where there is no memory near the function
 (code behind an overlay's stub, for one), it takes over the overlay's stub or uses a far jump, and says so.
 
-A hook placed from `hellforge_mod_init` or from a game-thread callback goes live when that pass ends, together with
-the others placed in it. The set-up ends before the game goes on, and a callback's pass ends before the game's own
-update, so the hook is live by the time the game runs that code. A `read` or `find_pattern` puts any waiting hooks
-in first, so it sees them.
+HellForge puts hooks in together, so they do not each stop the game's threads:
+
+- A hook placed from `hellforge_mod_init` goes live when the last mod's set-up ends, before the game goes on.
+- A hook placed from an event or a game-thread callback goes live within about a quarter of a second.
+- A `read` or `find_pattern` puts any waiting hooks in first, so it sees them.
 
 ## Writing a detour
 

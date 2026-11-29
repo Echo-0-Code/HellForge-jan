@@ -441,7 +441,7 @@ static void CopyUnitNamesTick(void); /* copy_units.c: copies found by their id (
 static void TickDetour(void* manager, float dt)
 {
     InterlockedExchange64(&g_tickLast, (LONG64)GetTickCount64());
-    HooksBatchBegin(); /* hooks placed by this update's callbacks: live before the game's update runs */
+    HooksBatchBegin(); /* hooks placed by this update's callbacks: queued, the watch thread puts them in */
     EventsTick();
     ModPackagesTick();
     PackagesRequest();
