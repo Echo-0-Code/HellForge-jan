@@ -302,7 +302,9 @@ function's first bytes, and what was tried. HellForge hooks with MinHook. Where 
 HellForge puts hooks in together, so they do not each stop the game's threads:
 
 - A hook placed from `hellforge_mod_init` goes live when the last mod's set-up ends, before the game goes on.
-- A hook placed from an event or a game-thread callback goes live within about a quarter of a second.
+- A hook placed from an event handler goes live when the handlers of that event are done.
+- A hook placed from a game-thread callback goes live within about a quarter of a second, put in from HellForge's own
+  thread so the game thread never waits.
 - A `read` or `find_pattern` puts any waiting hooks in first, so it sees them.
 
 ## Writing a detour

@@ -143,7 +143,7 @@ public static unsafe class ModLoaderSmoke
         Expect(Log("modloader.log").Contains("test.missing: not loaded (the DLL could not be loaded: Windows error 126: "), "A DLL that does not load gives its error");
         Expect(CloudSmoke.OpensDated(Path.Combine(root, "modloader.log")), "modloader.log opens with its dated line");
         Expect(CloudSmoke.OpensDated(Path.Combine(root, "mod-test.hook.log")), "A mod's log opens with its dated line");
-        Expect(target(5) == 2016, "Both detours run, each calling the next, then the original");
+        Expect(WaitFor(() => target(5) == 2016), "Both detours run, each calling the next, then the original"); // live at the pass's end
         ExpectByName(Log, WaitFor, named, Expect);
         Expect(WaitFor(() => Marshal.ReadInt32(record) == 10000 && Marshal.ReadInt32(record + 4) == 10000 && Marshal.ReadInt32(record + 8) == 5000),
             "The Machine Gun mod fills the backpack's deposit record once the entity data is ready");

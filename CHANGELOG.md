@@ -46,8 +46,9 @@ On `dev`, since 0.5.0-beta.
 ### Changed
 
 - **Faster start: hooks go in together.** HellForge queues the hooks placed after the mods' set-up and puts them in at
-  most four times a second, under one thread freeze each, from its own thread. Each hook used to freeze every thread,
-  about 5 s of each start, and the game's main thread waited for those freezes.
+  most four times a second, under one thread freeze each, from its own thread. A load event's hooks go in once its
+  handlers are done. Hooks asked for on the game thread are handed to that thread whole, so the game thread never waits for a
+  freeze. Each hook used to freeze every thread, about 5 s of each start. `modloader.log` times every freeze.
 - **Each session logs how long its start-up steps take.** `timings.txt` in the session's log folder has HellForge's
   steps up to the game's launch; `cli-output.txt` has the mod staging steps' lines (`timing:`).
 - **Sessions start about 17 s sooner.** The in-game editor's catalogue is built only when HellForge changed or its

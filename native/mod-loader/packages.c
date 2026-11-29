@@ -441,7 +441,7 @@ static void CopyUnitNamesTick(void); /* copy_units.c: copies found by their id (
 static void TickDetour(void* manager, float dt)
 {
     InterlockedExchange64(&g_tickLast, (LONG64)GetTickCount64());
-    HooksBatchBegin(); /* hooks placed by this update's callbacks: queued, the watch thread puts them in */
+    HooksDeferBegin(); /* hooks.c: hooks placed by this update's callbacks wait for the watch thread */
     EventsTick();
     ModPackagesTick();
     PackagesRequest();
@@ -464,7 +464,7 @@ static void TickDetour(void* manager, float dt)
     TickTable* ticks = g_ticks;
     LONG count = ticks ? ticks->count : 0;
     for (LONG i = 0; i < count; i++) ticks->entries[i].callback(ticks->entries[i].mod, dt, ticks->entries[i].user);
-    HooksBatchEnd();
+    HooksDeferEnd();
     g_tickOriginal(manager, dt);
 }
 
