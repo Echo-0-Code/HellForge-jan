@@ -70,16 +70,22 @@ static size_t FarJump(uint8_t* at, uint64_t target)
 
 /* MinHook freezes every thread of the process for each enable, about 20 ms with the game's threads up; a start puts in
  * some 300, and a freeze holds MinHook's lock, which every MH_CreateHook waits for. Inside a batch (per thread: the
- * mods' set-up, a watch pass) the enables are queued. The set-up's end applies them at once; the watch thread applies
- * the rest at most every HOOK_APPLY_MS. A game-thread update hands its hooks whole to the watch thread (HookDefer), so
- * the game thread never takes MinHook's lock. */
-#define HOOK_APPLY_MS 250
-static _Thread_local int t_hookBatch, t_hookDefer;
+ * mods' set-up, a watch pass, a game-thread update) the hook is made at once (its original is set) and only the enable
+ * is queued. The set-up's end and the game-thread update's end apply at once; the watch thread applies on a load event
+ * or at most every HOOK_APPLY_MS. Hooks outside game.dll (USER32, dxgi...) go live at once: their callers check them. */
+#define HOOK_APPLY_MS 1000
+static _Thread_local int t_hookBatch;
 static volatile LONG g_hookQueued, g_hookQueuedCount;
 static ULONGLONG g_hookAppliedAt;
+static int HookInGame(void* target)
+{
+    size_t size = 0;
+    uintptr_t game = ApiModuleBase("game.dll", &size), at = (uintptr_t)target;
+    return game != 0 && at >= game && at < game + size;
+}
 static MH_STATUS HookEnable(void* target)
 {
-    if (t_hookBatch == 0) return MH_EnableHook(target);
+    if (t_hookBatch == 0 || !HookInGame(target)) return MH_EnableHook(target);
     MH_STATUS status = MH_QueueEnableHook(target);
     if (status == MH_OK) InterlockedIncrement(&g_hookQueuedCount), InterlockedExchange(&g_hookQueued, 1); /* the flag last */
     return status;
@@ -97,9 +103,7 @@ static void HooksFlush(void)
         status == MH_OK ? "" : " (MinHook refused some)");
 }
 static void HooksBatchBegin(void) { t_hookBatch++; }
-static void HooksSetupEnd(void) { if (--t_hookBatch == 0) HooksFlush(); }
-static void HooksDeferBegin(void) { t_hookBatch++, t_hookDefer++; } /* a game-thread update */
-static void HooksDeferEnd(void) { t_hookBatch--, t_hookDefer--; }
+static void HooksSetupEnd(void) { if (--t_hookBatch == 0) HooksFlush(); } /* also a game-thread update's end */
 
 /* A relative jump at the target: its destination hooked with MinHook. */
 static int FarHookFollow(uintptr_t target, const uint8_t* code, void* detour, void** original, const char** how)
@@ -494,7 +498,7 @@ static void HookNoteHooked(HfMod* mod, const HookLink* link, const char* where, 
 }
 
 /* Adds `detour` to the chain of `target` for `mod` (NULL: HellForge's own, `what` naming it), on this thread. 0 when it is in. */
-static int HookAddNow(HfMod* mod, const char* what, uintptr_t target, void* detour, void** original, int32_t priority)
+static int HookAdd(HfMod* mod, const char* what, uintptr_t target, void* detour, void** original, int32_t priority)
 {
     char where[128];
     HookWhere(target, where, sizeof where);
@@ -570,67 +574,7 @@ static void HookUnlink(HookTarget* h, int at)
 }
 
 
-/* Hooks a game-thread update asked for, waiting for the watch thread: taken under g_hookPendingLock only, which no
- * freeze holds. */
-#define HOOK_PENDING 256
-typedef struct HookPending { HfMod* mod; char what[80]; uintptr_t target; void* detour; void** original; int32_t priority; } HookPending;
-static HookPending g_hookPending[HOOK_PENDING];
-static volatile LONG g_hookPendingCount;
-static SRWLOCK g_hookPendingLock = SRWLOCK_INIT;
-
-/* 1 when the hook waits for the watch thread (its log lines follow there); 0 when the list is full. */
-static int HookDefer(HfMod* mod, const char* what, uintptr_t target, void* detour, void** original, int32_t priority)
-{
-    AcquireSRWLockExclusive(&g_hookPendingLock);
-    int room = g_hookPendingCount < HOOK_PENDING;
-    if (room)
-    {
-        HookPending* p = &g_hookPending[g_hookPendingCount];
-        p->mod = mod, p->target = target, p->detour = detour, p->original = original, p->priority = priority;
-        snprintf(p->what, sizeof p->what, "%s", what ? what : "loader");
-        InterlockedIncrement(&g_hookPendingCount);
-    }
-    ReleaseSRWLockExclusive(&g_hookPendingLock);
-    return room;
-}
-
-/* The waiting hooks put in on this thread (queued, in a batch). */
-static void HooksTakePending(void)
-{
-    static HookPending taken[HOOK_PENDING];
-    static SRWLOCK takeLock = SRWLOCK_INIT; /* one taker at a time: `taken` is shared */
-    if (g_hookPendingCount == 0) return;
-    AcquireSRWLockExclusive(&takeLock);
-    AcquireSRWLockExclusive(&g_hookPendingLock);
-    LONG count = g_hookPendingCount;
-    memcpy(taken, g_hookPending, sizeof taken[0] * (size_t)count);
-    g_hookPendingCount = 0;
-    ReleaseSRWLockExclusive(&g_hookPendingLock);
-    for (LONG i = 0; i < count; i++)
-        HookAddNow(taken[i].mod, taken[i].mod ? NULL : taken[i].what, taken[i].target, taken[i].detour, taken[i].original, taken[i].priority);
-    ReleaseSRWLockExclusive(&takeLock);
-}
-
-/* Waiting hooks of `mod` (all, or the one of target; NULL mod: HellForge's with that detour) dropped. How many. */
-static int HookDropPending(const HfMod* mod, uintptr_t target, void* detour, int all)
-{
-    int dropped = 0;
-    AcquireSRWLockExclusive(&g_hookPendingLock);
-    for (LONG i = g_hookPendingCount - 1; i >= 0; i--)
-    {
-        const HookPending* p = &g_hookPending[i];
-        int match = p->mod == mod && (all || (p->target == target && (mod != NULL || p->detour == detour)));
-        if (!match) continue;
-        memmove(&g_hookPending[i], &g_hookPending[i + 1], sizeof g_hookPending[0] * (size_t)(g_hookPendingCount - i - 1));
-        InterlockedDecrement(&g_hookPendingCount);
-        dropped++;
-    }
-    ReleaseSRWLockExclusive(&g_hookPendingLock);
-    return dropped;
-}
-
-/* The watch thread's pass: the waiting hooks put in, and one freeze for whatever queued in the last HOOK_APPLY_MS or
- * since an event the pass fired. */
+/* The watch thread's pass: one freeze for whatever queued in the last HOOK_APPLY_MS or since an event the pass fired. */
 static void HooksPassEnd(void)
 {
     static LONG eventsSeen;
@@ -638,25 +582,18 @@ static void HooksPassEnd(void)
     for (int e = 0; e <= HF_EVENT_SESSION_END; e++) events += g_fired[e] != 0;
     int fired = events != eventsSeen; /* a load event this pass (game loaded, entities ready...): apply at once */
     eventsSeen = events;
-    HooksTakePending();
     if (--t_hookBatch == 0 && g_hookQueued && (fired || GetTickCount64() - g_hookAppliedAt >= HOOK_APPLY_MS)) HooksFlush();
 }
 
-/* A mod reading memory or searching code sees the hooks placed before, as it did when each went in at once; on the
- * game thread only after the watch thread's next apply, as the game thread never freezes. */
-static void HooksBeforeRead(void)
-{
-    if (t_hookDefer) return;
-    HooksTakePending();
-    HooksFlush();
-}
+/* A mod reading memory or searching code sees the hooks placed before, as it did when each went in at once. */
+static void HooksBeforeRead(void) { HooksFlush(); }
 static int ApiMemoryRead(uintptr_t address, void* buffer, size_t size) { HooksBeforeRead(); return SafeRead(address, buffer, size); }
 static uintptr_t ApiFindPatternLive(const char* module, const char* pattern) { HooksBeforeRead(); return ApiFindPattern(module, pattern); }
 
 /* Every hook of mod `mod` out of its chain (a live change takes the mod out: live_code.c). The number taken out. */
 static int HookRemoveMod(const HfMod* mod)
 {
-    int removed = HookDropPending(mod, 0, NULL, 1);
+    int removed = 0;
     AcquireSRWLockExclusive(&g_hookLock);
     for (LONG t = 0; t < g_hookTargetCount; t++)
         for (int i = g_hookTargets[t].count - 1; i >= 0; i--)
@@ -670,7 +607,7 @@ static int HookRemoveMod(const HfMod* mod)
  * there. */
 static int HookRemove(const HfMod* mod, uintptr_t target, void* detour)
 {
-    int found = HookDropPending(mod, target, detour, 0) > 0;
+    int found = 0;
     AcquireSRWLockExclusive(&g_hookLock);
     for (LONG t = 0; t < g_hookTargetCount && !found; t++)
     {
@@ -691,14 +628,6 @@ static int ApiUnhook(HfMod* mod, uintptr_t target)
     int result = HookRemove(mod, target, NULL);
     if (result) ApiLog(mod, "unhook: the mod has no hook of 0x%llx", (unsigned long long)target);
     return result;
-}
-
-/* Adds a hook: from a game-thread update it waits for the watch thread, else it goes in on this thread. 0 when it is in
- * or waiting. */
-static int HookAdd(HfMod* mod, const char* what, uintptr_t target, void* detour, void** original, int32_t priority)
-{
-    if (t_hookDefer && target != 0 && detour != NULL && original != NULL && HookDefer(mod, what, target, detour, original, priority)) return 0;
-    return HookAddNow(mod, what, target, detour, original, priority);
 }
 
 /* HfApi.hook (SDK 1) and hook_ex (SDK 13). */
