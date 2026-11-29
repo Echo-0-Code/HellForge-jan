@@ -515,3 +515,5 @@ static int ApiLoadPackage(HfMod* mod, uint64_t package)
     if (state == PKG_FAILED) ApiLog(mod, "load_package(%016llx, %s): %s", (unsigned long long)package, name, why);
     return state == PKG_RESIDENT ? HF_PACKAGE_RESIDENT : state == PKG_WAITING ? HF_PACKAGE_LOADING : 0;
 }
+
+#include "perf_package_timeline.c" /* its reads of the engine's package list are this file's */

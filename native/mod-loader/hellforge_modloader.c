@@ -1192,7 +1192,7 @@ __declspec(dllexport) int hellforge_loader_start(const wchar_t* plan)
     FinishSetupEdits(); /* fields.c: the edits queued while the mods set up, reported and applied in load order */
     CoopDiagStart(); /* coop_diag.c: before the event sources install (they hook the kinds someone listens to) */
     WorldCallsStart(); /* world_calls.c: the loader's own tick for other players' effects */
-    OpenSessionEnd(); /* mod_status.c: the session runner's stop, which the watch thread waits on */
+    OpenSessionEnd(), PackageTimelineStart(); /* mod_status.c: the runner's stop the watch thread waits on; the package timeline */
     HANDLE thread = CreateThread(NULL, 0, Watch, NULL, 0, NULL);
     if (thread != NULL) CloseHandle(thread);
     HANDLE live = g_logs[0] ? CreateThread(NULL, 0, LiveWatch, NULL, 0, NULL) : NULL; /* the launcher's live editor */

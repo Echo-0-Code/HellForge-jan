@@ -44,6 +44,8 @@ On `dev`, since 0.5.0-beta.
 
 - **Each session logs how long its start-up steps take.** `timings.txt` in the session's log folder has HellForge's
   steps up to the game's launch; `cli-output.txt` has the mod staging steps' lines (`timing:`).
+- **A package timeline for slow loads.** `package-timeline.tsv` in the session's log folder has when each game package
+  appears, finishes loading and goes; `modloader.log` names each load's slowest packages.
 - **The bundled Vanilla Plus is now CowboyBingus's Vanilla Plus Megapack.** It is 25 small mods in one, each switched
   on or off on the MODS tab of the escape menu, and it comes on. Vanilla Plus's three fixes are three of them. An update
   moves the old Vanilla Plus, and any Megapack copy you added yourself, to `mods-retired`. Your Megapack settings stay.
