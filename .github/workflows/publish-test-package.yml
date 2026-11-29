@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46264258229"
-          TAG: "test-223c9ef"
-          TARGET: "223c9efa3db745e459b7274848792c4dcb443e08"
-          TITLE: "Test build 223c9ef, Start-up timing logs and package timeline on 880ec30 (run 46264258229)"
+          RUN_ID: "46267900431"
+          TAG: "test-51535b8"
+          TARGET: "51535b81e997ea5e01fc316a1b82458d8100f0fc"
+          TITLE: "Test build 51535b8, Editor catalogue stamp skips rebuild: 223c9ef + 51535b8 (run 46267900431)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
