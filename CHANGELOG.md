@@ -64,6 +64,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Armour, helmets and capes under a search box.** A list band no longer stays on the Armory's armour and third
+  category pages, which share the weapon grid's widgets. Their last row was cut off and the list ran back to the top.
 - **A crash after the Armory with an extra loadout box.** A box such as Melee Slot's MELEE now updates only while
   the Armory shows its overview. Outside it the box lets go of its preview, and it is set up again on return.
 - **Search on the Armory's mod pages, and stratagems by designation.** A list filter now also works on the pages mods
