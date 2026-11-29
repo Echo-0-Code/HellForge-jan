@@ -19,7 +19,8 @@
 #include "apc.h"
 
 #define LEASE_ROWS 1024
-#define LEASE_LIMIT 1008
+/* jan.2: the map has 1024 rows and no overflow path; leases last until a mission now, so leave room for its ~200 requests. */
+#define LEASE_LIMIT 640
 
 typedef void (*LeaseFn)(void* system, const uint64_t* ids, uint32_t count);
 

@@ -16,6 +16,7 @@
 #define AH_SLOT_SIZE 0x618u
 #define ARMORY_HOLD_MAX 192
 #define AH_LOW_MEMORY (2ull << 30)
+#define AH_FILL_LIMIT 0.6 /* of the game's 1024-row reference map: room for a mission's requests before the holds go */
 
 static const uint8_t kAhDespawnPin[] = {0x40,0x53, 0x48,0x83,0xec,0x30, 0x80,0xb9,0xc1,0x07,0x00,0x00,0x00, 0x48,0x8b,0xd9,
     0x74,0x48, 0x8b,0x81,0xf0,0x07,0x00,0x00, 0x48,0x8b,0x0d,0x61,0x14,0xb9,0x01, 0x48,0x69,0xd0,0x18,0x06,0x00,0x00,
@@ -118,7 +119,7 @@ static int AhTake(uint64_t package)
 {
     double fill = 1;
     uintptr_t system = PackageSystem(&fill);
-    if (system == 0 || fill >= PKG_FILL_LIMIT) return 0;
+    if (system == 0 || fill >= AH_FILL_LIMIT) return 0;
     if (g_ahCount > 0 && system != g_ahSystem) AhReleaseAll("the package system changed", 0);
     if (g_ahCount == ARMORY_HOLD_MAX)
     {

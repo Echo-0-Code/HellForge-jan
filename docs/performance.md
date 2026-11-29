@@ -399,7 +399,8 @@ The Armory preview keeps each item's packages loaded for the rest of the ship vi
 - **What it changes.** When the preview despawns an item, the game releases the item's packages and the engine
   unloads them. Just before, the loader takes one reference of its own on each, so they stay loaded.
 - **Which packages.** The same list the game releases: the item's own package and each customization item's. Weapons,
-  armour, helmets, capes and mod items alike. At most 192, the least recently shown let go first.
+  armour, helmets, capes and mod items alike. At most 192, the least recently shown let go first, and none
+  once the game's 1,024-row reference map is 60% full, so a mission's requests still fit.
 - **When they go.** All at once when the game leaves the ship, when free memory drops below 2 GB, or when the package
   system is replaced. Each release writes an `armory hold` line to `modloader.log` with the visit's counts.
 - **Why the game's results stay the same.** A held package is one the game loaded itself. The extra reference only

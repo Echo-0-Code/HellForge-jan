@@ -1,7 +1,7 @@
 /* Armory Preview Cache: bounded leases, foreground lookahead and learned startup prewarming (policy.lua and profile.lua,
  * v23.1).
  *
- * The policy holds at most APC_LEASE_LIMIT (jan.1: 256) package leases for the thumbnails the Armory or the briefing asks for, the ones it will
+ * The policy holds at most APC_LEASE_LIMIT (jan.2: 512) package leases for the thumbnails the Armory or the briefing asks for, the ones it will
  * ask for next (the learned profile, newest first) and their weapons' attachment packages, takes at most 4 new ones per
  * 50 ms step and evicts the least recently used unprotected one when full. It releases them all when the ship is left
  * (jan.1: on the ship they stay between Armory visits), the UI world changes or memory runs low, and never releases against a package system that replaced the one it leased
