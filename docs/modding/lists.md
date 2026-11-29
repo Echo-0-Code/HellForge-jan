@@ -18,8 +18,10 @@ the row's name must contain). The types are in `hellforge_lists.h`, which `hellf
 ## Before you call
 
 - Check `hf->size >= offsetof(HfApi, list_state) + sizeof(void*)` and set `"sdk": 38` in `hellforge-mod.json`.
-- The lists are `HF_LIST_ARMORY_WEAPONS` and `HF_LIST_STRATAGEMS`.
-- Do not hook `0x18D7360` (the Armory grid) or `0x18D8710` (the picker) to hide rows. Two mods writing the same rows in
+- The lists are `HF_LIST_ARMORY_WEAPONS`, `HF_LIST_STRATAGEMS` and, from SDK 57, `HF_LIST_ARMORY_ARMOUR` (armour,
+  helmets and capes).
+- Do not hook `0x18D7360` (the Armory grid), `0x18D7D50` (the armour grid), `0x18D43A0` (their card add) or
+  `0x18D8710` (the picker) to hide rows. Two mods writing the same rows in
   one build undo each other's work.
 - Everything is client side. Nothing is sent to the other players.
 
@@ -71,6 +73,7 @@ hf->set_list_filter(mod, HF_LIST_STRATAGEMS, "");         /* the mod's filter ta
   SHOTGUN section. A category is `""` when the game's code is not the reviewed one; modloader.log says so.
 - SDK 50: a filter that starts with `@` matches the row's `traits`. `"@cryo"` keeps the rows whose card shows a cryo
   trait. Traits are joined by ", " and are `""` when the row has none.
+- SDK 57, armour list: `#` matches the weight class heading (armour only) and `@` the passive (`"@fortified"`).
 
 ## Read what the list shows
 
@@ -115,6 +118,9 @@ if (hf->list_state(mod, HF_LIST_ARMORY_WEAPONS, &state) && state.open && state.b
 
 - **Armory.** The builder skips a row whose item is 0. HellForge writes 0 into the hidden rows while it runs and puts
   the items back as it returns. A rebuild goes through the page's own tab select, as a tab change does.
+- **Armory, armour page (SDK 57).** The builder adds each card through `0x18D43A0`, and HellForge leaves out the
+  hidden ones. A filter that matches some rows builds the list twice: once to count, once to show the matches. The
+  armour and weapon lists share the grid's widgets and so one band position.
 - **Armory, SKINS page.** The grid there is the picked tab's mod's, and counts as the Armory list: `open` is 1 and the
   rules and filters apply to its rows. A rebuild calls that tab's callback again with `selected` 1; see
   [The SKINS page](ui.md#the-skins-page-sdk-45).
@@ -123,5 +129,6 @@ if (hf->list_state(mod, HF_LIST_ARMORY_WEAPONS, &state) && state.open && state.b
   builder again with the arguments of its last build, while the picker is up.
 - `modloader.log` has a `lists: Armory page ... shown ...` line each time a list opens, closes or changes tab. Its
   `tab` is 0 to 3 on the weapons page, 4 on the SKINS page and -1 with no list; `band` is the units given.
+  `armour list` is 1 while the armour page's list is up, with its tab (0 to 3; -1 with no list).
 - Both are refused on another game build or other code at those places. `modloader.log` then says why, and the lists
   stay as the game builds them.

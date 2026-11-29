@@ -42,7 +42,15 @@
 #define LF_NAME 160u
 #define LF_TEXT_MAX 96u
 #define LF_TRAITS 256u
-#define LF_LISTS 2u
+#define LF_LISTS 3u
+#define LF_ARMOUR_BUILD 0x18D7D50u /* (grid, type): the armour page's grid, type 0 armour, 1 helmet, 2 cape */
+#define LF_ADD_CARD 0x18D43A0u    /* (column, item, section, ...): every builder adds a card with it */
+#define LF_KIT_OF 0x11D9C80u      /* (item): an armour piece's kit, +0x0C its name's text id, +0x08 its short one */
+#define LF_KITS 0x33264F8u        /* +0 the armour sets (+0 id, +0x1C passive), +0x08 count, +0x20 passives, +0x30 map */
+#define LF_CAT_COUNT 0x4DA2DF0u   /* in the catalogue ([LF_ACCOUNT]): rows at +0x54D2DF4, 0x18 each: +4 item, +8 set */
+#define LF_CAT_ROWS 0x54D2DF4u
+#define LF_CAT_MAX 32768u
+#define LF_SETS_MAX 1024u
 
 static const uint8_t kLfBuildPin[] = {0x48, 0x89, 0x4C, 0x24, 0x08, 0x53, 0x55, 0x56, 0x57, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x60};
 static const uint8_t kLfRowsPin[] = {0x48, 0x8B, 0x0D, 0x9B, 0xF2, 0xA4, 0x01, 0x46, 0x8B, 0xA4, 0xB9, 0x40, 0x1B, 0x00, 0x00, 0x45, 0x85, 0xE4};
@@ -55,6 +63,9 @@ static const uint8_t kLfSizePin[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0
 static const uint8_t kLfRecordPin[] = {0x48, 0x85, 0xC9, 0x74, 0x71, 0x48, 0x8B, 0x05};
 static const uint8_t kLfStandInPin[] = {0x48, 0x85, 0xC9, 0x74, 0x71, 0x48, 0x8B, 0x05, 0x9C, 0xBF, 0xF6, 0x02};
 static const uint8_t kLfTextPin[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x05};
+static const uint8_t kLfArmourPin[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57, 0x41, 0x54, 0x41, 0x55};
+static const uint8_t kLfAddPin[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x44, 0x8B, 0x99, 0x84, 0x29, 0x09, 0x00, 0x41, 0x8B, 0xD8};
+static const uint8_t kLfKitPin[] = {0x85, 0xC9, 0x74, 0x5C, 0x48, 0x8B, 0x05};
 static const uint8_t kLfClearPin[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57, 0x48, 0x83, 0xEC, 0x70, 0x48, 0x8B, 0xF9};
 /* The column's reads of its visible height: its fit (scroll bar and range), its rows' layout, its scroll into view and
  * its fade. Not its sizing (0x18D1076, 0x18D0F80): the band sizes the widgets itself. {site, length, picker} */
@@ -75,6 +86,8 @@ typedef uint8_t* (*LfRecordFn)(uint64_t entity);
 typedef const char* (*LfTextFn)(uint32_t id);
 typedef void (*LfSetFn)(uintptr_t widget, uint64_t packed);
 typedef void (*LfClearFn)(uintptr_t column);
+typedef void (*LfAddFn)(uintptr_t column, uint32_t item, int32_t section, uint8_t flag, uint8_t extra);
+typedef uintptr_t (*LfKitFn)(uint32_t item);
 
 typedef struct LfRule { HfMod* mod; uint32_t list; HfListRule rule; void* user; } LfRule;
 typedef struct LfBand { HfMod* mod; uint32_t list; float height; } LfBand;
@@ -91,12 +104,17 @@ static uint32_t g_lfRuleCount, g_lfFilterCount, g_lfBandCount;
 static int g_lfWidgets; /* the widget setters match: bands can be given */
 static volatile float* g_lfHeights; /* [0] Armory, [1] picker: the visible heights the column reads; NULL: the game's */
 static LfClearFn g_lfClear;
-static int g_lfWeaponBuild;        /* inside the weapon grid's build: its column is the one with the band */
+static int g_lfWeaponBuild;        /* inside the Armory grid's build (1 weapons, 2 armour): its column has that list's band */
 static uint32_t g_lfOpened[LF_LISTS]; /* the game's own builds of each list (HfListState.opened) */
 static int g_lfOwnBuild;              /* inside LfRebuildNow: a build HellForge asked for */
-static HfListState g_lfState[LF_LISTS] = {{sizeof(HfListState)}, {sizeof(HfListState)}}; /* open follows the screen */
+static HfListState g_lfState[LF_LISTS] = {{sizeof(HfListState)}, {sizeof(HfListState)}, {sizeof(HfListState)}}; /* open follows the screen */
 static volatile LONG g_lfRebuild[LF_LISTS], g_lfTicking;
 static int g_lfArmory, g_lfPicker; /* 0 not yet, 1 on, -1 off (modloader.log says why) */
+static int g_lfArmour;               /* 1: the armour page's grid is HellForge's too */
+static LfBuildFn g_lfArmourBuild;
+static LfAddFn g_lfAdd;
+static int g_lfArmourMode;           /* inside an armour build: 1 hides rules' rows and counts, 2 also hides misses */
+static uint32_t g_lfArmourType, g_lfArmourTotal, g_lfArmourMatched;
 static int g_lfKinds, g_lfGroups;  /* the section reads match: rows get their category */
 static LfRecordFn g_lfRecordOf, g_lfStandInOf; /* the picker's lookups when they match: rows get their designation */
 static ULONGLONG g_lfWaitSince;
@@ -349,10 +367,131 @@ static int LfOtherPage(uintptr_t screen)
     return screen && !SafeRead(screen + 0x30, &mode, 4) && mode != 0 && !SafeRead(screen + 0x34, &open, 1) && open;
 }
 
+/* ---- the armour page's grid ---- */
+/* Its builder walks the armour sets and adds each card with LF_ADD_CARD, sorted, so a row is hidden by not adding its
+ * card. Whether a filter matches anything is known only after the walk: a build that matches some rows runs again. */
+
+static uint32_t g_lfCatItem[LF_CAT_MAX], g_lfCatSet[LF_CAT_MAX], g_lfCatCount;
+
+/* The catalogue's item to armour set rows, read once per build. */
+static void LfArmourCatalogue(void)
+{
+    uintptr_t cat = 0;
+    uint32_t count = 0, rows[60];
+    g_lfCatCount = 0;
+    if (SafeRead(g_lfGame + LF_ACCOUNT, &cat, 8) || !cat || SafeRead(cat + LF_CAT_COUNT, &count, 4)) return;
+    if (count > LF_CAT_MAX) count = LF_CAT_MAX;
+    for (uint32_t i = 0; i < count; i += 10)
+    {
+        const uint32_t n = count - i < 10 ? count - i : 10;
+        if (SafeRead(cat + LF_CAT_ROWS + (uintptr_t)i * 0x18u, rows, n * 0x18u)) return;
+        for (uint32_t k = 0; k < n; k++) g_lfCatItem[g_lfCatCount] = rows[k * 6 + 1], g_lfCatSet[g_lfCatCount++] = rows[k * 6 + 2];
+    }
+}
+
+/* The armour piece's passive, as its card says it ("FORTIFIED"); "" for none. */
+static void LfArmourPassive(uint32_t item, char* out, size_t size)
+{
+    uintptr_t kits = 0, sets = 0, passives = 0, passive = 0;
+    uint32_t set = 0, count = 0, map = 0, text = 0;
+    out[0] = 0;
+    for (uint32_t i = 0; i < g_lfCatCount && !set; i++) if (g_lfCatItem[i] == item) set = g_lfCatSet[i];
+    if (!set || SafeRead(g_lfGame + LF_KITS, &kits, 8) || !kits || SafeRead(kits, &sets, 8) || SafeRead(kits + 8, &count, 4) || count > LF_SETS_MAX) return;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        uintptr_t row = 0;
+        uint32_t head[8];
+        if (SafeRead(sets + (uintptr_t)i * 8u, &row, 8) || !row || SafeRead(row, head, sizeof head) || head[0] != set) continue;
+        if (head[7] >= 64 || SafeRead(kits + 0x30u + head[7] * 4u, &map, 4) || map == 0xFFFFFFFFu || SafeRead(kits + 0x20u, &passives, 8) ||
+            !passives || SafeRead(passives + (uintptr_t)map * 8u, &passive, 8) || !passive || SafeRead(passive + 4, &text, 4)) return;
+        const char* name = LfText(text);
+        snprintf(out, size, "%s", name ? name : "");
+        return;
+    }
+}
+
+static void LfArmourName(uint32_t item, char* out, size_t size)
+{
+    uint32_t ids[2] = {0};
+    const uintptr_t kit = ((LfKitFn)(g_lfGame + LF_KIT_OF))(item);
+    out[0] = 0;
+    if (!kit || SafeRead(kit + 8, ids, 8)) return;
+    const char* full = LfText(ids[1]);
+    const char* brief = LfText(ids[0]);
+    snprintf(out, size, "%s", full ? full : "");
+    if (brief && (!full || strcmp(full, brief))) LfAppend(out, size, brief);
+}
+
+/* The armour list's headings: its weight classes, the texts its heading bar shows for them. */
+static void LfArmourCategory(uint32_t type, int32_t section, char* out, size_t size)
+{
+    static const uint32_t kClass[3] = {0xDDC08CA8u, 0x1BC93550u, 0x21DEBB1Cu};
+    const char* text = type == 0 && section >= 0 && section < 3 ? LfText(kClass[section]) : NULL;
+    snprintf(out, size, "%s", text ? text : "");
+}
+
+static void LfAddCard(uintptr_t column, uint32_t item, int32_t section, uint8_t flag, uint8_t extra)
+{
+    if (g_lfArmourMode)
+    {
+        char name[LF_NAME], category[LF_NAME], traits[LF_TRAITS];
+        LfArmourName(item, name, sizeof name);
+        LfArmourCategory(g_lfArmourType, section, category, sizeof category);
+        LfArmourPassive(item, traits, sizeof traits);
+        HfListRow row = {sizeof row, HF_LIST_ARMORY_ARMOUR, g_lfArmourType, item, 0, name, category, traits};
+        int m = 0;
+        AcquireSRWLockShared(&g_lfLock);
+        const int keep = LfKeep(&row, &m);
+        ReleaseSRWLockShared(&g_lfLock);
+        if (!keep) return;
+        g_lfArmourTotal++, g_lfArmourMatched += m != 0;
+        if (g_lfArmourMode == 2 && !m) return;
+    }
+    g_lfAdd(column, item, section, flag, extra);
+}
+
+static void LfArmourGrid(uintptr_t grid, uint32_t type)
+{
+    if (!g_lfOwnBuild) g_lfOpened[2]++;
+    AcquireSRWLockShared(&g_lfLock);
+    const int used = LfUsed(HF_LIST_ARMORY_ARMOUR);
+    ReleaseSRWLockShared(&g_lfLock);
+    g_lfArmourType = type, g_lfArmourTotal = g_lfArmourMatched = 0;
+    g_lfWeaponBuild = 2;
+    if (used) LfArmourCatalogue();
+    g_lfArmourMode = used;
+    g_lfArmourBuild(grid, type);
+    const uint32_t total = g_lfArmourTotal, matched = g_lfArmourMatched;
+    /* a filter that matches nothing leaves the rules' list: an empty grid is not a state the page knows */
+    if (used && matched > 0 && matched < total)
+    {
+        g_lfArmourMode = 2, g_lfArmourTotal = g_lfArmourMatched = 0;
+        g_lfArmourBuild(grid, type);
+    }
+    g_lfArmourMode = 0, g_lfWeaponBuild = 0;
+    const int filter = matched > 0;
+    g_lfState[2] = (HfListState){sizeof(HfListState), 1, type, total, matched, filter ? matched : total};
+}
+
+/* The armour page's tab whose type the grid was last built as; -1 when its list is not up. */
+static int LfArmourTab(uintptr_t screen)
+{
+    uint32_t mode = 0, built = 0, type = 0;
+    uint8_t tabs = 0;
+    if (!screen || SafeRead(screen + 0x30, &mode, 4) || mode != 1 || SafeRead(screen + 0x34, &tabs, 1) || !tabs ||
+        SafeRead(screen + LF_GRID_TYPE, &built, 4)) return -1;
+    for (int i = 0; i < 4; i++)
+        if (!SafeRead(screen + LF_TAB_TYPES + (uintptr_t)i * 0x3010u, &type, 4) && type == built) return i;
+    return -1;
+}
+
 /* ---- the band at the top of a list ---- */
 /* The grids' root widget: .1 the list column (.0 its scroll track, .1 its viewport), .2 the category heading bar,
  * whose position is its bottom edge. The game places both only when it builds the page, so a band given once stays
  * until the next build, which LfBandApply notices by the heading's y. */
+
+/* Where a list's band is: the Armory's two lists share the grid's widgets, so they share one. */
+static LfBandAt* LfAt(uint32_t list) { return &g_lfBandAt[list == HF_LIST_STRATAGEMS ? 1 : 0]; }
 
 static uintptr_t LfChild(uintptr_t widget, int n)
 {
@@ -389,7 +528,7 @@ static float LfBandTotal(uint32_t list)
 /* Moves the heading and the list down by want units, and the list's bottom stays. Game thread. */
 static void LfBandApply(uint32_t list, uintptr_t root, float want)
 {
-    LfBandAt* at = &g_lfBandAt[list - 1];
+    LfBandAt* at = LfAt(list);
     const uintptr_t column = LfChild(root, 1), heading = LfChild(root, 2), track = LfChild(column, 0);
     float h[4];
     if (!g_lfWidgets || !column || !heading || SafeRead(heading + 4, h, 16)) return;
@@ -434,7 +573,8 @@ static void LfClear(uintptr_t column)
 {
     if (g_lfHeights != NULL)
     {
-        g_lfHeights[0] = 738.0f - (g_lfWeaponBuild && g_lfWidgets ? LfBandTotal(HF_LIST_ARMORY_WEAPONS) : 0);
+        const uint32_t list = g_lfWeaponBuild == 2 ? HF_LIST_ARMORY_ARMOUR : HF_LIST_ARMORY_WEAPONS;
+        g_lfHeights[0] = 738.0f - (g_lfWeaponBuild && g_lfWidgets ? LfBandTotal(list) : 0);
         g_lfHeights[1] = 528.0f - (g_lfWidgets ? LfBandTotal(HF_LIST_STRATAGEMS) : 0);
     }
     g_lfClear(column);
@@ -544,7 +684,15 @@ static const char* LfArmoryInstall(uintptr_t game)
         return "the Armory grid's code is not the reviewed one";
     g_lfKinds = PinMatches(game + LF_KIND, kLfKindPin, sizeof kLfKindPin) && PinMatches(game + LF_KIND_CHECK, kLfKindCheckPin, sizeof kLfKindCheckPin) &&
                 PinMatches(game + LF_KIND_TEXTS, kLfKindTextsPin, sizeof kLfKindTextsPin);
-    return LoaderHook("lists: the Armory weapon grid", game + LF_GRID_BUILD, (void*)LfGridBuild, (void**)&g_lfBuild) ? "its builder could not be hooked" : NULL;
+    if (LoaderHook("lists: the Armory weapon grid", game + LF_GRID_BUILD, (void*)LfGridBuild, (void**)&g_lfBuild)) return "its builder could not be hooked";
+    const char* armour = !PinMatches(game + LF_ARMOUR_BUILD, kLfArmourPin, sizeof kLfArmourPin) || !PinMatches(game + LF_ADD_CARD, kLfAddPin, sizeof kLfAddPin) ||
+                                 !PinMatches(game + LF_KIT_OF, kLfKitPin, sizeof kLfKitPin) ? "its code is not the reviewed one"
+                         : LoaderHook("lists: the Armory card add", game + LF_ADD_CARD, (void*)LfAddCard, (void**)&g_lfAdd) ? "its card add could not be hooked"
+                         : LoaderHook("lists: the Armory armour grid", game + LF_ARMOUR_BUILD, (void*)LfArmourGrid, (void**)&g_lfArmourBuild) ? "its builder could not be hooked"
+                                                                                                                                       : NULL;
+    g_lfArmour = armour ? -1 : 1;
+    Note("lists: Armory armour grids %s%s", armour ? "off: " : "on", armour ? armour : "");
+    return NULL;
 }
 
 static const char* LfPickerInstall(uintptr_t game)
@@ -576,6 +724,12 @@ static void LfRebuildNow(void)
         const int tab = LfArmoryTab(screen);
         /* the SKINS page's grid is built by its tab's callback; the game's select would put a weapons grid there */
         if (tab >= 0 && !AtSkinsRepick() && tab != LF_TAB_SKINS) ((LfTabFn)(g_lfGame + LF_TAB_SELECT))(screen, (uint32_t)tab);
+    }
+    if (InterlockedExchange(&g_lfRebuild[2], 0) && g_lfArmour == 1)
+    {
+        const uintptr_t screen = LfArmoryScreen();
+        const int tab = LfArmourTab(screen);
+        if (tab >= 0) ((LfTabFn)(g_lfGame + LF_TAB_SELECT))(screen, (uint32_t)tab);
     }
     if (InterlockedExchange(&g_lfRebuild[1], 0) && g_lfPicker == 1 && LfPickerOpen())
         LfPickerBuild(g_lfPickerArgs[0], g_lfPickerRdx, g_lfPickerArgs[1]);
@@ -609,6 +763,29 @@ static int LfInstall(void)
 /* What LfTick's state line says, as one number: it is logged when this changes. */
 static int LfSeenKey(int flags, int tab, int band) { return (flags & 15) | (tab + 1) << 4 | band << 8; }
 
+/* The band of the Armory list that is up, or none on its other pages: they share the grid's widgets, and their builders
+ * place them only on a layout change, so a band left there cuts off the last row of a list that reads its full height. */
+static void LfArmoryBand(uintptr_t screen, int armory, int armour)
+{
+    const uintptr_t root = screen + LF_ARMORY_GRID;
+    if (armory) LfBandApply(HF_LIST_ARMORY_WEAPONS, root, LfBandTotal(HF_LIST_ARMORY_WEAPONS));
+    else if (armour) LfBandApply(HF_LIST_ARMORY_ARMOUR, root, LfBandTotal(HF_LIST_ARMORY_ARMOUR));
+    else if (g_lfBandAt[0].applied != 0 && LfOtherPage(screen) && LfShown(root)) LfBandApply(HF_LIST_ARMORY_WEAPONS, root, 0);
+}
+
+/* The tab and the band given say, without a screenshot, whether a mod's box had a place on that tab. */
+static void LfNoteSeen(int flags, int tab, int armourTab)
+{
+    static int seen = -1;
+    const int armour = armourTab >= 0;
+    const int band = flags & 2 || armour ? (int)g_lfBandAt[0].applied : 0;
+    const int now = LfSeenKey(flags, armour ? 8 + armourTab : tab, band);
+    if (now == seen) return;
+    seen = now;
+    Note("lists: Armory page %d shown %d (tab %d, band %d units), armour list %d (tab %d), picker page %d shown %d", flags & 1, flags >> 1 & 1, tab,
+         band, armour, armourTab, flags >> 2 & 1, flags >> 3 & 1);
+}
+
 static void LfTick(HfMod* mod, float dt, void* user)
 {
     (void)mod, (void)dt, (void)user;
@@ -618,20 +795,13 @@ static void LfTick(HfMod* mod, float dt, void* user)
     const int tab = g_lfArmory == 1 ? LfArmoryTab(screen) : -1;
     const int armoryPage = tab >= 0, pickerPage = g_lfPicker == 1 && LfPickerOpen();
     const int armory = armoryPage && LfShown(screen + LF_ARMORY_GRID), picker = pickerPage && LfShown((uintptr_t)g_lfPickerArgs[0]);
-    g_lfState[0].open = (uint32_t)armory, g_lfState[1].open = (uint32_t)picker;
+    const int armourTab = g_lfArmour == 1 && !armoryPage ? LfArmourTab(screen) : -1;
+    const int armour = armourTab >= 0 && LfShown(screen + LF_ARMORY_GRID);
+    g_lfState[0].open = (uint32_t)armory, g_lfState[1].open = (uint32_t)picker, g_lfState[2].open = (uint32_t)armour;
     LfRebuildNow();
-    if (armory) LfBandApply(HF_LIST_ARMORY_WEAPONS, screen + LF_ARMORY_GRID, LfBandTotal(HF_LIST_ARMORY_WEAPONS));
-    /* The armour and third category pages share the grid's widgets, and their builders place them only on a layout
-     * change: the band would stay on a list that reads the full height, which cuts off its last row. */
-    else if (g_lfBandAt[0].applied != 0 && LfOtherPage(screen) && LfShown(screen + LF_ARMORY_GRID))
-        LfBandApply(HF_LIST_ARMORY_WEAPONS, screen + LF_ARMORY_GRID, 0);
+    LfArmoryBand(screen, armory, armour);
     if (picker) LfBandApply(HF_LIST_STRATAGEMS, (uintptr_t)g_lfPickerArgs[0], LfBandTotal(HF_LIST_STRATAGEMS));
-    /* the tab and the band given say, without a screenshot, whether a mod's box had a place on that tab */
-    static int seen = -1;
-    const int band = armory ? (int)g_lfBandAt[0].applied : 0;
-    const int now = LfSeenKey(armoryPage | armory << 1 | pickerPage << 2 | picker << 3, tab, band);
-    if (now != seen)
-        Note("lists: Armory page %d shown %d (tab %d, band %d units), picker page %d shown %d", armoryPage, armory, tab, band, pickerPage, picker), seen = now;
+    LfNoteSeen(armoryPage | armory << 1 | pickerPage << 2 | picker << 3, tab, armour ? armourTab : -1);
 }
 
 static void LfStartTick(void)
@@ -648,7 +818,7 @@ static void LfStartTick(void)
 
 static int LfListOk(HfMod* mod, uint32_t list, const char* call)
 {
-    if (mod != NULL && (list == HF_LIST_ARMORY_WEAPONS || list == HF_LIST_STRATAGEMS)) return 1;
+    if (mod != NULL && (list == HF_LIST_ARMORY_WEAPONS || list == HF_LIST_STRATAGEMS || list == HF_LIST_ARMORY_ARMOUR)) return 1;
     ApiLog(mod, "%s: refused: it needs an HF_LIST_ list", call);
     return 0;
 }
@@ -663,7 +833,7 @@ static int ApiAddListRule(HfMod* mod, uint32_t list, HfListRule rule, void* user
     if (room) g_lfRules[g_lfRuleCount++] = (LfRule){mod, list, rule, user};
     ReleaseSRWLockExclusive(&g_lfLock);
     if (!room) { ApiLog(mod, "add_list_rule: no room for more rules"); return 1; }
-    ApiLog(mod, "add_list_rule: a rule for the %s", list == HF_LIST_STRATAGEMS ? "stratagem picker" : "Armory weapon grids");
+    ApiLog(mod, "add_list_rule: a rule for the %s", list == HF_LIST_STRATAGEMS ? "stratagem picker" : list == HF_LIST_ARMORY_ARMOUR ? "Armory armour grids" : "Armory weapon grids");
     LfStartTick();
     InterlockedExchange(&g_lfRebuild[list - 1], 1);
     return 0;
@@ -702,7 +872,7 @@ static int ApiRebuildList(HfMod* mod, uint32_t list)
 /* The calling mod's slice of a list's band, below the slices of the mods that asked before it. */
 static void LfOwnBand(HfMod* mod, uint32_t list, HfListState* out)
 {
-    const LfBandAt* at = &g_lfBandAt[list - 1];
+    const LfBandAt* at = LfAt(list);
     float above = 0, own = 0;
     AcquireSRWLockShared(&g_lfLock);
     for (uint32_t i = 0; i < g_lfBandCount && own == 0; i++)
@@ -717,7 +887,7 @@ static void LfOwnBand(HfMod* mod, uint32_t list, HfListState* out)
 static uint32_t ApiListState(HfMod* mod, uint32_t list, HfListState* state)
 {
     const uint32_t size = state ? state->size : 0;
-    if (size < offsetof(HfListState, band_x) || (list != HF_LIST_ARMORY_WEAPONS && list != HF_LIST_STRATAGEMS) || g_lfState[list - 1].size == 0) return 0;
+    if (size < offsetof(HfListState, band_x) || list < HF_LIST_ARMORY_WEAPONS || list > LF_LISTS || g_lfState[list - 1].size == 0) return 0;
     HfListState out = g_lfState[list - 1];
     LfOwnBand(mod, list, &out);
     out.opened = g_lfOpened[list - 1];

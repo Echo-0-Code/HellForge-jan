@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Lists of armour, helmets and capes (SDK 57).** `HF_LIST_ARMORY_ARMOUR` takes the list rules, filters and bands
+  the weapon grids do. `#` matches the armour's weight class and `@` its passive ([lists](docs/modding/lists.md)).
 - **The Armory stops reloading items you already looked at.** The new `armory-hold` performance fix keeps the preview's item packages loaded for the ship visit ([performance fixes](docs/performance.md#armory-hold)). The bundled Vanilla Plus Megapack's Armory Preview Cache keeps its leases between Armory visits on the ship. It holds up to 512, leaves room in the reference map for a mission, and now leases mod items too.
 - **Gun turrets and spin-up for fliers' fixed guns, and a flier's thrust (SDK 56).** `HfFixedGunDef.spool` gives a
   rotary gun its spin-up. `aim` `HF_GUN_AIM_VIEW` makes it a chin turret that follows the firing seat's camera within
@@ -67,8 +69,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
-- **Armour, helmets and capes under a search box.** A list band no longer stays on the Armory's armour and third
-  category pages, which share the weapon grid's widgets. Their last row was cut off and the list ran back to the top.
+- **Armour, helmets and capes under a search box.** A weapon list's band no longer stays on the Armory's other pages,
+  which share the weapon grid's widgets. Their last row was cut off and the list ran back to the top.
 - **A crash after the Armory with an extra loadout box.** A box such as Melee Slot's MELEE now updates only while
   the Armory shows its overview. Outside it the box lets go of its preview, and it is set up again on return.
 - **Search on the Armory's mod pages, and stratagems by designation.** A list filter now also works on the pages mods
