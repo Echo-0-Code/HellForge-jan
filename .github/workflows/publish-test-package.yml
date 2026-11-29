@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46288857504"
-          TAG: "test-a774978"
-          TARGET: "a77497861d4665e4b86d5775c474978e54078e2d"
-          TITLE: "Test build a774978, SDK 57 armour list filters and bands on b8563ea (run 46288857504)"
+          RUN_ID: "46312098962"
+          TAG: "test-125329b"
+          TARGET: "125329bb8f63403a8f9ec06843c1bdbb8611dacc"
+          TITLE: "Test build 125329b, Throttled hook apply on a774978 (125329b) (run 46312098962)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
