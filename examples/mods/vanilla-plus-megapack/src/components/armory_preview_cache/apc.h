@@ -114,6 +114,7 @@ typedef struct ApcAssetSnap
     int has_world;
     uint64_t world;
     int menu, prefetch, blocked, active;
+    int ship;                            /* jan.1: HellForge's game state is the ship (leases stay between visits) */
     int32_t top;
     int item_count;
     ApcAssetItem items[APC_ITEMS];
@@ -158,7 +159,7 @@ const char* apc_pressure_text(int reason);
 
 /* apc_policy.c: the lease policy */
 #define APC_LEARNED 192
-#define APC_LEASE_LIMIT 128
+#define APC_LEASE_LIMIT 256 /* jan.1: 128 -> 256, as the leases now last the whole ship visit */
 typedef struct ApcLease { uint64_t id; uint64_t owner[2]; double used; } ApcLease;
 typedef struct ApcPolicy
 {

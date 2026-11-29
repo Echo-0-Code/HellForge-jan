@@ -14,6 +14,7 @@
 #include "perf_steer_lod.c" /* steer-lod: far enemies steer every third frame; after perf_vehicle_box.c */
 #include "perf_edge_join_late.c" /* edge-join-late: after ai-query-chunks, whose join and job runner hooks it shares */
 #include "perf_heap_trim.c" /* the allocator's caches emptied once more when a load ends */
+#include "perf_armory_hold.c" /* armory-hold: the Armory preview's packages kept for the ship visit */
 #include "perf_scatter_cameras.c" /* the generator's water and fog cameras left out of the scatter update */
 #include "perf_knn_grid.c" /* knn-grid: the Hive Lord graph's neighbour pass on a grid */
 #include "perf_spread_sort.c" /* SpreadLocations' candidate sort */

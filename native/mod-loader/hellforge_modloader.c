@@ -776,7 +776,7 @@ static void WatchInstalls(void)
 {
     if (g_fired[HF_EVENT_GAME_LOADED] && g_tickState == 0) TickInstall();
     if (g_fired[HF_EVENT_GAME_LOADED]) PerfCorpseFreezeWatch();
-    HeapTrimInstall();
+    HeapTrimInstall(); ArmoryHoldInstall();
     if (g_fired[HF_EVENT_GAME_LOADED]) { InstallLoadoutPreview(); InstallPreviewFit(); InstallTips(); }
     if (g_fired[HF_EVENT_GAME_LOADED]) { InstallForgeCreditsColour(); InstallForgeCreditsRoll(); }
     if (g_fired[HF_EVENT_GAME_LOADED]) InstallLockedWarbonds();

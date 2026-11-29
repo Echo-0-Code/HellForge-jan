@@ -1,10 +1,10 @@
 /* Armory Preview Cache: bounded leases, foreground lookahead and learned startup prewarming (policy.lua and profile.lua,
  * v23.1).
  *
- * The policy holds at most 128 package leases for the thumbnails the Armory or the briefing asks for, the ones it will
+ * The policy holds at most APC_LEASE_LIMIT (jan.1: 256) package leases for the thumbnails the Armory or the briefing asks for, the ones it will
  * ask for next (the learned profile, newest first) and their weapons' attachment packages, takes at most 4 new ones per
- * 50 ms step and evicts the least recently used unprotected one when full. It releases them all when the screen closes,
- * the UI world changes or memory runs low, and never releases against a package system that replaced the one it leased
+ * 50 ms step and evicts the least recently used unprotected one when full. It releases them all when the ship is left
+ * (jan.1: on the ship they stay between Armory visits), the UI world changes or memory runs low, and never releases against a package system that replaced the one it leased
  * from (those references went with it). A startup window of 60 s prewarms the learned items before the first menu.
  *
  * The profile keeps the last 192 items seen ("ArmoryPreviewCache2 <build>", then "kind:id|attachment,..." per item, oldest
@@ -330,8 +330,19 @@ static int Window(const ApcAssetSnap* s, int startup, int pressure, int* settled
     p->has_world = s->has_world;
     p->world = s->world;
     if (s->menu) p->seen_menu = 1;
-    if (!s->menu && !startup) return Closed("outside_ship_ui", 0, 1, settled);
     if (pressure) return Closed("memory_pressure", 1, !startup, settled);
+    if (!s->menu && !startup)
+    {
+        /* jan.1: on the ship the leases stay between Armory visits (the next visit finds its packages loaded); a
+         * mission, a new UI world or memory pressure releases them as before. */
+        if (s->ship && p->lease_count > 0)
+        {
+            p->status = "held_on_ship";
+            *settled = 1;
+            return 2;
+        }
+        return Closed("outside_ship_ui", 0, 1, settled);
+    }
     p->pressure = 0;
     return 1;
 }

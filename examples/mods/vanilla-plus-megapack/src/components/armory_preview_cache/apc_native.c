@@ -246,7 +246,7 @@ static int Presets(uintptr_t po, uint32_t hierarchy, uint32_t pc)
 }
 
 /* The loadout package records: 1080 index rows {entity, record}, then 540 records with the package at +8. A row naming a
- * record past them (HellForge's own record for mod content) is skipped: its entity gets no package from us. */
+ * record past them (HellForge's own record for mod content) is read on its own (jan.1; before: skipped). */
 static int Weapons(uintptr_t wt, uint32_t* skipped)
 {
     static uint8_t records[540 * 32];
@@ -257,8 +257,11 @@ static int Weapons(uintptr_t wt, uint32_t* skipped)
         uint64_t id = ApcU64(g_buffer, i * 16);
         uint32_t index = ApcU32(g_buffer, i * 16 + 8);
         if (id == 0) continue;
-        if (index >= 540) { (*skipped)++; continue; }
-        uint64_t package = ApcU64(records, index * 32 + 8);
+        uint64_t package = 0;
+        if (index < 540) package = ApcU64(records, index * 32 + 8);
+        /* jan.1: HellForge's record for mod content, in its copy of the table after the vanilla 540 (the index row names
+         * it, so the copy holds it): read on its own, so mod items get leases too. Past 4096 or unreadable: skipped. */
+        else if (index >= 4096 || !apc_read(wt + 17280 + (uintptr_t)index * 32 + 8, &package, 8)) { (*skipped)++; continue; }
         if (package != 0) (void)apc_map_put(&g_weapons, id, package); /* 2048 slots for 1080 rows */
     }
     return 1;
@@ -400,6 +403,7 @@ int apc_native_snapshot(ApcAssetSnap* out)
     uint32_t depth = 0, active = 0;
     memset(out, 0, offsetof(ApcAssetSnap, items));
     if (!Context(out, &depth)) return 0;
+    out->ship = vpm_hf()->game_state(vpm_mod()) == HF_STATE_SHIP;
     if (out->top != 5 && out->top != 14 && depth != 0) return 1;
     if (!Manager(out, &active)) return 0;
     /* The transient UI flag toggles during normal thumbnail work: it is not a world-lifetime signal and never
