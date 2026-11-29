@@ -3,6 +3,7 @@
  * keep its set_preview_fit, on the new kind's box. Included by stats_test.c. */
 
 static float g_pftBox[8]; /* the game's box size by view kind */
+static float g_pftCamera; /* the size the update last placed its camera on */
 static void PftUpdate(uint8_t* preview, uint32_t unit, float dt)
 {
     (void)unit, (void)dt;
@@ -16,6 +17,7 @@ static void PftUpdate(uint8_t* preview, uint32_t unit, float dt)
         memcpy(preview + PREVIEW_FIT_CENTRE, centre, sizeof centre);
     }
     *shown = *asked;
+    g_pftCamera = *size;
 }
 
 static void PreviewFitFixture(void)
@@ -34,7 +36,11 @@ static void PreviewFitFixture(void)
     memcpy(preview + PREVIEW_FIT_ITEM, &item, 4);
     assert(ApiSetPreviewFit(&mod, item, &fit) == 0);
 
-    for (int i = 0; i < PREVIEW_FIT_REFITS; i++) PreviewFitDetour(preview, 0, 0.016f);
+    for (int i = 0; i < PREVIEW_FIT_REFITS; i++)
+    {
+        PreviewFitDetour(preview, 0, 0.016f);
+        assert(g_pftCamera == *size); /* each refit frame shows the fitted box, not the game's */
+    }
     assert(g_previewFitRefits == 0 && *size == 8 && centre[2] == -1); /* half as big, 2 m down */
     PreviewFitDetour(preview, 0, 0.016f);
     assert(g_previewFitRefits == 0 && *size == 8);

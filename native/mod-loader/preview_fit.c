@@ -213,6 +213,10 @@ static void PreviewFitDetour(uint8_t* preview, uint32_t unit, float dt)
         g_previewFitRefits--;
         PreviewFitScale(preview, item);
         PreviewFitHold(preview, item, 1);
+        /* The update placed the camera on the game's own box before the fit above, so every refit frame showed the
+         * unfitted size. A second pass without time places it on the fitted box: no kind change or zero size is left
+         * to refit, and the blend timer does not move. */
+        g_previewFitOriginal(preview, unit, 0.0f);
         return;
     }
     if (refit) *size = kept; /* the unit is not up yet: the update stopped before its fit */
