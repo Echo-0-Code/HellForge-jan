@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46325603372"
-          TAG: "test-179eab0"
-          TARGET: "179eab0efccd6852b90f9a07969c981e5785d2be"
-          TITLE: "Test build 179eab0, Hooks: apply queue only for its own reasons, logged (run 46325603372)"
+          RUN_ID: "46399385951"
+          TAG: "test-f2a7d9f"
+          TARGET: "f2a7d9fcb677700e58fe2af38826df0a49d507f7"
+          TITLE: "Test build f2a7d9f, Entity table: step aside for mods that override the records (run 46399385951)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
