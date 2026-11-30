@@ -73,9 +73,8 @@ static size_t FarJump(uint8_t* at, uint64_t target)
  * mods' set-up, a watch pass, a game-thread update) the hook is made at once (its original is set) and only the enable
  * is queued. The set-up's end, and a game-thread update that queued its own, apply at once; the watch thread applies
  * on a load event or at most every HOOK_APPLY_MS. Hooks in game.dll and in the engine (helldivers2.exe) are batched;
- * hooks elsewhere (USER32, dxgi...) go live at once (the log line still says "outside game.dll"). The engine joined
- * the batch on 30 Nov: Complex Operations puts in 50 engine hooks at start, each a freeze of 120-200 ms with the game's
- * threads up (6.3 s of a title 9 s later). */
+ * hooks elsewhere (USER32, dxgi...) go live at once (the log line still says "outside game.dll"). A mod can put in
+ * dozens of engine hooks at start, each a freeze of 120-200 ms with the game's threads up. */
 #define HOOK_APPLY_MS 1000
 #define HOOK_QUEUE 512
 static _Thread_local int t_hookBatch, t_hookQueuedHere; /* t_hookQueuedHere: this thread queued since its batch began */
