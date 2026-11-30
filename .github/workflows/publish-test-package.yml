@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46323199002"
-          TAG: "test-2dcadd5"
-          TARGET: "2dcadd5a3b5935c20ed6efdfa24ec534110d575b"
-          TITLE: "Test build 2dcadd5, Hooks: no game-thread hand-off, non-game hooks at once, 1 s apply floor (run 46323199002)"
+          RUN_ID: "46325603372"
+          TAG: "test-179eab0"
+          TARGET: "179eab0efccd6852b90f9a07969c981e5785d2be"
+          TITLE: "Test build 179eab0, Hooks: apply queue only for its own reasons, logged (run 46325603372)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
