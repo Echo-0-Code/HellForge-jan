@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46399385951"
-          TAG: "test-f2a7d9f"
-          TARGET: "f2a7d9fcb677700e58fe2af38826df0a49d507f7"
-          TITLE: "Test build f2a7d9f, Entity table: step aside for mods that override the records (run 46399385951)"
+          RUN_ID: "46404086881"
+          TAG: "test-86bb723"
+          TARGET: "86bb723a9c015386111c9523ab9eae25613c7437"
+          TITLE: "Test build 86bb723, Hooks: batch engine hooks with game.dll hooks (run 46404086881)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
