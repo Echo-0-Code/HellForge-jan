@@ -82,9 +82,10 @@ static const char* EntityTableMismatch(uintptr_t game)
  * do it without saying so are listed here (Complex Operations: 16384 records behind the entity state). */
 static const char* const kEtOwners[] = {"cowboybingus.complex-operations"};
 
-static int EtManifestOverrides(const HfMod* mod)
+/* 1 when the mod's hellforge-mod.json lists `value` (quoted) in its `key` array: "overrides", "needs". */
+static int ModManifestListHas(const HfMod* mod, const char* key, const char* value)
 {
-    char path[MAX_PATH * 3 + 32];
+    char path[MAX_PATH * 3 + 32], quotedKey[64], quotedValue[64];
     wchar_t wide[MAX_PATH * 2];
     static char json[65536];
     snprintf(path, sizeof path, "%s\\hellforge-mod.json", mod->folder);
@@ -94,11 +95,11 @@ static int EtManifestOverrides(const HfMod* mod)
     size_t n = fread(json, 1, sizeof json - 1, f);
     fclose(f);
     json[n] = 0;
-    const char* at = strstr(json, "\"overrides\"");
+    snprintf(quotedKey, sizeof quotedKey, "\"%s\"", key), snprintf(quotedValue, sizeof quotedValue, "\"%s\"", value);
+    const char* at = strstr(json, quotedKey);
     const char* end = at ? strchr(at, ']') : NULL;
-    if (at == NULL || end == NULL) return 0;
-    const char* hit = strstr(at, "\"entity_records\"");
-    return hit != NULL && hit < end;
+    const char* hit = at ? strstr(at, quotedValue) : NULL;
+    return hit != NULL && end != NULL && hit < end;
 }
 
 static const char* EntityTableOwner(void)
@@ -107,7 +108,7 @@ static const char* EntityTableOwner(void)
     {
         for (size_t k = 0; k < sizeof kEtOwners / sizeof kEtOwners[0]; k++)
             if (strcmp(g_mods[i].id, kEtOwners[k]) == 0) return g_mods[i].id;
-        if (EtManifestOverrides(&g_mods[i])) return g_mods[i].id;
+        if (ModManifestListHas(&g_mods[i], "overrides", "entity_records")) return g_mods[i].id;
     }
     return NULL;
 }
@@ -183,3 +184,5 @@ static void EntityTableGuard(uintptr_t game)
     if (LoaderHook("entity table: the spawner's guard", game + ET_SPAWN, (void*)EtSpawn, (void**)&g_etSpawnNext) != 0)
         Note("entity table: the spawner could not be hooked; no guard");
 }
+
+#include "tls_low.c" /* TLS slots under 64 for the mods that need them; uses ModManifestListHas */

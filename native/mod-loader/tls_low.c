@@ -50,20 +50,22 @@ static int TlsLowWanted(const HfMod* mod)
 {
     for (size_t k = 0; k < sizeof kTlsLowMods / sizeof kTlsLowMods[0]; k++)
         if (strcmp(mod->id, kTlsLowMods[k]) == 0) return 1;
-    char path[MAX_PATH * 3 + 32];
-    wchar_t wide[MAX_PATH * 2];
-    static char json[65536];
-    snprintf(path, sizeof path, "%s\\hellforge-mod.json", mod->folder);
-    if (!mod->folder[0] || !MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, MAX_PATH * 2)) return 0;
-    FILE* f = _wfopen(wide, L"rb");
-    if (f == NULL) return 0;
-    size_t n = fread(json, 1, sizeof json - 1, f);
-    fclose(f);
-    json[n] = 0;
-    const char* at = strstr(json, "\"needs\"");
-    const char* end = at ? strchr(at, ']') : NULL;
-    const char* hit = at ? strstr(at, "\"low_tls\"") : NULL;
-    return hit != NULL && end != NULL && hit < end;
+    return ModManifestListHas(mod, "needs", "low_tls"); /* entity_table.c */
+}
+
+/* The import slot of TlsAlloc (by name) in one KERNEL32 import descriptor, or NULL. */
+static ULONGLONG* TlsLowImportSlot(uint8_t* base, const IMAGE_IMPORT_DESCRIPTOR* d)
+{
+    if (_stricmp((const char*)(base + d->Name), "KERNEL32.dll") != 0 || d->OriginalFirstThunk == 0) return NULL;
+    IMAGE_THUNK_DATA64* names = (IMAGE_THUNK_DATA64*)(base + d->OriginalFirstThunk);
+    IMAGE_THUNK_DATA64* slots = (IMAGE_THUNK_DATA64*)(base + d->FirstThunk);
+    for (; names->u1.AddressOfData != 0; names++, slots++)
+    {
+        if (IMAGE_SNAP_BY_ORDINAL64(names->u1.Ordinal)) continue;
+        IMAGE_IMPORT_BY_NAME* byName = (IMAGE_IMPORT_BY_NAME*)(base + names->u1.AddressOfData);
+        if (strcmp((const char*)byName->Name, "TlsAlloc") == 0) return &slots->u1.Function;
+    }
+    return NULL;
 }
 
 /* Points the module's KERNEL32!TlsAlloc import (by name) at TlsLowAlloc. 1 done, 0 no such import. */
@@ -77,20 +79,13 @@ static int TlsLowPatchImport(HMODULE module)
     if (dir.VirtualAddress == 0) return 0;
     for (IMAGE_IMPORT_DESCRIPTOR* d = (IMAGE_IMPORT_DESCRIPTOR*)(base + dir.VirtualAddress); d->Name != 0; d++)
     {
-        if (_stricmp((const char*)(base + d->Name), "KERNEL32.dll") != 0 || d->OriginalFirstThunk == 0) continue;
-        IMAGE_THUNK_DATA64* names = (IMAGE_THUNK_DATA64*)(base + d->OriginalFirstThunk);
-        IMAGE_THUNK_DATA64* slots = (IMAGE_THUNK_DATA64*)(base + d->FirstThunk);
-        for (; names->u1.AddressOfData != 0; names++, slots++)
-        {
-            if (IMAGE_SNAP_BY_ORDINAL64(names->u1.Ordinal)) continue;
-            IMAGE_IMPORT_BY_NAME* byName = (IMAGE_IMPORT_BY_NAME*)(base + names->u1.AddressOfData);
-            if (strcmp((const char*)byName->Name, "TlsAlloc") != 0) continue;
-            DWORD old;
-            if (!VirtualProtect(&slots->u1.Function, 8, PAGE_READWRITE, &old)) return 0;
-            slots->u1.Function = (ULONGLONG)(uintptr_t)TlsLowAlloc;
-            VirtualProtect(&slots->u1.Function, 8, old, &old);
-            return 1;
-        }
+        ULONGLONG* slot = TlsLowImportSlot(base, d);
+        DWORD old;
+        if (slot == NULL) continue;
+        if (!VirtualProtect(slot, 8, PAGE_READWRITE, &old)) return 0;
+        *slot = (ULONGLONG)(uintptr_t)TlsLowAlloc;
+        VirtualProtect(slot, 8, old, &old);
+        return 1;
     }
     return 0;
 }

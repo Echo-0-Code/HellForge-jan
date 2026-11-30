@@ -1093,7 +1093,6 @@ static int ReadPlan(const wchar_t* path)
 #include "coop_diag.c" /* after live.c: the co-op role */
 
 #include "mod_identity.c" /* the version, SHA-256 and load error of each code mod */
-#include "tls_low.c" /* TLS slots under 64, kept at the start for the mods that need them */
 
 typedef int (*InitFunction)(const HfApi* api, HfMod* mod);
 
@@ -1141,8 +1140,7 @@ static void SetupMod(HfMod* mod)
     NoteModIdentity(mod);
     mod->module = LoadLibraryExW(mod->dll, NULL, LOAD_WITH_ALTERED_SEARCH_PATH);
     DWORD loadError = mod->module == NULL ? GetLastError() : 0;
-    TlsLowGive(mod);
-    ModImage(mod); /* live_code.c: its image, and its unload export */
+    TlsLowGive(mod), ModImage(mod); /* tls_low.c: before its init; live_code.c: its image, and its unload export */
     InitFunction init = mod->module != NULL ? (InitFunction)(void*)GetProcAddress(mod->module, "hellforge_mod_init") : NULL;
     /* Mods built before the rename (HD2 Beyond The Stars) export bts_mod_init; the API is the same. */
     if (init == NULL && mod->module != NULL) init = (InitFunction)(void*)GetProcAddress(mod->module, "bts_mod_init");
@@ -1181,8 +1179,7 @@ __declspec(dllexport) int hellforge_loader_start(const wchar_t* plan)
     g_log = OpenLog(L"modloader.log");
     if (g_statsProbesSkipped) Note("stats: %d observation(s) in the plan could not be read and are not shown", g_statsProbesSkipped);
     Note("HellForge mod loader, SDK %d, game build %s: %d code mod(s)", HF_MOD_SDK_VERSION, g_build, g_modCount);
-    TlsLowReserve(); /* tls_low.c: before anything else here takes a slot */
-    FnStart(); /* functions.c: the session's functions by name, before any mod asks (after the log opens) */
+    TlsLowReserve(), FnStart(); /* tls_low.c: before anything else takes a slot; functions.c: by name, before any mod asks */
     GlStart(); /* globals.c: and its globals */
     ApiInit();
     int setupOrder[MAX_MODS];
