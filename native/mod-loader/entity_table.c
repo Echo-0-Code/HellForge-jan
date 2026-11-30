@@ -76,9 +76,23 @@ static const char* EntityTableMismatch(uintptr_t game)
     return NULL;
 }
 
+/* A mod that raises the records itself (it rewrites these same sites from their vanilla constants, so a raise here
+ * makes its own refuse). Complex Operations makes 16384 records a world behind the entity state; moved_fields.c
+ * follows it, and the spawner's guard below would watch the old records, so neither runs. */
+static const char* EntityTableOwner(void)
+{
+    static const char* const kOwners[] = {"cowboybingus.complex-operations"};
+    for (int i = 0; i < g_modCount; i++)
+        for (size_t k = 0; k < sizeof kOwners / sizeof kOwners[0]; k++)
+            if (strcmp(g_mods[i].id, kOwners[k]) == 0) return kOwners[k];
+    return NULL;
+}
+
 /* With the physics pools (difficulty_maps.c), before the plugin setup allocates the Game block. */
 static void EntityTableRaise(uintptr_t game)
 {
+    const char* owner = EntityTableOwner();
+    if (owner != NULL) { Note("entity table: %s raises the records itself; HellForge leaves them and has no spawner guard", owner); return; }
     const char* differs = EntityTableMismatch(game);
     if (differs != NULL) { Note("entity table: %s is not the reviewed code; the game keeps its 2048 records", differs); return; }
     EtLayout l = EntityTableLayout();
@@ -138,6 +152,7 @@ static uint64_t EtSpawn(void* manager, uint32_t entity, uint64_t resource, uint8
 /* After EntityTableRaise, whatever it did: the records' place and count as the code has them now. */
 static void EntityTableGuard(uintptr_t game)
 {
+    if (EntityTableOwner() != NULL) return;
     if (!PinMatches(game + ET_SPAWN, kEtSpawnPin, sizeof kEtSpawnPin)) { Note("entity table: the spawner is not the reviewed code; no guard"); return; }
     g_etGame = game;
     if (g_entityTable) { g_etCount = ET_COUNT_NEW; g_etAt = g_etRecords; }

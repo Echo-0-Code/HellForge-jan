@@ -90,6 +90,22 @@ static void EntityTableFixture(void)
     assert(!g_entityTable && EttAt(image, 0) == kEtSites[0].old); /* refused, nothing written */
     image[kEtSites[ET_SITES / 2].rva + 1] ^= 1;
 
+    /* a mod that raises the records itself: nothing written, no guard */
+    int mods = g_modCount;
+    char id[sizeof g_mods[0].id];
+    memcpy(id, g_mods[mods].id, sizeof id);
+    strcpy(g_mods[mods].id, "cowboybingus.complex-operations");
+    g_modCount = mods + 1;
+    assert(EntityTableOwner() != NULL);
+    EntityTableRaise(game);
+    assert(!g_entityTable && EttAt(image, 0) == kEtSites[0].old);
+    void* next = g_etSpawnNext;
+    EntityTableGuard(game);
+    assert(g_etSpawnNext == next);
+    g_modCount = mods;
+    memcpy(g_mods[mods].id, id, sizeof id);
+    assert(EntityTableOwner() == NULL);
+
     EntityTableRaise(game);
     assert(g_entityTable && g_etRecords == l.records);
     for (size_t i = 0; i < ET_SITES; i++)
