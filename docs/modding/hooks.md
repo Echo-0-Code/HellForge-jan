@@ -197,6 +197,10 @@ displacement of an instruction that uses the field.
 - HellForge's events, actions, armor passives and perks follow the player, customization, avatar and score managers
   and the entity records this way. When the sites of one field disagree, the feature that reads it stays off and the
   log names the field. The log also says when the field reads as reviewed again.
+- HellForge raises the entity records itself (4096 a world instead of 2048) before the game builds its state. A mod
+  that raises them its own way says so in its manifest, `"overrides": ["entity_records"]`: HellForge then leaves the
+  records and their sites to it and runs no guard on the spawner. Complex Operations is treated this way without the
+  field.
 
 The entity records (`EntityManager`, 24 bytes an entity) can move as well, for a mod that makes room for more
 entities. They may then lie outside the manager, before it too, so their offset is signed.

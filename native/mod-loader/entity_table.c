@@ -76,15 +76,39 @@ static const char* EntityTableMismatch(uintptr_t game)
     return NULL;
 }
 
-/* A mod that raises the records itself (it rewrites these same sites from their vanilla constants, so a raise here
- * makes its own refuse). Complex Operations makes 16384 records a world behind the entity state; moved_fields.c
- * follows it, and the spawner's guard below would watch the old records, so neither runs. */
+/* A mod that raises the records itself rewrites these same sites from their vanilla constants, so a raise here makes
+ * its own refuse; HellForge then steps aside (no raise, and no spawner guard, which would watch the old records).
+ * moved_fields.c follows the mod's layout. A mod says so in its manifest, "overrides": ["entity_records"]; mods that
+ * do it without saying so are listed here (Complex Operations: 16384 records behind the entity state). */
+static const char* const kEtOwners[] = {"cowboybingus.complex-operations"};
+
+static int EtManifestOverrides(const HfMod* mod)
+{
+    char path[MAX_PATH * 3 + 32];
+    wchar_t wide[MAX_PATH * 2];
+    static char json[65536];
+    snprintf(path, sizeof path, "%s\\hellforge-mod.json", mod->folder);
+    if (!mod->folder[0] || !MultiByteToWideChar(CP_UTF8, 0, path, -1, wide, MAX_PATH * 2)) return 0;
+    FILE* f = _wfopen(wide, L"rb");
+    if (f == NULL) return 0;
+    size_t n = fread(json, 1, sizeof json - 1, f);
+    fclose(f);
+    json[n] = 0;
+    const char* at = strstr(json, "\"overrides\"");
+    const char* end = at ? strchr(at, ']') : NULL;
+    if (at == NULL || end == NULL) return 0;
+    const char* hit = strstr(at, "\"entity_records\"");
+    return hit != NULL && hit < end;
+}
+
 static const char* EntityTableOwner(void)
 {
-    static const char* const kOwners[] = {"cowboybingus.complex-operations"};
     for (int i = 0; i < g_modCount; i++)
-        for (size_t k = 0; k < sizeof kOwners / sizeof kOwners[0]; k++)
-            if (strcmp(g_mods[i].id, kOwners[k]) == 0) return kOwners[k];
+    {
+        for (size_t k = 0; k < sizeof kEtOwners / sizeof kEtOwners[0]; k++)
+            if (strcmp(g_mods[i].id, kEtOwners[k]) == 0) return g_mods[i].id;
+        if (EtManifestOverrides(&g_mods[i])) return g_mods[i].id;
+    }
     return NULL;
 }
 

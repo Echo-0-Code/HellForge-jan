@@ -102,6 +102,30 @@ static void EntityTableFixture(void)
     void* next = g_etSpawnNext;
     EntityTableGuard(game);
     assert(g_etSpawnNext == next);
+    /* any mod whose manifest says it overrides the records, by any id */
+    char folder[sizeof g_mods[0].folder], dir[MAX_PATH], file[MAX_PATH + 32];
+    memcpy(folder, g_mods[mods].folder, sizeof folder);
+    strcpy(g_mods[mods].id, "someone.records-mod");
+    assert(EntityTableOwner() == NULL);
+    assert(GetTempPathA(sizeof dir, dir) > 0);
+    strcat(dir, "hf-ett-manifest");
+    CreateDirectoryA(dir, NULL);
+    snprintf(file, sizeof file, "%s\\hellforge-mod.json", dir);
+    FILE* f = fopen(file, "wb");
+    assert(f != NULL);
+    fputs("{\"id\": \"someone.records-mod\", \"overrides\": [\"physics_pools\", \"entity_records\"]}", f);
+    fclose(f);
+    snprintf(g_mods[mods].folder, sizeof g_mods[mods].folder, "%s", dir);
+    assert(EntityTableOwner() != NULL && strcmp(EntityTableOwner(), "someone.records-mod") == 0);
+    EntityTableRaise(game);
+    assert(!g_entityTable && EttAt(image, 0) == kEtSites[0].old);
+    f = fopen(file, "wb");
+    fputs("{\"id\": \"someone.records-mod\", \"overrides\": [\"physics_pools\"], \"x\": [\"entity_records\"]}", f);
+    fclose(f);
+    assert(EntityTableOwner() == NULL); /* named outside its overrides: not one */
+    DeleteFileA(file);
+    RemoveDirectoryA(dir);
+    memcpy(g_mods[mods].folder, folder, sizeof folder);
     g_modCount = mods;
     memcpy(g_mods[mods].id, id, sizeof id);
     assert(EntityTableOwner() == NULL);
