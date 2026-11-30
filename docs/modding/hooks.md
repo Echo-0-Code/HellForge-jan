@@ -201,6 +201,10 @@ displacement of an instruction that uses the field.
   that raises them its own way says so in its manifest, `"overrides": ["entity_records"]`: HellForge then leaves the
   records and their sites to it and runs no guard on the spawner. Complex Operations is treated this way without the
   field.
+- A mod that reads its TLS slot straight from the thread block (`gs:[0x1480 + i*8]`) needs an index under 64, and by
+  mission time the game has used all 64. Say so in the manifest, `"needs": ["low_tls"]`: HellForge keeps up to 4 slots
+  under 64 from the loader's start and the mod's `TlsAlloc` calls get them first. Complex Operations gets them without
+  the field.
 
 The entity records (`EntityManager`, 24 bytes an entity) can move as well, for a mod that makes room for more
 entities. They may then lie outside the manager, before it too, so their offset is signed.
