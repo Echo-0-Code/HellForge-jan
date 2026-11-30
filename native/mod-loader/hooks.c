@@ -72,7 +72,10 @@ static size_t FarJump(uint8_t* at, uint64_t target)
  * some 300, and a freeze holds MinHook's lock, which every MH_CreateHook waits for. Inside a batch (per thread: the
  * mods' set-up, a watch pass, a game-thread update) the hook is made at once (its original is set) and only the enable
  * is queued. The set-up's end, and a game-thread update that queued its own, apply at once; the watch thread applies
- * on a load event or at most every HOOK_APPLY_MS. Hooks outside game.dll (USER32, dxgi...) go live at once. */
+ * on a load event or at most every HOOK_APPLY_MS. Hooks in game.dll and in the engine (helldivers2.exe) are batched;
+ * hooks elsewhere (USER32, dxgi...) go live at once (the log line still says "outside game.dll"). The engine joined
+ * the batch on 30 Nov: Complex Operations puts in 50 engine hooks at start, each a freeze of 120-200 ms with the game's
+ * threads up (6.3 s of a title 9 s later). */
 #define HOOK_APPLY_MS 1000
 #define HOOK_QUEUE 512
 static _Thread_local int t_hookBatch, t_hookQueuedHere; /* t_hookQueuedHere: this thread queued since its batch began */
@@ -80,11 +83,15 @@ static volatile LONG g_hookQueued, g_hookQueuedCount, g_hookNow;
 static uintptr_t g_hookQueuedAt[HOOK_QUEUE]; /* the queued targets, for HooksBeforeRead */
 static SRWLOCK g_hookQueueLock = SRWLOCK_INIT;
 static ULONGLONG g_hookAppliedAt;
+static int HookInModule(HMODULE module, uintptr_t at)
+{
+    if (module == NULL) return 0;
+    IMAGE_NT_HEADERS64* nt = (IMAGE_NT_HEADERS64*)((uint8_t*)module + ((IMAGE_DOS_HEADER*)module)->e_lfanew);
+    return at >= (uintptr_t)module && at < (uintptr_t)module + nt->OptionalHeader.SizeOfImage;
+}
 static int HookInGame(void* target)
 {
-    size_t size = 0;
-    uintptr_t game = ApiModuleBase("game.dll", &size), at = (uintptr_t)target;
-    return game != 0 && at >= game && at < game + size;
+    return HookInModule(GetModuleHandleA("game.dll"), (uintptr_t)target) || HookInModule(GetModuleHandleW(NULL), (uintptr_t)target);
 }
 static MH_STATUS HookEnable(void* target)
 {
