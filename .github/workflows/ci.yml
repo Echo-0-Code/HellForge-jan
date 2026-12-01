@@ -217,7 +217,9 @@ jobs:
           dotnet build tests/HellForge.Tests -c Release
       - name: HellForge.Tests
         env:
-          TMPDIR: ${{ github.workspace }}/artifacts/tmp
+          # Unix socket paths are limited to 108 characters: the sandbox pipe relay's sockets need a short temp folder,
+          # as a fork's longer repository name makes artifacts/tmp too long (/home/runner/work/<repo>/<repo>/...).
+          TMPDIR: ${{ runner.temp }}
         run: dotnet run --project tests/HellForge.Tests -c Release --no-build
       - name: HellForge.LocalBackend.Tests
         env:
