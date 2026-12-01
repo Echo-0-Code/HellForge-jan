@@ -165,15 +165,9 @@ On `dev`, since 0.5.0-beta.
 - **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
   Incinerator FRV can load its base's package, which holds the vehicle's models and animations. Without it the copy
   showed a purple "?" and crashed as it landed. Package ids read by Yui Astin (#555).
-
-### For mod makers
-
 - **11 UI element functions by name, to build your own UI.** `hf_fn_` now reaches the game's calls that set up a UI
   element or a text element and add it to a parent. Others set its position, size, pivot, anchor, opacity and layer,
   and lay it out ([SDK reference](docs/sdk-reference.md#functions)). They are for calling, not hooking (#570).
-
-### For mod makers
-
 - **Animation events and states by name.** `hf_fn_TriggerAnimationEvent` and `hf_fn_SetAnimationVariable` send an
   entity's animation state machine an event or a variable, as the game's own code does, and both can be hooked.
   `hf_global_AnimationManager` is the manager they use. Three more start one part of the way in or at a speed,
