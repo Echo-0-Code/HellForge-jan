@@ -102,4 +102,13 @@ static void WorldCallsFixture(void)
     WcPut32(list + WC_LIST_SELECTED + 4, 2); WcPut32(list + WC_LIST_COUNTS, WC_LIST_MAX); /* a count past the ids */
     assert(WcArmorySelected((uintptr_t)object) == 0);
     free(screen);
+    /* SDK 58: find_entities takes an SDK 27 HfFind (no resource, faction) and filters by type and faction mask */
+    HfFind old = {offsetof(HfFind, resource), HF_FIND_HOSTILE, 0, 0, {0, 0, 0}, 10.0f};
+    assert(!ApiFindEntities(&a, &old, found, 3)); /* accepted; no mission here, so none */
+    HfFind fq = {sizeof fq, HF_FIND_HOSTILE | HF_FIND_NEUTRAL, 0, 0, {0, 0, 0}, 10.0f, 0, 0};
+    assert(WcAdmits(&fq, HF_SIDE_HOSTILE, 7, 4) && WcAdmits(&fq, HF_SIDE_NEUTRAL, 7, 0) && !WcAdmits(&fq, HF_SIDE_FRIENDLY, 7, 1));
+    fq.resource = 9;
+    assert(!WcAdmits(&fq, HF_SIDE_HOSTILE, 7, 4) && WcAdmits(&fq, HF_SIDE_HOSTILE, 9, 4));
+    fq.resource = 0; fq.faction = 4;
+    assert(WcAdmits(&fq, HF_SIDE_HOSTILE, 7, 6) && !WcAdmits(&fq, HF_SIDE_HOSTILE, 7, 8) && !WcAdmits(&fq, HF_SIDE_NEUTRAL, 7, 0));
 }

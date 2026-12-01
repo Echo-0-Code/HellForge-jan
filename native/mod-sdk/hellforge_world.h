@@ -5,6 +5,28 @@
 #pragma once
 #include <stdint.h>
 
+/* A new beam type (SDK 17, add_beam): a copy of a vanilla BeamSettings row under a type of its own, with its own damage,
+ * radius and length; set the rest through beam_row. HfWeapon.beam fires it. Zero-initialize it and set `size`. */
+typedef struct HfBeam
+{
+    uint32_t size;      /* sizeof(HfBeam) */
+    uint32_t base;      /* the vanilla beam type it copies (1 .. 30; HF_WEAPON_BEAM_...) */
+    const char* name;   /* names it in the logs; unique, prefixed with your name and mod */
+    uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
+    float radius;       /* metres; 0 keeps the base's */
+    float length;
+} HfBeam;
+
+/* A new arc type (SDK 17, add_arc): a copy of a vanilla ArcSettings row under a type of its own, with its own damage; set
+ * the rest through arc_row. HfWeapon.arc and HfExplosion.arc use it. Zero-initialize it and set `size`. */
+typedef struct HfArc
+{
+    uint32_t size;      /* sizeof(HfArc) */
+    uint32_t base;      /* the vanilla arc type it copies (1 .. 16; HF_ARC_...) */
+    const char* name;   /* names it in the logs; unique, prefixed with your name and mod */
+    uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
+} HfArc;
+
 /* The faction rosters of the enemy spawn director, for HfEnemy and HfEnemySwap (SDK 17). */
 #define HF_ENEMY_TERMINIDS 1u
 #define HF_ENEMY_AUTOMATONS 2u
@@ -54,6 +76,9 @@ typedef struct HfFoundEnemy
 /* HfFoundEnemy.flags */
 #define HF_FOUND_DOWNED 0x1u    /* downed, not dead */
 #define HF_FOUND_AUTHORITY 0x2u /* this machine simulates it (is_authority) */
+#define HF_FOUND_HOSTILE 0x4u   /* SDK 58: its side, seen from the query's `toward` (find_entities) or the Helldivers */
+#define HF_FOUND_FRIENDLY 0x8u
+#define HF_FOUND_NEUTRAL 0x10u
 
 /* ---- SDK 28 --------------------------------------------------------------------------------------------------------- */
 
@@ -116,6 +141,8 @@ typedef struct HfFind
     uint32_t flags;     /* HF_FIND_HURT, HF_FIND_NOT_DOWNED */
     float centre[3];
     float radius;       /* metres */
+    uint64_t resource;  /* SDK 58: only entities of this type (HF_ENTITY_..., or the entity a mod added); 0: any */
+    uint32_t faction;   /* SDK 58: only entities whose faction mask shares a bit with this one; 0: any */
 } HfFind;
 
 /* A joint's pose in its parent's frame, as the engine keeps it: three axis rows, the offset from the parent, the

@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 57
+#define HF_MOD_SDK_VERSION 58
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -261,31 +261,9 @@ typedef struct HfExplosion
     uint32_t arc;           /* the arc it chains (vanilla, or one add_arc returned; 0: the base's) */
 } HfExplosion;
 
-/* A new beam type (SDK 17, add_beam): a copy of a vanilla BeamSettings row under a type of its own, with its own damage,
- * radius and length; set the rest through beam_row. HfWeapon.beam fires it. Zero-initialize it and set `size`. */
-typedef struct HfBeam
-{
-    uint32_t size;      /* sizeof(HfBeam) */
-    uint32_t base;      /* the vanilla beam type it copies (1 .. 30; HF_WEAPON_BEAM_...) */
-    const char* name;   /* names it in the logs; unique, prefixed with your name and mod */
-    uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
-    float radius;       /* metres; 0 keeps the base's */
-    float length;
-} HfBeam;
-
-/* A new arc type (SDK 17, add_arc): a copy of a vanilla ArcSettings row under a type of its own, with its own damage; set
- * the rest through arc_row. HfWeapon.arc and HfExplosion.arc use it. Zero-initialize it and set `size`. */
-typedef struct HfArc
-{
-    uint32_t size;      /* sizeof(HfArc) */
-    uint32_t base;      /* the vanilla arc type it copies (1 .. 16; HF_ARC_...) */
-    const char* name;   /* names it in the logs; unique, prefixed with your name and mod */
-    uint32_t damage;    /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
-} HfArc;
-
 #include "hellforge_customization.h" /* HfAttachment (SDK 17) and HfPattern (SDK 18): weapon attachments and patterns */
 #include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI */
-#include "hellforge_world.h"         /* SDK 21, 27, 30: effects, enemies, sight, projectiles, poses; shot rules, HfAbility, HfOption */
+#include "hellforge_world.h"         /* SDK 21, 27, 30: effects, enemies, sight, projectiles, poses; HfBeam, HfArc, HfOption */
 #include "hellforge_status.h"        /* SDK 29: status effects of a mod's own */
 
 /* A new enemy in the spawn director's rosters (SDK 17, add_enemy): a row of its own, tied to no vanilla enemy. The
@@ -1833,6 +1811,14 @@ typedef struct HfApi
     /* SDK 56 adds no call: HfFixedGunDef (spool, a camera-aimed turret), HfFixedGunState and HfMoverState (a flier's
      * thrust) grow in hellforge_move.h (docs/modding/movers.md). Check hf->version >= 56 before setting them. */
     /* SDK 57 adds no call: HF_LIST_ARMORY_ARMOUR, the armour page's grids, for the list calls (hellforge_lists.h). */
+    /* ---- SDK 58: item picks; find_entities by type and faction (docs/modding/patterns.md, world.md; check hf->size) */
+    /* weapon_pick for any item (a weapon, or a card such as a pack's), slots 1 to 9 (3 is the paint). */
+    uint32_t (*item_pick)(HfMod* mod, uint32_t item, uint32_t slot);
+    /* set_weapon_pick for any item: one with no customization record (a pack's or emplacement's card) takes a paint
+     * only (a game paint or a mod's pattern, slot 3); one the game keeps no picks for gets an entry of its own, kept
+     * on this machine, not sent with the loadout. A vanilla support weapon is refused one (its hellpod would give no
+     * pickup prompt). 0 queued, 1 refused (the mod's log says why). SDK 58 also grows HfFind (resource, faction). */
+    int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

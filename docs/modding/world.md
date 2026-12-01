@@ -203,6 +203,10 @@ HfFoundEnemy hurt[8];
 uint32_t n = hf->find_entities(mod, &q, hurt, 8);
 ```
 
+SDK 58 adds two filters to `HfFind`. `resource` keeps one entity type, and `faction` keeps entities whose mask shares a
+bit with it. Each answer's flags also carry its side: `HF_FOUND_HOSTILE`, `HF_FOUND_FRIENDLY` or `HF_FOUND_NEUTRAL`. A
+mod built for an older SDK sets the smaller `size`, and finds as before.
+
 ## Posing joints
 
 A turret head that turns, or a suit's limb that follows its wearer's bone, is a joint your mod sets each frame. Set it

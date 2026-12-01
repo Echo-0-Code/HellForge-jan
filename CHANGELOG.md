@@ -12,6 +12,11 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Item picks, and find_entities by type and faction (SDK 58).**
+  - `item_pick` and `set_item_pick` pick for any item. A pack's or emplacement's card takes a paint, and an item the
+    game keeps no picks for gets a local entry ([patterns](docs/modding/patterns.md#picks-on-any-item)).
+  - `HfFind` gains `resource` and `faction` filters, and answers carry their side ([world](docs/modding/world.md)).
+  - The older calls stay as they were.
 - **Lists of armour, helmets and capes (SDK 57).** `HF_LIST_ARMORY_ARMOUR` takes the list rules, filters and bands
   the weapon grids do. `#` matches the armour's weight class and `@` its passive ([lists](docs/modding/lists.md)).
 - **The Armory stops reloading items you already looked at.** The new `armory-hold` performance fix keeps the preview's item packages loaded for the ship visit ([performance fixes](docs/performance.md#armory-hold)). The bundled Vanilla Plus Megapack's Armory Preview Cache keeps its leases between Armory visits on the ship. It holds up to 512, leaves room in the reference map for a mission, and now leases mod items too.

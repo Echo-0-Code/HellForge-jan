@@ -244,3 +244,19 @@ the game's own five.
 | Texture swaps, swatch colours | 16, 8 |
 
 A pattern past a limit is left out, and the mod's log (or the backend's) says which and why.
+
+## Picks on any item
+
+SDK 58 adds `item_pick` and `set_item_pick`, the weapon pick calls for any item:
+
+- A pack's or emplacement's card has no customization record, so it takes a paint only. That is a game paint or a
+  mod's pattern, in slot 3.
+- An item the game keeps no picks for gets an entry of its own. It is kept on this machine and is not sent with the
+  loadout.
+- A vanilla support weapon gets no such entry, as its hellpod would then give no pickup prompt.
+- `weapon_pick` and `set_weapon_pick` keep their SDK 25 rules.
+
+```c
+if (hf->size >= offsetof(HfApi, set_item_pick) + sizeof hf->set_item_pick)
+    hf->set_item_pick(mod, 0x72C8B22Fu /* Supply Pack */, 3, 0x8F739A74u /* Forest Camo */);
+```

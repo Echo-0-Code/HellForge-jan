@@ -383,6 +383,12 @@ static uint32_t WcFaction(const WcScan* s, uint32_t entity)
 
 static uint32_t WsSide(uint32_t mask, uint32_t toward, uint64_t resource); /* world_sight.c */
 
+/* Whether the query admits an entity of this side (HF_SIDE_...), type and faction mask (SDK 58: resource, faction). */
+static int WcAdmits(const HfFind* q, uint32_t side, uint64_t resource, uint32_t faction)
+{
+    return ((q->sides >> side) & 1) && (!q->resource || q->resource == resource) && (!q->faction || (q->faction & faction));
+}
+
 /* Health index i as a living entity of the query's sides within reach: 1 with *f filled. */
 static int WcFoundAt(const WcScan* s, uint32_t i, const HfFind* q, HfFoundEnemy* f)
 {
@@ -394,7 +400,8 @@ static int WcFoundAt(const WcScan* s, uint32_t i, const HfFind* q, HfFoundEnemy*
     memset(f, 0, sizeof *f);
     memcpy(&f->resource, d, 8); memcpy(&f->entity, d + 8, 4); memcpy(&f->unit, d + 12, 4);
     f->faction = WcFaction(s, f->entity);
-    if (!((q->sides >> WsSide(f->faction, q->toward, f->resource)) & 1)) return 0;
+    uint32_t side = WsSide(f->faction, q->toward, f->resource);
+    if (!WcAdmits(q, side, f->resource, f->faction)) return 0;
     if (!EvpAlive(f->entity) || !EvpUnitPosition(f->unit, f->position)) return 0;
     float dx = f->position[0] - q->centre[0], dy = f->position[1] - q->centre[1], dz = f->position[2] - q->centre[2];
     f->distance = sqrtf(dx * dx + dy * dy + dz * dz);
@@ -402,7 +409,7 @@ static int WcFoundAt(const WcScan* s, uint32_t i, const HfFind* q, HfFoundEnemy*
     f->health = (int32_t)EvpU32(s->records + (uintptr_t)i * 0x1B8 + 0x14, 0);
     f->max_health = s->ext ? (int32_t)EvpU32(s->ext + (uintptr_t)i * 0x1C + 0x14, 0xFFFFFFFFu) : -1;
     if ((q->flags & HF_FIND_HURT) && !(f->max_health > 0 && f->health < f->max_health)) return 0;
-    f->flags = (life == 1 ? HF_FOUND_DOWNED : 0) | (d[20] & 1 ? HF_FOUND_AUTHORITY : 0);
+    f->flags = (life == 1 ? HF_FOUND_DOWNED : 0) | (d[20] & 1 ? HF_FOUND_AUTHORITY : 0) | (side ? HF_FOUND_HOSTILE << (side - 1) : 0);
     return 1;
 }
 
@@ -437,11 +444,13 @@ static uint32_t ApiFindEnemies(HfMod* mod, const float centre[3], float radius, 
     return WcFindLiving(mod, "find_enemies", &q, out, capacity);
 }
 
-/* SDK 27, find_entities: find_enemies for any sides, seen from any faction. */
+/* SDK 27, find_entities: find_enemies for any sides, seen from any faction; SDK 58 also by type and faction. */
 static uint32_t ApiFindEntities(HfMod* mod, const HfFind* query, HfFoundEnemy* out, uint32_t capacity)
 {
-    if (query == NULL || query->size < sizeof *query) { ApiLog(mod, "find_entities: refused: no HfFind, or its size is not set"); return 0; }
-    return WcFindLiving(mod, "find_entities", query, out, capacity);
+    HfFind q = {0};
+    if (query == NULL || query->size < offsetof(HfFind, resource)) { ApiLog(mod, "find_entities: refused: no HfFind, or its size is not set"); return 0; }
+    memcpy(&q, query, query->size < sizeof q ? query->size : sizeof q); /* SDK 58 adds resource and faction: 0 before */
+    return WcFindLiving(mod, "find_entities", &q, out, capacity);
 }
 
 /* ---- armory_weapon ------------------------------------------------------------------------------------------------ */
