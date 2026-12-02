@@ -184,8 +184,8 @@ static void HvTargetUp(const MvUnit* m, const HfMoverDef* d, const float* w, flo
     n[0] /= l; n[1] /= l; n[2] = 1 / l;
 }
 
-/* Righting toward `n` about roll and pitch (up x n), harder past tilt_limit; yaw toward the wanted rate. Inertia scales
- * as an FRV's. */
+/* Righting toward `n` about roll and pitch (up x n), harder past tilt_limit; yaw toward the wanted rate in 0.4 s. Roll
+ * and pitch inertia scale as an FRV's; a flier's yaw inertia is its own. */
 static void HvAttitude(MvUnit* m, const HfMoverDef* d, const float* w, const float om[3], const float n[3], float yawRate, float dt)
 {
     const float* up = w + 8;
@@ -193,8 +193,10 @@ static void HvAttitude(MvUnit* m, const HfMoverDef* d, const float* w, const flo
     const float past = up[2] < cosf((d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * 0.0174533f) ? 3.0f : 1.0f, k = 0.9f * d->hover.mass * wn * wn * past;
     const float ex = up[1] * n[2] - up[2] * n[1], ey = up[2] * n[0] - up[0] * n[2];
     const float c = 0.9f * d->hover.mass * 2 * zeta * wn;
-    const float t[3] = {(k * ex - c * om[0]) * dt, (k * ey - c * om[1]) * dt, d->hover.mass * (yawRate - om[2]) / 0.4f * dt};
+    const float yawI = m->yawInertia > 0 ? m->yawInertia : 1.0f; /* a flier's own, once measured aloft (movers_fly.c) */
+    const float t[3] = {(k * ex - c * om[0]) * dt, (k * ey - c * om[1]) * dt, d->hover.mass * yawI * (yawRate - om[2]) / 0.4f * dt};
     g_hvAngular(m->body, t);
+    m->yawPush = t[2] / d->hover.mass;
     m->pitch = asinf(MvClamp(w[6], -1, 1));
     m->roll = asinf(MvClamp(-w[2], -1, 1));
 }

@@ -79,6 +79,9 @@ typedef struct MvUnit
     float gunSpin[MV_KIT_SLOTS], gunYaw[MV_KIT_SLOTS], gunPitch[MV_KIT_SLOTS];
     float gunRemoteYaw[MV_KIT_SLOTS][MV_GUN_SEATS], gunRemotePitch[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentYaw[MV_KIT_SLOTS], gunSentPitch[MV_KIT_SLOTS];
     uint32_t zSeenOk;
+    /* a flier aloft: the yaw impulse per kg HvAttitude gave last update, the spin read then, and its yaw inertia per kg
+     * measured from the two (movers_fly.c; 0 not yet) */
+    float yawPush, yawSeen, yawInertia;
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];

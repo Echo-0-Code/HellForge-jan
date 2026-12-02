@@ -77,7 +77,8 @@ On `dev`, since 0.5.0-beta.
 
 - **Mouse-flown planes and helicopters follow the view.** A plane no longer keeps `hover.height` over the ground while
   flown, which lifted it over hills and stopped every dive. A view's pitch past 3° is followed in full. A helicopter
-  with its lever closed no longer sets down by itself, and it turns onto the view without swinging past.
+  with its lever closed no longer sets down by itself, and it turns onto the view without swinging past. A
+  flier's yaw now uses its own inertia, measured in flight, so a heavy one such as the Aquila reaches `turn_rate`.
 
 - **Armour, helmets and capes under a search box.** A weapon list's band no longer stays on the Armory's other pages,
   which share the weapon grid's widgets. Their last row was cut off and the list ran back to the top.

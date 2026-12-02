@@ -151,6 +151,21 @@ static void FlCopyClimb(MvUnit* m, float dt)
     m->zSeenOk = 1;
 }
 
+/* Its yaw inertia per kg, from how far last update's yaw impulse turned it. Only aloft, where nothing else twists it.
+ * Its physics data sets it (Havok's chassis unit inertia: 1 for an FRV, about 21 for the Aquila); HvAttitude's yaw
+ * assumed 1, so a heavy craft reached its turn 21 x slower and swung past the view. */
+static void FlYawInertia(MvUnit* m, const HfMoverDef* d, float gap, float spin)
+{
+    const float dw = spin - m->yawSeen;
+    if (gap > d->hover.height_min + 2.0f && fabsf(m->yawPush) > 0.002f && dw * m->yawPush > 1e-6f)
+    {
+        const float r = MvClamp(m->yawPush / dw, 0.2f, 60.0f);
+        m->yawInertia = m->yawInertia > 0 ? m->yawInertia + (r - m->yawInertia) * 0.05f : r;
+    }
+    m->yawSeen = spin;
+    m->yawPush = 0;
+}
+
 /* One update of a flier on the machine that simulates it. */
 static void FlControl(MvUnit* m, const MvDef* def, float dt)
 {
@@ -159,6 +174,7 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
     if (!HvRead(m, w, v, om)) return;
     const float gap = FlGap(m, def, w + 12, dt), mass = d->hover.mass;
     m->vz = v[2];
+    FlYawInertia(m, d, gap, om[2]);
     if (!m->engaged) { m->status = HF_MOVER_WAITING; m->flThrust = 0; return; }
     m->status = HF_MOVER_MOVING;
     float fl[2] = {-sinf(m->yaw), cosf(m->yaw)}, a[2] = {0, 0}, yawRate = 0, n[3];
