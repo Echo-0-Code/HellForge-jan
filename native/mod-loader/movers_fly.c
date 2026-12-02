@@ -162,6 +162,13 @@ static void FlCopyClimb(MvUnit* m, float dt)
     m->zSeenOk = 1;
 }
 
+/* SDK 62: a plane with nobody aboard comes in at landing_speed and brakes to a stop. */
+static void FlLandUnmanned(MvUnit* m, const MvConf* d, int onGround, float vf)
+{
+    if (!FlUnmanned(m, d) || d->drive != NULL) return;
+    m->throttle = onGround ? (vf > 1.5f ? -1.0f : 0.0f) : MvClamp((d->landing_speed - vf) / 5.0f, -1, 1);
+}
+
 /* One update of a flier on the machine that simulates it. */
 static void FlControl(MvUnit* m, const MvDef* def, float dt)
 {
@@ -180,8 +187,7 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
     {
         float back;
         FlWings(m, d, v, onGround, dt, &az, &back);
-        if (FlUnmanned(m, d) && d->drive == NULL) /* SDK 62: it comes in at landing_speed and brakes to a stop */
-            m->throttle = onGround ? (vf > 1.5f ? -1.0f : 0.0f) : MvClamp((d->landing_speed - vf) / 5.0f, -1, 1);
+        FlLandUnmanned(m, d, onGround, vf);
         FlPlaneDrive(m, def, fl, v, dt, a, &yawRate);
         const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
         if (vh > 1.0f) { a[0] -= back * v[0] / vh; a[1] -= back * v[1] / vh; }
