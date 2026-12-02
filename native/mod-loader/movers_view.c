@@ -17,6 +17,52 @@
 
 static uint32_t g_vwDriverNode;
 
+/* The game's "vehicle camera centering" option: settings byte +0xF6 behind the avatar manager [game.dll+0x3326D20] +0x40.
+ * Traced in game.dll 0xa7d700, the seated player's camera update: with it on, once the
+ * look input has stayed under 0.25 for 1 s and the vehicle moves over 3 m/s, the camera swings to look along the
+ * vehicle's velocity. A mouse_steer craft steers toward the camera, so that swing put its aim back on its nose a second
+ * after each mouse move: an A-1 Wren at 100 m/s stopped turning and climbing. While this machine's Helldiver flies one,
+ * HellForge holds the option off, and gives the player's setting back VW_CENTER_BACK_MS after they stop. */
+#define VW_PLAYERS 0x3326D20u
+#define VW_OPTIONS 0x40u
+#define VW_CENTERING 0xF6u
+#define VW_CENTER_BACK_MS 500
+static uintptr_t g_vwCenterAt; /* the option's byte while HellForge holds it off; 0 it doesn't */
+static uint8_t g_vwCenterWas;
+static ULONGLONG g_vwCenterSeen;
+
+static uintptr_t ViewCenteringByte(void)
+{
+    const uintptr_t game = (uintptr_t)GetModuleHandleW(L"game.dll");
+    uintptr_t players, options;
+    if (!game || !EvpPtr(game + VW_PLAYERS, &players) || !EvpPtr(players + VW_OPTIONS, &options)) return 0;
+    return options + VW_CENTERING;
+}
+
+static void ViewCenteringOff(const MvDef* def)
+{
+    g_vwCenterSeen = GetTickCount64();
+    if (g_vwCenterAt) return;
+    const uintptr_t at = ViewCenteringByte();
+    uint8_t on;
+    if (!at || SafeRead(at, &on, 1) || on == 0) return;
+    g_vwCenterWas = on;
+    *(volatile uint8_t*)at = 0;
+    g_vwCenterAt = at;
+    ApiLog(def->mod, "mover: vehicle camera centering held off while a mouse-steered craft is flown here");
+}
+
+/* MvTick, every update: the player's setting back once nobody here has flown by mouse for VW_CENTER_BACK_MS (unless
+ * they changed it meanwhile). */
+static void ViewCenteringBack(void)
+{
+    if (!g_vwCenterAt || GetTickCount64() - g_vwCenterSeen < VW_CENTER_BACK_MS) return;
+    uint8_t now;
+    if (ViewCenteringByte() == g_vwCenterAt && !SafeRead(g_vwCenterAt, &now, 1) && now == 0) *(volatile uint8_t*)g_vwCenterAt = g_vwCenterWas;
+    g_vwCenterAt = 0;
+    Note("movers: vehicle camera centering given back");
+}
+
 /* Whether this machine's Helldiver sits in the unit's driver seat (its attach_driver joint; else near its root). */
 static int ViewLocalDriver(const MvUnit* m)
 {
@@ -84,6 +130,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     const float h = sqrtf(f[0] * f[0] + f[1] * f[1]);
     if (h < 1e-3f) return;
     const float e = remainderf(atan2f(-f[0], f[1]) - m->yaw, 6.28318531f); /* yaw: counter-clockwise from +Y */
+    ViewCenteringOff(def);
     const float roll = d->mode == HF_MOVE_PLANE && d->bank_max > 0 ? VW_ROLL_RATE / d->bank_max : 1e3f;
     m->viewSteer = ViewEase(m->viewSteer, fabsf(m->seatKeys) < 0.1f ? ViewTurn(m, d, e) : m->steer, roll, dt);
     if (fabsf(m->seatKeys) < 0.1f) m->steer = m->viewSteer;
@@ -91,4 +138,11 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) return; /* SDK 56: the view's pitch aims its chin gun */
     m->viewLift = ViewEase(m->viewLift, m->seatLift == 0 ? ViewLift(m, d, atan2f(f[2], h)) : m->lift, VW_LIFT_RATE, dt);
     if (m->seatLift == 0) m->lift = m->viewLift;
+    if ((m->viewLogAge += dt) >= 2.0f) /* test logging (SDK 61): the view against the craft, until Jan's flight test passes */
+    {
+        m->viewLogAge = 0;
+        ApiLog(def->mod, "mover: unit %u view %+.1f deg off its heading, pitch %+.1f deg (craft %+.1f); steer %+.2f, lift %+.2f, keys %+.2f / %+.0f, centering %s",
+            m->entity, (double)(e * 57.29578f), (double)(atan2f(f[2], h) * 57.29578f), (double)(m->pitch * 57.29578f), (double)m->steer,
+            (double)m->lift, (double)m->seatKeys, (double)m->seatLift, g_vwCenterAt ? "held off" : "the player's");
+    }
 }

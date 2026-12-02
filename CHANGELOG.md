@@ -12,6 +12,13 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Fliers turn with their own inertia (SDK 61).** `HfMoverDef.unit_inertia` takes a craft's chassis unit inertia from
+  its physics data (`VRD` words 12-14), and HellForge turns and rights it about its own axes with it. The guess from
+  its spin is gone: the game's spin damping could push it 100 times too high, and a light helicopter shook apart
+  ([movers](docs/modding/movers.md#helicopters-and-planes)).
+- **Mouse steering keeps its aim.** While a `mouse_steer` craft is flown here, the game's vehicle camera centering is
+  held off, so the camera no longer swings back behind the craft a second after each mouse move
+  ([movers](docs/modding/movers.md#mouse-steering)).
 - **Wheeled vehicles on the game's physics (SDK 60).** `HF_MOVE_WHEELS` drives a vehicle copy with the game's own
   wheels, tyres and gearbox. HellForge adds the seat's or a mod's inputs, speed governors, a steering cut under
   `wheels.corner_g` and live tyre values, front and rear apart ([movers](docs/modding/movers.md#wheeled-vehicles)).

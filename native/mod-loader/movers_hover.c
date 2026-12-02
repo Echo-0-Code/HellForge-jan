@@ -190,20 +190,38 @@ static void HvTargetUp(const MvUnit* m, const HfMoverDef* d, const float* w, flo
     n[0] /= l; n[1] /= l; n[2] = 1 / l;
 }
 
-/* Righting toward `n` about roll and pitch (up x n), harder past tilt_limit; yaw toward the wanted rate in 0.4 s. Roll
- * and pitch inertia scale as an FRV's; a flier's yaw inertia is its own. */
+/* Righting toward `n` about roll and pitch (up x n), harder past tilt_limit; yaw toward the wanted rate in 0.4 s. The
+ * spin it asks for becomes torque through its body's inertia: SDK 61's unit_inertia (its physics data's, x mass) about
+ * its own axes, else the FRV's tuning (roll and pitch 0.9, yaw 1, m2 per kg). A flier's chassis is its own: the A-1
+ * Wren's yaw is 4.2, the LH-1 Bee's 0.37, the AH-4 Eagle's 21. Pushed with the FRV's, a heavy one turned 21 x slow;
+ * guessed from its spin instead (a measurement the game's spin damping skews by 100 x), a light one shook apart. */
 static void HvAttitude(MvUnit* m, const HfMoverDef* d, const float* w, const float om[3], const float n[3], float yawRate, float dt)
 {
     const float* up = w + 8;
     const float wn = 6.2831853f * d->hover.stiffness, zeta = fminf(d->hover.damping + 0.1f, 2.0f);
-    const float past = up[2] < cosf((d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * 0.0174533f) ? 3.0f : 1.0f, k = 0.9f * d->hover.mass * wn * wn * past;
+    const float past = up[2] < cosf((d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * 0.0174533f) ? 3.0f : 1.0f, k = wn * wn * past;
     const float ex = up[1] * n[2] - up[2] * n[1], ey = up[2] * n[0] - up[0] * n[2];
-    const float c = 0.9f * d->hover.mass * 2 * zeta * wn;
-    const float yawI = m->yawInertia > 0 ? m->yawInertia : 1.0f; /* a flier's own, once measured aloft (movers_fly.c) */
+    const float c = 2 * zeta * wn, mass = d->hover.mass;
+    /* the spin change wanted this update, rad/s, world frame */
     const float r = m->vented ? 0.0f : 1.0f; /* a vented cushion rights nothing */
-    const float t[3] = {r * (k * ex - c * om[0]) * dt, r * (k * ey - c * om[1]) * dt, d->hover.mass * yawI * (yawRate - om[2]) / 0.4f * dt};
+    const float a[3] = {r * (k * ex - c * om[0]) * dt, r * (k * ey - c * om[1]) * dt, (yawRate - om[2]) / 0.4f * dt};
+    float t[3];
+    if (d->unit_inertia[0] > 0 || d->unit_inertia[1] > 0 || d->unit_inertia[2] > 0)
+    {
+        /* body axes: right (pitch), forward (roll), up (yaw); I = sum of axis x axis x its inertia */
+        const float* ax[3] = {w, w + 4, w + 8};
+        const float in[3] = {d->unit_inertia[2] > 0 ? d->unit_inertia[2] : 1.0f, d->unit_inertia[1] > 0 ? d->unit_inertia[1] : 0.8f,
+                             d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 1.0f};
+        t[0] = t[1] = t[2] = 0;
+        for (int i = 0; i < 3; i++)
+        {
+            const float* e = ax[i];
+            const float s = (e[0] * a[0] + e[1] * a[1] + e[2] * a[2]) * in[i] * mass;
+            t[0] += e[0] * s; t[1] += e[1] * s; t[2] += e[2] * s;
+        }
+    }
+    else { t[0] = 0.9f * mass * a[0]; t[1] = 0.9f * mass * a[1]; t[2] = mass * a[2]; }
     g_hvAngular(m->body, t);
-    m->yawPush = t[2] / d->hover.mass;
     m->pitch = asinf(MvClamp(w[6], -1, 1));
     m->roll = asinf(MvClamp(-w[2], -1, 1));
 }

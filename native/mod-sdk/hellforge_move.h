@@ -159,6 +159,10 @@ typedef struct HfMoverDef
     /* SDK 60 (an SDK 59 size moves with the fields above). HF_MOVE_WHEELS also reads speed and reverse_speed as
      * governors: the throttle lets go above them (0 reverse_speed: no cap backward) */
     HfMoverWheels wheels; /* HF_MOVE_WHEELS: driver aids and live tyre values */
+    /* SDK 61 (an SDK 60 size moves with the fields above) */
+    float unit_inertia[3]; /* hover, flier or vessel: its physics data's chassis unit inertia, m2 per kg, yaw / roll /
+                            * pitch (VRD words 12-14; the M-102 FRV's 1 / 0.8 / 1). HellForge turns and rights it with
+                            * these times hover.mass. 0: the FRV's tuning (default) */
 } HfMoverDef;
 
 #define HF_MOVER_DEF_SIZE_39 ((uint32_t)offsetof(HfMoverDef, stall_speed))

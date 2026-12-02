@@ -73,6 +73,7 @@ typedef struct MvUnit
     int32_t znHealth[MV_ZONE_SLOTS];
     /* SDK 48 (movers_view.c): mouse_steer's throttle lever, whether this machine's Helldiver drives it, and A/D */
     float seatLever, seatKeys, viewSteer, viewLift; /* viewSteer, viewLift: the view's asks, eased in */
+    float viewLogAge; /* SDK 61: seconds since the view's last log line */
     uint32_t seatLocal;
     /* SDK 56: a flier's thrust over its weight and vertical speed (movers_fly.c; a copy's from its climb), and its guns'
      * barrel spin and turret aim (movers_kit.c): this machine's, a joiner's wanted aim on the host, what a joiner sent */
@@ -80,9 +81,6 @@ typedef struct MvUnit
     float gunSpin[MV_KIT_SLOTS], gunYaw[MV_KIT_SLOTS], gunPitch[MV_KIT_SLOTS];
     float gunRemoteYaw[MV_KIT_SLOTS][MV_GUN_SEATS], gunRemotePitch[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentYaw[MV_KIT_SLOTS], gunSentPitch[MV_KIT_SLOTS];
     uint32_t zSeenOk;
-    /* a flier aloft: the yaw impulse per kg HvAttitude gave last update, the spin read then, and its yaw inertia per kg
-     * measured from the two (movers_fly.c; 0 not yet) */
-    float yawPush, yawSeen, yawInertia;
     /* SDK 59 (movers_hover.c): a skirted hover vents past vent_tilt; holding, its brake held it still this update */
     uint32_t vented, holding;
     /* SDK 60, wheels (movers_wheels.c): the seat's raw steer and the steer written over it, and its own counters */
@@ -557,6 +555,7 @@ static void MvTrace(MvUnit* m, const MvDef* def, float dt)
 #define HV_SEAT_S 2.0 /* a hover's seated driver's last throttle or steer drives it this long */
 
 static void ViewSteer(MvUnit* m, const MvDef* def, float dt); /* movers_view.c (SDK 48) */
+static void ViewCenteringBack(void);                         /* movers_view.c (SDK 61) */
 /* Who drives it now: a mod's input while it holds, a hover's seated driver, the custom AI, or nobody. */
 static void MvDriver(MvUnit* m, const MvDef* def, float dt)
 {
@@ -736,6 +735,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
         KitTick(m, dt);
     }
     MvSyncSend(dt);
+    ViewCenteringBack(); /* movers_view.c: the player's camera setting, once nobody flies by mouse here */
     ReleaseSRWLockExclusive(&g_mvLock);
 }
 
@@ -912,6 +912,8 @@ static const char* MvWheelsRefusal(const HfMoverDef* d)
 {
     if (!AiIn(d->side_grip, 0, 3) || !AiIn(d->vent_tilt, 0, 90) || !AiIn(d->turn_rate_top, 1, 1440))
         return "side_grip 0 .. 3, vent_tilt 0 .. 90, turn_rate_top 1 .. 1440";
+    for (int i = 0; i < 3; i++)
+        if (!AiIn(d->unit_inertia[i], 0, 1e4f)) return "unit_inertia 0 .. 10,000 m2 per kg (0: the FRV's)";
     const HfMoverWheels* wh = &d->wheels;
     if (!AiIn(wh->wheelbase, 0, 20) || !AiIn(wh->steer_lock, 0, 80) || !AiIn(wh->corner_g, 0, 3) || !AiIn(wh->slip_margin, 0, 30) ||
         !AiIn(wh->friction, 0, 3) || !AiIn(wh->max_friction, 0, 3) || !AiIn(wh->slip_angle, 0, 60) || (wh->corner_g > 0 && wh->wheelbase <= 0))
@@ -954,7 +956,9 @@ static void MvChanges(const HfMoverDef* was, const HfMoverDef* now, char* out, s
         {"boost_speed", offsetof(HfMoverDef, boost_speed)}, {"strafe_speed", offsetof(HfMoverDef, strafe_speed)},
         {"stall_speed", offsetof(HfMoverDef, stall_speed)}, {"bank_max", offsetof(HfMoverDef, bank_max)},
         {"thrust_max", offsetof(HfMoverDef, thrust_max)}, {"side_grip", offsetof(HfMoverDef, side_grip)},
-        {"vent_tilt", offsetof(HfMoverDef, vent_tilt)}, {"turn_rate_top", offsetof(HfMoverDef, turn_rate_top)}, {"hover.height", offsetof(HfMoverDef, hover.height)},
+        {"vent_tilt", offsetof(HfMoverDef, vent_tilt)}, {"turn_rate_top", offsetof(HfMoverDef, turn_rate_top)},
+        {"unit_inertia yaw", offsetof(HfMoverDef, unit_inertia[0])}, {"unit_inertia roll", offsetof(HfMoverDef, unit_inertia[1])},
+        {"unit_inertia pitch", offsetof(HfMoverDef, unit_inertia[2])}, {"hover.height", offsetof(HfMoverDef, hover.height)},
         {"hover.height_min", offsetof(HfMoverDef, hover.height_min)}, {"hover.height_max", offsetof(HfMoverDef, hover.height_max)},
         {"hover.climb_rate", offsetof(HfMoverDef, hover.climb_rate)}, {"hover.mass", offsetof(HfMoverDef, hover.mass)},
         {"hover.stiffness", offsetof(HfMoverDef, hover.stiffness)}, {"hover.damping", offsetof(HfMoverDef, hover.damping)}};

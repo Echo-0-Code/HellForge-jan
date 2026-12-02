@@ -76,6 +76,7 @@ api->add_mover(mod, &walker);
 | `mouse_steer` | 0: the keys | [Mouse steering](#mouse-steering) |
 | `side_grip`, `vent_tilt`, `turn_rate_top` | none, 0, `turn_rate` | [Hover vehicles](#hover-vehicles) (SDK 59) |
 | `wheels` | all 0 | [Wheeled vehicles](#wheeled-vehicles) (SDK 60) |
+| `unit_inertia` | 0: the FRV's | [Helicopters and planes](#helicopters-and-planes) (SDK 61) |
 
 ## Water
 
@@ -258,6 +259,13 @@ A plane needs airspeed:
 | `hover.climb_rate`, `hover.mass`, `hover.side_drag` | 5 m/s, 2500 kg, 0.8 /s | 8 m/s, 1100 kg, 3 /s |
 
 Set its physics data as for a hover: `VRA` extraGravity at `hover.carried`, wheels at low friction, and `VRD` word 11 at 0.
+
+`unit_inertia` (SDK 61) is its physics data's chassis unit inertia in m² per kg: yaw, roll and pitch, `VRD` words 12
+to 14. Times `hover.mass` it is the body's inertia, which the game sets from those words. HellForge turns and rights
+the craft with it, about the craft's own axes, so a jet or a heavy gunship settles as fast as `hover.stiffness` says.
+Left at 0, HellForge pushes it as it would the FRV's chassis (yaw 1, roll and pitch 0.9). Give it for any flier whose
+`VRD` words differ from the FRV's: a 20 t gunship at yaw 21 otherwise turns 20 times slower than asked, and a light
+helicopter at 0.37 is pushed nearly 3 times too hard. Hovers and vessels read it too.
 A seated driver gives throttle and steer, and `lift` with Space (up) and Control (down).
 
 ## Mouse steering
@@ -274,6 +282,9 @@ SDK 48's `mouse_steer` 1 lets a seated driver fly with the mouse. The mover turn
 - It counts as driven while this machine's Helldiver sits in the seat, lever closed included. A hovering helicopter
   doesn't set down by itself.
 - Only this machine's driver steers by its camera. Another machine's driver drives with the keys.
+- The game's "vehicle camera centering" option swings the camera behind a moving vehicle a second after the mouse
+  stops. That would pull the aim back onto the nose, so HellForge holds the option off while this machine's Helldiver
+  flies a `mouse_steer` craft, and gives the player's setting back half a second after they stop (SDK 61).
 
 `view_pose` (docs/modding/world.md) reads the same camera, for a HUD that marks where the mover flies.
 
