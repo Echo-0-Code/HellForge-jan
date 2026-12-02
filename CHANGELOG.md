@@ -14,7 +14,7 @@ On `dev`, since 0.5.0-beta.
 
 - **Wheeled vehicles on the game's physics (SDK 60).** `HF_MOVE_WHEELS` drives a vehicle copy with the game's own
   wheels, tyres and gearbox. HellForge adds the seat's or a mod's inputs, speed governors, a steering cut under
-  `wheels.corner_g` and live tyre values ([movers](docs/modding/movers.md#wheeled-vehicles)).
+  `wheels.corner_g` and live tyre values, front and rear apart ([movers](docs/modding/movers.md#wheeled-vehicles)).
 - **Skirted hovercraft (SDK 59).** `HfMoverDef.side_grip` caps a hover's sideways grip so it slides, `vent_tilt`
   lifts it square to its hull and vents the cushion past that tilt, and `turn_rate_top` slows its turn at speed
   ([movers](docs/modding/movers.md#hover-vehicles)). A hover with no reverse no longer creeps on at 0.3 m/s while

@@ -88,12 +88,14 @@ static int WhVehicle(const MvUnit* m, uint32_t* vehicle, WhWheelFn* get, WhWheel
     return 1;
 }
 
-/* One wheel's live block toward wheels.friction, max_friction and slip_angle ([3], [5], [6]: VRW words 13, 14, 16).
- * 1 when it changed. */
+/* One wheel's live block toward the wheels. tyre values ([3], [5], [6]: VRW words 13, 14, 16; byte 0x24 its axle,
+ * Havok's wheel params). 1 when it changed. */
 static int WhTyre(const HfMoverWheels* t, float b[32])
 {
-    const float want[3] = {t->friction > 0 ? t->friction : b[3], t->max_friction > 0 ? t->max_friction : b[5],
-        t->slip_angle > 0 ? t->slip_angle * 0.0174533f : b[6]};
+    const int front = ((const uint8_t*)b)[0x24] == 1;
+    const float fr = front && t->front_friction > 0 ? t->front_friction : t->friction;
+    const float mx = front && t->front_max_friction > 0 ? t->front_max_friction : t->max_friction;
+    const float want[3] = {fr > 0 ? fr : b[3], mx > 0 ? mx : b[5], t->slip_angle > 0 ? t->slip_angle * 0.0174533f : b[6]};
     if (fabsf(b[3] - want[0]) < 1e-4f && fabsf(b[5] - want[1]) < 1e-4f && fabsf(b[6] - want[2]) < 1e-4f) return 0;
     b[3] = want[0]; b[5] = want[1]; b[6] = want[2];
     return 1;
@@ -103,7 +105,7 @@ static int WhTyre(const HfMoverWheels* t, float b[32])
 static void WhTyres(MvUnit* m, const MvDef* def)
 {
     const HfMoverWheels* t = &def->def.wheels;
-    if (!(t->friction > 0 || t->max_friction > 0 || t->slip_angle > 0)) return;
+    if (!(t->friction > 0 || t->max_friction > 0 || t->slip_angle > 0 || t->front_friction > 0 || t->front_max_friction > 0)) return;
     uint32_t vehicle, changed = 0, k;
     WhWheelFn get, set;
     if (!WhVehicle(m, &vehicle, &get, &set)) { if (!m->whTold++) ApiLog(def->mod, "mover: unit %u: no vehicle handle: its tyres keep the physics file's values", m->entity); return; }
@@ -116,8 +118,9 @@ static void WhTyres(MvUnit* m, const MvDef* def)
     }
     if (!changed || m->whTyreLogs >= 4) return;
     m->whTyreLogs++;
-    ApiLog(def->mod, "mover: unit %u: tyres set on %u of %u wheels (friction %.2f, max %.2f, slip angle %.1f deg)", m->entity, changed, k,
-        (double)t->friction, (double)t->max_friction, (double)t->slip_angle);
+    ApiLog(def->mod, "mover: unit %u: tyres set on %u of %u wheels (friction %.2f, front %.2f, max %.2f, front %.2f, slip angle %.1f deg)",
+        m->entity, changed, k, (double)t->friction, (double)t->front_friction, (double)t->max_friction, (double)t->front_max_friction,
+        (double)t->slip_angle);
 }
 
 /* A wheeled mover's update: who drives it, its state from its pose, tyres, sounds. The inputs go in at the game's motion
