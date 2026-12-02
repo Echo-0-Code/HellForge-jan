@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 61
+#define HF_MOD_SDK_VERSION 62
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1780,8 +1780,8 @@ typedef struct HfApi
     int (*set_hangar_equipped)(HfMod* mod, uint32_t category, uint32_t card); /* shown as equipped; 0 done, 1 refused */
     uint32_t (*add_loadout_box)(HfMod* mod, const HfLoadoutBoxDef* def); /* SDK 42 (hellforge_loadout.h): handle or 0 */
     int (*set_loadout_layout)(HfMod* mod, const HfLoadoutLayout* layout); /* the WEAPONRY boxes' sizes and rows. 0 done */
-    /* ---- SDK 43: rails for HF_MOVE_RAIL movers (hellforge_move.h, docs/modding/movers.md; check hf->size) ---------- */
-    uint32_t (*add_rail)(HfMod* mod, const HfRailDef* def); /* any time: the rail's id, or 0 refused (the log says why) */
+    /* ---- SDK 43: rails, retired in SDK 62 (HF_MOVE_RAIL is gone): always 0 ------------------------------------- */
+    uint32_t (*add_rail)(HfMod* mod, const void* def);
     /* ---- SDK 46: an item's size in the Armory's 3D preview (docs/modding/ui.md; check hf->size) ----------------- */
     /* weapon: a loadout id (add_weapon's or a vanilla one); fit NULL or scale 0: the game's fit. Any time. 0 done, 1 refused */
     int (*set_preview_fit)(HfMod* mod, uint32_t weapon, const HfPreviewFit* fit);

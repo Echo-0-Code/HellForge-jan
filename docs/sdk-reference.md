@@ -324,9 +324,9 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `add_loadout_box`: `uint32_t (HfMod* mod, const HfLoadoutBoxDef* def)`
 - `set_loadout_layout`: `int (HfMod* mod, const HfLoadoutLayout* layout)`
 
-### SDK 43: rails for HF_MOVE_RAIL movers (hellforge_move.h, docs/modding/movers.md; check hf->size)
+### SDK 43: rails, retired in SDK 62 (HF_MOVE_RAIL is gone): always 0
 
-- `add_rail`: `uint32_t (HfMod* mod, const HfRailDef* def)`
+- `add_rail`: `uint32_t (HfMod* mod, const void* def)`
 
 ### SDK 46: an item's size in the Armory's 3D preview (docs/modding/ui.md; check hf->size)
 
