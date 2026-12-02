@@ -68,7 +68,10 @@ typedef struct HfMoverWheels
     float friction;       /* every tyre's friction, VRW word 13, set live (0: the physics file's) */
     float max_friction;   /* VRW word 14, its friction when sliding fast (0: the physics file's) */
     float slip_angle;     /* VRW word 16, degrees (0: the physics file's) */
-    float reserved[5];    /* 0 */
+    float front_friction; /* the front axle's tyres (axle 1, VRW word 20: the FRV's steered pair) instead of friction.
+                           * Below the rear's, the front lets go first and it pushes wide instead of spinning */
+    float front_max_friction; /* the front axle's max_friction */
+    float reserved[3];    /* 0 */
 } HfMoverWheels;
 
 /* HfMoverState.driven (SDK 36): the axles pushing now, for wheel animation */

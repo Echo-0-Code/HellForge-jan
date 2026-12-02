@@ -134,7 +134,7 @@ per axle, engine and gearbox. HellForge adds no pushes, so grip, slopes and roll
 HellForge gives the inputs the game reads, at the game's motion update:
 
 - The seat's keys, or a mod's `mover_input` over them. A negative throttle is S, as a player reverses.
-- `speed` and `reverse_speed` as governors: the throttle fades out over the last 1 m/s under them.
+- `speed` and `reverse_speed` as governors: the throttle fades out over the last 1 m/s under them. `speed` defaults to 40, the cap. A `reverse_speed` of 0 leaves reverse ungoverned.
 - The aids and tyre values in `HfMoverDef.wheels` below.
 
 | `wheels.` field | Default | What it does |
@@ -146,7 +146,10 @@ HellForge gives the inputs the game reads, at the game's motion update:
 | `friction` | 0 (the file's) | Every tyre's friction (VRW word 13), set live |
 | `max_friction` | 0 (the file's) | Its friction when sliding fast (VRW word 14) |
 | `slip_angle` | 0 (the file's) | VRW word 16, degrees |
+| `front_friction` | 0 (`friction`) | The front axle's tyres instead: axle 1 (VRW word 20), the FRV's steered pair |
+| `front_max_friction` | 0 (`max_friction`) | The front axle's `max_friction` |
 
+- Give the front tyres less grip than the rear and bias the brakes to the front. Then the front lets go first and it pushes wide; the other way round, the tail lets go and it spins. The FRV's file has it the other way round (front 0.63, rear 0.60).
 - Keep `corner_g` and `friction` under its static stability, half track ÷ centre-of-mass height, or it tips before it slides.
 - The game reads inputs only while a Helldiver sits in the driver's seat, so `ai_drive` refuses this mode.
 - `mouse_steer` and a `drive` function are refused: the game's wheels move it.

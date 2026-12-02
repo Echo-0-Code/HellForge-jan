@@ -856,11 +856,12 @@ static const float kMvKind[][6] = {
     {7.0f, 0.8f, 12.0f, 0, 1.5f, 15.0f},    /* submarine */
     {15.0f, 1.0f, 1.0f, 0, 0.5f, 0},       /* rail: light rail's 54 km/h, a service brake's 1 m/s2 */
     {10.0f, 2.0f, 40.0f, 0, 1.2f, 0},      /* tracks: a tank's 36 km/h across country, its 1.2 m fording */
+    {40.0f, 8.0f, 120.0f, 0, 0.5f, 0},     /* wheels: the game's engine sets its speed; 40 m/s, the cap, leaves it ungoverned */
 };
 
 static void MvDefaults(HfMoverDef* d)
 {
-    static const int kKindOf[] = {0, 0, 1, 2, 1, 1, 1, 3, 4, 5, 6, 7, 8, 1};
+    static const int kKindOf[] = {0, 0, 1, 2, 1, 1, 1, 3, 4, 5, 6, 7, 8, 9};
     if (!d->mode) d->mode = HF_MOVE_WALK;
     const float* k = kMvKind[d->mode <= HF_MOVE_WHEELS ? kKindOf[d->mode] : 0];
     if (!d->water) d->water = HF_WATER_WADE;
