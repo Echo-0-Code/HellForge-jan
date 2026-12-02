@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46955808105"
-          TAG: "test-9599612"
-          TARGET: "9599612784ff69fb132a915850c2d45e48acbbaa"
-          TITLE: "Test build 9599612, Wheeled movers: steering cut keeps front slip angle (run 46955808105)"
+          RUN_ID: "46959072719"
+          TAG: "test-a95c0b1"
+          TARGET: "a95c0b160b4fb5e37905b75de14591a418ecba2c"
+          TITLE: "Test build a95c0b1, SDK 61: flier unit inertia, mouse steering keeps aim (run 46959072719)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
