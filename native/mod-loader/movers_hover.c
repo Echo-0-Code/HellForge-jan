@@ -109,6 +109,7 @@ static float HvSurface(MvUnit* m, const float p[3], float reach)
 static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float v[3], float dt, float a[2], float* yawRate)
 {
     const HfMoverDef* d = &def->def;
+    m->holding = 0;
     const float vf = v[0] * fl[0] + v[1] * fl[1], side = -fl[1] * v[0] + fl[0] * v[1], vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
     float push = 0, sidePush = 0;
     a[0] = a[1] = 0;
@@ -121,10 +122,13 @@ static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float 
     else
     {
         const float t = m->throttle, top = MvTop(m, d, dt);
-        *yawRate = m->steer * MvRate(d, vf);
+        /* rudders in the fans' wash turn it slower at speed than puff ports on the spot */
+        const float pace = fminf(fabsf(vf) / d->speed, 1.0f);
+        *yawRate = m->steer * MvRate(d, vf) * (1.0f + (d->turn_rate_top / d->turn_rate - 1.0f) * pace);
         sidePush = m->strafe * d->hover.side_drag * d->strafe_speed; /* the side drag tops a full strafe out at strafe_speed */
-        if ((t * vf < 0 && fabsf(vf) > 0.3f) || (fabsf(t) < 0.05f && fabsf(m->strafe) < 0.05f && vh < 1.5f) || (m->lost > 0 && !MvFlier(d->mode)))
+        if ((t * vf < 0 && (fabsf(vf) > 0.3f || d->reverse_speed <= 0)) || (fabsf(t) < 0.05f && fabsf(m->strafe) < 0.05f && vh < 1.5f) || (m->lost > 0 && !MvFlier(d->mode)))
         {   /* braking (or holding still): against the whole horizontal speed, no further than to a stop */
+            m->holding = 1;
             const float b = vh > 1e-3f ? fminf(d->brake, vh / dt) / vh : 0;
             a[0] = -b * v[0]; a[1] = -b * v[1];
         }
@@ -132,8 +136,10 @@ static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float 
         else push = t * d->acceleration * (d->reverse_speed * d->reverse_speed) / (d->speed * d->speed); /* top speed backward is reverse_speed */
     }
     const float cd = d->acceleration / (d->speed * d->speed); /* quadratic air drag: full thrust tops out at speed */
-    a[0] += push * fl[0] - sidePush * fl[1] - cd * vh * v[0] + d->hover.side_drag * side * fl[1];
-    a[1] += push * fl[1] + sidePush * fl[0] - cd * vh * v[1] - d->hover.side_drag * side * fl[0];
+    const float cap = d->side_grip * MV_G; /* a skirt's friction is capped; past it, it slides */
+    const float grip = cap > 0 ? MvClamp(d->hover.side_drag * side, -cap, cap) : d->hover.side_drag * side;
+    a[0] += push * fl[0] - sidePush * fl[1] - cd * vh * v[0] + grip * fl[1];
+    a[1] += push * fl[1] + sidePush * fl[0] - cd * vh * v[1] - grip * fl[0];
 }
 
 /* Its gap over the surface, and whether it hovers: it takes hold once the surface is close, lets go when it is lost. */
@@ -194,7 +200,8 @@ static void HvAttitude(MvUnit* m, const HfMoverDef* d, const float* w, const flo
     const float ex = up[1] * n[2] - up[2] * n[1], ey = up[2] * n[0] - up[0] * n[2];
     const float c = 0.9f * d->hover.mass * 2 * zeta * wn;
     const float yawI = m->yawInertia > 0 ? m->yawInertia : 1.0f; /* a flier's own, once measured aloft (movers_fly.c) */
-    const float t[3] = {(k * ex - c * om[0]) * dt, (k * ey - c * om[1]) * dt, d->hover.mass * yawI * (yawRate - om[2]) / 0.4f * dt};
+    const float r = m->vented ? 0.0f : 1.0f; /* a vented cushion rights nothing */
+    const float t[3] = {r * (k * ex - c * om[0]) * dt, r * (k * ey - c * om[1]) * dt, d->hover.mass * yawI * (yawRate - om[2]) / 0.4f * dt};
     g_hvAngular(m->body, t);
     m->yawPush = t[2] / d->hover.mass;
     m->pitch = asinf(MvClamp(w[6], -1, 1));
@@ -209,6 +216,28 @@ static int HvRead(MvUnit* m, float w[16], float v[3], float om[3])
     memcpy(m->pos, w + 12, 12);
     m->yaw = atan2f(-w[4], w[5]);
     return 1;
+}
+
+/* SDK 59: a skirted cushion (vent_tilt) vents once its hull tilts that far off the up it rights toward. */
+static void HvVent(MvUnit* m, const MvDef* def, const float up[3], const float n[3])
+{
+    const float lim = def->def.vent_tilt;
+    const uint32_t vent = lim > 0 && up[0] * n[0] + up[1] * n[1] + up[2] * n[2] < cosf(lim * 0.0174533f);
+    if (vent != m->vented) ApiLog(def->mod, vent ? "mover: unit %u tilts past vent_tilt: its cushion vents" : "mover: unit %u is back on its cushion", m->entity);
+    m->vented = vent;
+}
+
+/* The cushion's push, m/s2 (az: up, the weight its data leaves plus the height spring). A skirt pushes square to its
+ * hull, the share its data carries too, so on a slope it drifts downhill unless its brake, the skirt set down, holds it. */
+static void HvCushion(const MvUnit* m, const HfMoverDef* d, const float up[3], float az, float c[3])
+{
+    c[0] = c[1] = 0; c[2] = m->vented ? 0.0f : az;
+    if (d->vent_tilt <= 0 || m->vented) return;
+    const float g = d->hover.carried * MV_G;
+    for (int k = 0; k < 3; k++) c[k] = (az + g) * up[k];
+    c[2] -= g;
+    const float h = sqrtf(c[0] * c[0] + c[1] * c[1]), keep = m->holding && h > 1e-4f ? fmaxf(h - d->brake, 0) / h : 1.0f;
+    c[0] *= keep; c[1] *= keep;
 }
 
 /* One update of a hover on the machine that simulates it. */
@@ -226,6 +255,9 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
         return;
     }
     m->status = HF_MOVER_MOVING;
+    float n[3];
+    HvTargetUp(m, d, w, n);
+    HvVent(m, def, w + 8, n);
     /* heave: the weight its data leaves, plus a spring-damper toward its height (hover.height, moved by lift) */
     const float wn = 6.2831853f * d->hover.stiffness;
     const float low = gap > m->targetHeight + 1.0f ? -0.15f * MV_G : -0.55f * MV_G; /* far above: it sinks, it doesn't dive */
@@ -235,11 +267,12 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     const float az = (1.0f - d->hover.carried) * MV_G + lift;
     float fl[2] = {f[0], f[1]}, a[2] = {0, 0}, yawRate = 0;
     const float len = sqrtf(fl[0] * fl[0] + fl[1] * fl[1]);
+    m->holding = 0;
     if (len > 1e-3f) { fl[0] /= len; fl[1] /= len; HvDrive(m, def, fl, v, dt, a, &yawRate); }
-    const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt};
+    float c[3];
+    HvCushion(m, d, w + 8, az, c);
+    const float j[3] = {(a[0] + c[0]) * mass * dt, (a[1] + c[1]) * mass * dt, c[2] * mass * dt};
     g_hvImpulse(m->body, j, NULL);
-    float n[3];
-    HvTargetUp(m, d, w, n);
     HvAttitude(m, d, w, om, n, yawRate, dt);
     m->speed = len > 1e-3f ? v[0] * fl[0] + v[1] * fl[1] : 0;
     m->turning = om[2];
