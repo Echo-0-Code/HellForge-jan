@@ -12,17 +12,16 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
-- **Every vehicle value in one compact `HfMoverDef` (SDK 62).** `add_mover`'s definition is now shared blocks every
-  vehicle has (`body`, `drive`, `turn`, `ground`, `control`, `sounds`) and one block for its type (`plane`, `heli`,
-  `hover`, `boat`, or `wheels`). The values HellForge fixed in code are fields: a plane's take-off and landing speeds,
-  take-off and landing runs (they set its thrust and wheel brakes), wheel and air brakes, climb angle, wing load limits
-  and glide; a helicopter's blade spool time; when an unflown flier comes down and how fast; a mouse-flown plane's roll
-  rate and turn; a hover's climb and sink caps; a boat's keel; the wheels' governor fade. A walker's or driver's body
-  settles onto the ground's tilt at `body.stiffness` and `body.damping`, so it can sway. Unset fields default from the
-  vehicle's other values: a plane needs only its top speed, stall speed, take-off run and landing run. A plane flown by
-  nobody now comes in at its landing speed and brakes to a stop. This is a clean break: an older `HfMoverDef` is
-  refused, so movers must be rebuilt against SDK 62's header. A lift craft is a helicopter with `body.buoyancy`
-  ([movers](docs/modding/movers.md#describe-how-it-moves)).
+- **Every vehicle value in one compact `HfMoverDef` (SDK 62).** `add_mover`'s definition is now shared blocks
+  (`body`, `drive`, `turn`, `ground`, `control`, `sounds`) and one block for the vehicle's type (`plane`, `heli`,
+  `hover`, `boat`, or `wheels`) ([movers](docs/modding/movers.md#describe-how-it-moves)).
+  - Values HellForge fixed in code are fields now. A plane has take-off and landing speeds and runs, wheel and air
+    brakes, climb angle, wing load limits and glide. A helicopter has its blade spool time.
+  - Fliers flown by nobody come down after `control.auto_land_s` at `control.land_rate`. A plane comes in at its
+    landing speed and brakes to a stop. A lift craft is a helicopter with `body.buoyancy`.
+  - A walker's or driver's body settles onto the ground's tilt at `body.stiffness` and `body.damping`.
+  - Unset fields default from the vehicle's other values: a plane needs only top speed, stall speed and its two runs.
+  - Clean break: an older `HfMoverDef` is refused, so movers must be rebuilt against SDK 62's header.
 - **Planes fly on their wings.** A plane no longer climbs to `hover.height` by itself after take-off. The pilot rolls,
   pulls up and flies: lift grows with airspeed squared, the mouse sets a climb or dive of up to 30°, climbs cost speed
   and dives gain it ([movers](docs/modding/movers.md#helicopters-and-planes)).
