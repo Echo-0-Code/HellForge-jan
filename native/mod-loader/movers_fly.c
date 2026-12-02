@@ -152,14 +152,14 @@ static void FlCopyClimb(MvUnit* m, float dt)
 }
 
 /* Its yaw inertia per kg, from how far last update's yaw impulse turned it. Only aloft, where nothing else twists it.
- * Its physics data sets it (Havok's chassis unit inertia: 1 for an FRV, about 21 for the Aquila); HvAttitude's yaw
+ * Its physics data sets it (Havok's chassis unit inertia: 1 for an FRV, about 21 for the AH-4 Eagle); HvAttitude's yaw
  * assumed 1, so a heavy craft reached its turn 21 x slower and swung past the view. */
 static void FlYawInertia(MvUnit* m, const HfMoverDef* d, float gap, float spin)
 {
     const float dw = spin - m->yawSeen;
-    if (gap > d->hover.height_min + 2.0f && fabsf(m->yawPush) > 0.002f && dw * m->yawPush > 1e-6f)
+    if (gap > d->hover.height_min + 2.0f && fabsf(m->yawPush) > 1e-4f && dw * m->yawPush > 0 && fabsf(dw) > 1e-8f)
     {
-        const float r = MvClamp(m->yawPush / dw, 0.2f, 60.0f);
+        const float r = MvClamp(m->yawPush / dw, 0.2f, 1e4f); /* an airship hull runs to thousands */
         m->yawInertia = m->yawInertia > 0 ? m->yawInertia + (r - m->yawInertia) * 0.05f : r;
     }
     m->yawSeen = spin;
