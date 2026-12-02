@@ -50,6 +50,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Changed
 
+- **Movers take up to 1,000 t.** `add_mover` accepts a `hover.mass` up to 1,000,000 kg, so airships and other large craft
+  fit.
 - **Faster start: hooks go in together.** HellForge queues the hooks placed after the mods' set-up and puts them in at
   most once a second, under one thread freeze each. A load event's hooks go in once its handlers are done. A game-thread
   callback's hooks go in when that update's callbacks are done. Hooks outside `game.dll` go in at once. Each hook used to
