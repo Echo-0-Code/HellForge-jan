@@ -64,7 +64,8 @@ typedef struct HfMoverWheels
     float corner_g;       /* the most sideways g a full steer asks for: above the speed where full lock asks for more, the
                            * steering input is cut to atan(corner_g g wheelbase / v^2) + slip_margin (0: no cut). Keep it
                            * under the tyres' friction and the vehicle's half track / centre-of-mass height */
-    float slip_margin;    /* degrees added to the cut lock: a tyre pushes sideways only at a slip angle (default 4) */
+    float slip_margin;    /* degrees added to the cut lock: a tyre reaches its grip only at a slip angle (default: the
+                           * front tyres' slip angle, slip_angle or the live physics data's, else 4) */
     float friction;       /* every tyre's friction, VRW word 13, set live (0: the physics file's) */
     float max_friction;   /* VRW word 14, its friction when sliding fast (0: the physics file's) */
     float slip_angle;     /* VRW word 16, degrees (0: the physics file's) */

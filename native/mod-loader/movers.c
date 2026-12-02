@@ -87,7 +87,8 @@ typedef struct MvUnit
     uint32_t vented, holding;
     /* SDK 60, wheels (movers_wheels.c): the seat's raw steer and the steer written over it, and its own counters */
     float whRaw, whOut;
-    uint32_t whOutOk, whSeen, whTold, whTyreLogs;
+    uint32_t whOutOk, whSeen, whTold, whTyreLogs, whSlipTries;
+    float whSlip; double whSlipAge;  /* the front tyres' slip angle, degrees (0 unread) */
     double whTyreAge;
 } MvUnit;
 
