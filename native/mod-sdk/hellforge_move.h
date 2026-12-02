@@ -28,6 +28,11 @@
 #define HF_MOVE_RAIL 11u
 /* SDK 43: tracks, a driver with every wheel driven: it pivots on the spot, and a hard turn slows it (half at full steer) */
 #define HF_MOVE_TRACKS 12u
+/* SDK 60: the game's own wheeled vehicle physics (a vehicle copy whose unit physics holds a VR block: wheel rays,
+ * suspension, tyres, engine and gearbox; game-code/VEHICLE-PHYSICS.md). HellForge adds no pushes: it gives the driver's
+ * inputs (a mod's mover_input over the seat's keys) and the driver aids of HfMoverDef.wheels, and reads the state. The
+ * game reads inputs only while a Helldiver sits in the driver's seat, so ai_drive refuses this mode. */
+#define HF_MOVE_WHEELS 13u
 
 
 /* HfMoverDef.water (SDK 36): what a walker or driver does in water. A hover always crosses over it. */
@@ -50,6 +55,21 @@ typedef struct HfMoverHover
     float damping;        /* share of critical damping on its height and tilt (default 0.7) */
     float side_drag;      /* how fast a sideways slide dies, 1/s (default 0.5: it drifts) */
 } HfMoverHover;
+
+/* HfMoverDef.wheels (SDK 60): HF_MOVE_WHEELS's driver aids and tyres. Zero fields leave the game's own behaviour. */
+typedef struct HfMoverWheels
+{
+    float wheelbase;      /* metres between the front and rear axles (corner_g needs it) */
+    float steer_lock;     /* degrees: its physics data's steering lock, VRS maxSteeringAngle (default 40, the FRV's) */
+    float corner_g;       /* the most sideways g a full steer asks for: above the speed where full lock asks for more, the
+                           * steering input is cut to atan(corner_g g wheelbase / v^2) + slip_margin (0: no cut). Keep it
+                           * under the tyres' friction and the vehicle's half track / centre-of-mass height */
+    float slip_margin;    /* degrees added to the cut lock: a tyre pushes sideways only at a slip angle (default 4) */
+    float friction;       /* every tyre's friction, VRW word 13, set live (0: the physics file's) */
+    float max_friction;   /* VRW word 14, its friction when sliding fast (0: the physics file's) */
+    float slip_angle;     /* VRW word 16, degrees (0: the physics file's) */
+    float reserved[5];    /* 0 */
+} HfMoverWheels;
 
 /* HfMoverState.driven (SDK 36): the axles pushing now, for wheel animation */
 #define HF_AXLE_FRONT 1u
@@ -85,7 +105,7 @@ typedef struct HfMoverSounds
 typedef struct HfMoverDef
 {
     uint32_t size;        /* sizeof(HfMoverDef) */
-    uint32_t mode;        /* HF_MOVE_WALK (default), _DRIVE, _DRIVE_FWD, _RWD, _4WD, _HOVER, _HELI, _PLANE, _BOAT, _SUB, _RAIL or _TRACKS */
+    uint32_t mode;        /* HF_MOVE_WALK (default), _DRIVE, _DRIVE_FWD, _RWD, _4WD, _HOVER, _HELI, _PLANE, _BOAT, _SUB, _RAIL, _TRACKS or _WHEELS */
     uint64_t entity;      /* the entity resource its units are */
     float speed;          /* top speed forward, m/s (default 4, at most 40; a flier 120) */
     float reverse_speed;  /* top speed backward, m/s; negative: a share of speed (-0.5 half, -1 as fast); 0: it can't reverse */
@@ -132,12 +152,16 @@ typedef struct HfMoverDef
                            * straight up and never vents (default) */
     float turn_rate_top;  /* hover, flier or vessel: its turn at full steer at top speed, degrees a second; between a
                            * stand and speed it blends from turn_rate (default turn_rate) */
+    /* SDK 60 (an SDK 59 size moves with the fields above). HF_MOVE_WHEELS also reads speed and reverse_speed as
+     * governors: the throttle lets go above them (0 reverse_speed: no cap backward) */
+    HfMoverWheels wheels; /* HF_MOVE_WHEELS: driver aids and live tyre values */
 } HfMoverDef;
 
 #define HF_MOVER_DEF_SIZE_39 ((uint32_t)offsetof(HfMoverDef, stall_speed))
 #define HF_MOVER_DEF_SIZE_43 ((uint32_t)offsetof(HfMoverDef, thrust_max))
 #define HF_MOVER_DEF_SIZE_47 ((uint32_t)offsetof(HfMoverDef, mouse_steer))
 #define HF_MOVER_DEF_SIZE_48 ((uint32_t)offsetof(HfMoverDef, side_grip))
+#define HF_MOVER_DEF_SIZE_59 ((uint32_t)offsetof(HfMoverDef, wheels))
 
 /* SDK 47: fixed forward weapons a mover's driver fires (add_fixed_gun): gun pods and rocket pods locked to the nose,
  * aimed by pointing the vehicle. They fire on the host, while this machine's Helldiver sits in the driver's seat
