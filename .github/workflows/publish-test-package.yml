@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "46919572139"
-          TAG: "test-2d3e92f"
-          TARGET: "2d3e92fb6789489b492359cba3a797c1a61e86e5"
-          TITLE: "Test build 2d3e92f, SDK 59: skirted hovercraft movers (run 46919572139)"
+          RUN_ID: "46924337493"
+          TAG: "test-a4046f9"
+          TARGET: "a4046f9a4c806720610b342386a1fa8b9d7906bd"
+          TITLE: "Test build a4046f9, SDK 60: wheeled movers on game vehicle physics (run 46924337493)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
