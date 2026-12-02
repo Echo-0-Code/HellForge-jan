@@ -51,7 +51,7 @@ typedef struct MvUnit
     float lost, lastSurface, seatThrottle, seatSteer, seatLift;
     float flWant, flIdle; /* a flier: the height it climbs toward, and how long nobody has flown it (movers_fly.c) */
     float flDatum;        /* a flier: the ground under it when it first sat down, where its altitude is 0 */
-    float flAlt;          /* a plane: the altitude it heads for now, moving at climb_rate toward flWant */
+    float flAoa;          /* a plane: its wing's angle of attack, radians: the nose over the flight path (movers_fly.c) */
     float flPitch;        /* a helicopter: its blades' share of their pitch, 0 flat on its gear to 1 flying */
     uint32_t rail;        /* a rail mover's rail, once it is on it (movers_rail.c) */
     float railS, railDir; /* how far along it, and +1 or -1: the way along it its heading points */

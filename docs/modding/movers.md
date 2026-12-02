@@ -235,19 +235,19 @@ How a helicopter climbs:
 
 How a plane takes off and lands:
 
-- It holds `hover.height_min` on its gear. Once anyone drives it, it climbs to `hover.height` over the ground at
-  `hover.climb_rate`. The `lift` input moves it up to `hover.height_max`.
-- Aloft it holds an altitude, counted from where it first sat down, as a helicopter does. Hills don't pitch it up and
-  down. The ground under it stays its floor.
-- When nobody has driven it for 3 s, it lands: it sinks to `height_min`.
+- It sits on its gear at `hover.height_min`. Nothing lifts it but its wings: the pilot gathers speed, then pulls up.
+- Aloft, `lift` sets its climb angle, up to 30° either way. Its wings pull it onto that path, at most 4 g up and 1 g down.
+- Climbing costs speed and diving gains it. `hover.climb_rate` is the climb its spare thrust holds at top speed.
+- It levels off as it nears `hover.height_max`, its ceiling. The ground under it stays its floor.
+- When nobody has driven it for 3 s, it glides down at about 3°.
 
 A helicopter hovers in place and turns on the spot. Its thrust tilts toward the way it speeds up, up to 30° or
 `tilt_limit`. `strafe` slides it sideways.
 
 A plane needs airspeed:
 
-- Below `stall_speed` it can't climb, and its wings carry less as it slows: lift grows with speed squared.
-- On its gear it rolls and steers like a car, with an 8 m `turn_radius`. It takes off once it passes `stall_speed`.
+- Its wings carry its weight at `stall_speed` and grow with speed squared. Below it, it sinks.
+- On its gear it rolls and steers like a car, with an 8 m `turn_radius`. Past `stall_speed`, pulling up lifts it off.
 - Aloft, steer banks it up to `bank_max`, and the bank sets the turn: g × tan(bank) / speed.
 - Throttle below 0 brakes: air brakes aloft, wheel brakes on the ground. Rolling slower than 1.5 m/s, it parks.
 
@@ -261,11 +261,13 @@ A plane needs airspeed:
 Set its physics data as for a hover: `VRA` extraGravity at `hover.carried`, wheels at low friction, and `VRD` word 11 at 0.
 
 `unit_inertia` (SDK 61) is its physics data's chassis unit inertia in m² per kg: yaw, roll and pitch, `VRD` words 12
-to 14. Times `hover.mass` it is the body's inertia, which the game sets from those words. HellForge turns and rights
-the craft with it, about the craft's own axes, so a jet or a heavy gunship settles as fast as `hover.stiffness` says.
-Left at 0, HellForge pushes it as it would the FRV's chassis (yaw 1, roll and pitch 0.9). Give it for any flier whose
-`VRD` words differ from the FRV's: a 20 t gunship at yaw 21 otherwise turns 20 times slower than asked, and a light
-helicopter at 0.37 is pushed nearly 3 times too hard. Hovers and vessels read it too.
+to 14. Times `hover.mass` it is the body's inertia, which the game sets from those words.
+
+- HellForge turns and rights the craft with it, about its own axes, so it settles as fast as `hover.stiffness` says.
+- Left at 0, HellForge pushes it as it would the FRV's chassis (yaw 1, roll and pitch 0.9).
+- Give it for any flier whose `VRD` words differ from the FRV's. Without it, a 20 t gunship at yaw 21 turns 20 times
+  slower than asked, and a light helicopter at 0.37 is pushed nearly 3 times too hard.
+- Hovers and vessels read it too.
 A seated driver gives throttle and steer, and `lift` with Space (up) and Control (down).
 
 ## Mouse steering
@@ -274,17 +276,17 @@ SDK 48's `mouse_steer` 1 lets a seated driver fly with the mouse. The mover turn
 
 - A plane aloft banks into the turn, up to `bank_max`, rolling at most 90° a second. On its gear, or below
   `stall_speed`, it steers like a car.
-- A flier's `lift` follows the camera's pitch, eased in: a plane climbs or dives along it, up to `climb_rate`, and a
-  helicopter moves its collective. Within about 1.5° of level it holds height, and past 3° the pitch counts in full.
-- A plane climbs to `hover.height` only on take-off. Aloft, only the ground (`height_min`) limits a dive.
+- A flier's `lift` follows the camera's pitch. A plane's flight path follows it, up to 30°, and its nose points along
+  that path plus its wing's angle of attack. A helicopter moves its collective, past 3° of pitch in full.
+- A plane holds its height only while the camera is within about 1.5° of level. Only the ground limits a dive.
 - A/D steer by hand while held, such as a roll. Space and Control still move `lift`.
 - W/S move a throttle lever that stays where it is left. S with the lever closed brakes, as throttle below 0 does.
 - It counts as driven while this machine's Helldiver sits in the seat, lever closed included. A hovering helicopter
   doesn't set down by itself.
 - Only this machine's driver steers by its camera. Another machine's driver drives with the keys.
 - The game's "vehicle camera centering" option swings the camera behind a moving vehicle a second after the mouse
-  stops. That would pull the aim back onto the nose, so HellForge holds the option off while this machine's Helldiver
-  flies a `mouse_steer` craft, and gives the player's setting back half a second after they stop (SDK 61).
+  stops, which pulls the aim back onto the nose. HellForge holds the option off while this machine's Helldiver flies a
+  `mouse_steer` craft. It gives the player's setting back half a second after they stop (SDK 61).
 
 `view_pose` (docs/modding/world.md) reads the same camera, for a HUD that marks where the mover flies.
 

@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Planes fly on their wings.** A plane no longer climbs to `hover.height` by itself after take-off. The pilot rolls,
+  pulls up and flies: lift grows with airspeed squared, the mouse sets a climb or dive of up to 30°, climbs cost speed
+  and dives gain it ([movers](docs/modding/movers.md#helicopters-and-planes)).
 - **Fliers turn with their own inertia (SDK 61).** `HfMoverDef.unit_inertia` takes a craft's chassis unit inertia from
   its physics data (`VRD` words 12-14), and HellForge turns and rights it about its own axes with it. The guess from
   its spin is gone: the game's spin damping could push it 100 times too high, and a light helicopter shook apart

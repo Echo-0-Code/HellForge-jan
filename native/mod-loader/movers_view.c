@@ -114,7 +114,7 @@ static float ViewLift(const MvUnit* m, const HfMoverDef* d, float pitch)
 {
     pitch *= MvClamp(fabsf(pitch) / (0.5f * VW_DEAD) - 1.0f, 0, 1);
     if (d->mode != HF_MOVE_PLANE) return MvClamp(pitch / VW_HELI_SPAN, -1, 1);
-    return m->speed > 1.0f ? MvClamp(m->speed * sinf(pitch) / d->hover.climb_rate, -1, 1) : 0;
+    return MvClamp(pitch / FL_PITCH_MAX, -1, 1); /* a plane: the climb angle its wings turn it onto (movers_fly.c FlWings) */
 }
 
 static float ViewEase(float now, float want, float rate, float dt) { return now + MvClamp(want - now, -rate * dt, rate * dt); }
