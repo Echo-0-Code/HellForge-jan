@@ -9,7 +9,7 @@ gives it a throttle and a steer: your code with `mover_input`, the custom AI wit
 driver's seat, in any mode whose unit has one. The types are in `hellforge_move.h`, which `hellforge_mod.h` includes.
 
 SDK 47 adds a helicopter's `thrust_max`, fixed weapons its driver fires, and damage zones. SDK 59 adds skirted
-hovers: a grip cap, venting and a slower turn at speed.
+hovers: a grip cap, venting and a slower turn at speed. SDK 60 adds wheeled vehicles on the game's own physics.
 
 ## Contents
 
@@ -17,6 +17,7 @@ hovers: a grip cap, venting and a slower turn at speed.
 - [Describe how it moves](#describe-how-it-moves)
 - [Water](#water)
 - [Drivetrains and your own drive code](#drivetrains-and-your-own-drive-code)
+- [Wheeled vehicles](#wheeled-vehicles)
 - [Hover vehicles](#hover-vehicles)
 - [Helicopters and planes](#helicopters-and-planes)
 - [Mouse steering](#mouse-steering)
@@ -53,7 +54,7 @@ api->add_mover(mod, &walker);
 
 | Field | Default | What it does |
 |---|---|---|
-| `mode` | `HF_MOVE_WALK` | `HF_MOVE_WALK` steps to either side of a block. `HF_MOVE_DRIVE` (and its `_FWD`, `_RWD`, `_4WD`, and `HF_MOVE_TRACKS`) goes only where it faces. `HF_MOVE_HOVER`: [Hover vehicles](#hover-vehicles). `HF_MOVE_HELI`, `HF_MOVE_PLANE`: [Helicopters and planes](#helicopters-and-planes). `HF_MOVE_BOAT`, `HF_MOVE_SUB`: [Boats and submarines](#boats-and-submarines). `HF_MOVE_RAIL`: [Rail vehicles](#rail-vehicles) |
+| `mode` | `HF_MOVE_WALK` | `HF_MOVE_WALK` steps to either side of a block. `HF_MOVE_DRIVE` (and its `_FWD`, `_RWD`, `_4WD`, and `HF_MOVE_TRACKS`) goes only where it faces. `HF_MOVE_HOVER`: [Hover vehicles](#hover-vehicles). `HF_MOVE_HELI`, `HF_MOVE_PLANE`: [Helicopters and planes](#helicopters-and-planes). `HF_MOVE_BOAT`, `HF_MOVE_SUB`: [Boats and submarines](#boats-and-submarines). `HF_MOVE_RAIL`: [Rail vehicles](#rail-vehicles). `HF_MOVE_WHEELS`: [Wheeled vehicles](#wheeled-vehicles) |
 | `speed` | 4 m/s, hover 22, helicopter 40, plane 60 | Top speed forward, at most 40 m/s (a flier 120) |
 | `reverse_speed` | 0: no reverse | Top speed backward in m/s. A negative value is a share of `speed`: -0.5 is half |
 | `acceleration` | 8 m/s², hover 3 | How fast it speeds up |
@@ -74,6 +75,7 @@ api->add_mover(mod, &walker);
 | `rail` | 0: the nearest | [Rail vehicles](#rail-vehicles) |
 | `mouse_steer` | 0: the keys | [Mouse steering](#mouse-steering) |
 | `side_grip`, `vent_tilt`, `turn_rate_top` | none, 0, `turn_rate` | [Hover vehicles](#hover-vehicles) (SDK 59) |
+| `wheels` | all 0 | [Wheeled vehicles](#wheeled-vehicles) (SDK 60) |
 
 ## Water
 
@@ -122,6 +124,33 @@ static void MyDrive(HfMod* mod, uint32_t entity, const HfMoverState* s, float dt
     push->turn = s->steer * 0.5f;
 }
 ```
+
+## Wheeled vehicles
+
+`HF_MOVE_WHEELS` (SDK 60) is for a vehicle copy whose unit physics holds the game's wheel data: an FRV copy, or a
+copy with its own physics file. The game's own vehicle physics moves it: a ray and a spring per wheel, tyre friction
+per axle, engine and gearbox. HellForge adds no pushes, so grip, slopes and roll-overs are the game's.
+
+HellForge gives the inputs the game reads, at the game's motion update:
+
+- The seat's keys, or a mod's `mover_input` over them. A negative throttle is S, as a player reverses.
+- `speed` and `reverse_speed` as governors: the throttle fades out over the last 1 m/s under them.
+- The aids and tyre values in `HfMoverDef.wheels` below.
+
+| `wheels.` field | Default | What it does |
+|---|---|---|
+| `wheelbase` | 0 | Metres between the axles. `corner_g` needs it |
+| `steer_lock` | 40 | Its physics data's steering lock (VRS), degrees |
+| `corner_g` | 0 (off) | Above the speed where a full steer asks for more sideways g, the steer is cut to `atan(corner_g × g × wheelbase / v²)` + `slip_margin` |
+| `slip_margin` | 4 | Degrees the cut lock keeps, since a tyre pushes sideways only at a slip angle |
+| `friction` | 0 (the file's) | Every tyre's friction (VRW word 13), set live |
+| `max_friction` | 0 (the file's) | Its friction when sliding fast (VRW word 14) |
+| `slip_angle` | 0 (the file's) | VRW word 16, degrees |
+
+- Keep `corner_g` and `friction` under its static stability, half track ÷ centre-of-mass height, or it tips before it slides.
+- The game reads inputs only while a Helldiver sits in the driver's seat, so `ai_drive` refuses this mode.
+- `mouse_steer` and a `drive` function are refused: the game's wheels move it.
+- `mover_state` reads speed, turning, grade, pitch and roll from its pose on every machine.
 
 ## Hover vehicles
 

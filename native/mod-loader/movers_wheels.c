@@ -1,0 +1,153 @@
+/* SDK 60: wheeled movers (HF_MOVE_WHEELS, docs/modding/movers.md "Wheeled vehicles"). The game's own vehicle physics
+ * moves them: Havok's vehicle kit casts a ray per wheel, springs the suspension, solves tyre friction per axle and runs
+ * the engine and gearbox from the vehicle's physics data (game-code/VEHICLE-PHYSICS.md). HellForge adds no pushes. It
+ * gives the inputs the game reads (VehicleMotionManager +0x60: steer +right, throttle, brake), a mod's mover_input over
+ * the seat's keys, with the driver aids of HfMoverDef.wheels: a steering cut that keeps a full steer under corner_g,
+ * and speed governors. It reads the vehicle's state from its pose, and sets live tyre values when asked (the game's
+ * vehicle API, game.dll+0x3326320: +0x40 gets a wheel's block, +0x48 sets it; the Whip read them live, 22 Nov).
+ * The pure parts (WhSteerCap, WhInputs, WhRead) build in flight-sim too. Included by movers.c after movers_hover.c. */
+
+#define WH_SMOOTH_S 0.15f   /* seconds: speed and turning read from the pose are smoothed this much */
+#define WH_TYRES_S 1.0      /* the live tyre values are checked this often (the game may write its own back) */
+#define WH_LOCK_DEG 40.0f   /* the FRV's VRS steering lock */
+#define WH_MARGIN_DEG 4.0f  /* a tyre pushes sideways only at a slip angle: the cut lock keeps this much more */
+#define WH_GOVERN 1.0f      /* m/s: the throttle fades out over this much under a governor's speed */
+#define WH_UNIT_API 0x3326310u    /* game.dll EngineUnitApi: slot 0 (unit, mask 0x10, out[16]) -> out[4] the vehicle handle */
+#define WH_VEHICLE_API 0x3326320u /* game.dll vehicle API: +0x40 get wheel (vehicle, wheel, float[16]), +0x48 set wheel */
+#define WH_WHEELS_MAX 16u
+
+/* The share of a full steer the driver may ask for at `speed`: 1, or what keeps v^2 tan(lock) / wheelbase at corner_g. */
+static float WhSteerCap(const HfMoverDef* d, float speed)
+{
+    const HfMoverWheels* w = &d->wheels;
+    if (!(w->corner_g > 0) || !(w->wheelbase > 0) || !(speed * speed > 0.01f)) return 1.0f;
+    const float lock = w->steer_lock > 0 ? w->steer_lock : WH_LOCK_DEG, margin = w->slip_margin > 0 ? w->slip_margin : WH_MARGIN_DEG;
+    const float deg = atan2f(w->corner_g * MV_G * w->wheelbase, speed * speed) * 57.29578f + margin;
+    return deg >= lock ? 1.0f : deg / lock;
+}
+
+/* The inputs the game reads now, from the seat's in[3] (steer +right -1..1, throttle 0..1, brake 0..1) and `speed`
+ * (m/s forward, negative backward). A mod's input replaces the seat's: W for throttle, S for a negative one, as a
+ * player reverses (the game's automatic lever shifts to reverse when S is held at a stop). */
+static void WhInputs(const MvUnit* m, const MvDef* def, float in[3], float speed)
+{
+    const HfMoverDef* d = &def->def;
+    if (m->driver == HF_DRIVER_MOD)
+    {
+        in[0] = MvClamp(-m->steer, -1, 1);
+        in[1] = MvClamp(m->throttle, 0, 1);
+        in[2] = MvClamp(-m->throttle, 0, 1);
+    }
+    if (d->speed > 0 && speed > d->speed - WH_GOVERN) in[1] *= MvClamp((d->speed - speed) / WH_GOVERN, 0, 1);
+    if (d->reverse_speed > 0 && -speed > d->reverse_speed - WH_GOVERN) in[2] *= MvClamp((d->reverse_speed + speed) / WH_GOVERN, 0, 1); /* in reverse S drives */
+    in[0] *= WhSteerCap(d, fabsf(speed));
+}
+
+/* Its state from its root pose w this update (row vectors: x right, y forward, z up): position, heading, pitch and roll,
+ * and speed, turning and climb from the change since the last pose, smoothed. */
+static void WhRead(MvUnit* m, const float w[16], float dt)
+{
+    const float yaw = atan2f(-w[4], w[5]);
+    if (m->whSeen && dt > 0)
+    {
+        const float dx = w[12] - m->pos[0], dy = w[13] - m->pos[1], dz = w[14] - m->pos[2], fl = sqrtf(w[4] * w[4] + w[5] * w[5]);
+        const float vf = fl > 1e-3f ? (dx * w[4] + dy * w[5]) / (fl * dt) : 0, k = dt / (WH_SMOOTH_S + dt);
+        const float run = sqrtf(dx * dx + dy * dy);
+        if (fabsf(vf) < 80.0f)
+        {
+            m->speed += (vf - m->speed) * k;
+            m->turning += (MvWrap(yaw - m->yaw) / dt - m->turning) * k;
+            m->vz += (dz / dt - m->vz) * k;
+            if (run > 0.02f) m->grade += (dz / run * (vf < 0 ? -1.0f : 1.0f) - m->grade) * k;
+        }
+    }
+    memcpy(m->pos, w + 12, 12);
+    m->yaw = yaw; m->whSeen = 1;
+    m->pitch = asinf(MvClamp(w[6], -1, 1));
+    m->roll = asinf(MvClamp(-w[2], -1, 1));
+    m->status = HF_MOVER_MOVING;
+}
+
+#ifndef HF_FLIGHT_SIM
+typedef uint64_t (*WhUnitObjectsFn)(uint32_t unit, uint32_t mask, uint64_t* out);
+typedef void (*WhWheelFn)(uint32_t vehicle, uint32_t wheel, float* block);
+
+/* The game's vehicle handle of the unit and its wheel calls. 1 found. */
+static int WhVehicle(const MvUnit* m, uint32_t* vehicle, WhWheelFn* get, WhWheelFn* set)
+{
+    const uintptr_t game = ApiModuleBase("game.dll", NULL);
+    uintptr_t unitApi, fn0, vehApi, g, s;
+    if (!game || !EvpPtr(game + WH_UNIT_API, &unitApi) || !EvpPtr(unitApi, &fn0) || !EvpPtr(game + WH_VEHICLE_API, &vehApi) ||
+        !EvpPtr(vehApi + 0x40, &g) || !EvpPtr(vehApi + 0x48, &s) || fn0 < game || g < game || s < game)
+        return 0;
+    uint64_t out[16] = {0};
+    uint32_t h = 0xFFFFFFFFu;
+    ((WhUnitObjectsFn)fn0)(m->unit, 0x10, out);
+    if (!out[4] || SafeRead((uintptr_t)out[4], &h, 4) || h == 0xFFFFFFFFu) return 0;
+    *vehicle = h; *get = (WhWheelFn)g; *set = (WhWheelFn)s;
+    return 1;
+}
+
+/* One wheel's live block toward wheels.friction, max_friction and slip_angle ([3], [5], [6]: VRW words 13, 14, 16).
+ * 1 when it changed. */
+static int WhTyre(const HfMoverWheels* t, float b[32])
+{
+    const float want[3] = {t->friction > 0 ? t->friction : b[3], t->max_friction > 0 ? t->max_friction : b[5],
+        t->slip_angle > 0 ? t->slip_angle * 0.0174533f : b[6]};
+    if (fabsf(b[3] - want[0]) < 1e-4f && fabsf(b[5] - want[1]) < 1e-4f && fabsf(b[6] - want[2]) < 1e-4f) return 0;
+    b[3] = want[0]; b[5] = want[1]; b[6] = want[2];
+    return 1;
+}
+
+/* The tyre values onto every wheel where they differ; a wheel past the vehicle's count reads radius 0 and ends the walk. */
+static void WhTyres(MvUnit* m, const MvDef* def)
+{
+    const HfMoverWheels* t = &def->def.wheels;
+    if (!(t->friction > 0 || t->max_friction > 0 || t->slip_angle > 0)) return;
+    uint32_t vehicle, changed = 0, k;
+    WhWheelFn get, set;
+    if (!WhVehicle(m, &vehicle, &get, &set)) { if (!m->whTold++) ApiLog(def->mod, "mover: unit %u: no vehicle handle: its tyres keep the physics file's values", m->entity); return; }
+    for (k = 0; k < WH_WHEELS_MAX; k++)
+    {
+        float b[32] = {0};
+        get(vehicle, k, b);
+        if (!(b[0] > 0.01f && b[0] < 10.0f)) break; /* radius: no such wheel */
+        if (WhTyre(t, b)) { set(vehicle, k, b); changed++; }
+    }
+    if (!changed || m->whTyreLogs >= 4) return;
+    m->whTyreLogs++;
+    ApiLog(def->mod, "mover: unit %u: tyres set on %u of %u wheels (friction %.2f, max %.2f, slip angle %.1f deg)", m->entity, changed, k,
+        (double)t->friction, (double)t->max_friction, (double)t->slip_angle);
+}
+
+/* A wheeled mover's update: who drives it, its state from its pose, tyres, sounds. The inputs go in at the game's motion
+ * update (WhSeat). Every machine reads its state; the vehicle's authority sets the tyres. */
+static void WhUnitTick(MvUnit* m, const MvDef* def, float dt)
+{
+    float w[16];
+    if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) { m->status = HF_MOVER_WAITING; return; }
+    if (!m->started) { m->started = 1; memcpy(m->start, w + 12, 12); ApiLog(def->mod, "mover: unit %u drives on the game's wheels", m->entity); }
+    WhRead(m, w, dt);
+    MvDriver(m, def, dt);
+    m->driven = fabsf(m->throttle) > 0.02f ? HF_AXLE_FRONT | HF_AXLE_REAR : 0;
+    if (ApiIsAuthority(NULL, m->entity) != 1) m->status = HF_MOVER_REMOTE;
+    else if ((m->whTyreAge += dt) >= WH_TYRES_S) { m->whTyreAge = 0; WhTyres(m, def); }
+    MvSounds(m, &def->def.sounds);
+}
+
+/* At the game's motion update (HvSeat, under g_mvLock): the inputs it is about to read, with the mod's and the aids.
+ * The game may keep an input between frames, so a steer still at the value written here is the driver's last one. */
+static void WhSeat(MvUnit* m, uintptr_t input, const float raw[3])
+{
+    const MvDef* def = &g_mvDefs[m->def - 1];
+    float in[3] = {raw[0], raw[1], raw[2]};
+    if (m->whOutOk && in[0] == m->whOut) in[0] = m->whRaw;
+    m->whRaw = in[0];
+    m->seatThrottle = MvClamp(in[1] - in[2], -1, 1);
+    m->seatSteer = MvClamp(-in[0], -1, 1);
+    if (fabsf(in[1]) > 0.02f || fabsf(in[2]) > 0.02f || fabsf(in[0]) > 0.02f) m->seatAge = 0;
+    WhInputs(m, def, in, m->speed);
+    m->whOut = in[0]; m->whOutOk = 1;
+    if (in[0] != raw[0] || in[1] != raw[1] || in[2] != raw[2]) memcpy((void*)input, in, 12);
+}
+#endif
