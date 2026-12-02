@@ -11,7 +11,7 @@
 #define VW_ROLL_RATE 90.0f   /* degrees a second a plane rolls at most, a light jet's; slower than this reads calmer */
 #define VW_LIFT_RATE 1.5f    /* lift's change a second at most: the nose eases into a climb or dive */
 #define VW_STEER_SPAN 0.35f  /* on the ground (or not a plane): radians off the view's heading for full steer */
-#define VW_YAW_LAG 0.4f     /* seconds HvAttitude takes to reach a yaw rate (an FRV's inertia per kg) */
+#define VW_YAW_LAG 0.4f     /* seconds HvAttitude takes to reach a yaw rate */
 #define VW_DEAD 0.05f        /* radians of view pitch, about 3 degrees: under half of it asks for no climb */
 #define VW_HELI_SPAN 0.35f   /* a helicopter: view pitch, radians, for full lift */
 
