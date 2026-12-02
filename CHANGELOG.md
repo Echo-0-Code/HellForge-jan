@@ -284,9 +284,9 @@ packs, and the launcher says when a newer HellForge is out.
 - **Tracked vehicles (SDK 43).** `HF_MOVE_TRACKS` drives on all its weight with `grip` 1, pivots on the spot and slows
   in hard turns ([Movers](docs/modding/movers.md#drivetrains-and-your-own-drive-code)).
 - **Rail vehicles (SDK 43).** `add_rail` gives a line, and `HF_MOVE_RAIL` locks a mover to it: throttle moves it along,
-  and a line's end stops it ([Movers](docs/modding/movers.md#rail-vehicles)).
+  and a line's end stops it ([Movers](docs/modding/movers.md); rails retired in SDK 62).
 - **Boats and submarines (SDK 43).** `add_mover` takes `HF_MOVE_BOAT` and `HF_MOVE_SUB`. They float at their draft,
-  steer by a rudder and sit aground in shallows; a sub dives to `dive_depth` ([Movers](docs/modding/movers.md#boats-and-submarines)).
+  steer by a rudder and sit aground in shallows; a sub dives to `dive_depth` ([Movers](docs/modding/movers.md#boats)).
 - **Helicopters and planes (SDK 43).** `add_mover` takes `HF_MOVE_HELI` and `HF_MOVE_PLANE`. They take off once
   driven, land when nobody drives them, and fly up to 500 m over the ground. A plane needs `stall_speed` and banks to
   turn ([Movers](docs/modding/movers.md#helicopters-and-planes)).
