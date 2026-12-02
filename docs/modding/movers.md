@@ -221,11 +221,13 @@ SDK 48's `mouse_steer` 1 lets a seated driver fly with the mouse. The mover turn
 
 - A plane aloft banks into the turn, up to `bank_max`, rolling at most 90° a second. On its gear, or below
   `stall_speed`, it steers like a car.
-- A flier's `lift` follows the camera's pitch, eased in: a plane climbs or dives along it, a helicopter moves its
-  collective. About 3° either side of level holds height.
+- A flier's `lift` follows the camera's pitch, eased in: a plane climbs or dives along it, up to `climb_rate`, and a
+  helicopter moves its collective. Within about 1.5° of level it holds height, and past 3° the pitch counts in full.
+- A plane climbs to `hover.height` only on take-off. Aloft, only the ground (`height_min`) limits a dive.
 - A/D steer by hand while held, such as a roll. Space and Control still move `lift`.
 - W/S move a throttle lever that stays where it is left. S with the lever closed brakes, as throttle below 0 does.
-- It counts as driven while the lever is open, so a pilot can fly with the mouse alone.
+- It counts as driven while this machine's Helldiver sits in the seat, lever closed included. A hovering helicopter
+  doesn't set down by itself.
 - Only this machine's driver steers by its camera. Another machine's driver drives with the keys.
 
 `view_pose` (docs/modding/world.md) reads the same camera, for a HUD that marks where the mover flies.

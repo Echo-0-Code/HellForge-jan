@@ -35,16 +35,18 @@ static float FlGap(MvUnit* m, const MvDef* def, const float p[3], float dt)
     return gap;
 }
 
-/* A plane's altitude target, over flDatum like a helicopter's: it climbs to hover.height over the ground once anyone
- * flies it, lift moves it, and it lands once nobody has for FL_LAND_S. Holding an altitude rather than a height over
+/* A plane's altitude target, over flDatum like a helicopter's: it climbs to hover.height over the ground when flown
+ * off its gear, lift moves it, and it lands once nobody has for FL_LAND_S. Holding an altitude rather than a height over
  * the ground keeps hills from pitching it up and down; the ground under it is still its floor (height_min). It moves at
- * climb_rate, and never leaves its gear while it can't climb (under stall_speed). */
+ * climb_rate, and never leaves its gear while it can't climb (under stall_speed). hover.height is the take-off's
+ * only: aloft it would be a floor that lifts it over every hill and stops every dive. */
 static void FlTarget(MvUnit* m, const HfMoverHover* h, float groundAlt, float dt, int canClimb)
 {
     const int asked = fabsf(m->throttle) > 0.05f || fabsf(m->steer) > 0.05f || fabsf(m->strafe) > 0.05f || m->lift > 0.05f;
     const float floor = groundAlt + h->height_min;
     m->flIdle = m->driver != HF_DRIVER_NONE ? 0 : m->flIdle + dt;
-    if (m->driver != HF_DRIVER_NONE && asked && m->flWant < groundAlt + h->height) m->flWant = groundAlt + h->height;
+    if (m->driver != HF_DRIVER_NONE && asked && m->height < h->height_min + FL_GEAR && m->flWant < groundAlt + h->height)
+        m->flWant = groundAlt + h->height;
     if (m->flIdle > FL_LAND_S) m->flWant = floor;
     m->flWant = MvClamp(m->flWant + m->lift * h->climb_rate * dt, floor, fmaxf(h->height_max, floor));
     const float want = canClimb ? m->flWant : floor, step = h->climb_rate * dt;

@@ -11,7 +11,8 @@
 #define VW_ROLL_RATE 90.0f   /* degrees a second a plane rolls at most, a light jet's; slower than this reads calmer */
 #define VW_LIFT_RATE 1.5f    /* lift's change a second at most: the nose eases into a climb or dive */
 #define VW_STEER_SPAN 0.35f  /* on the ground (or not a plane): radians off the view's heading for full steer */
-#define VW_DEAD 0.05f        /* radians of view pitch that ask for no climb (about 3 degrees) */
+#define VW_YAW_LAG 0.4f     /* seconds HvAttitude takes to reach a yaw rate (an FRV's inertia per kg) */
+#define VW_DEAD 0.05f        /* radians of view pitch, about 3 degrees: under half of it asks for no climb */
 #define VW_HELI_SPAN 0.35f   /* a helicopter: view pitch, radians, for full lift */
 
 static uint32_t g_vwDriverNode;
@@ -45,8 +46,9 @@ static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
     m->seatKeys = MvClamp(-in[0], -1, 1);
     m->seatSteer = m->seatKeys;
     m->seatLift = HvLiftKeys();
-    /* it counts as driven while the lever is open or anything is pressed; the view alone moves it once it is */
-    if (m->seatLever > 0.02f || fabsf(keys) > 0.02f || fabsf(in[0]) > 0.02f || m->seatLift != 0) m->seatAge = 0;
+    /* this machine's pilot sits in it: it is flown, lever closed and hands off included, so a hovering helicopter
+     * neither lands by itself after FL_LAND_S nor stops following the view */
+    m->seatAge = 0;
     return 1;
 }
 
@@ -55,15 +57,16 @@ static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
 static float ViewTurn(const MvUnit* m, const HfMoverDef* d, float e)
 {
     const int aloft = d->mode == HF_MOVE_PLANE && m->speed >= d->stall_speed && m->height > d->hover.height_min + 0.5f;
-    if (!aloft) return MvClamp(e / VW_STEER_SPAN, -1, 1);
+    if (!aloft) return MvClamp((e - m->turning * VW_YAW_LAG) / VW_STEER_SPAN, -1, 1); /* aimed where its spin takes it: no overshoot */
     const float rate = MvClamp(VW_TURN_GAIN * e, -VW_TURN_MAX, VW_TURN_MAX);
     return MvClamp(atanf(rate * m->speed / MV_G) / (d->bank_max * 0.0174533f), -1, 1);
 }
 
-/* A flier's lift for the view's pitch: a plane climbs along it, a helicopter moves its collective. */
+/* A flier's lift for the view's pitch: a plane climbs along it, a helicopter moves its collective. Near level it holds
+ * height, fading in over VW_DEAD: a pitch past it is followed as it is, not VW_DEAD short of it. */
 static float ViewLift(const MvUnit* m, const HfMoverDef* d, float pitch)
 {
-    pitch = fabsf(pitch) < VW_DEAD ? 0 : pitch - (pitch > 0 ? VW_DEAD : -VW_DEAD);
+    pitch *= MvClamp(fabsf(pitch) / (0.5f * VW_DEAD) - 1.0f, 0, 1);
     if (d->mode != HF_MOVE_PLANE) return MvClamp(pitch / VW_HELI_SPAN, -1, 1);
     return m->speed > 1.0f ? MvClamp(m->speed * sinf(pitch) / d->hover.climb_rate, -1, 1) : 0;
 }
