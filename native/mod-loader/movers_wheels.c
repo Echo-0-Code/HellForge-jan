@@ -2,7 +2,7 @@
  * moves them: Havok's vehicle kit casts a ray per wheel, springs the suspension, solves tyre friction per axle and runs
  * the engine and gearbox from the vehicle's physics data (game-code/VEHICLE-PHYSICS.md). HellForge adds no pushes. It
  * gives the inputs the game reads (VehicleMotionManager +0x60: steer +right, throttle, brake), a mod's mover_input over
- * the seat's keys, with the driver aids of HfMoverDef.wheels: a steering cut that keeps a full steer under corner_g,
+ * the seat's keys, with the driver aids of MvConf.wheels: a steering cut that keeps a full steer under corner_g,
  * and speed governors. It reads the vehicle's state from its pose, and sets live tyre values when asked (the game's
  * vehicle API, game.dll+0x3326320: +0x40 gets a wheel's block, +0x48 sets it; the Whip read them live, 22 Nov).
  * The pure parts (WhSteerCap, WhInputs, WhRead) build in flight-sim too. Included by movers.c after movers_hover.c. */
@@ -11,7 +11,6 @@
 #define WH_TYRES_S 1.0      /* the live tyre values are checked this often (the game may write its own back) */
 #define WH_LOCK_DEG 40.0f   /* the FRV's VRS steering lock */
 #define WH_MARGIN_DEG 4.0f  /* the cut lock's margin while the tyres' own slip angle is unknown */
-#define WH_GOVERN 1.0f      /* m/s: the throttle fades out over this much under a governor's speed */
 #define WH_UNIT_API 0x3326310u    /* game.dll EngineUnitApi: slot 0 (unit, mask 0x10, out[16]) -> out[4] the vehicle handle */
 #define WH_VEHICLE_API 0x3326320u /* game.dll vehicle API: +0x40 get wheel (vehicle, wheel, float[16]), +0x48 set wheel */
 #define WH_WHEELS_MAX 16u
@@ -19,7 +18,7 @@
 /* The share of a full steer the driver may ask for at `speed`: 1, or what keeps v^2 tan(lock) / wheelbase at corner_g.
  * The cut lock keeps the front tyres' slip angle on top (`slip` degrees, the game's data), since a tyre reaches its
  * grip only at that slip: a smaller margin leaves the front short of its grip, and it barely turns at speed. */
-static float WhSteerCap(const HfMoverDef* d, float speed, float slip)
+static float WhSteerCap(const MvConf* d, float speed, float slip)
 {
     const HfMoverWheels* w = &d->wheels;
     if (!(w->corner_g > 0) || !(w->wheelbase > 0) || !(speed * speed > 0.01f)) return 1.0f;
@@ -34,15 +33,16 @@ static float WhSteerCap(const HfMoverDef* d, float speed, float slip)
  * player reverses (the game's automatic lever shifts to reverse when S is held at a stop). */
 static void WhInputs(const MvUnit* m, const MvDef* def, float in[3], float speed)
 {
-    const HfMoverDef* d = &def->def;
+    const MvConf* d = &def->def;
     if (m->driver == HF_DRIVER_MOD)
     {
         in[0] = MvClamp(-m->steer, -1, 1);
         in[1] = MvClamp(m->throttle, 0, 1);
         in[2] = MvClamp(-m->throttle, 0, 1);
     }
-    if (d->speed > 0 && speed > d->speed - WH_GOVERN) in[1] *= MvClamp((d->speed - speed) / WH_GOVERN, 0, 1);
-    if (d->reverse_speed > 0 && -speed > d->reverse_speed - WH_GOVERN) in[2] *= MvClamp((d->reverse_speed + speed) / WH_GOVERN, 0, 1); /* in reverse S drives */
+    const float fade = d->wheels.governor_fade; /* SDK 62: was a fixed 1 m/s */
+    if (d->speed > 0 && speed > d->speed - fade) in[1] *= MvClamp((d->speed - speed) / fade, 0, 1);
+    if (d->reverse_speed > 0 && -speed > d->reverse_speed - fade) in[2] *= MvClamp((d->reverse_speed + speed) / fade, 0, 1); /* in reverse S drives */
     in[0] *= WhSteerCap(d, fabsf(speed), m->whSlip);
 }
 

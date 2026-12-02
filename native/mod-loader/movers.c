@@ -11,6 +11,7 @@
 #define MV_ZONE_SLOTS 24 /* damage zones on one mover: armour plates and rotors need more than guns do */
 #define MV_INPUT_S 0.5     /* a mod's input holds this long */
 #define MV_SOLID_S 0.5     /* how often the moving units near a mover are listed */
+#include "movers_conf.h" /* SDK 62: MvConf, the flat config add_mover's HfMoverDef becomes */
 #define MV_G 9.81f
 #define MV_SLOPE_BASE 0.5f /* metres: an incline is read over at least this, so a millimetre step reads no slope */
 #define MV_SLOPE_RUN 2.0f  /* metres: the incline is averaged over this much travel; a shorter rise is a step */
@@ -21,10 +22,10 @@ typedef void (*MvPosFn)(uint32_t unit, int32_t node, const float* position);
 typedef void* (*MvLevelFn)(uint32_t unit);
 typedef float (*MvWaterFn)(void* state, const float* position, void* level);
 
-typedef struct MvDef { HfMod* mod; HfMoverDef def; int ai; float arrive, slopeTan; uint32_t axles, asked; } MvDef; /* axles: HF_AXLE_ bits; asked: its mode */
+typedef struct MvDef { HfMod* mod; MvConf def; int ai; float arrive, slopeTan; uint32_t axles, asked; } MvDef; /* axles: HF_AXLE_ bits; asked: its mode */
 /* A hover, flier or vessel: a physics body HellForge pushes (movers_hover.c, movers_fly.c), followed on every machine. */
 static int MvFlier(uint32_t mode) { return mode == HF_MOVE_HELI || mode == HF_MOVE_PLANE; }
-static int MvVessel(uint32_t mode) { return mode == HF_MOVE_BOAT || mode == HF_MOVE_SUB; }
+static int MvVessel(uint32_t mode) { return mode == HF_MOVE_BOAT; }
 /* SDK 60: the game's own wheels move it; like the bodies above, the engine replicates it and movers_sync.c passes it. */
 static int MvPhysical(uint32_t mode) { return mode == HF_MOVE_HOVER || MvFlier(mode) || MvVessel(mode) || mode == HF_MOVE_WHEELS; }
 
@@ -53,8 +54,7 @@ typedef struct MvUnit
     float flDatum;        /* a flier: the ground under it when it first sat down, where its altitude is 0 */
     float flAoa;          /* a plane: its wing's angle of attack, radians: the nose over the flight path (movers_fly.c) */
     float flPitch;        /* a helicopter: its blades' share of their pitch, 0 flat on its gear to 1 flying */
-    uint32_t rail;        /* a rail mover's rail, once it is on it (movers_rail.c) */
-    float railS, railDir; /* how far along it, and +1 or -1: the way along it its heading points */
+    float pitchRate, rollRate; /* SDK 62: a walker's or driver's body tilt, settling to the ground (MvAlign) */
     uint32_t loggedDriver;
     double seatAge, sinceLog, logUntil;
     /* co-op (movers_sync.c): remote, another machine moves it and this is its copy; start, where it was first read */
@@ -148,7 +148,7 @@ static int MvRay(const MvUnit* m, const float from[3], const float to[3], float*
 
 /* The ground at (x, y) for a unit at height z: within its steps 1, too high or too low 0. No ground in reach keeps
  * its height, or drops it to ground far below (it walked off an edge), or lifts it onto ground above (it sank). */
-static int MvGround(const MvUnit* m, const HfMoverDef* d, float x, float y, float z, float* out)
+static int MvGround(const MvUnit* m, const MvConf* d, float x, float y, float z, float* out)
 {
     float g;
     const float top[3] = {x, y, z + 1.2f}, low[3] = {x, y, z - 3.0f}, under[3] = {x, y, z + d->step_up + 0.02f};
@@ -201,7 +201,7 @@ static float MvWaterAt(float x, float y, float z)
 }
 
 /* A floater in deep water: no deeper than its draft under the surface, within its steps of where it was. */
-static int MvFloat(MvUnit* m, const HfMoverDef* d, float g, float w, float z, float* out)
+static int MvFloat(MvUnit* m, const MvConf* d, float g, float w, float z, float* out)
 {
     *out = fmaxf(g, w - d->wade_depth);
     if (*out - z > d->step_up || z - *out > d->step_down) return 0;
@@ -211,7 +211,7 @@ static int MvFloat(MvUnit* m, const HfMoverDef* d, float g, float w, float z, fl
 
 /* Where it stands at (x, y): the ground, with the water there as its water setting takes it. 1 with the height. A
  * floater's drop into deep water is no drop: the ground there is looked for straight down. */
-static int MvSurface(MvUnit* m, const HfMoverDef* d, float x, float y, float z, float* out)
+static int MvSurface(MvUnit* m, const MvConf* d, float x, float y, float z, float* out)
 {
     float g;
     const int ok = MvGround(m, d, x, y, z, &g);
@@ -233,7 +233,7 @@ static int MvSurface(MvUnit* m, const HfMoverDef* d, float x, float y, float z, 
 }
 
 /* A wall ahead: a ray just over its highest step, from its root to reach past the step. */
-static int MvWall(const MvUnit* m, const HfMoverDef* d, float ux, float uy, float step)
+static int MvWall(const MvUnit* m, const MvConf* d, float ux, float uy, float step)
 {
     const float h = m->pos[2] + d->step_up + 0.05f, reach = step + d->reach;
     const float from[3] = {m->pos[0], m->pos[1], h}, to[3] = {m->pos[0] + ux * reach, m->pos[1] + uy * reach, h};
@@ -243,7 +243,7 @@ static int MvWall(const MvUnit* m, const HfMoverDef* d, float ux, float uy, floa
 
 /* The incline along (ux, uy): the ground over MV_SLOPE_BASE or more ahead against the ground under it (its root may sit
  * off the ground: a pod drops it a little low). The reads leave waterDepth as the step's own surface set it. */
-static float MvIncline(MvUnit* m, const HfMoverDef* d, float ux, float uy, float len, float g)
+static float MvIncline(MvUnit* m, const MvConf* d, float ux, float uy, float len, float g)
 {
     const float base = fmaxf(len, MV_SLOPE_BASE), depth = m->waterDepth;
     float here = m->pos[2], ahead = g;
@@ -257,7 +257,7 @@ static float MvIncline(MvUnit* m, const HfMoverDef* d, float ux, float uy, float
  * side. 1 moved. */
 static int MvStep(MvUnit* m, const MvDef* def, float step)
 {
-    const HfMoverDef* d = &def->def;
+    const MvConf* d = &def->def;
     static const float kTry[] = {0.0f, 0.61f, -0.61f, 1.22f, -1.22f, 1.83f, -1.83f};
     const unsigned tries = d->mode == HF_MOVE_WALK && step > 0 ? 7u : 1u;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), sign = step < 0 ? -1.0f : 1.0f, len = fabsf(step);
@@ -290,8 +290,18 @@ static void MvSlide(MvUnit* m, const MvDef* def, float dist)
     m->pos[0] += ux * len; m->pos[1] += uy * len; m->pos[2] = g;
 }
 
+/* One axis of the body's tilt settling onto the ground's: a spring of body.stiffness Hz damped by body.damping (SDK 62;
+ * it was a fixed 0.3 of the gap each update). Under 1 the body sways past it, as a heavy walker or a tank on its
+ * suspension does. */
+static void MvSettle(float* angle, float* rate, float want, const MvConf* d, float dt)
+{
+    const float wn = 6.2831853f * d->hover.stiffness, h = fminf(dt, 0.05f);
+    *rate += (wn * wn * (want - *angle) - 2.0f * d->hover.damping * wn * *rate) * h;
+    *angle += *rate * h;
+}
+
 /* tilt_limit: pitch and roll from the ground half a metre ahead, behind and to either side, within tilt_limit. */
-static void MvAlign(MvUnit* m, const HfMoverDef* d)
+static void MvAlign(MvUnit* m, const MvConf* d, float dt)
 {
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), lim = d->tilt_limit * 0.0174533f;
     float z[4];
@@ -302,8 +312,8 @@ static void MvAlign(MvUnit* m, const HfMoverDef* d)
         const float top[3] = {x, y, m->pos[2] + 1.2f}, low[3] = {x, y, m->pos[2] - 2.0f};
         if (!MvRay(m, top, low, &z[i])) z[i] = m->pos[2];
     }
-    m->pitch += (MvClamp(atanf(z[0] - z[1]), -lim, lim) - m->pitch) * 0.3f;
-    m->roll += (MvClamp(atanf(z[2] - z[3]), -lim, lim) - m->roll) * 0.3f;
+    MvSettle(&m->pitch, &m->pitchRate, MvClamp(atanf(z[0] - z[1]), -lim, lim), d, dt);
+    MvSettle(&m->roll, &m->rollRate, MvClamp(atanf(z[2] - z[3]), -lim, lim), d, dt);
 }
 
 /* The moving units around it (Helldivers, enemies, other movers), which its rays pass. */
@@ -425,7 +435,7 @@ static void MvAiInputs(MvUnit* m, const MvDef* def)
 
 static void MvSnapshot(const MvUnit* m, HfMoverState* s);
 
-/* HfMoverDef.drive's push for this update. */
+/* MvConf.drive's push for this update. */
 static HfMoverPush MvPush(MvUnit* m, const MvDef* def, float dt)
 {
     HfMoverPush push = {sizeof push, 0, 0, 0};
@@ -440,7 +450,7 @@ static HfMoverPush MvPush(MvUnit* m, const MvDef* def, float dt)
 }
 
 /* The fastest turn at this speed: turn_rate, or for a vehicle no tighter than turn_radius (backing up turns it back). */
-static float MvRate(const HfMoverDef* d, float speed)
+static float MvRate(const MvConf* d, float speed)
 {
     const float rate = d->turn_rate * 0.0174533f;
     return d->turn_radius > 0 ? fminf(rate, fabsf(speed) / d->turn_radius) * (speed < 0 ? -1.0f : 1.0f) : rate;
@@ -458,7 +468,7 @@ static float MvDrivenShare(uint32_t axles, float grade, float accel)
  * the tyres' grip caps both, and a grade adds gravity's pull along it. */
 static float MvSpeedToward(const MvUnit* m, const MvDef* def, float want, float top, float dt)
 {
-    const HfMoverDef* d = &def->def;
+    const MvConf* d = &def->def;
     const float v = m->speed;
     const int slowing = fabsf(want) < fabsf(v) || want * v < 0;
     float a = slowing ? d->brake : d->acceleration;
@@ -475,7 +485,7 @@ static float MvSpeedToward(const MvUnit* m, const MvDef* def, float want, float 
 }
 
 /* Boost: boost_speed while the input holds and some is left; it refills at half the rate it is used. */
-static float MvTop(MvUnit* m, const HfMoverDef* d, float dt)
+static float MvTop(MvUnit* m, const MvConf* d, float dt)
 {
     const int was = m->boosting;
     m->boosting = d->boost_speed > 0 && m->boost > 0.5f && m->boostLeft > 0 && m->throttle > 0.05f;
@@ -496,7 +506,7 @@ static void MvBlocked(MvUnit* m, const MvDef* def)
 /* A walker's sideways speed toward strafe x strafe_speed, then its slide. */
 static void MvStrafe(MvUnit* m, const MvDef* def, float dt)
 {
-    const HfMoverDef* d = &def->def;
+    const MvConf* d = &def->def;
     const float want = m->strafe * d->strafe_speed, dv = (fabsf(want) > fabsf(m->side) ? d->acceleration : d->brake) * dt;
     m->side = MvToward(m->side, want, dv);
     MvSlide(m, def, m->side * dt);
@@ -506,7 +516,7 @@ static void MvStrafe(MvUnit* m, const MvDef* def, float dt)
 /* Speed, turn and (a walker's, from a mod's push) sideways speed from the inputs or the mod's drive function. */
 static void MvSpeedTurn(MvUnit* m, const MvDef* def, float top, float dt)
 {
-    const HfMoverDef* d = &def->def;
+    const MvConf* d = &def->def;
     if (d->drive != NULL)
     {
         const HfMoverPush push = MvPush(m, def, dt);
@@ -521,12 +531,9 @@ static void MvSpeedTurn(MvUnit* m, const MvDef* def, float top, float dt)
     m->turning = m->steer * MvRate(d, m->speed);
 }
 
-#include "movers_rail.c" /* SDK 43: rails (MvSpeedTurn, MvTop, MvBlocked) */
-
 static void MvDrive(MvUnit* m, const MvDef* def, float dt)
 {
-    const HfMoverDef* d = &def->def;
-    if (d->mode == HF_MOVE_RAIL) { MvRailDrive(m, def, dt); return; }
+    const MvConf* d = &def->def;
     const float top = MvTop(m, d, dt);
     MvSpeedTurn(m, def, top, dt);
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
@@ -536,7 +543,7 @@ static void MvDrive(MvUnit* m, const MvDef* def, float dt)
     else if (d->mode == HF_MOVE_WALK) MvSlide(m, def, m->side * dt);
     if (fabsf(m->speed * dt) >= 0.0005f && !MvStep(m, def, m->speed * dt)) MvBlocked(m, def);
     else m->blockedLogged = 0;
-    if (d->tilt_limit > 0) MvAlign(m, d);
+    if (d->tilt_limit > 0) MvAlign(m, d, dt);
 }
 
 /* Its first half minute every 2 s: where HellForge puts its root against where the game shows it, to see a move go wrong. */
@@ -573,24 +580,6 @@ static void MvDriver(MvUnit* m, const MvDef* def, float dt)
 #include "movers_hover.c" /* SDK 36: hover vehicles (MvUnit, MvRay, MvWaterAt, MvPush, MvRate) */
 #include "movers_wheels.c" /* SDK 60: wheeled vehicles on the game's own physics (MvDriver, MvSounds) */
 
-/* A rail mover whose physics body undid its moves (a vehicle copy): the line runs as ever, and the body is pushed along
- * it at its speed and back onto it, turned toward the track's heading. Its height stays the body's. */
-static void MvBodyRail(MvUnit* m, const MvDef* def, const float w[16], const float v[3], const float om[3], float dt)
-{
-    const float body[2] = {w[12], w[13]}, bodyYaw = atan2f(-w[4], w[5]);
-    MvDriver(m, def, dt);
-    MvRailDrive(m, def, dt);
-    if (!m->rail) return;
-    const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = def->def.hover.mass > 0 ? def->def.hover.mass : 3000.0f;
-    const float want[2] = {fx * m->speed + (m->pos[0] - body[0]) * 2.0f, fy * m->speed + (m->pos[1] - body[1]) * 2.0f};
-    const float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
-    const float t[3] = {0, 0, (MvWrap(m->yaw - bodyYaw) * 3.0f - om[2]) * mass * 2.0f * k};
-    g_hvImpulse(m->body, j, NULL);
-    g_hvAngular(m->body, t);
-    MvSounds(m, &def->def.sounds);
-    MvTrace(m, def, dt);
-}
-
 /* A tracked vehicle on a wheeled body pivots against its tyres' sideways grip: the yaw impulse its tracks would add to
  * beat that skid, grip x weight on a 1.5 m half-track lever, while it turns slower than it wants. */
 static float MvSkid(const MvUnit* m, const MvDef* def, float yawRate, float mass, float dt)
@@ -604,14 +593,13 @@ static float MvSkid(const MvUnit* m, const MvDef* def, float yawRate, float mass
  * HellForge wants, as tyres or feet would; the ground, walls and its height stay the body's own. */
 static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
 {
-    const HfMoverDef* d = &def->def;
+    const MvConf* d = &def->def;
     float w[16], v[3] = {0}, om[3] = {0};
     if (!g_hvResolves(m->body) || g_hvUnit(m->body) != m->unit) { m->physics = 0; m->undone = 0; m->started = 0; return; }
     if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) return;
     g_hvVelocity(m->body, v, om);
     memcpy(m->pos, w + 12, 12);
     m->yaw = atan2f(-w[4], w[5]);
-    if (d->mode == HF_MOVE_RAIL) { MvBodyRail(m, def, w, v, om, dt); return; }
     MvDriver(m, def, dt);
     const float top = MvTop(m, d, dt);
     MvSpeedTurn(m, def, top, dt);
@@ -811,7 +799,7 @@ static int MvSettling(uint32_t entity)
  * hard as they push. */
 static void MvOr(float* v, float fallback) { if (*v == 0) *v = fallback; }
 
-static void MvHoverDefaults(HfMoverHover* h)
+static void MvHoverDefaults(MvHover* h)
 {
     MvOr(&h->height, 1.5f);
     MvOr(&h->height_min, h->height);
@@ -821,11 +809,13 @@ static void MvHoverDefaults(HfMoverHover* h)
     MvOr(&h->stiffness, 1.2f);
     MvOr(&h->damping, 0.7f);
     MvOr(&h->side_drag, 0.5f);
+    MvOr(&h->climb_max, 2.0f);  /* it never pushes up climbing faster (a seated crew once read as ground) */
+    MvOr(&h->sink_max, 4.0f);   /* the fastest it sinks toward a surface far below (off a ledge) */
 }
 
-/* A flier sits height_min up on its gear and flies height over the ground: 10 m for a helicopter, a plane's 40 m
- * circuit; heavier than the hover, a light helicopter's or plane's mass. */
-static void MvFlierDefaults(HfMoverHover* h, int plane)
+/* A flier sits height_min up on its gear: 1 m. A helicopter's ceiling 40 m, a plane's 160; a light helicopter's or
+ * plane's mass. */
+static void MvFlierDefaults(MvHover* h, int plane)
 {
     MvOr(&h->height, plane ? 40.0f : 10.0f);
     MvOr(&h->height_min, 1.0f);
@@ -835,18 +825,17 @@ static void MvFlierDefaults(HfMoverHover* h, int plane)
     MvOr(&h->side_drag, plane ? 3.0f : 0.8f);
 }
 
-/* A vessel's hull: a patrol boat's or small submarine's mass, a keel against sideways slides, and a dive rate. */
-static void MvVesselDefaults(HfMoverHover* h, int sub)
+/* A boat's hull: a patrol boat's mass, a keel against sideways slides, a slow float. */
+static void MvVesselDefaults(MvHover* h)
 {
-    MvOr(&h->mass, sub ? 8000.0f : 4000.0f);
+    MvOr(&h->mass, 4000.0f);
     MvOr(&h->side_drag, 2.0f);
-    MvOr(&h->climb_rate, sub ? 0.5f : 2.0f);
     MvOr(&h->stiffness, 0.6f);
 }
 
 /* Per kind: top speed, acceleration, turn rate, strafe (0: half of speed), wade depth or draft, turn radius. A walker's
  * pace and mid-thigh wading; an SUV's wading depth; HV-1's hovercraft; a utility helicopter's 40 m/s and a light
- * plane's 60 m/s cruise on a nose wheel; a patrol boat's 12 m/s (23 knots) and a small submarine's 7 m/s on a rudder. */
+ * plane's 60 m/s cruise on a nose wheel; a patrol boat's 12 m/s (23 knots) on a rudder. */
 static const float kMvKind[][6] = {
     {4.0f, 8.0f, 120.0f, 0, 0.8f, 0},       /* walk */
     {4.0f, 8.0f, 120.0f, 0, 0.5f, 0},       /* drive (and its drivetrains) */
@@ -854,20 +843,30 @@ static const float kMvKind[][6] = {
     {40.0f, 5.0f, 45.0f, 10.0f, 0.5f, 0},   /* helicopter */
     {60.0f, 4.0f, 30.0f, 0, 0.5f, 8.0f},    /* plane */
     {12.0f, 1.5f, 20.0f, 0, 0.5f, 12.0f},   /* boat */
-    {7.0f, 0.8f, 12.0f, 0, 1.5f, 15.0f},    /* submarine */
-    {15.0f, 1.0f, 1.0f, 0, 0.5f, 0},       /* rail: light rail's 54 km/h, a service brake's 1 m/s2 */
     {10.0f, 2.0f, 40.0f, 0, 1.2f, 0},      /* tracks: a tank's 36 km/h across country, its 1.2 m fording */
     {40.0f, 8.0f, 120.0f, 0, 0.5f, 0},     /* wheels: the game's engine sets its speed; 40 m/s, the cap, leaves it ungoverned */
 };
 
-static void MvDefaults(HfMoverDef* d)
+/* SDK 62: a plane's take-off and landing. Real planes rotate at 1.1 to 1.2 x stall and approach at 1.3 x stall; a run
+ * gives the acceleration or braking that covers it, v^2 / 2 run. */
+static void MvPlaneDefaults(MvConf* d)
 {
-    static const int kKindOf[] = {0, 0, 1, 2, 1, 1, 1, 3, 4, 5, 6, 7, 8, 9};
-    if (!d->mode) d->mode = HF_MOVE_WALK;
+    MvOr(&d->stall_speed, 0.45f * d->speed);
+    MvOr(&d->takeoff_speed, 1.15f * d->stall_speed);
+    MvOr(&d->landing_speed, 1.3f * d->stall_speed);
+    if (d->acceleration == 0 && d->takeoff_run > 0) d->acceleration = d->takeoff_speed * d->takeoff_speed / (2.0f * d->takeoff_run);
+    if (d->wheel_brake == 0 && d->landing_run > 0) d->wheel_brake = d->landing_speed * d->landing_speed / (2.0f * d->landing_run);
+}
+
+static void MvDefaults(MvConf* d)
+{
+    static const int kKindOf[] = {0, 0, 1, 2, 1, 1, 1, 3, 4, 5, 0, 0, 6, 7};
+    const int plane = d->mode == HF_MOVE_PLANE, ground = !MvPhysical(d->mode);
     const float* k = kMvKind[d->mode <= HF_MOVE_WHEELS ? kKindOf[d->mode] : 0];
     if (!d->water) d->water = HF_WATER_WADE;
     MvOr(&d->speed, k[0]);
     if (d->reverse_speed < 0) d->reverse_speed *= -d->speed; /* a share of its forward speed */
+    if (plane) MvPlaneDefaults(d);
     MvOr(&d->acceleration, k[1]);
     MvOr(&d->brake, d->acceleration);
     MvOr(&d->wade_depth, k[4]);
@@ -882,86 +881,180 @@ static void MvDefaults(HfMoverDef* d)
     MvOr(&d->strafe_speed, k[3] > 0 ? k[3] : fminf(d->speed * 0.5f, 40.0f)); /* the refusal's top: a fast plane's half would be over it */
     MvOr(&d->stall_speed, 0.45f * d->speed);
     MvOr(&d->bank_max, 40.0f);
-    MvOr(&d->dive_depth, 3.0f);
     MvOr(&d->turn_rate_top, d->turn_rate);
-    MvOr(&d->thrust_max, 1.3f); /* a utility helicopter's, its engine's limit */ /* periscope depth: the game draws nothing under water */
-    if (MvFlier(d->mode)) MvFlierDefaults(&d->hover, d->mode == HF_MOVE_PLANE);
-    if (MvVessel(d->mode)) MvVesselDefaults(&d->hover, d->mode == HF_MOVE_SUB);
+    MvOr(&d->thrust_max, 1.3f); /* a utility helicopter's, its engine's limit */
+    if (ground) { MvOr(&d->hover.stiffness, 3.0f); MvOr(&d->hover.damping, 1.0f); } /* the old fixed tilt smoothing's pace */
+    if (MvFlier(d->mode)) MvFlierDefaults(&d->hover, plane);
+    if (MvVessel(d->mode)) MvVesselDefaults(&d->hover);
     MvHoverDefaults(&d->hover);
+    /* SDK 62: what was fixed in code */
+    MvOr(&d->auto_land_s, 3.0f);
+    MvOr(&d->land_rate, 0.5f * d->hover.climb_rate);
+    MvOr(&d->roll_rate, 90.0f);
+    MvOr(&d->view_turn_gain, 0.5f);
+    MvOr(&d->view_turn_max, 0.6f);
+    MvOr(&d->wheel_brake, d->brake);
+    MvOr(&d->air_brake, d->brake);
+    MvOr(&d->climb_max, 30.0f * 0.0174533f);
+    MvOr(&d->pull_up, 4.0f);
+    MvOr(&d->push_down, 1.0f);
+    MvOr(&d->alpha_max, 14.0f * 0.0174533f);
+    MvOr(&d->path_gain, 1.5f);
+    MvOr(&d->glide, 3.0f * 0.0174533f);
+    MvOr(&d->spool_time, 1.0f);
+    MvOr(&d->keel, 0.2f);
+    MvOr(&d->wheels.governor_fade, 1.0f);
 }
 
-static const char* MvHoverRefusal(const HfMoverHover* h, int flier)
+/* SDK 62: add_mover's compact HfMoverDef into the flat MvConf the mode code reads. Angles the public layout gives in
+ * degrees and the mode code uses in radians are turned here. */
+static void MvFromDef(const HfMoverDef* in, MvConf* d)
+{
+    static const float kRad = 0.0174533f;
+    memset(d, 0, sizeof *d);
+    d->mode = in->mode ? in->mode : HF_MOVE_WALK;
+    if (d->mode == HF_MOVE_DRIVE && in->ground.drivetrain)
+        d->mode = in->ground.drivetrain == HF_AXLE_FRONT ? HF_MOVE_DRIVE_FWD : in->ground.drivetrain == HF_AXLE_REAR ? HF_MOVE_DRIVE_RWD : HF_MOVE_DRIVE_4WD;
+    d->entity = in->entity;
+    const HfMoverBody* b = &in->body;
+    d->hover.mass = b->mass; memcpy(d->unit_inertia, b->unit_inertia, sizeof d->unit_inertia);
+    d->hover.carried = b->buoyancy; d->hover.stiffness = b->stiffness; d->hover.damping = b->damping;
+    d->hover.side_drag = b->side_drag; d->side_grip = b->side_grip; d->tilt_limit = b->tilt_limit;
+    const HfMoverDrive* v = &in->drive;
+    d->speed = v->speed; d->reverse_speed = v->reverse_speed; d->acceleration = v->acceleration; d->brake = v->brake;
+    d->boost_speed = v->boost_speed; d->boost_time = v->boost_time; d->strafe_speed = v->strafe_speed;
+    d->turn_rate = in->turn.rate; d->turn_rate_top = in->turn.rate_top; d->turn_radius = in->turn.radius;
+    const HfMoverGround* g = &in->ground;
+    d->step_up = g->step_up; d->step_down = g->step_down; d->reach = g->reach; d->max_slope = g->max_slope;
+    d->water = g->water; d->wade_depth = g->wade_depth; d->grip = g->grip;
+    const HfMoverControl* c = &in->control;
+    d->mouse_steer = c->mouse_steer; d->start_delay = c->start_delay; d->auto_land_s = c->auto_land_s; d->land_rate = c->land_rate;
+    d->roll_rate = c->roll_rate; d->view_turn_gain = c->view_turn_gain; d->view_turn_max = c->view_turn_max;
+    d->drive = c->drive; d->drive_user = c->drive_user;
+    d->sounds = in->sounds;
+    d->wheels = in->wheels;
+    if (d->mode == HF_MOVE_PLANE)
+    {
+        const HfMoverPlane* p = &in->plane;
+        d->stall_speed = p->stall_speed; d->takeoff_speed = p->takeoff_speed; d->landing_speed = p->landing_speed;
+        d->takeoff_run = p->takeoff_run; d->landing_run = p->landing_run; d->wheel_brake = p->wheel_brake; d->air_brake = p->air_brake;
+        d->hover.climb_rate = p->climb_rate; d->climb_max = p->climb_max * kRad; d->bank_max = p->bank_max;
+        d->pull_up = p->pull_up; d->push_down = p->push_down; d->alpha_max = p->alpha_max * kRad; d->path_gain = p->path_gain;
+        d->glide = p->glide * kRad; d->hover.height_min = p->gear_height; d->hover.height_max = p->ceiling;
+    }
+    else if (d->mode == HF_MOVE_HELI)
+    {
+        const HfMoverHeli* h = &in->heli;
+        d->thrust_max = h->thrust_max; d->hover.height_max = h->ceiling; d->hover.climb_rate = h->climb_rate;
+        d->hover.height_min = h->gear_height; d->spool_time = h->spool_time;
+    }
+    else if (d->mode == HF_MOVE_HOVER)
+    {
+        const HfMoverHover* h = &in->hover;
+        d->hover.height = h->height; d->hover.height_min = h->height_min; d->hover.height_max = h->height_max;
+        d->hover.climb_rate = h->climb_rate; d->hover.climb_max = h->climb_max; d->hover.sink_max = h->sink_max; d->vent_tilt = h->vent_tilt;
+    }
+    else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
+}
+
+static const char* MvHoverRefusal(const MvHover* h, int flier)
 {
     const float top = flier ? 500.0f : 25.0f;
     if (!AiIn(h->height_min, 0.2f, top) || !AiIn(h->height_max, h->height_min, top) || !AiIn(h->height, h->height_min, h->height_max) ||
-        !AiIn(h->climb_rate, 0.1f, 50) || !AiIn(h->carried, 0, 1) || !AiIn(h->mass, 50, 1000000) || !AiIn(h->stiffness, 0.2f, 5) ||
-        !AiIn(h->damping, 0.1f, 2) || !AiIn(h->side_drag, 0, 20))
-        return "hover: heights 0.2 .. 25 (a flier 500) with height between min and max, climb_rate 0.1 .. 50, carried 0 .. 1, mass 50 .. 1000000, stiffness 0.2 .. 5, damping 0.1 .. 2, side_drag 0 .. 20";
+        !AiIn(h->climb_rate, 0.1f, 50) || !AiIn(h->carried, 0, 0.99f) || !AiIn(h->mass, 50, 1000000) || !AiIn(h->stiffness, 0.2f, 10) ||
+        !AiIn(h->damping, 0.1f, 2) || !AiIn(h->side_drag, 0, 20) || !AiIn(h->climb_max, 0.1f, 50) || !AiIn(h->sink_max, 0.1f, 50))
+        return "heights 0.2 .. 25 (a flier's gear_height and ceiling up to 500), climb_rate 0.1 .. 50, body.buoyancy 0 .. 0.99, "
+               "body.mass 50 .. 1000000, body.stiffness 0.2 .. 10, body.damping 0.1 .. 2, body.side_drag 0 .. 20, hover.climb_max and sink_max 0.1 .. 50";
     return NULL;
 }
 
 /* stall_speed only matters to a plane: its default, 0.45 x speed, is under 1 for a slow ground mover. */
-static int MvSpeedsIn(const HfMoverDef* d)
+static int MvSpeedsIn(const MvConf* d)
 {
     return AiIn(d->speed, 0.1f, MvFlier(d->mode) ? 120.0f : 40.0f) && (d->mode != HF_MOVE_PLANE || AiIn(d->stall_speed, 1, d->speed)) &&
-        AiIn(d->bank_max, 5, 80) && AiIn(d->dive_depth, 0.5f, 30);
+        AiIn(d->bank_max, 5, 80);
 }
 
-/* SDK 59's fields, SDK 60's HfMoverDef.wheels, and what a wheeled mover can't take. */
-static const char* MvWheelsRefusal(const HfMoverDef* d)
+/* A plane's take-off, landing and wings (SDK 62). */
+static const char* MvPlaneRefusal(const MvConf* d)
 {
-    if (!AiIn(d->side_grip, 0, 3) || !AiIn(d->vent_tilt, 0, 90) || !AiIn(d->turn_rate_top, 1, 1440))
-        return "side_grip 0 .. 3, vent_tilt 0 .. 90, turn_rate_top 1 .. 1440";
-    for (int i = 0; i < 3; i++)
-        if (!AiIn(d->unit_inertia[i], 0, 1e4f)) return "unit_inertia 0 .. 10,000 m2 per kg (0: the FRV's)";
-    const HfMoverWheels* wh = &d->wheels;
-    if (!AiIn(wh->wheelbase, 0, 20) || !AiIn(wh->steer_lock, 0, 80) || !AiIn(wh->corner_g, 0, 3) || !AiIn(wh->slip_margin, 0, 30) ||
-        !AiIn(wh->friction, 0, 3) || !AiIn(wh->max_friction, 0, 3) || !AiIn(wh->slip_angle, 0, 60) || (wh->corner_g > 0 && wh->wheelbase <= 0))
-        return "wheels: wheelbase 0 .. 20 (needed by corner_g), steer_lock 0 .. 80, corner_g 0 .. 3, slip_margin 0 .. 30, friction and max_friction 0 .. 3, slip_angle 0 .. 60";
-    if (d->mode == HF_MOVE_WHEELS && (d->mouse_steer || d->drive)) return "WHEELS: no mouse_steer or drive function (the game's wheels move it)";
+    if (d->mode != HF_MOVE_PLANE) return NULL;
+    if (!AiIn(d->takeoff_speed, d->stall_speed, d->speed) || !AiIn(d->landing_speed, d->stall_speed, d->speed) ||
+        !AiIn(d->takeoff_run, 0, 5000) || !AiIn(d->landing_run, 0, 5000) || !AiIn(d->wheel_brake, 0.1f, 50) || !AiIn(d->air_brake, 0.1f, 50))
+        return "plane: takeoff_speed and landing_speed between stall_speed and speed, takeoff_run and landing_run 0 .. 5000, wheel_brake and air_brake 0.1 .. 50";
+    if (!AiIn(d->climb_max, 1 * 0.0174533f, 60 * 0.0174533f) || !AiIn(d->pull_up, 1, 12) || !AiIn(d->push_down, 0.1f, 6) ||
+        !AiIn(d->alpha_max, 2 * 0.0174533f, 30 * 0.0174533f) || !AiIn(d->path_gain, 0.1f, 10) || !AiIn(d->glide, 0.5f * 0.0174533f, 20 * 0.0174533f) ||
+        !AiIn(d->roll_rate, 5, 720))
+        return "plane: climb_max 1 .. 60, pull_up 1 .. 12, push_down 0.1 .. 6, alpha_max 2 .. 30, path_gain 0.1 .. 10, glide 0.5 .. 20, control.roll_rate 5 .. 720";
     return NULL;
 }
 
-static const char* MvRefusal(const HfMoverDef* in, HfMoverDef* d)
+/* SDK 59's fields, the wheels block, and what a wheeled mover can't take. */
+static const char* MvWheelsRefusal(const MvConf* d)
 {
-    if (in == NULL || in->size < HF_MOVER_DEF_SIZE_39 || in->entity == 0) return "no HfMoverDef, its size (build against SDK 39's header or later) or its entity";
-    memset(d, 0, sizeof *d);
-    memcpy(d, in, in->size < sizeof *d ? in->size : sizeof *d);
+    if (!AiIn(d->side_grip, 0, 3) || !AiIn(d->vent_tilt, 0, 90) || !AiIn(d->turn_rate_top, 1, 1440))
+        return "body.side_grip 0 .. 3, hover.vent_tilt 0 .. 90, turn.rate_top 1 .. 1440";
+    for (int i = 0; i < 3; i++)
+        if (!AiIn(d->unit_inertia[i], 0, 1e4f)) return "body.unit_inertia 0 .. 10,000 m2 per kg (0: the FRV's)";
+    const HfMoverWheels* wh = &d->wheels;
+    if (!AiIn(wh->wheelbase, 0, 20) || !AiIn(wh->steer_lock, 0, 80) || !AiIn(wh->corner_g, 0, 3) || !AiIn(wh->slip_margin, 0, 30) ||
+        !AiIn(wh->friction, 0, 3) || !AiIn(wh->max_friction, 0, 3) || !AiIn(wh->slip_angle, 0, 60) || (wh->corner_g > 0 && wh->wheelbase <= 0) ||
+        !AiIn(wh->front_friction, 0, 3) || !AiIn(wh->front_max_friction, 0, 3) || !AiIn(wh->governor_fade, 0.1f, 20))
+        return "wheels: wheelbase 0 .. 20 (needed by corner_g), steer_lock 0 .. 80, corner_g 0 .. 3, slip_margin 0 .. 30, frictions 0 .. 3, slip_angle 0 .. 60, governor_fade 0.1 .. 20";
+    if (d->mode == HF_MOVE_WHEELS && (d->mouse_steer || d->drive)) return "WHEELS: no control.mouse_steer or control.drive (the game's wheels move it)";
+    return NULL;
+}
+
+/* add_mover's checks on the public layout, then its MvConf with the defaults. */
+static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
+{
+    if (in == NULL || in->size < HF_MOVER_DEF_SIZE_62 || in->entity == 0)
+        return "no HfMoverDef, its size (SDK 62 replaced the layout: build against SDK 62's header) or its entity";
+    const uint32_t mode = in->mode;
+    if (mode > HF_MOVE_WHEELS || (mode >= 4 && mode <= 6) || mode == 10 || mode == 11 || in->ground.water > HF_WATER_SINK || in->ground.drivetrain > HF_AXLE_BOTH)
+        return "mode WALK, DRIVE, TRACKS, HOVER, HELI, PLANE, BOAT or WHEELS (SDK 62: drivetrains are ground.drivetrain; submarines and rails are gone), "
+               "ground.water WADE, DRY, FLOAT or SINK, ground.drivetrain HF_AXLE_ bits";
+    MvFromDef(in, d);
     MvDefaults(d);
-    if (d->mode > HF_MOVE_WHEELS || d->water > HF_WATER_SINK) return "mode WALK, DRIVE (_FWD, _RWD, _4WD), HOVER, HELI, PLANE, BOAT, SUB, RAIL, TRACKS or WHEELS, water WADE, DRY, FLOAT or SINK";
-    const char* wheels = MvWheelsRefusal(d);
-    if (wheels) return wheels;
-    if (d->rail > MV_RAILS) return "rail: an id add_rail gave, or 0 for the nearest";
-    if (!MvSpeedsIn(d)) return "speed 0.1 .. 40 (a flier 120), a plane's stall_speed 1 .. speed, bank_max 5 .. 80, dive_depth 0.5 .. 30";
-    if (!AiIn(d->thrust_max, 1.05f, 3)) return "thrust_max 1.05 .. 3";
-    if (d->mouse_steer > 1) return "mouse_steer 0 or 1";
+    const char* why = MvWheelsRefusal(d);
+    if (why) return why;
+    if (!MvSpeedsIn(d)) return "drive.speed 0.1 .. 40 (a flier 120), plane.stall_speed 1 .. speed, plane.bank_max 5 .. 80";
+    if ((why = MvPlaneRefusal(d)) != NULL) return why;
+    if (!AiIn(d->thrust_max, 1.05f, 3) || !AiIn(d->spool_time, 0.05f, 30)) return "heli: thrust_max 1.05 .. 3, spool_time 0.05 .. 30";
+    if (d->mouse_steer > 1 || !AiIn(d->auto_land_s, -1, 3600) || !AiIn(d->land_rate, 0.05f, 50) || !AiIn(d->view_turn_gain, 0.01f, 10) || !AiIn(d->view_turn_max, 0.01f, 10))
+        return "control: mouse_steer 0 or 1, auto_land_s -1 .. 3600 (negative: never), land_rate 0.05 .. 50, view_turn_gain and view_turn_max 0.01 .. 10";
+    if (!AiIn(d->keel, 0.01f, 20)) return "boat: keel 0.01 .. 20";
     if (!AiIn(d->reverse_speed, 0, 40) || !AiIn(d->acceleration, 0.1f, 200) || !AiIn(d->brake, 0.1f, 200) ||
         !AiIn(d->turn_rate, 1, 1440) || !AiIn(d->turn_radius, 0, 100) || !AiIn(d->step_up, 0, 10) || !AiIn(d->step_down, 0, 50) ||
         !AiIn(d->reach, 0, 20) || !AiIn(d->start_delay, 0, 120))
-        return "reverse 0 .. 40 (or -1 .. 0 of speed), acceleration and brake 0.1 .. 200, turn_rate 1 .. 1440, turn_radius 0 .. 100, steps 0 .. 10 up and 50 down, reach 0 .. 20, start_delay 0 .. 120";
+        return "drive.reverse_speed 0 .. 40 (or -1 .. 0 of speed), acceleration and brake 0.1 .. 200, turn.rate 1 .. 1440, turn.radius 0 .. 100, "
+               "ground steps 0 .. 10 up and 50 down, ground.reach 0 .. 20, control.start_delay 0 .. 120";
     if (!AiIn(d->wade_depth, 0, 20) || !AiIn(d->grip, 0.05f, 2) || !AiIn(d->max_slope, 1, 90) || !AiIn(d->tilt_limit, 0, 90) ||
         !AiIn(d->boost_speed, 0, 60) || !AiIn(d->boost_time, 0.1f, 600) || !AiIn(d->strafe_speed, 0, 40))
-        return "wade_depth 0 .. 20, grip 0.05 .. 2, max_slope 1 .. 90, tilt_limit 0 .. 90, boost_speed 0 .. 60, boost_time 0.1 .. 600, strafe_speed 0 .. 40";
+        return "ground.wade_depth or boat.draft 0 .. 20, ground.grip 0.05 .. 2, ground.max_slope 1 .. 90, body.tilt_limit 0 .. 90, drive.boost_speed 0 .. 60, "
+               "boost_time 0.1 .. 600, strafe_speed 0 .. 40";
     return MvHoverRefusal(&d->hover, MvFlier(d->mode));
 }
 
 /* SDK 54: what a redefinition changed, as "speed 12 -> 14, hover.height 2 -> 3" (or "nothing"). */
-static void MvChanges(const HfMoverDef* was, const HfMoverDef* now, char* out, size_t size)
+static void MvChanges(const MvConf* was, const MvConf* now, char* out, size_t size)
 {
     static const struct { const char* name; size_t at; } kFields[] = {
-        {"speed", offsetof(HfMoverDef, speed)}, {"reverse_speed", offsetof(HfMoverDef, reverse_speed)},
-        {"acceleration", offsetof(HfMoverDef, acceleration)}, {"brake", offsetof(HfMoverDef, brake)},
-        {"turn_rate", offsetof(HfMoverDef, turn_rate)}, {"turn_radius", offsetof(HfMoverDef, turn_radius)},
-        {"grip", offsetof(HfMoverDef, grip)}, {"max_slope", offsetof(HfMoverDef, max_slope)}, {"tilt_limit", offsetof(HfMoverDef, tilt_limit)},
-        {"boost_speed", offsetof(HfMoverDef, boost_speed)}, {"strafe_speed", offsetof(HfMoverDef, strafe_speed)},
-        {"stall_speed", offsetof(HfMoverDef, stall_speed)}, {"bank_max", offsetof(HfMoverDef, bank_max)},
-        {"thrust_max", offsetof(HfMoverDef, thrust_max)}, {"side_grip", offsetof(HfMoverDef, side_grip)},
-        {"vent_tilt", offsetof(HfMoverDef, vent_tilt)}, {"turn_rate_top", offsetof(HfMoverDef, turn_rate_top)},
-        {"unit_inertia yaw", offsetof(HfMoverDef, unit_inertia[0])}, {"unit_inertia roll", offsetof(HfMoverDef, unit_inertia[1])},
-        {"unit_inertia pitch", offsetof(HfMoverDef, unit_inertia[2])}, {"hover.height", offsetof(HfMoverDef, hover.height)},
-        {"hover.height_min", offsetof(HfMoverDef, hover.height_min)}, {"hover.height_max", offsetof(HfMoverDef, hover.height_max)},
-        {"hover.climb_rate", offsetof(HfMoverDef, hover.climb_rate)}, {"hover.mass", offsetof(HfMoverDef, hover.mass)},
-        {"hover.stiffness", offsetof(HfMoverDef, hover.stiffness)}, {"hover.damping", offsetof(HfMoverDef, hover.damping)}};
+        {"drive.speed", offsetof(MvConf, speed)}, {"drive.reverse_speed", offsetof(MvConf, reverse_speed)},
+        {"drive.acceleration", offsetof(MvConf, acceleration)}, {"drive.brake", offsetof(MvConf, brake)},
+        {"turn.rate", offsetof(MvConf, turn_rate)}, {"turn.radius", offsetof(MvConf, turn_radius)}, {"turn.rate_top", offsetof(MvConf, turn_rate_top)},
+        {"ground.grip", offsetof(MvConf, grip)}, {"ground.max_slope", offsetof(MvConf, max_slope)}, {"body.tilt_limit", offsetof(MvConf, tilt_limit)},
+        {"drive.boost_speed", offsetof(MvConf, boost_speed)}, {"drive.strafe_speed", offsetof(MvConf, strafe_speed)},
+        {"plane.stall_speed", offsetof(MvConf, stall_speed)}, {"plane.takeoff_speed", offsetof(MvConf, takeoff_speed)},
+        {"plane.landing_speed", offsetof(MvConf, landing_speed)}, {"plane.wheel_brake", offsetof(MvConf, wheel_brake)},
+        {"plane.bank_max", offsetof(MvConf, bank_max)}, {"heli.thrust_max", offsetof(MvConf, thrust_max)},
+        {"body.side_grip", offsetof(MvConf, side_grip)}, {"hover.vent_tilt", offsetof(MvConf, vent_tilt)},
+        {"body.unit_inertia yaw", offsetof(MvConf, unit_inertia[0])}, {"body.unit_inertia roll", offsetof(MvConf, unit_inertia[1])},
+        {"body.unit_inertia pitch", offsetof(MvConf, unit_inertia[2])}, {"hover.height", offsetof(MvConf, hover.height)},
+        {"gear_height / hover.height_min", offsetof(MvConf, hover.height_min)}, {"ceiling / hover.height_max", offsetof(MvConf, hover.height_max)},
+        {"climb_rate", offsetof(MvConf, hover.climb_rate)}, {"body.mass", offsetof(MvConf, hover.mass)}, {"body.buoyancy", offsetof(MvConf, hover.carried)},
+        {"body.stiffness", offsetof(MvConf, hover.stiffness)}, {"body.damping", offsetof(MvConf, hover.damping)},
+        {"control.auto_land_s", offsetof(MvConf, auto_land_s)}, {"control.land_rate", offsetof(MvConf, land_rate)}};
     size_t n = 0;
     out[0] = 0;
     for (size_t i = 0; i < sizeof kFields / sizeof kFields[0] && n + 1 < size; i++)
@@ -977,7 +1070,7 @@ static void MvChanges(const HfMoverDef* was, const HfMoverDef* now, char* out, s
 /* SDK 54: add_mover again for an entity the mod moves already, on the game thread: its definition replaced in its slot,
  * so its units keep their state. Its mode stays (a hover's body and a walker's steps are not swapped live). Under the
  * add lock. NULL done, else why refused. */
-static const char* MvRedefine(HfMod* mod, LONG slot, const HfMoverDef* d, uint32_t asked, uint32_t axles, char* changes, size_t size)
+static const char* MvRedefine(HfMod* mod, LONG slot, const MvConf* d, uint32_t asked, uint32_t axles, char* changes, size_t size)
 {
     MvDef* m = &g_mvDefs[slot];
     if (m->mod != mod && !ModGone(m->mod)) return "it has a mover already (another mod's)";
@@ -1010,7 +1103,7 @@ static int MvRedefined(HfMod* mod, uint64_t entity, const char* why, const char*
  * SDK 54: again on the game thread, it replaces the definition. 0 done, 1 refused (the log says why). */
 static int ApiAddMover(HfMod* mod, const HfMoverDef* in)
 {
-    HfMoverDef d;
+    MvConf d;
     const char* why = MvRefusal(in, &d);
     if (why) { ApiLog(mod, "add_mover: refused: %s", why); return 1; }
     /* Readers walk g_mvDefs up to the count without a lock, so a slot is written whole before the count covers it. */
@@ -1030,7 +1123,7 @@ static int ApiAddMover(HfMod* mod, const HfMoverDef* in)
     ReleaseSRWLockExclusive(&addLock);
     if (dup >= 0) return MvRedefined(mod, d.entity, again, changes);
     if (at >= MV_DEFS) { ApiLog(mod, "add_mover: refused: %d movers already", MV_DEFS); return 1; }
-    static const char* const kMode[] = {"", "walks", "drives", "hovers", "drives (FWD)", "drives (RWD)", "drives (4WD)", "flies (helicopter)", "flies (plane)", "sails (boat)", "sails (submarine)", "rides a rail", "drives (tracks)", "drives (the game's wheels)"}, * const kWater[] = {"", "wades", "stays dry", "floats", "sinks"};
+    static const char* const kMode[] = {"", "walks", "drives", "hovers", "drives (FWD)", "drives (RWD)", "drives (4WD)", "flies (helicopter)", "flies (plane)", "sails (boat)", "", "", "drives (tracks)", "drives (the game's wheels)"}, * const kWater[] = {"", "wades", "stays dry", "floats", "sinks"};
     ApiLog(mod, "add_mover(%016llx): %s, %.1f m/s (%.1f back), %s at %.0f deg/s, brakes %.1f m/s2, %s (%.2f m)%s", (unsigned long long)d.entity,
         kMode[asked], (double)d.speed, (double)d.reverse_speed, d.turn_radius > 0 ? "turns like a vehicle" : "turns on the spot",
         (double)d.turn_rate, (double)d.brake, MvPhysical(d.mode) ? "crosses water" : kWater[d.water], (double)d.wade_depth, d.drive ? ", its own push" : "");
@@ -1118,23 +1211,23 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
 
 /* A mod taken out live, on the game thread: its guns and zones stay (its movers keep them) until the mod set up again
- * takes their slots, and its rails go, with the units on them looking for another. */
+ * takes their slots. */
 static void MvForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_mvLock);
     for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].mod == mod) g_kitGuns[i].orphan = 1;
     for (LONG i = 0; i < g_kitZoneCount; i++) if (g_kitZones[i].mod == mod) g_kitZones[i].orphan = 1;
-    for (LONG i = 0; i < g_mvRailCount; i++)
-    {
-        MvRail* r = &g_mvRails[i];
-        if (r->mod != mod || r->count == 0) continue;
-        for (int u = 0; u < MV_UNITS; u++) if (g_mvUnits[u].rail == (uint32_t)i + 1) g_mvUnits[u].rail = 0;
-        free(r->p);
-        free(r->s);
-        *r = (MvRail){0};
-    }
     ReleaseSRWLockExclusive(&g_mvLock);
 }
 
 /* The table's entries from SDK 35 on (ApiInit). */
 #define MV_API ApiAddMover, ApiMoverInput, ApiMoverState, ApiAiDrive
+
+/* SDK 43's add_rail, retired in SDK 62 with HF_MOVE_RAIL: always 0. */
+static uint32_t ApiAddRail(HfMod* mod, const void* def)
+{
+    (void)def;
+    ApiLog(mod, "add_rail: refused: rails were removed in SDK 62");
+    return 0;
+}
+#define MV_RAIL_API ApiAddRail

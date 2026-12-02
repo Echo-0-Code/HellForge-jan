@@ -11,6 +11,13 @@ driver's seat, in any mode whose unit has one. The types are in `hellforge_move.
 SDK 47 adds a helicopter's `thrust_max`, fixed weapons its driver fires, and damage zones. SDK 59 adds skirted
 hovers: a grip cap, venting and a slower turn at speed. SDK 60 adds wheeled vehicles on the game's own physics.
 
+SDK 62 replaced `HfMoverDef` with a compact layout: shared blocks every vehicle has (`body`, `drive`, `turn`,
+`ground`, `control`, `sounds`) and one block for its type (`plane`, `heli`, `hover` or `boat`; `wheels` for
+`HF_MOVE_WHEELS`). Every value a vehicle needs is a field now, take-off and landing speeds included, and a zero field
+takes a default derived from its other values. It is a clean break: an older `HfMoverDef` is refused, so rebuild
+against SDK 62's header. Submarines, rails (`add_rail`) and the `_FWD`/`_RWD`/`_4WD` modes are gone; a drivetrain is
+`ground.drivetrain` now. A lift craft (an airship) is a helicopter with `body.buoyancy`.
+
 ## Contents
 
 - [Before you call](#before-you-call)
@@ -23,8 +30,7 @@ hovers: a grip cap, venting and a slower turn at speed. SDK 60 adds wheeled vehi
 - [Mouse steering](#mouse-steering)
 - [Fixed weapons](#fixed-weapons)
 - [Damage zones](#damage-zones)
-- [Boats and submarines](#boats-and-submarines)
-- [Rail vehicles](#rail-vehicles)
+- [Boats](#boats)
 - [Slopes, tilt, boost and sounds](#slopes-tilt-boost-and-sounds)
 - [Drive it from code](#drive-it-from-code)
 - [Let the custom AI drive it](#let-the-custom-ai-drive-it)
@@ -35,11 +41,10 @@ hovers: a grip cap, venting and a slower turn at speed. SDK 60 adds wheeled vehi
 
 ## Before you call
 
-- Check `hf->size >= offsetof(HfApi, ai_drive) + sizeof(void*)` and set `"sdk": 39` in `hellforge-mod.json`. Fliers, vessels and rails need `"sdk": 43`, and `add_rail` its own `hf->size` check.
+- Set `"sdk": 62` in `hellforge-mod.json` and build against SDK 62's `hellforge_move.h`: `add_mover` refuses an older `HfMoverDef`.
 - Call `add_mover` and `ai_drive` from `hellforge_mod_init`.
 - Walkers and drivers run on the host. HellForge sends their pose to the other players about 10 times a second, and their copies glide to it.
 - The game's own physics no longer move a walker or driver. Leave out any movement code of your own for it.
-- SDK 39 reordered `HfMoverDef`. Build movers against SDK 39's header or later; an older one is refused.
 
 ## Describe how it moves
 
@@ -47,36 +52,61 @@ hovers: a grip cap, venting and a slower turn at speed. SDK 60 adds wheeled vehi
 HfMoverDef walker = {sizeof walker};
 walker.entity = MY_SENTRY;
 walker.mode = HF_MOVE_WALK;
-walker.speed = 3.5f;
-walker.step_up = 0.6f;
+walker.drive.speed = 3.5f;
+walker.ground.step_up = 0.6f;
 api->add_mover(mod, &walker);
 ```
 
-| Field | Default | What it does |
+`mode` is `HF_MOVE_WALK` (default), `_DRIVE`, `_TRACKS`, `_HOVER`, `_HELI`, `_PLANE`, `_BOAT` or `_WHEELS`. Every
+field is 0 by default, which takes the default below. The blocks every vehicle has:
+
+| `body.` field | Default | What it does |
 |---|---|---|
-| `mode` | `HF_MOVE_WALK` | `HF_MOVE_WALK` steps to either side of a block. `HF_MOVE_DRIVE` (and its `_FWD`, `_RWD`, `_4WD`, and `HF_MOVE_TRACKS`) goes only where it faces. `HF_MOVE_HOVER`: [Hover vehicles](#hover-vehicles). `HF_MOVE_HELI`, `HF_MOVE_PLANE`: [Helicopters and planes](#helicopters-and-planes). `HF_MOVE_BOAT`, `HF_MOVE_SUB`: [Boats and submarines](#boats-and-submarines). `HF_MOVE_RAIL`: [Rail vehicles](#rail-vehicles). `HF_MOVE_WHEELS`: [Wheeled vehicles](#wheeled-vehicles) |
-| `speed` | 4 m/s, hover 22, helicopter 40, plane 60 | Top speed forward, at most 40 m/s (a flier 120) |
+| `mass` | walker, driver, hover 3000 kg; heli 2500; plane 1100; boat 4000 | Its physics body's mass. Pushes scale with it |
+| `unit_inertia[3]` | 0: the FRV's | Its physics data's chassis unit inertia, yaw / roll / pitch ([Helicopters and planes](#helicopters-and-planes)) |
+| `buoyancy` | 0 | The share of its weight something else holds up, 0 to 0.99: a lift craft's gas, or the physics file's extraGravity |
+| `stiffness` | ground 3 Hz; hover, flier 1.2; boat 0.6 | How fast it settles: a hover's height and level, a boat's float, a flier into its bank or climb, a walker's or driver's tilt to the ground |
+| `damping` | ground 1; others 0.7 | That settling's share of critical damping. Under 1 it sways past and back |
+| `side_drag` | hover 0.5 /s; heli 0.8; plane 3; boat 2 | How fast a sideways slide dies |
+| `side_grip` | 0: no cap | Hover, flier or boat: the most its skirt or hull holds sideways, in g |
+| `tilt_limit` | 0: upright | Degrees a walker or driver pitches and rolls with the ground; a heli's most tilt to speed up (30) |
+
+| `drive.` field | Default | What it does |
+|---|---|---|
+| `speed` | walk, drive 4 m/s; tracks 10; hover 22; heli 40; plane 60; boat 12 | Top speed forward, at most 40 m/s (a flier 120). Wheels: a governor |
 | `reverse_speed` | 0: no reverse | Top speed backward in m/s. A negative value is a share of `speed`: -0.5 is half |
-| `acceleration` | 8 m/s², hover 3 | How fast it speeds up |
+| `acceleration` | 8 m/s²; hover 3; heli 5; plane from `plane.takeoff_run`, else 4; boat 1.5; tracks 2 | How fast it speeds up |
 | `brake` | `acceleration` | How fast it slows down, stops or turns about |
-| `turn_rate` | 120 °/s | Its fastest turn |
-| `turn_radius` | 0: on the spot | Its tightest circle. Above 0 it turns only while it moves, like wheels |
-| `step_up` | 0.5 m | The highest step it climbs |
-| `step_down` | 1 m | The deepest drop it steps down |
+| `boost_speed`, `boost_time` | none, 3 s | [Slopes, tilt, boost and sounds](#slopes-tilt-boost-and-sounds) |
+| `strafe_speed` | half of `speed`; hover 5; heli 10 | A walker's or flier's sideways top speed at full `strafe` |
+
+| `turn.` field | Default | What it does |
+|---|---|---|
+| `rate` | 120 °/s; hover 57; heli 45; plane 30 (on its gear); boat 20; tracks 40 | Its fastest turn |
+| `rate_top` | `rate` | Hover, flier or boat: its turn at full steer at top speed. It blends from `rate` at a stand |
+| `radius` | 0: on the spot; plane 8 m; boat 12 | Its tightest circle. Above 0 it turns only while it moves, like wheels |
+
+| `ground.` field | Default | What it does |
+|---|---|---|
+| `step_up`, `step_down` | 0.5 m, 1 m | The highest step it climbs and the deepest drop it steps down |
 | `reach` | 0.6 m | How far its body reaches ahead of its root: a wall this close blocks it |
-| `start_delay` | 0 s | Time after its spawn before HellForge moves it, such as a hellpod's landing |
-| `water`, `wade_depth` | wade, 0.8 m (drive 0.5) | [Water](#water) |
-| `grip`, `drive` | 0.7, none | [Drivetrains](#drivetrains-and-your-own-drive-code) |
-| `max_slope`, `tilt_limit` | from `step_up`, 0 (upright) | [Slopes, tilt, boost and sounds](#slopes-tilt-boost-and-sounds) |
-| `boost_speed`, `boost_time`, `strafe_speed`, `sounds` | none, 3 s, half of `speed` (at most 40), none | The same section |
-| `hover` | | [Hover vehicles](#hover-vehicles) |
-| `stall_speed`, `bank_max` | 0.45 × `speed`, 40° | [Helicopters and planes](#helicopters-and-planes) |
-| `dive_depth` | 3 m | [Boats and submarines](#boats-and-submarines) |
-| `rail` | 0: the nearest | [Rail vehicles](#rail-vehicles) |
+| `max_slope` | from `step_up` | [Slopes, tilt, boost and sounds](#slopes-tilt-boost-and-sounds) |
+| `water`, `wade_depth` | wade, 0.8 m (drive 0.5, tracks 1.2) | [Water](#water) |
+| `grip`, `drivetrain` | 0.7 (tracks 1), none | [Drivetrains](#drivetrains-and-your-own-drive-code) |
+
+| `control.` field | Default | What it does |
+|---|---|---|
 | `mouse_steer` | 0: the keys | [Mouse steering](#mouse-steering) |
-| `side_grip`, `vent_tilt`, `turn_rate_top` | none, 0, `turn_rate` | [Hover vehicles](#hover-vehicles) (SDK 59) |
-| `wheels` | all 0 | [Wheeled vehicles](#wheeled-vehicles) (SDK 60) |
-| `unit_inertia` | 0: the FRV's | [Helicopters and planes](#helicopters-and-planes) (SDK 61) |
+| `start_delay` | 0 s | Time after its spawn before HellForge moves it, such as a hellpod's landing |
+| `auto_land_s` | 3 s | A flier: seconds with nobody flying it (its crew dead or gone) before it comes down. Negative: never |
+| `land_rate` | half the heli's `climb_rate` | A heli: m/s it sinks coming down on its own. An airship's is slow, about 1 |
+| `roll_rate` | 90 °/s | A mouse-steered plane's fastest roll, a light jet's |
+| `view_turn_gain`, `view_turn_max` | 0.5, 0.6 rad/s | A mouse-steered plane: turn asked per radian off the view's heading, and the fastest |
+| `drive`, `drive_user` | none | [Your own drive code](#drivetrains-and-your-own-drive-code) |
+
+Then the block for its type: `plane` ([Helicopters and planes](#helicopters-and-planes)), `heli` (the same),
+`hover` ([Hover vehicles](#hover-vehicles)), `boat` ([Boats](#boats)), or `wheels` ([Wheeled vehicles](#wheeled-vehicles)).
+`sounds` is in [Slopes, tilt, boost and sounds](#slopes-tilt-boost-and-sounds).
 
 ## Water
 
@@ -95,28 +125,28 @@ water. `mover_state` gives `water_depth`, the water over the ground where it is.
 
 ## Drivetrains and your own drive code
 
-The drive modes say which axles push. With one of these four, its tyres' `grip` caps how hard it speeds up and
-brakes, and slopes pull on it.
+`ground.drivetrain` says which axles of an `HF_MOVE_DRIVE` push. With one, its tyres' `grip` caps how hard it speeds
+up and brakes, and slopes pull on it.
 
-| `mode` | Grip it pushes with |
+| `ground.drivetrain` | Grip it pushes with |
 |---|---|
-| `HF_MOVE_DRIVE` | Grip never limits it, as in SDK 35 |
-| `HF_MOVE_DRIVE_FWD` | The front axle's load. It falls uphill, as the load moves back |
-| `HF_MOVE_DRIVE_RWD` | The rear axle's load. It grows uphill |
-| `HF_MOVE_DRIVE_4WD` | All of its weight |
-| `HF_MOVE_TRACKS` | All of its weight, with `grip` 1. It pivots on the spot, and a hard turn slows it: half its speed at full steer |
+| 0 | Grip never limits it, as in SDK 35 |
+| `HF_AXLE_FRONT` | The front axle's load. It falls uphill, as the load moves back |
+| `HF_AXLE_REAR` | The rear axle's load. It grows uphill |
+| `HF_AXLE_BOTH` | All of its weight |
+| (`mode` `HF_MOVE_TRACKS`) | All of its weight, with `grip` 1. It pivots on the spot, and a hard turn slows it: half its speed at full steer |
 
 - `grip` is tyre friction: 0.7 (the default) for dirt and gravel, about 0.9 for tarmac, 0.3 for mud.
 - Every wheel brakes, so braking is capped at `grip` × g whatever the axles.
 - The load moves back by about a quarter of (a/g + the slope's sine), a car's ratio of centre of mass height to wheelbase.
 - A slope its grip can't climb holds it still. `mover_state` gives `grade` and the axles pushing now in `driven`.
 
-In any mode, a `drive` function replaces HellForge's push from the inputs. HellForge calls it on the host's game thread
+In any mode, a `control.drive` function replaces HellForge's push from the inputs. HellForge calls it on the host's game thread
 every update, before it moves the unit. Fill `HfMoverPush` with `forward` and `side` in m/s² and `turn` in radians a second. HellForge keeps the ground, steps,
 water and top speeds.
 
 Don't call these from it; HellForge refuses them there: `mover_*`, `add_fixed_gun`, `add_damage_zone`,
-`fixed_gun_state`, `fixed_gun_refill`, `zone_state`, `repair_zones` and `add_rail`.
+`fixed_gun_state`, `fixed_gun_refill`, `zone_state` and `repair_zones`.
 
 ```c
 static void MyDrive(HfMod* mod, uint32_t entity, const HfMoverState* s, float dt, HfMoverPush* push, void* user)
@@ -135,7 +165,7 @@ per axle, engine and gearbox. HellForge adds no pushes, so grip, slopes and roll
 HellForge gives the inputs the game reads, at the game's motion update:
 
 - The seat's keys, or a mod's `mover_input` over them. A negative throttle is S, as a player reverses.
-- `speed` and `reverse_speed` as governors: the throttle fades out over the last 1 m/s under them. `speed` defaults to 40, the cap. A `reverse_speed` of 0 leaves reverse ungoverned.
+- `drive.speed` and `drive.reverse_speed` as governors: the throttle fades out over the last `wheels.governor_fade` (1 m/s) under them. `speed` defaults to 40, the cap. A `reverse_speed` of 0 leaves reverse ungoverned.
 - The aids and tyre values in `HfMoverDef.wheels` below.
 
 | `wheels.` field | Default | What it does |
@@ -149,11 +179,12 @@ HellForge gives the inputs the game reads, at the game's motion update:
 | `slip_angle` | 0 (the file's) | VRW word 16, degrees |
 | `front_friction` | 0 (`friction`) | The front axle's tyres instead: axle 1 (VRW word 20), the FRV's steered pair |
 | `front_max_friction` | 0 (`max_friction`) | The front axle's `max_friction` |
+| `governor_fade` | 1 m/s | How far under a governor's speed the throttle fades out (SDK 62) |
 
 - Give the front tyres less grip than the rear and bias the brakes to the front. Then the front lets go first and it pushes wide; the other way round, the tail lets go and it spins. The FRV's file has it the other way round (front 0.63, rear 0.60).
 - Keep `corner_g` and `friction` under its static stability, half track ÷ centre-of-mass height, or it tips before it slides.
 - The game reads inputs only while a Helldiver sits in the driver's seat, so `ai_drive` refuses this mode.
-- `mouse_steer` and a `drive` function are refused: the game's wheels move it.
+- `control.mouse_steer` and a `control.drive` function are refused: the game's wheels move it.
 - `mover_state` reads speed, turning, grade, pitch and roll from its pose on every machine.
 
 ## Hover vehicles
@@ -161,11 +192,11 @@ HellForge gives the inputs the game reads, at the game's motion update:
 `HF_MOVE_HOVER` is for a vehicle with a physics body and seats. It stays the game's physics body, so it collides,
 replicates and seats players as before. HellForge pushes its chassis on the machine that simulates it:
 
-- It holds `hover.height` over the ground or water, by a spring at `hover.stiffness` and `hover.damping`.
+- It holds `hover.height` over the ground or water, by a spring at `body.stiffness` and `body.damping`.
 - It levels its roll and pitch, and turns at the steer's rate. It turns on the spot unless `turn_radius` is above 0.
-- Thrust is `acceleration` along its level heading. Air drag tops it out at `speed` and `reverse_speed` (-0.7 is the tested craft's).
-- `brake` slows it against its whole slide, and holds it still with no throttle below 1.5 m/s.
-- `hover.side_drag` sets how long a sideways slide lasts.
+- Thrust is `drive.acceleration` along its level heading. Air drag tops it out at `speed` and `reverse_speed` (-0.7 is the tested craft's).
+- `drive.brake` slows it against its whole slide, and holds it still with no throttle below 1.5 m/s.
+- `body.side_drag` sets how long a sideways slide lasts.
 - It takes hold once the surface is within twice `hover.height`, never while it hangs under the Pelican.
 
 | `hover.` field | Default | What it does |
@@ -173,28 +204,19 @@ replicates and seats players as before. HellForge pushes its chassis on the mach
 | `height` | 1.5 m | Its root over the ground or water |
 | `height_min`, `height_max` | `height` | The heights the `lift` input moves it between, up to 25 m |
 | `climb_rate` | 2 m/s | How fast full `lift` raises or lowers it |
-| `carried` | 0 | The share of its weight its physics data carries already |
-| `mass` | 3000 kg | Its physics body's mass, the M-102 FRV's. Pushes scale with it |
-| `stiffness` | 1.2 Hz | How stiffly it holds its height and level |
-| `damping` | 0.7 | Its height and tilt springs' share of critical damping |
-| `side_drag` | 0.5 /s | How fast a sideways slide dies |
-
-A hover's `strafe_speed` defaults to 5 m/s, and its `drive` function, if any, gives forward and sideways pushes and a turn.
-
-SDK 59 makes a hovercraft's skirt real:
-
-| Field | Default | What it does |
-|---|---|---|
-| `side_grip` | 0: no cap | The most sideways push its skirt and rudders give, in g. Past it, it slides. Fliers and vessels take it too |
+| `climb_max`, `sink_max` | 2 m/s, 4 m/s | It never pushes up climbing faster than `climb_max`, and sinks to a surface far below (off a ledge) no faster than `sink_max` |
 | `vent_tilt` | 0: off | A skirted cushion. It lifts square to its hull, so it drifts down slopes its thrust or `brake` can't hold. Tilted this many degrees off the up it rights toward, it vents: no lift, no righting |
-| `turn_rate_top` | `turn_rate` | Its turn at full steer at top speed, in °/s. It blends from `turn_rate` at a stand |
 
-With `vent_tilt`, set `tilt_limit` too, so it lies along the ground. Its brake holds it on a slope while it stands
+Its mass, buoyancy, stiffness, damping, side drag and side grip are in `body`, its slower turn at speed is
+`turn.rate_top`. A hover's `strafe_speed` defaults to 5 m/s, and its `control.drive` function, if any, gives forward
+and sideways pushes and a turn.
+
+With `vent_tilt`, set `body.tilt_limit` too, so it lies along the ground. Its brake holds it on a slope while it stands
 with no throttle, up to `brake` of the slope's pull.
 
 Make the physics data match:
 
-- Set its `VRA` extraGravity z to `hover.carried` × 9.81. If HellForge stops pushing, it then settles at the rest.
+- Set its `VRA` extraGravity z to `body.buoyancy` × 9.81. If HellForge stops pushing, it then settles at the rest.
 - Lower its wheels' friction to about 0.02, so they never drive it or hold it.
 - Set `VRD` word 11 to 0. Touching wheels pin it below 2 m/s otherwise.
 - Move its get-on joints down by the height it gains, so the prompts stay in reach.
@@ -205,65 +227,99 @@ and the seat over `ai_drive` while its driver gave input in the last 2 s. `mover
 ## Helicopters and planes
 
 `HF_MOVE_HELI` and `HF_MOVE_PLANE` are fliers. Like a hover, a flier is the game's physics body with seats, and HellForge
-pushes its chassis. It uses the same `hover` block, with heights up to 500 m.
+pushes its chassis. A helicopter's values are in its `heli` block, a plane's in `plane`, with heights up to 500 m.
 
 ```c
 HfMoverDef heli = {sizeof heli};
 heli.entity = MY_GUNSHIP;
 heli.mode = HF_MOVE_HELI;
-heli.reverse_speed = -0.3f;
-heli.hover.height = 12.0f;
-heli.hover.height_max = 60.0f;
+heli.drive.reverse_speed = -0.3f;
+heli.heli.ceiling = 60.0f;
+
+HfMoverDef jet = {sizeof jet};
+jet.entity = MY_JET;
+jet.mode = HF_MOVE_PLANE;
+jet.drive.speed = 110.0f;
+jet.plane.stall_speed = 18.0f;
+jet.plane.takeoff_run = 60.0f;   /* sets drive.acceleration: takeoff_speed^2 / 2 run */
+jet.plane.landing_run = 80.0f;   /* sets plane.wheel_brake: landing_speed^2 / 2 run */
 api->add_mover(mod, &heli);
+api->add_mover(mod, &jet);
 ```
+
+| `heli.` field | Default | What it does |
+|---|---|---|
+| `thrust_max` | 1.3 | Its rotor's most thrust over its weight, 1.05 to 3 |
+| `ceiling` | 40 m | Where its thrust, thinning with altitude, carries only its weight (over where it first sat) |
+| `climb_rate` | 5 m/s | How fast full `lift` moves its collective |
+| `gear_height` | 1 m | Its root over the ground sitting on its gear |
+| `spool_time` | 1 s | How long its blades take between flat on its gear and flying pitch |
+
+| `plane.` field | Default | What it does |
+|---|---|---|
+| `stall_speed` | 0.45 × `speed` | Where its wings, at their most lift, just carry its weight |
+| `takeoff_speed` | 1.15 × `stall_speed` | On its gear, a pull-up counts only from here: it rotates and lifts off. Real planes rotate at 1.1 to 1.2 × stall |
+| `landing_speed` | 1.3 × `stall_speed` | The speed it comes in at when it lands on its own, a real approach speed |
+| `takeoff_run` | 0 | Metres from a stand to `takeoff_speed` at full throttle. Sets `drive.acceleration` when that is 0 |
+| `landing_run` | 0 | Metres from `landing_speed` to a stop on its wheel brakes. Sets `wheel_brake` when that is 0 |
+| `wheel_brake`, `air_brake` | `drive.brake` | m/s² throttle back slows it on its gear and aloft |
+| `climb_rate` | 8 m/s | The climb its spare thrust holds at top speed; a steeper one costs speed |
+| `climb_max` | 30° | The steepest climb or dive the pilot can ask |
+| `bank_max` | 40° | Its steepest bank at full steer |
+| `pull_up`, `push_down` | 4 g, 1 g | The most load its wings take either way |
+| `alpha_max` | 14° | The wing's angle of attack at its most lift: how far the nose sits over the flight path |
+| `path_gain` | 1.5 /s | How fast the flight path turns onto the asked climb |
+| `glide` | 3° | The glide it takes with nobody flying it |
+| `gear_height` | 1 m | Its root over the ground sitting on its gear |
+| `ceiling` | 160 m | Over where it first sat: the pilot can't climb past it |
+
+Four values describe most planes: `drive.speed`, `plane.stall_speed`, `takeoff_run` and `landing_run`.
 
 Both wait until they sit on the ground, such as after a Pelican drop.
 
 How a helicopter climbs:
 
-- `lift` moves its collective: the altitude where its thrust equals its weight moves at `hover.climb_rate`. Let go and
+- `lift` moves its collective: the altitude where its thrust equals its weight moves at `heli.climb_rate`. Let go and
   that altitude stays, so it settles there.
 - Altitude counts from the ground where it first sat down, not from the ground under it. Hills don't lift it: fly
   around them or climb over them.
-- Thrust thins with altitude like air, which slows the climb near `hover.height_max` (its ceiling).
-- `thrust_max` (SDK 47) is its rotor's most thrust over its weight, 1.05 to 3 (default 1.3). A higher one climbs
-  harder at full lift.
-- `hover.damping` sets how fast it settles. `hover.height` and `stiffness` don't apply.
-- When nobody has driven it for 3 s, it lowers the collective at half `climb_rate` and lands.
-- Resting on its gear with the collective down, it flattens its blades in 1 s. Its whole weight then settles it on
+- Thrust thins with altitude like air, which slows the climb near `heli.ceiling`.
+- `thrust_max` is its rotor's most thrust over its weight. A higher one climbs harder at full lift.
+- `body.damping` sets how fast its climb settles.
+- When nobody has driven it for `control.auto_land_s` (its crew dead or gone), it lowers the collective at
+  `control.land_rate` and lands.
+- Resting on its gear with the collective down, it flattens its blades in `spool_time`. Its whole weight then settles it on
   its gear springs. Raising the collective brings the pitch back.
 
 How a plane takes off and lands:
 
-- It sits on its gear at `hover.height_min`. Nothing lifts it but its wings: the pilot gathers speed, then pulls up.
-- Aloft, `lift` sets its climb angle, up to 30° either way. Its wings pull it onto that path, at most 4 g up and 1 g down.
-- Climbing costs speed and diving gains it. `hover.climb_rate` is the climb its spare thrust holds at top speed.
-- It levels off as it nears `hover.height_max`, its ceiling. The ground under it stays its floor.
-- When nobody has driven it for 3 s, it glides down at about 3°.
+- It sits on its gear at `plane.gear_height`. Nothing lifts it but its wings: rolling, they carry at most 0.9 of its
+  weight, so it stays on its gear until the pilot pulls up at `takeoff_speed` or faster.
+- Aloft, `lift` sets its climb angle, up to `climb_max` either way. Its wings pull it onto that path, at most
+  `pull_up` and `push_down`.
+- Climbing costs speed and diving gains it. `plane.climb_rate` is the climb its spare thrust holds at top speed.
+- It levels off as it nears `plane.ceiling`. The ground under it stays its floor.
+- When nobody has driven it for `control.auto_land_s`, it comes in at `landing_speed` on a `glide` slope, touches
+  down and brakes to a stop on its wheel brakes.
 
 A helicopter hovers in place and turns on the spot. Its thrust tilts toward the way it speeds up, up to 30° or
-`tilt_limit`. `strafe` slides it sideways.
+`body.tilt_limit`. `strafe` slides it sideways. A lift craft (an airship) is a helicopter whose `body.buoyancy`
+carries most of its weight (0.9), with a low `thrust_max` (about 1.1), a small `tilt_limit`, a slow turn and a slow
+`control.land_rate`.
 
 A plane needs airspeed:
 
 - Its wings carry its weight at `stall_speed` and grow with speed squared. Below it, it sinks.
-- On its gear it rolls and steers like a car, with an 8 m `turn_radius`. Past `stall_speed`, pulling up lifts it off.
+- On its gear it rolls and steers like a car, with an 8 m `turn.radius`.
 - Aloft, steer banks it up to `bank_max`, and the bank sets the turn: g × tan(bank) / speed.
-- Throttle below 0 brakes: air brakes aloft, wheel brakes on the ground. Rolling slower than 1.5 m/s, it parks.
+- Throttle below 0 brakes: `air_brake` aloft, `wheel_brake` on the ground. Rolling slower than 1.5 m/s, it parks.
 
-| Field | Helicopter | Plane |
-|---|---|---|
-| `speed`, `acceleration` | 40 m/s, 5 m/s² | 60 m/s, 4 m/s² |
-| `turn_rate`, `strafe_speed` | 45 °/s, 10 m/s | 30 °/s |
-| `hover.height`, `height_min`, `height_max` | 10 m, 1 m, 4 × `height` | 40 m, 1 m, 4 × `height` |
-| `hover.climb_rate`, `hover.mass`, `hover.side_drag` | 5 m/s, 2500 kg, 0.8 /s | 8 m/s, 1100 kg, 3 /s |
+Set its physics data as for a hover: `VRA` extraGravity at `body.buoyancy`, wheels at low friction, and `VRD` word 11 at 0.
 
-Set its physics data as for a hover: `VRA` extraGravity at `hover.carried`, wheels at low friction, and `VRD` word 11 at 0.
+`body.unit_inertia` is its physics data's chassis unit inertia in m² per kg: yaw, roll and pitch, `VRD` words 12
+to 14. Times `body.mass` it is the body's inertia, which the game sets from those words.
 
-`unit_inertia` (SDK 61) is its physics data's chassis unit inertia in m² per kg: yaw, roll and pitch, `VRD` words 12
-to 14. Times `hover.mass` it is the body's inertia, which the game sets from those words.
-
-- HellForge turns and rights the craft with it, about its own axes, so it settles as fast as `hover.stiffness` says.
+- HellForge turns and rights the craft with it, about its own axes, so it settles as fast as `body.stiffness` says.
 - Left at 0, HellForge pushes it as it would the FRV's chassis (yaw 1, roll and pitch 0.9).
 - Give it for any flier whose `VRD` words differ from the FRV's. Without it, a 20 t gunship at yaw 21 turns 20 times
   slower than asked, and a light helicopter at 0.37 is pushed nearly 3 times too hard.
@@ -272,11 +328,11 @@ A seated driver gives throttle and steer, and `lift` with Space (up) and Control
 
 ## Mouse steering
 
-SDK 48's `mouse_steer` 1 lets a seated driver fly with the mouse. The mover turns and climbs toward where the camera looks.
+SDK 48's `control.mouse_steer` 1 lets a seated driver fly with the mouse. The mover turns and climbs toward where the camera looks.
 
-- A plane aloft banks into the turn, up to `bank_max`, rolling at most 90° a second. On its gear, or below
+- A plane aloft banks into the turn, up to `plane.bank_max`, rolling at most `control.roll_rate` (90° a second). On its gear, or below
   `stall_speed`, it steers like a car.
-- A flier's `lift` follows the camera's pitch. A plane's flight path follows it, up to 30°, and its nose points along
+- A flier's `lift` follows the camera's pitch. A plane's flight path follows it, up to `plane.climb_max`, and its nose points along
   that path plus its wing's angle of attack. A helicopter moves its collective, past 3° of pitch in full.
 - A plane holds its height only while the camera is within about 1.5° of level. Only the ground limits a dive.
 - A/D steer by hand while held, such as a roll. Space and Control still move `lift`.
@@ -372,66 +428,36 @@ A zone with `strike_damage` is a spinning disc, such as an open rotor, swept aga
 - `disc` is the disc's axis in the mover's frame, and `radius` its radius. Hits land in it only within 0.2 m of the
   disc's plane, so a big rotor doesn't take the hits on the cabin under it.
 
-## Boats and submarines
+## Boats
 
-`HF_MOVE_BOAT` and `HF_MOVE_SUB` are vessels. A vessel is the game's physics body with seats, pushed like a hover.
+`HF_MOVE_BOAT` is a vessel: the game's physics body with seats, pushed like a hover.
 
-- HellForge's buoyancy holds its root `wade_depth` under the water's surface: its draft. The spring is `hover.stiffness`.
-- It is pushed and braked like a hover, and steered by a rudder: it turns only while it moves, no tighter than `turn_radius`.
-- `hover.side_drag` is its keel: how fast a sideways slide dies.
-- In water shallower than its draft plus 0.2 m it sits aground, and HellForge lets go until it floats again.
-- A submarine's `lift` input dives it at `hover.climb_rate`, down to `dive_depth` and never closer than 0.2 m to the bottom.
+- HellForge's buoyancy holds its root `boat.draft` under the water's surface. The spring is `body.stiffness`.
+- It is pushed and braked like a hover, and steered by a rudder: it turns only while it moves, no tighter than `turn.radius`.
+- `body.side_drag` is its keel: how fast a sideways slide dies.
+- In water shallower than its draft plus `boat.keel` it sits aground, and HellForge lets go until it floats again.
 
-The game draws nothing under water and its maps have no open sea, so a dive stays near the surface. Spawn a vessel on
-the water: one dropped on land sits aground.
+Spawn a boat on the water: one dropped on land sits aground.
 
-| Field | Boat | Submarine |
-|---|---|---|
-| `speed`, `acceleration` | 12 m/s, 1.5 m/s² | 7 m/s, 0.8 m/s² |
-| `turn_rate`, `turn_radius` | 20 °/s, 12 m | 12 °/s, 15 m |
-| `wade_depth` (draft) | 0.5 m | 1.5 m |
-| `hover.mass`, `hover.side_drag`, `hover.stiffness` | 4000 kg, 2 /s, 0.6 Hz | 8000 kg, 2 /s, 0.6 Hz |
-| `hover.climb_rate` | | 0.5 m/s (its dive rate) |
+| Field | Default |
+|---|---|
+| `drive.speed`, `drive.acceleration` | 12 m/s, 1.5 m/s² |
+| `turn.rate`, `turn.radius` | 20 °/s, 12 m |
+| `boat.draft`, `boat.keel` | 0.5 m, 0.2 m |
+| `body.mass`, `body.side_drag`, `body.stiffness` | 4000 kg, 2 /s, 0.6 Hz |
 
 `mover_state` gives `height` as its root over the surface, negative under it, and `water_depth` under it.
 
-## Rail vehicles
-
-`HF_MOVE_RAIL` locks a unit to a rail. Give the line first with `add_rail`, its points at track height in world metres:
-
-```c
-static const float kLine[] = {0, 0, 10, 0, 50, 10, 40, 90, 12, 120, 100, 12};
-HfRailDef line = {sizeof line, 4, kLine, 0};
-const uint32_t rail = api->add_rail(mod, &line);   /* 0: refused, the log says why */
-
-HfMoverDef tram = {sizeof tram};
-tram.entity = MY_TRAM;
-tram.mode = HF_MOVE_RAIL;
-tram.rail = rail;
-tram.reverse_speed = -1.0f;
-api->add_mover(mod, &tram);
-```
-
-- A rail has 2 to 4096 points, each at least 5 cm from the one before. `loop` 1 joins its last point to its first.
-- A rail mover starts on its `rail`, or with 0 on the nearest one, at most 20 m from where it spawns.
-- It faces the way along the line nearest its heading. Throttle moves it that way, and back at `reverse_speed`.
-- Steer does nothing. Its heading follows the track, and with a `tilt_limit` its pitch follows the grade.
-- At a line's end it stops, as at a buffer, and `status` is `HF_MOVER_BLOCKED`.
-- It is moved by its root like a driver, so it runs on the host. It ploughs through units and walls on its way.
-- A vehicle copy's physics body is pushed along the line instead, and its wheels keep its height.
-
-Its defaults are light rail's: 15 m/s, and 1 m/s² to speed up and brake. A mod builds its own track and lays it along
-the line. Lines from the map's own routes come in a later SDK.
-
 ## Slopes, tilt, boost and sounds
 
-- `max_slope` is the steepest incline a walker or driver climbs. A step is a sudden rise and a slope a long one, so the
+- `ground.max_slope` is the steepest incline a walker or driver climbs. A step is a sudden rise and a slope a long one, so the
   incline is read over at least 0.5 m and averaged over 2 m of travel. The default rises `step_up` in 1 m: 27° for 0.5 m steps.
-- `tilt_limit` above 0 pitches and rolls a walker or driver with the ground under it, up to that angle. A hover then
+- `body.tilt_limit` above 0 pitches and rolls a walker or driver with the ground under it, up to that angle. Its body
+  settles onto the ground's tilt at `body.stiffness` and `body.damping`: under 1 a heavy walker or tank sways. A hover then
   rights itself to the ground's slope instead of level, and harder once it tilts past it. 0 keeps it upright.
-- `boost_speed` is its top speed while the `boost` input holds. A full boost lasts `boost_time` and refills in twice
+- `drive.boost_speed` is its top speed while the `boost` input holds. A full boost lasts `boost_time` and refills in twice
   that. A hover's fans push harder to reach it.
-- `strafe_speed` is a walker's or hover's sideways top speed at full `strafe`. A driver doesn't strafe.
+- `drive.strafe_speed` is a walker's or hover's sideways top speed at full `strafe`. A driver doesn't strafe.
 
 `sounds` holds one Wwise event per change of state, posted on its unit (`hf_wwise_id`). 0 is none.
 
@@ -465,7 +491,7 @@ SDK 37 adds three inputs. `mover_input` gives all three. A seated driver gives `
 | Input | Range | What it does |
 |---|---|---|
 | `strafe` | -1 right .. 1 left | Slides a walker or hover sideways |
-| `lift` | -1 down .. 1 up | Moves a hover's or flier's height, or a sub's depth, at `hover.climb_rate` |
+| `lift` | -1 down .. 1 up | Moves a hover's height or a heli's collective at its `climb_rate`; a plane's climb angle, up to `plane.climb_max` |
 | `boost` | 0 or 1 | Boosts while its boost lasts |
 
 ## Let the custom AI drive it
@@ -549,15 +575,15 @@ SDK 54: call `add_mover` again for the same entity, on the game thread, to repla
 - Its units keep their state: position, speed, height and seats.
 - The mode stays: a call with another `mode` is refused.
 - Only the mod that added the mover may change it. Another thread is refused.
-- The mod's log lists what changed, such as `speed 12 -> 14, hover.height 2 -> 3`.
+- The mod's log lists what changed, such as `drive.speed 12 -> 14, hover.height 2 -> 3`.
 
 ## What HellForge does each update
 
 1. It sets the speed from the throttle, no faster than `acceleration` and `brake` allow, and its tyres' grip.
-2. It turns by the steer: at `turn_rate`, or no tighter than `turn_radius` when it has one.
+2. It turns by the steer: at `turn.rate`, or no tighter than `turn.radius` when it has one.
 3. It casts rays for the ground ahead. Helldivers, enemies and other units nearby are passed; rocks and walls are solid.
 4. A step within `step_up` and `step_down`, and water its `water` setting allows, is taken. A walker tries 35, 70 and 105 degrees to either side first.
 5. When no step works, `status` is `HF_MOVER_BLOCKED` and the speed drops to 0.
 6. It writes the root's new position and heading, only when it moved or turned. Standing still, its parent (a hellpod) holds it.
 7. When the game moves it between its own moves, such as a Pelican drop or a push, it goes on from where the game shows it.
-8. A unit with a vehicle's physics body puts its root back where the body is, so written moves don't stick. Once that happens twice while it drives, HellForge pushes the body instead, with `hover.mass` as its mass. Ground, walls and height stay the body's own.
+8. A unit with a vehicle's physics body puts its root back where the body is, so written moves don't stick. Once that happens twice while it drives, HellForge pushes the body instead, with `body.mass` as its mass. Ground, walls and height stay the body's own.

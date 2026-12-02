@@ -1,8 +1,12 @@
-/* HellForge mod SDK 35 and 47: movers, units HellForge moves itself (docs/modding/movers.md). Included by hellforge_mod.h.
- * add_mover gives every unit of an entity a way to move: walk, drive, hover or fly, a top speed, a turning style, the steps
- * it takes. HellForge moves it from two inputs, throttle and steer: a mod gives them with mover_input, ai_drive hands
- * them to the custom AI (hellforge_ai.h), and a hover vehicle's seated driver gives them too. Walkers and drivers are
- * moved by their root (the game's physics no longer move them); a hover vehicle stays a physics body HellForge pushes. */
+/* HellForge mod SDK: movers, units HellForge moves itself (docs/modding/movers.md). Included by hellforge_mod.h.
+ * add_mover gives every unit of an entity a way to move: walk, drive, hover, fly or float, a top speed, a turning style,
+ * its body. HellForge moves it from the inputs throttle, steer, strafe and lift: a mod gives them with mover_input,
+ * ai_drive hands them to the custom AI (hellforge_ai.h), and a seated driver gives them too. Walkers and drivers are
+ * moved by their root (the game's physics no longer move them); hovers, fliers and boats stay physics bodies HellForge
+ * pushes; wheeled vehicles run on the game's own vehicle physics.
+ * SDK 62 replaced HfMoverDef with a compact layout (a clean break: older layouts are refused). Every vehicle's values
+ * are in it: shared blocks (body, drive, turn, ground, control) and one block for its type (plane, heli, hover, boat).
+ * A zero field takes the default, derived from the vehicle's other values or the type's real-world anchor. */
 #ifndef HELLFORGE_MOVE_H
 #define HELLFORGE_MOVE_H
 
@@ -10,76 +14,91 @@
 #include <stdint.h>
 #include "hellforge_turret.h" /* SDK 37: turrets, which movers carry */
 
-/* HfMoverDef.mode */
-#define HF_MOVE_WALK 1u  /* feet: may step to either side of a block to get round it */
-#define HF_MOVE_DRIVE 2u /* wheels or tracks: goes only where it faces; a block stops it */
-#define HF_MOVE_HOVER 3u /* SDK 36: a vehicle with a physics body, held hover.height over ground or water by pushes */
-/* SDK 36: drivers whose tyres' grip caps how hard they speed up and brake, and which axles push (HF_MOVE_DRIVE: neither) */
-#define HF_MOVE_DRIVE_FWD 4u /* front-wheel drive: its grip falls going uphill, as the load moves back */
-#define HF_MOVE_DRIVE_RWD 5u /* rear-wheel drive: its grip grows going uphill */
-#define HF_MOVE_DRIVE_4WD 6u /* four-wheel drive: all of its weight gives grip */
-/* SDK 43: fliers, physics bodies like a hover, held hover.height over the ground; they take off from the ground */
-#define HF_MOVE_HELI 7u  /* rotor or VTOL: hovers in place, tilts toward the way it speeds up, turns on the spot */
-#define HF_MOVE_PLANE 8u /* fixed wing: needs stall_speed to climb, banks to turn, rolls along the ground below it */
-/* SDK 43: vessels, physics bodies afloat wade_depth (their draft) under the water's surface; aground they sit still */
-#define HF_MOVE_BOAT 9u  /* on the surface, steered by its rudder: it turns only while moving */
-#define HF_MOVE_SUB 10u  /* a boat that dives: lift takes it down to dive_depth under the surface and back */
-/* SDK 43: locked to a rail (add_rail): throttle moves it along the line, steer does nothing; it stops at a line's end */
-#define HF_MOVE_RAIL 11u
-/* SDK 43: tracks, a driver with every wheel driven: it pivots on the spot, and a hard turn slows it (half at full steer) */
-#define HF_MOVE_TRACKS 12u
-/* SDK 60: the game's own wheeled vehicle physics (a vehicle copy whose unit physics holds a VR block: wheel rays,
- * suspension, tyres, engine and gearbox; game-code/VEHICLE-PHYSICS.md). HellForge adds no pushes: it gives the driver's
- * inputs (a mod's mover_input over the seat's keys) and the driver aids of HfMoverDef.wheels, and reads the state. The
- * game reads inputs only while a Helldiver sits in the driver's seat, so ai_drive refuses this mode. */
+/* HfMoverDef.mode. 4-6 (SDK 36's drivetrain modes: HfMoverGround.drivetrain now), 10 (submarine) and 11 (rail) were
+ * removed in SDK 62 and are refused. */
+#define HF_MOVE_WALK 1u   /* feet: may step to either side of a block to get round it */
+#define HF_MOVE_DRIVE 2u  /* wheels moved by their root: goes only where it faces; a block stops it (ground.drivetrain) */
+#define HF_MOVE_HOVER 3u  /* a physics body held hover.height over ground or water by pushes */
+#define HF_MOVE_HELI 7u   /* rotor or VTOL: hovers in place, tilts toward the way it speeds up, turns on the spot. A lift
+                           * craft (airship) is a heli whose body.buoyancy carries most of its weight */
+#define HF_MOVE_PLANE 8u  /* fixed wing: flies on its wings' lift, which grows with airspeed squared; banks to turn */
+#define HF_MOVE_BOAT 9u   /* on the water's surface, boat.draft deep, steered by its rudder: it turns only while moving */
+#define HF_MOVE_TRACKS 12u /* tracks: every wheel driven, it pivots on the spot, and a hard turn slows it */
+/* the game's own wheeled vehicle physics (a vehicle copy whose unit physics holds a VR block: wheel rays, suspension,
+ * tyres, engine and gearbox; game-code/VEHICLE-PHYSICS.md). HellForge adds no pushes: it gives the driver's inputs and
+ * the aids of HfMoverDef.wheels, and reads the state. The game reads inputs only while a Helldiver sits in the driver's
+ * seat, so ai_drive refuses this mode. */
 #define HF_MOVE_WHEELS 13u
 
-
-/* HfMoverDef.water (SDK 36): what a walker or driver does in water. A hover always crosses over it. */
+/* HfMoverGround.water: what a walker or driver does in water. Hovers, fliers and boats always cross it. */
 #define HF_WATER_WADE 1u  /* it wades water up to wade_depth and stops at deeper water (default) */
 #define HF_WATER_DRY 2u   /* it stays out of water */
-#define HF_WATER_FLOAT 3u /* it floats across deep water, wade_depth (its draft) under the surface */
+#define HF_WATER_FLOAT 3u /* it floats across deep water, wade_depth under the surface */
 #define HF_WATER_SINK 4u  /* it goes along the bottom, however deep */
 
-/* HfMoverDef.hover (SDK 39): a hover vehicle's or flier's lift and body. Zero fields take the defaults, which hang on
- * the mode; a flier's heights go up to 500 m and its height_min is its height sitting on the ground. */
-typedef struct HfMoverHover
-{
-    float height;         /* its root over the ground or water, metres (default 1.5) */
-    float height_min;     /* the lowest the lift input takes it, metres (default height) */
-    float height_max;     /* the highest, at most 25, a flier 500 (default height: lift does nothing; a flier 4 x height) */
-    float climb_rate;     /* metres a second at full lift (default 2) */
-    float carried;        /* the share of its weight its physics data carries already (VRA extraGravity), 0 .. 1 */
-    float mass;           /* its physics body's mass, kg (default 3000, the M-102 FRV's) */
-    float stiffness;      /* how stiffly it holds its height and level, Hz (default 1.2) */
-    float damping;        /* share of critical damping on its height and tilt (default 0.7) */
-    float side_drag;      /* how fast a sideways slide dies, 1/s (default 0.5: it drifts) */
-} HfMoverHover;
-
-/* HfMoverDef.wheels (SDK 60): HF_MOVE_WHEELS's driver aids and tyres. Zero fields leave the game's own behaviour. */
-typedef struct HfMoverWheels
-{
-    float wheelbase;      /* metres between the front and rear axles (corner_g needs it) */
-    float steer_lock;     /* degrees: its physics data's steering lock, VRS maxSteeringAngle (default 40, the FRV's) */
-    float corner_g;       /* the most sideways g a full steer asks for: above the speed where full lock asks for more, the
-                           * steering input is cut to atan(corner_g g wheelbase / v^2) + slip_margin (0: no cut). Keep it
-                           * under the tyres' friction and the vehicle's half track / centre-of-mass height */
-    float slip_margin;    /* degrees added to the cut lock: a tyre reaches its grip only at a slip angle (default: the
-                           * front tyres' slip angle, slip_angle or the live physics data's, else 4) */
-    float friction;       /* every tyre's friction, VRW word 13, set live (0: the physics file's) */
-    float max_friction;   /* VRW word 14, its friction when sliding fast (0: the physics file's) */
-    float slip_angle;     /* VRW word 16, degrees (0: the physics file's) */
-    float front_friction; /* the front axle's tyres (axle 1, VRW word 20: the FRV's steered pair) instead of friction.
-                           * Below the rear's, the front lets go first and it pushes wide instead of spinning */
-    float front_max_friction; /* the front axle's max_friction */
-    float reserved[3];    /* 0 */
-} HfMoverWheels;
-
-/* HfMoverState.driven (SDK 36): the axles pushing now, for wheel animation */
+/* HfMoverGround.drivetrain (HF_MOVE_DRIVE): which axles push. With one, its tyres' grip caps how hard it speeds up and
+ * brakes, and a grade moves its weight between the axles. 0: neither, no grip limit. */
 #define HF_AXLE_FRONT 1u
 #define HF_AXLE_REAR 2u
+#define HF_AXLE_BOTH 3u
 
-/* HfMoverDef.drive's push, for one update: a mod's own movement in any mode, in place of HellForge's from the inputs. */
+/* Every mode: its physics body and how it settles. */
+typedef struct HfMoverBody
+{
+    float mass;           /* kg (default: walker or driver 3000, hover 3000, heli 2500, plane 1100, boat 4000) */
+    float unit_inertia[3]; /* physics data's chassis unit inertia, m2 per kg, yaw / roll / pitch (VRD words 12-14); it
+                            * turns and rights with these times mass. 0: the M-102 FRV's 1 / 0.8 / 1 */
+    float buoyancy;       /* the share of its weight held up by something else, 0 .. 0.99: a lift craft's gas, or a
+                           * physics file's extraGravity (VRA). Its rotor, wings or cushion carry the rest (default 0) */
+    float stiffness;      /* Hz: how fast it settles to its height and attitude (a hover's cushion, a boat's float, a
+                           * flier rolling into a bank) and, walker or driver, its body's tilt to the ground under it
+                           * (default: hover 1.2, boat 0.6, flier 1.2, ground 3) */
+    float damping;        /* share of critical damping of that settling: under 1 it sways, 1 none (default 0.7, ground 1) */
+    float side_drag;      /* 1/s: how fast a sideways slide dies (default: hover 0.5, heli 0.8, plane 3, boat 2) */
+    float side_grip;      /* hover, flier or boat: the most its skirt or hull holds sideways, in g; past it it slides
+                           * (0: side_drag alone, no cap) */
+    float tilt_limit;     /* degrees it pitches and rolls with the ground (walker, driver), or a heli's most tilt to
+                           * speed up (default 30); 0 stays upright on the ground */
+} HfMoverBody;
+
+/* Every mode: how fast it goes. */
+typedef struct HfMoverDrive
+{
+    float speed;          /* top speed forward, m/s (default walk 4, drive 4, hover 22, heli 40, plane 60, boat 12,
+                           * tracks 10; at most 40, a flier 120). HF_MOVE_WHEELS: a governor (0: the engine's own) */
+    float reverse_speed;  /* top speed backward, m/s; negative: a share of speed (-0.5 half); 0: it can't reverse */
+    float acceleration;   /* m/s2 speeding up (default per mode; a plane's from plane.takeoff_run) */
+    float brake;          /* m/s2 slowing down or turning about (default acceleration) */
+    float boost_speed;    /* top speed while boosting, m/s (0: no boost) */
+    float boost_time;     /* seconds a full boost lasts; it refills in twice that (default 3) */
+    float strafe_speed;   /* walk or hover: top speed sideways at full strafe, m/s (default half of speed; hover 5, heli 10) */
+} HfMoverDrive;
+
+/* Every mode but WHEELS: how it turns. */
+typedef struct HfMoverTurn
+{
+    float rate;           /* its fastest turn, degrees a second (default walk 120, hover 57, heli 45, plane 30 on its
+                           * gear, boat 20, tracks 40) */
+    float rate_top;       /* hover, flier or boat: its turn at full steer at top speed; it blends from rate (default rate) */
+    float radius;         /* its tightest circle, metres: it turns only while moving (wheels, rudder; plane 8, boat 12);
+                           * 0 turns on the spot */
+} HfMoverTurn;
+
+/* Walkers, drivers and tracks: the ground they cross. */
+typedef struct HfMoverGround
+{
+    float step_up;        /* the highest step it climbs, metres (default 0.5) */
+    float step_down;      /* the deepest drop it steps down, metres (default 1) */
+    float reach;          /* how far ahead of its root its body reaches, metres: walls closer block it (default 0.6) */
+    float max_slope;      /* the steepest incline it climbs, degrees (default: step_up risen over 1 m, 27 for 0.5 m) */
+    uint32_t water;       /* HF_WATER_WADE (default), _DRY, _FLOAT or _SINK */
+    float wade_depth;     /* the deepest water it wades, or its depth afloat, metres (default walk 0.8, drive 0.5,
+                           * tracks 1.2) */
+    float grip;           /* friction on the ground with a drivetrain, and tracks' (default 0.7, dirt and gravel; tracks 1) */
+    uint32_t drivetrain;  /* HF_MOVE_DRIVE: HF_AXLE_ bits of its driven axles (0: no grip limit) */
+} HfMoverGround;
+
+/* HfMoverDef.control.drive: the mod's own push for one update, in place of HellForge's from the inputs. */
 typedef struct HfMoverPush
 {
     uint32_t size;   /* sizeof(HfMoverPush) */
@@ -92,8 +111,26 @@ struct HfMoverState;
 /* Called on the host's game thread each update, before HellForge moves the unit. Don't call mover_* from it. */
 typedef void (*HfMoverDriveFn)(HfMod* mod, uint32_t entity, const struct HfMoverState* state, float dt, HfMoverPush* push, void* user);
 
-/* SDK 37: sounds a mover posts on its unit as its state changes: Wwise event ids (hf_wwise_id), 0 none. A loop the
- * moving or idle event starts is the mod's bank's to end, on the next start or stop event. */
+/* Every mode: who drives it and how. */
+typedef struct HfMoverControl
+{
+    uint32_t mouse_steer; /* 1: a seated driver flies or steers it with the mouse: it turns (and a flier climbs) toward
+                           * where the camera looks, A/D steer by hand while held, W/S move a throttle lever that stays
+                           * where it is left. 0: the keys drive it (default). Not HF_MOVE_WHEELS */
+    float start_delay;    /* seconds after its spawn before HellForge moves it (a hellpod's landing; default 0) */
+    float auto_land_s;    /* flier: seconds with nobody flying it (its crew dead or gone) before it comes down
+                           * (default 3; negative: never) */
+    float land_rate;      /* heli: m/s it sinks coming down on its own (default half its climb_rate; an airship ~1) */
+    float roll_rate;      /* plane: its fastest roll, degrees a second (default 90, a light jet's) */
+    float view_turn_gain; /* mouse_steer plane: turn rate asked, rad/s, per radian between its heading and the view's
+                           * (default 0.5) */
+    float view_turn_max;  /* mouse_steer plane: the fastest turn the view asks, rad/s (default 0.6; bank_max caps it) */
+    HfMoverDriveFn drive; /* the mod's own push each update instead of HellForge's (NULL: HellForge's; not WHEELS) */
+    void* drive_user;     /* passed to drive */
+} HfMoverControl;
+
+/* Sounds a mover posts on its unit as its state changes: Wwise event ids (hf_wwise_id), 0 none. A loop the moving or
+ * idle event starts is the mod's bank's to end, on the next start or stop event. */
 typedef struct HfMoverSounds
 {
     uint32_t idle;        /* it comes to rest (with stop), and at its start: an idle loop */
@@ -104,72 +141,107 @@ typedef struct HfMoverSounds
     uint32_t blocked;     /* a step, wall, slope or water stops it */
 } HfMoverSounds;
 
-/* One entity's way of moving (add_mover). Zero-initialize it and set size and entity; zero fields take the defaults,
- * which hang on the mode (docs/modding/movers.md). SDK 39 reordered it: build against SDK 39's header. */
+/* HF_MOVE_PLANE. It flies on its wings: lift carries its weight at stall_speed and grows with airspeed squared, the
+ * pilot asks for a climb angle and the wings turn the flight path onto it. Nothing lifts it off its gear but its wings:
+ * it rolls until the pilot pulls up at takeoff_speed or faster. Four values describe most planes: drive.speed,
+ * stall_speed, takeoff_run and landing_run; the rest default from them. */
+typedef struct HfMoverPlane
+{
+    float stall_speed;    /* m/s where its wings, at their most lift, just carry its weight (default 0.45 x speed) */
+    float takeoff_speed;  /* m/s: on its gear, a pull-up counts only from here (rotation; default 1.15 x stall_speed) */
+    float landing_speed;  /* m/s it approaches at when it comes down on its own (default 1.3 x stall_speed) */
+    float takeoff_run;    /* metres from a standstill to takeoff_speed at full throttle; sets drive.acceleration when that
+                           * is 0 (a = takeoff_speed^2 / 2 run). 0: from drive.acceleration (default 4 m/s2) */
+    float landing_run;    /* metres from landing_speed to a stop on its wheel brakes; sets wheel_brake when that is 0
+                           * (d = landing_speed^2 / 2 run). 0: wheel_brake (default drive.brake) */
+    float wheel_brake;    /* m/s2 its wheel brakes stop it on its gear (default from landing_run, else drive.brake) */
+    float air_brake;      /* m/s2 throttle back slows it aloft (default drive.brake) */
+    float climb_rate;     /* m/s its spare thrust holds in a climb at top speed (default 8); faster climbs cost speed */
+    float climb_max;      /* degrees: the steepest climb or dive the pilot can ask (default 30) */
+    float bank_max;       /* degrees: its steepest bank at full steer; the bank sets its turn (default 40) */
+    float pull_up;        /* the most load its wings take pulling up, in g (default 4; a light attack jet's limit ~6) */
+    float push_down;      /* the most they push the other way, in g (default 1) */
+    float alpha_max;      /* degrees: the wing's angle of attack at its most lift, the nose over the path (default 14) */
+    float path_gain;      /* 1/s: how fast the flight path turns onto the asked climb (default 1.5) */
+    float glide;          /* degrees: the glide it takes with nobody flying it (default 3) */
+    float gear_height;    /* metres: its root over the ground sitting on its gear (default 1) */
+    float ceiling;        /* metres over where it first sat: the pilot can't climb past it (default 160, at most 500) */
+} HfMoverPlane;
+
+/* HF_MOVE_HELI. A collective: lift moves the altitude where its thrust equals its weight, and it holds there. Thrust
+ * thins with altitude so that at `ceiling` it carries only its weight. */
+typedef struct HfMoverHeli
+{
+    float thrust_max;     /* its rotor's most thrust over its weight, 1.05 .. 3 (default 1.3, a utility helicopter's) */
+    float ceiling;        /* metres over where it first sat (default 40, at most 500) */
+    float climb_rate;     /* m/s at full lift (default 5) */
+    float gear_height;    /* metres: its root over the ground sitting on its gear (default 1) */
+    float spool_time;     /* seconds its blades take between flat on its gear and flying pitch (default 1) */
+} HfMoverHeli;
+
+/* HF_MOVE_HOVER: a cushion or fans. */
+typedef struct HfMoverHover
+{
+    float height;         /* its root over the ground or water, metres (default 1.5) */
+    float height_min;     /* the lowest lift takes it (default height) */
+    float height_max;     /* the highest, at most 25 (default height: lift does nothing) */
+    float climb_rate;     /* m/s at full lift (default 2) */
+    float climb_max;      /* m/s: it never pushes up while climbing faster (default 2) */
+    float sink_max;       /* m/s: the fastest it lets itself sink to a surface far below, off a ledge (default 4) */
+    float vent_tilt;      /* a skirted cushion: it lifts square to its hull, so it drifts down slopes, and tilted this
+                           * many degrees off the surface it vents (no lift, no righting). 0: straight up, never vents */
+} HfMoverHover;
+
+/* HF_MOVE_BOAT */
+typedef struct HfMoverBoat
+{
+    float draft;          /* metres its root sits under the water's surface (default 0.5) */
+    float keel;           /* metres of water it needs under its draft; shallower, it sits aground (default 0.2) */
+} HfMoverBoat;
+
+/* HF_MOVE_WHEELS: driver aids and live tyre values. Zero fields leave the game's own behaviour. */
+typedef struct HfMoverWheels
+{
+    float wheelbase;      /* metres between the front and rear axles (corner_g needs it) */
+    float steer_lock;     /* degrees: its physics data's steering lock, VRS maxSteeringAngle (default 40, the FRV's) */
+    float corner_g;       /* the most sideways g a full steer asks for: above the speed where full lock asks for more, the
+                           * steering input is cut to atan(corner_g g wheelbase / v^2) + slip_margin (0: no cut). Keep it
+                           * under the tyres' friction and the vehicle's half track / centre-of-mass height */
+    float slip_margin;    /* degrees added to the cut lock (default: the front tyres' slip angle, else 4) */
+    float friction;       /* every tyre's friction, VRW word 13, set live (0: the physics file's) */
+    float max_friction;   /* VRW word 14, its friction when sliding fast (0: the physics file's) */
+    float slip_angle;     /* VRW word 16, degrees (0: the physics file's) */
+    float front_friction; /* the front axle's tyres (axle 1, VRW word 20) instead of friction. Below the rear's, the
+                           * front lets go first and it pushes wide instead of spinning */
+    float front_max_friction; /* the front axle's max_friction */
+    float governor_fade;  /* m/s under a governor's speed over which the throttle fades out (default 1) */
+} HfMoverWheels;
+
+/* One entity's way of moving (add_mover). Zero-initialize it, set size, mode and entity, and the fields you need. */
 typedef struct HfMoverDef
 {
     uint32_t size;        /* sizeof(HfMoverDef) */
-    uint32_t mode;        /* HF_MOVE_WALK (default), _DRIVE, _DRIVE_FWD, _RWD, _4WD, _HOVER, _HELI, _PLANE, _BOAT, _SUB, _RAIL, _TRACKS or _WHEELS */
+    uint32_t mode;        /* HF_MOVE_WALK (default), _DRIVE, _TRACKS, _HOVER, _HELI, _PLANE, _BOAT or _WHEELS */
     uint64_t entity;      /* the entity resource its units are */
-    float speed;          /* top speed forward, m/s (default 4, at most 40; a flier 120) */
-    float reverse_speed;  /* top speed backward, m/s; negative: a share of speed (-0.5 half, -1 as fast); 0: it can't reverse */
-    float acceleration;   /* m/s per second speeding up (default 8; hover 3) */
-    float turn_rate;      /* its fastest turn, degrees a second (default 120; hover 57) */
-    float turn_radius;    /* its tightest circle, metres: it turns only while moving (wheels); 0 turns on the spot */
-    float step_up;        /* the highest step it climbs, metres (default 0.5) */
-    float step_down;      /* the deepest drop it steps down, metres (default 1) */
-    float reach;          /* how far ahead of its root its body reaches, metres: walls closer than this block it (default 0.6) */
-    float start_delay;    /* seconds after its spawn before HellForge moves it (a hellpod's landing; default 0) */
-    /* SDK 36 */
-    float brake;          /* m/s2 when it slows down or turns about (default: acceleration) */
-    uint32_t water;       /* HF_WATER_WADE (default), _DRY, _FLOAT or _SINK; a hover or flier always crosses */
-    float wade_depth;     /* the deepest water it wades, or its draft afloat, metres (default walk 0.8, drive 0.5) */
-    float grip;           /* HF_MOVE_DRIVE_FWD, _RWD, _4WD, _TRACKS: friction on the ground (default 0.7, dirt and gravel; tracks 1) */
-    HfMoverDriveFn drive; /* any mode: the mod's own push each update instead of HellForge's (NULL: HellForge's) */
-    void* drive_user;     /* passed to drive */
-    /* SDK 37 */
-    float max_slope;      /* the steepest incline it climbs, degrees (default: rising step_up in 1 m, 27 for 0.5 m steps) */
-    float tilt_limit;     /* degrees it pitches and rolls with the ground under it, at most; 0 stays upright (a hover level) */
-    float boost_speed;    /* top speed while boosting, m/s (default 0: no boost) */
-    float boost_time;     /* seconds a full boost lasts; it refills in twice that (default 3) */
-    float strafe_speed;   /* walk or hover: top speed sideways at full strafe, m/s (default half of speed, at most 40; hover 5) */
+    HfMoverBody body;
+    HfMoverDrive drive;
+    HfMoverTurn turn;
+    HfMoverGround ground; /* WALK, DRIVE, TRACKS */
+    HfMoverControl control;
     HfMoverSounds sounds;
-    HfMoverHover hover;   /* HF_MOVE_HOVER, _HELI and _PLANE */
-    uint32_t reserved[4]; /* 0; keeps this larger than SDK 37's layout, so that one is refused */
-    /* SDK 43 (an SDK 39 size moves with the fields above) */
-    float stall_speed;    /* HF_MOVE_PLANE: below this its wings carry it less (lift grows with speed squared), m/s (default 0.45 x speed) */
-    float bank_max;       /* HF_MOVE_PLANE: its steepest bank at full steer, degrees; the bank sets its turn (default 40) */
-    float dive_depth;     /* HF_MOVE_SUB: the deepest it dives, metres under the surface, at hover.climb_rate (default 3) */
-    uint32_t rail;        /* HF_MOVE_RAIL: the rail add_rail gave, or 0: the nearest rail within 20 m of where it starts */
-    /* SDK 47 (an SDK 43 size moves with the fields above) */
-    float thrust_max;     /* HF_MOVE_HELI: its rotor's most thrust over its weight, 1.05 .. 3; its ceiling, where thinning
-                           * air leaves only its weight, is hover.height_max (default 1.3, a utility helicopter's) */
-    /* SDK 48 (an SDK 47 size moves with the fields above) */
-    uint32_t mouse_steer; /* 1: a seated driver flies it with the mouse: it turns and climbs toward where the camera looks
-                           * (a plane banks, at most bank_max), A/D steer it by hand while held, and W/S move a throttle
-                           * that stays where it is left. 0: the keys drive it (default) */
-    /* SDK 59 (an SDK 48 size moves with the fields above) */
-    float side_grip;      /* hover, flier or vessel: the most its skirt or hull holds sideways, in g; past it, it slides
-                           * (default 0: hover.side_drag alone, no cap) */
-    float vent_tilt;      /* HF_MOVE_HOVER: a skirted cushion. It lifts square to its hull, so it drifts down slopes, and
-                           * tilted this many degrees off the surface it vents: no lift, no righting. 0: it lifts
-                           * straight up and never vents (default) */
-    float turn_rate_top;  /* hover, flier or vessel: its turn at full steer at top speed, degrees a second; between a
-                           * stand and speed it blends from turn_rate (default turn_rate) */
-    /* SDK 60 (an SDK 59 size moves with the fields above). HF_MOVE_WHEELS also reads speed and reverse_speed as
-     * governors: the throttle lets go above them (0 reverse_speed: no cap backward) */
-    HfMoverWheels wheels; /* HF_MOVE_WHEELS: driver aids and live tyre values */
-    /* SDK 61 (an SDK 60 size moves with the fields above) */
-    float unit_inertia[3]; /* hover, flier or vessel: its physics data's chassis unit inertia, m2 per kg, yaw / roll /
-                            * pitch (VRD words 12-14; the M-102 FRV's 1 / 0.8 / 1). HellForge turns and rights it with
-                            * these times hover.mass. 0: the FRV's tuning (default) */
+    HfMoverWheels wheels; /* WHEELS */
+    union                 /* the block for its mode; the others are ignored */
+    {
+        HfMoverPlane plane;
+        HfMoverHeli heli;
+        HfMoverHover hover;
+        HfMoverBoat boat;
+        float type_reserved[32]; /* 0: room for later fields */
+    };
+    uint32_t reserved[8]; /* 0 */
 } HfMoverDef;
 
-#define HF_MOVER_DEF_SIZE_39 ((uint32_t)offsetof(HfMoverDef, stall_speed))
-#define HF_MOVER_DEF_SIZE_43 ((uint32_t)offsetof(HfMoverDef, thrust_max))
-#define HF_MOVER_DEF_SIZE_47 ((uint32_t)offsetof(HfMoverDef, mouse_steer))
-#define HF_MOVER_DEF_SIZE_48 ((uint32_t)offsetof(HfMoverDef, side_grip))
-#define HF_MOVER_DEF_SIZE_59 ((uint32_t)offsetof(HfMoverDef, wheels))
+#define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))
 
 /* SDK 47: fixed forward weapons a mover's driver fires (add_fixed_gun): gun pods and rocket pods locked to the nose,
  * aimed by pointing the vehicle. They fire on the host, while this machine's Helldiver sits in the driver's seat
@@ -266,15 +338,6 @@ typedef struct HfZoneState
 } HfZoneState;
 
 
-/* add_rail (SDK 43): a line rail movers ride, its points at track height in world metres. HellForge copies them. */
-typedef struct HfRailDef
-{
-    uint32_t size;        /* sizeof(HfRailDef) */
-    uint32_t count;       /* points, 2 .. 4096, each at least 5 cm from the one before */
-    const float* points;  /* count x (x, y, z) */
-    uint32_t loop;        /* 1: the last point joins the first, and it never ends */
-} HfRailDef;
-
 /* mover_input: what a driver asks of it now. It holds for half a second; call it every update while driving. */
 typedef struct HfMoverInput
 {
@@ -283,7 +346,7 @@ typedef struct HfMoverInput
     float steer;          /* -1 full right .. 1 full left */
     /* SDK 37 (an SDK 35 size drives with the two above) */
     float strafe;         /* -1 full right .. 1 full left: a walker or hover slides sideways at strafe_speed */
-    float lift;           /* -1 down .. 1 up: a hover's or flier's height moves at hover.climb_rate between hover.height_min and _max */
+    float lift;           /* -1 down .. 1 up: a hover's height or a heli's collective moves at its climb_rate; a plane's climb angle (plane.climb_max) */
     float boost;          /* 1 boosts, while its boost lasts (boost_speed); 0 not */
 } HfMoverInput;
 

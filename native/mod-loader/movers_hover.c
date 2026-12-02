@@ -7,8 +7,7 @@
 #define HV_ENGAGE 2.0f      /* hover heights: it takes hold once the surface is this close (never under the Pelican, ~10 m) */
 #define HV_REACH 30.0f      /* metres: the ray down, and the gap beyond which a reading is no good */
 #define HV_LOST_S 30.0f     /* no good reading this long and it lets go; until then it holds over the last surface it saw */
-#define HV_DROP_MAX 4.0f    /* m/s: the fastest it lets itself sink toward a surface far below (off a ledge) */
-#define HV_CLIMB_MAX 2.0f   /* m/s: it never pushes up while climbing faster (a seated crew once read as ground) */
+/* SDK 62: the fastest climb and sink it pushes for are HfMoverHover.climb_max and sink_max (were 2 and 4 m/s) */
 #define HV_SKIP 0.5f        /* metres: ray hits nearer its root are its own parts or crew */
 #define HV_EXE_ACTORS 0x27CD910u /* helldivers2.exe: the actor table, whose +0xC0 must hold ActorAddImpulse */
 #define HV_EXE_WORLDS 0x27BA8A8u /* the physics worlds, 0xB0 apart: a world's vtable +0x70 gives a body by its id */
@@ -108,7 +107,7 @@ static float HvSurface(MvUnit* m, const float p[3], float reach)
 /* The horizontal push it wants, m/s2: thrust or brake along its level heading, or a mod's push; drag on top. */
 static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float v[3], float dt, float a[2], float* yawRate)
 {
-    const HfMoverDef* d = &def->def;
+    const MvConf* d = &def->def;
     m->holding = 0;
     const float vf = v[0] * fl[0] + v[1] * fl[1], side = -fl[1] * v[0] + fl[0] * v[1], vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
     float push = 0, sidePush = 0;
@@ -176,7 +175,7 @@ static float HvGroundAt(const MvUnit* m, float x, float y, float z, float fallba
 
 /* The up it rights itself to: the world's, or with a tilt_limit the ground's under it (water is level), at most
  * tilt_limit from the world's. */
-static void HvTargetUp(const MvUnit* m, const HfMoverDef* d, const float* w, float n[3])
+static void HvTargetUp(const MvUnit* m, const MvConf* d, const float* w, float n[3])
 {
     n[0] = n[1] = 0; n[2] = 1;
     if (d->tilt_limit <= 0 || m->waterDepth > 0) return;
@@ -195,7 +194,7 @@ static void HvTargetUp(const MvUnit* m, const HfMoverDef* d, const float* w, flo
  * its own axes, else the FRV's tuning (roll and pitch 0.9, yaw 1, m2 per kg). A flier's chassis is its own: the A-1
  * Wren's yaw is 4.2, the LH-1 Bee's 0.37, the AH-4 Eagle's 21. Pushed with the FRV's, a heavy one turned 21 x slow;
  * guessed from its spin instead (a measurement the game's spin damping skews by 100 x), a light one shook apart. */
-static void HvAttitude(MvUnit* m, const HfMoverDef* d, const float* w, const float om[3], const float n[3], float yawRate, float dt)
+static void HvAttitude(MvUnit* m, const MvConf* d, const float* w, const float om[3], const float n[3], float yawRate, float dt)
 {
     const float* up = w + 8;
     const float wn = 6.2831853f * d->hover.stiffness, zeta = fminf(d->hover.damping + 0.1f, 2.0f);
@@ -247,7 +246,7 @@ static void HvVent(MvUnit* m, const MvDef* def, const float up[3], const float n
 
 /* The cushion's push, m/s2 (az: up, the weight its data leaves plus the height spring). A skirt pushes square to its
  * hull, the share its data carries too, so on a slope it drifts downhill unless its brake, the skirt set down, holds it. */
-static void HvCushion(const MvUnit* m, const HfMoverDef* d, const float up[3], float az, float c[3])
+static void HvCushion(const MvUnit* m, const MvConf* d, const float up[3], float az, float c[3])
 {
     c[0] = c[1] = 0; c[2] = m->vented ? 0.0f : az;
     if (d->vent_tilt <= 0 || m->vented) return;
@@ -261,7 +260,7 @@ static void HvCushion(const MvUnit* m, const HfMoverDef* d, const float up[3], f
 /* One update of a hover on the machine that simulates it. */
 static void HvControl(MvUnit* m, const MvDef* def, float dt)
 {
-    const HfMoverDef* d = &def->def;
+    const MvConf* d = &def->def;
     float w[16], v[3] = {0}, om[3] = {0};
     if (!HvRead(m, w, v, om)) return;
     const float* f = w + 4, * p = w + 12;
@@ -280,8 +279,9 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     const float wn = 6.2831853f * d->hover.stiffness;
     const float low = gap > m->targetHeight + 1.0f ? -0.15f * MV_G : -0.55f * MV_G; /* far above: it sinks, it doesn't dive */
     float lift = MvClamp(wn * wn * (m->targetHeight - gap) - 2 * d->hover.damping * wn * v[2], low, 0.95f * MV_G);
-    if (v[2] > HV_CLIMB_MAX) lift = fminf(lift, fmaxf(-2.0f * (v[2] - HV_CLIMB_MAX), low));
-    if (v[2] < -HV_DROP_MAX) lift = fmaxf(lift, fminf(2.0f * (-HV_DROP_MAX - v[2]), 0.95f * MV_G));
+    const float up = d->hover.climb_max, down = d->hover.sink_max;
+    if (v[2] > up) lift = fminf(lift, fmaxf(-2.0f * (v[2] - up), low));
+    if (v[2] < -down) lift = fmaxf(lift, fminf(2.0f * (-down - v[2]), 0.95f * MV_G));
     const float az = (1.0f - d->hover.carried) * MV_G + lift;
     float fl[2] = {f[0], f[1]}, a[2] = {0, 0}, yawRate = 0;
     const float len = sqrtf(fl[0] * fl[0] + fl[1] * fl[1]);

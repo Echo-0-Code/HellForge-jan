@@ -1,4 +1,4 @@
-/* SDK 48: mouse_steer (docs/modding/movers.md "Mouse steering"). A mover with HfMoverDef.mouse_steer 1, driven from its
+/* SDK 48: mouse_steer (docs/modding/movers.md "Mouse steering"). A mover with MvConf.mouse_steer 1, driven from its
  * seat by this machine's Helldiver, turns and climbs toward where this machine's camera looks (terminal_camera.c reads
  * the world's last render pose). A/D steer by hand while held (a plane's roll), and W/S move a throttle lever that stays
  * where it is left, so a pilot can fly with the mouse alone. Another machine's driver has no camera here: that seat
@@ -6,9 +6,8 @@
 
 #define VW_SEAT_R 1.6f       /* metres from the unit's driver seat joint that count as sitting in it */
 #define VW_LEVER_RATE 0.6f   /* the throttle lever's travel a second with W or S held */
-#define VW_TURN_GAIN 0.5f    /* a plane's turn rate, rad/s, per radian between its heading and the view's */
-#define VW_TURN_MAX 0.6f     /* the fastest turn the view asks of a plane, rad/s (bank_max caps it anyway) */
-#define VW_ROLL_RATE 90.0f   /* degrees a second a plane rolls at most, a light jet's; slower than this reads calmer */
+/* SDK 62: the plane's view turn gain, view turn max and roll rate are HfMoverControl's (view_turn_gain, view_turn_max,
+ * roll_rate) */
 #define VW_LIFT_RATE 1.5f    /* lift's change a second at most: the nose eases into a climb or dive */
 #define VW_STEER_SPAN 0.35f  /* on the ground (or not a plane): radians off the view's heading for full steer */
 #define VW_YAW_LAG 0.4f     /* seconds HvAttitude takes to reach a yaw rate */
@@ -93,37 +92,37 @@ static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
     m->seatSteer = m->seatKeys;
     m->seatLift = HvLiftKeys();
     /* this machine's pilot sits in it: it is flown, lever closed and hands off included, so a hovering helicopter
-     * neither lands by itself after FL_LAND_S nor stops following the view */
+     * neither lands by itself after control.auto_land_s nor stops following the view */
     m->seatAge = 0;
     return 1;
 }
 
 /* The steer that turns it onto the view's heading, e radians to its left: a plane aloft banks for a turn rate that
  * grows with e (g tan(bank) / speed, as movers_fly.c turns it); anything else steers like wheels. */
-static float ViewTurn(const MvUnit* m, const HfMoverDef* d, float e)
+static float ViewTurn(const MvUnit* m, const MvConf* d, float e)
 {
     const int aloft = d->mode == HF_MOVE_PLANE && m->speed >= d->stall_speed && m->height > d->hover.height_min + 0.5f;
     if (!aloft) return MvClamp((e - m->turning * VW_YAW_LAG) / VW_STEER_SPAN, -1, 1); /* aimed where its spin takes it: no overshoot */
-    const float rate = MvClamp(VW_TURN_GAIN * e, -VW_TURN_MAX, VW_TURN_MAX);
+    const float rate = MvClamp(d->view_turn_gain * e, -d->view_turn_max, d->view_turn_max);
     return MvClamp(atanf(rate * m->speed / MV_G) / (d->bank_max * 0.0174533f), -1, 1);
 }
 
 /* A flier's lift for the view's pitch: a plane climbs along it, a helicopter moves its collective. Near level it holds
  * height, fading in over VW_DEAD: a pitch past it is followed as it is, not VW_DEAD short of it. */
-static float ViewLift(const MvUnit* m, const HfMoverDef* d, float pitch)
+static float ViewLift(const MvUnit* m, const MvConf* d, float pitch)
 {
     pitch *= MvClamp(fabsf(pitch) / (0.5f * VW_DEAD) - 1.0f, 0, 1);
     if (d->mode != HF_MOVE_PLANE) return MvClamp(pitch / VW_HELI_SPAN, -1, 1);
-    return MvClamp(pitch / FL_PITCH_MAX, -1, 1); /* a plane: the climb angle its wings turn it onto (movers_fly.c FlWings) */
+    return MvClamp(pitch / d->climb_max, -1, 1); /* a plane: the climb angle its wings turn it onto (movers_fly.c FlWings) */
 }
 
 static float ViewEase(float now, float want, float rate, float dt) { return now + MvClamp(want - now, -rate * dt, rate * dt); }
 
 /* MvDriver, a seated mouse_steer driver: steer (and a flier's lift) toward the view, unless A/D (or Space/Control)
- * are held. A plane aloft rolls at VW_ROLL_RATE at most: the view's every small move would otherwise snap its bank. */
+ * are held. A plane aloft rolls at control.roll_rate at most: the view's every small move would otherwise snap its bank. */
 static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
 {
-    const HfMoverDef* d = &def->def;
+    const MvConf* d = &def->def;
     float v[16];
     if (!TcamView(v)) return;
     const float* f = v + 4;
@@ -131,7 +130,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     if (h < 1e-3f) return;
     const float e = remainderf(atan2f(-f[0], f[1]) - m->yaw, 6.28318531f); /* yaw: counter-clockwise from +Y */
     ViewCenteringOff(def);
-    const float roll = d->mode == HF_MOVE_PLANE && d->bank_max > 0 ? VW_ROLL_RATE / d->bank_max : 1e3f;
+    const float roll = d->mode == HF_MOVE_PLANE && d->bank_max > 0 ? d->roll_rate / d->bank_max : 1e3f;
     m->viewSteer = ViewEase(m->viewSteer, fabsf(m->seatKeys) < 0.1f ? ViewTurn(m, d, e) : m->steer, roll, dt);
     if (fabsf(m->seatKeys) < 0.1f) m->steer = m->viewSteer;
     if (d->mode != HF_MOVE_PLANE && d->mode != HF_MOVE_HELI) return;
