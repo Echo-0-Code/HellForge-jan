@@ -10,18 +10,21 @@
 #define WH_SMOOTH_S 0.15f   /* seconds: speed and turning read from the pose are smoothed this much */
 #define WH_TYRES_S 1.0      /* the live tyre values are checked this often (the game may write its own back) */
 #define WH_LOCK_DEG 40.0f   /* the FRV's VRS steering lock */
-#define WH_MARGIN_DEG 4.0f  /* a tyre pushes sideways only at a slip angle: the cut lock keeps this much more */
+#define WH_MARGIN_DEG 4.0f  /* the cut lock's margin while the tyres' own slip angle is unknown */
 #define WH_GOVERN 1.0f      /* m/s: the throttle fades out over this much under a governor's speed */
 #define WH_UNIT_API 0x3326310u    /* game.dll EngineUnitApi: slot 0 (unit, mask 0x10, out[16]) -> out[4] the vehicle handle */
 #define WH_VEHICLE_API 0x3326320u /* game.dll vehicle API: +0x40 get wheel (vehicle, wheel, float[16]), +0x48 set wheel */
 #define WH_WHEELS_MAX 16u
 
-/* The share of a full steer the driver may ask for at `speed`: 1, or what keeps v^2 tan(lock) / wheelbase at corner_g. */
-static float WhSteerCap(const HfMoverDef* d, float speed)
+/* The share of a full steer the driver may ask for at `speed`: 1, or what keeps v^2 tan(lock) / wheelbase at corner_g.
+ * The cut lock keeps the front tyres' slip angle on top (`slip` degrees, the game's data), since a tyre reaches its
+ * grip only at that slip: a smaller margin leaves the front short of its grip, and it barely turns at speed. */
+static float WhSteerCap(const HfMoverDef* d, float speed, float slip)
 {
     const HfMoverWheels* w = &d->wheels;
     if (!(w->corner_g > 0) || !(w->wheelbase > 0) || !(speed * speed > 0.01f)) return 1.0f;
-    const float lock = w->steer_lock > 0 ? w->steer_lock : WH_LOCK_DEG, margin = w->slip_margin > 0 ? w->slip_margin : WH_MARGIN_DEG;
+    const float lock = w->steer_lock > 0 ? w->steer_lock : WH_LOCK_DEG;
+    const float margin = w->slip_margin > 0 ? w->slip_margin : w->slip_angle > 0 ? w->slip_angle : slip > 0 ? slip : WH_MARGIN_DEG;
     const float deg = atan2f(w->corner_g * MV_G * w->wheelbase, speed * speed) * 57.29578f + margin;
     return deg >= lock ? 1.0f : deg / lock;
 }
@@ -40,7 +43,7 @@ static void WhInputs(const MvUnit* m, const MvDef* def, float in[3], float speed
     }
     if (d->speed > 0 && speed > d->speed - WH_GOVERN) in[1] *= MvClamp((d->speed - speed) / WH_GOVERN, 0, 1);
     if (d->reverse_speed > 0 && -speed > d->reverse_speed - WH_GOVERN) in[2] *= MvClamp((d->reverse_speed + speed) / WH_GOVERN, 0, 1); /* in reverse S drives */
-    in[0] *= WhSteerCap(d, fabsf(speed));
+    in[0] *= WhSteerCap(d, fabsf(speed), m->whSlip);
 }
 
 /* Its state from its root pose w this update (row vectors: x right, y forward, z up): position, heading, pitch and roll,
@@ -101,6 +104,22 @@ static int WhTyre(const HfMoverWheels* t, float b[32])
     return 1;
 }
 
+/* The front tyres' slip angle in degrees from the live wheels (axle 1; else the first wheel), for WhSteerCap. */
+static void WhFrontSlip(MvUnit* m, const MvDef* def)
+{
+    uint32_t vehicle, k;
+    WhWheelFn get, set;
+    if (!WhVehicle(m, &vehicle, &get, &set)) return;
+    for (k = 0; k < WH_WHEELS_MAX; k++)
+    {
+        float b[32] = {0};
+        get(vehicle, k, b);
+        if (!(b[0] > 0.01f && b[0] < 10.0f)) break;
+        if (b[6] > 0 && b[6] < 1.5f && (((const uint8_t*)b)[0x24] == 1 || !(m->whSlip > 0))) m->whSlip = b[6] * 57.29578f;
+    }
+    if (m->whSlip > 0) ApiLog(def->mod, "mover: unit %u: steering cut keeps the front tyres' slip angle, %.1f deg", m->entity, (double)m->whSlip);
+}
+
 /* The tyre values onto every wheel where they differ; a wheel past the vehicle's count reads radius 0 and ends the walk. */
 static void WhTyres(MvUnit* m, const MvDef* def)
 {
@@ -131,6 +150,7 @@ static void WhUnitTick(MvUnit* m, const MvDef* def, float dt)
     if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) { m->status = HF_MOVER_WAITING; return; }
     if (!m->started) { m->started = 1; memcpy(m->start, w + 12, 12); ApiLog(def->mod, "mover: unit %u drives on the game's wheels", m->entity); }
     WhRead(m, w, dt);
+    if (!(m->whSlip > 0) && m->whSlipTries < 10 && (m->whSlipAge += dt) >= WH_TYRES_S) { m->whSlipAge = 0; m->whSlipTries++; WhFrontSlip(m, def); }
     MvDriver(m, def, dt);
     m->driven = fabsf(m->throttle) > 0.02f ? HF_AXLE_FRONT | HF_AXLE_REAR : 0;
     if (ApiIsAuthority(NULL, m->entity) != 1) m->status = HF_MOVER_REMOTE;

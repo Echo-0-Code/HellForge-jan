@@ -142,7 +142,7 @@ HellForge gives the inputs the game reads, at the game's motion update:
 | `wheelbase` | 0 | Metres between the axles. `corner_g` needs it |
 | `steer_lock` | 40 | Its physics data's steering lock (VRS), degrees |
 | `corner_g` | 0 (off) | Above the speed where a full steer asks for more sideways g, the steer is cut to `atan(corner_g × g × wheelbase / v²)` + `slip_margin` |
-| `slip_margin` | 4 | Degrees the cut lock keeps, since a tyre pushes sideways only at a slip angle |
+| `slip_margin` | The front tyres' slip angle | Degrees the cut lock keeps, since a tyre reaches its grip only at its slip angle (VRW word 16; the FRV's front 12.5) |
 | `friction` | 0 (the file's) | Every tyre's friction (VRW word 13), set live |
 | `max_friction` | 0 (the file's) | Its friction when sliding fast (VRW word 14) |
 | `slip_angle` | 0 (the file's) | VRW word 16, degrees |
