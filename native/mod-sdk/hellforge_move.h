@@ -124,11 +124,20 @@ typedef struct HfMoverDef
     uint32_t mouse_steer; /* 1: a seated driver flies it with the mouse: it turns and climbs toward where the camera looks
                            * (a plane banks, at most bank_max), A/D steer it by hand while held, and W/S move a throttle
                            * that stays where it is left. 0: the keys drive it (default) */
+    /* SDK 59 (an SDK 48 size moves with the fields above) */
+    float side_grip;      /* hover, flier or vessel: the most its skirt or hull holds sideways, in g; past it, it slides
+                           * (default 0: hover.side_drag alone, no cap) */
+    float vent_tilt;      /* HF_MOVE_HOVER: a skirted cushion. It lifts square to its hull, so it drifts down slopes, and
+                           * tilted this many degrees off the surface it vents: no lift, no righting. 0: it lifts
+                           * straight up and never vents (default) */
+    float turn_rate_top;  /* hover, flier or vessel: its turn at full steer at top speed, degrees a second; between a
+                           * stand and speed it blends from turn_rate (default turn_rate) */
 } HfMoverDef;
 
 #define HF_MOVER_DEF_SIZE_39 ((uint32_t)offsetof(HfMoverDef, stall_speed))
 #define HF_MOVER_DEF_SIZE_43 ((uint32_t)offsetof(HfMoverDef, thrust_max))
 #define HF_MOVER_DEF_SIZE_47 ((uint32_t)offsetof(HfMoverDef, mouse_steer))
+#define HF_MOVER_DEF_SIZE_48 ((uint32_t)offsetof(HfMoverDef, side_grip))
 
 /* SDK 47: fixed forward weapons a mover's driver fires (add_fixed_gun): gun pods and rocket pods locked to the nose,
  * aimed by pointing the vehicle. They fire on the host, while this machine's Helldiver sits in the driver's seat

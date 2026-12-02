@@ -8,7 +8,8 @@ sounds. SDK 43 adds helicopters, planes, boats, submarines and rail vehicles. Yo
 gives it a throttle and a steer: your code with `mover_input`, the custom AI with `ai_drive`, or the player in its
 driver's seat, in any mode whose unit has one. The types are in `hellforge_move.h`, which `hellforge_mod.h` includes.
 
-SDK 47 adds a helicopter's `thrust_max`, fixed weapons its driver fires, and damage zones.
+SDK 47 adds a helicopter's `thrust_max`, fixed weapons its driver fires, and damage zones. SDK 59 adds skirted
+hovers: a grip cap, venting and a slower turn at speed.
 
 ## Contents
 
@@ -72,6 +73,7 @@ api->add_mover(mod, &walker);
 | `dive_depth` | 3 m | [Boats and submarines](#boats-and-submarines) |
 | `rail` | 0: the nearest | [Rail vehicles](#rail-vehicles) |
 | `mouse_steer` | 0: the keys | [Mouse steering](#mouse-steering) |
+| `side_grip`, `vent_tilt`, `turn_rate_top` | none, 0, `turn_rate` | [Hover vehicles](#hover-vehicles) (SDK 59) |
 
 ## Water
 
@@ -145,6 +147,17 @@ replicates and seats players as before. HellForge pushes its chassis on the mach
 | `side_drag` | 0.5 /s | How fast a sideways slide dies |
 
 A hover's `strafe_speed` defaults to 5 m/s, and its `drive` function, if any, gives forward and sideways pushes and a turn.
+
+SDK 59 makes a hovercraft's skirt real:
+
+| Field | Default | What it does |
+|---|---|---|
+| `side_grip` | 0: no cap | The most sideways push its skirt and rudders give, in g. Past it, it slides. Fliers and vessels take it too |
+| `vent_tilt` | 0: off | A skirted cushion. It lifts square to its hull, so it drifts down slopes its thrust or `brake` can't hold. Tilted this many degrees off the up it rights toward, it vents: no lift, no righting |
+| `turn_rate_top` | `turn_rate` | Its turn at full steer at top speed, in °/s. It blends from `turn_rate` at a stand |
+
+With `vent_tilt`, set `tilt_limit` too, so it lies along the ground. Its brake holds it on a slope while it stands
+with no throttle, up to `brake` of the slope's pull.
 
 Make the physics data match:
 

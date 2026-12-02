@@ -12,6 +12,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Skirted hovercraft (SDK 59).** `HfMoverDef.side_grip` caps a hover's sideways grip so it slides, `vent_tilt`
+  lifts it square to its hull and vents the cushion past that tilt, and `turn_rate_top` slows its turn at speed
+  ([movers](docs/modding/movers.md#hover-vehicles)). A hover with no reverse no longer creeps on at 0.3 m/s while
+  braking.
 - **Item picks, and find_entities by type and faction (SDK 58).**
   - `item_pick` and `set_item_pick` pick for any item. A pack's or emplacement's card takes a paint, and an item the
     game keeps no picks for gets a local entry ([patterns](docs/modding/patterns.md#picks-on-any-item)).

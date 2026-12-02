@@ -82,6 +82,8 @@ typedef struct MvUnit
     /* a flier aloft: the yaw impulse per kg HvAttitude gave last update, the spin read then, and its yaw inertia per kg
      * measured from the two (movers_fly.c; 0 not yet) */
     float yawPush, yawSeen, yawInertia;
+    /* SDK 59 (movers_hover.c): a skirted hover vents past vent_tilt; holding, its brake held it still this update */
+    uint32_t vented, holding;
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -872,6 +874,7 @@ static void MvDefaults(HfMoverDef* d)
     MvOr(&d->stall_speed, 0.45f * d->speed);
     MvOr(&d->bank_max, 40.0f);
     MvOr(&d->dive_depth, 3.0f);
+    MvOr(&d->turn_rate_top, d->turn_rate);
     MvOr(&d->thrust_max, 1.3f); /* a utility helicopter's, its engine's limit */ /* periscope depth: the game draws nothing under water */
     if (MvFlier(d->mode)) MvFlierDefaults(&d->hover, d->mode == HF_MOVE_PLANE);
     if (MvVessel(d->mode)) MvVesselDefaults(&d->hover, d->mode == HF_MOVE_SUB);
@@ -906,6 +909,8 @@ static const char* MvRefusal(const HfMoverDef* in, HfMoverDef* d)
     if (!MvSpeedsIn(d)) return "speed 0.1 .. 40 (a flier 120), a plane's stall_speed 1 .. speed, bank_max 5 .. 80, dive_depth 0.5 .. 30";
     if (!AiIn(d->thrust_max, 1.05f, 3)) return "thrust_max 1.05 .. 3";
     if (d->mouse_steer > 1) return "mouse_steer 0 or 1";
+    if (!AiIn(d->side_grip, 0, 3) || !AiIn(d->vent_tilt, 0, 90) || !AiIn(d->turn_rate_top, 1, 1440))
+        return "side_grip 0 .. 3, vent_tilt 0 .. 90, turn_rate_top 1 .. 1440";
     if (!AiIn(d->reverse_speed, 0, 40) || !AiIn(d->acceleration, 0.1f, 200) || !AiIn(d->brake, 0.1f, 200) ||
         !AiIn(d->turn_rate, 1, 1440) || !AiIn(d->turn_radius, 0, 100) || !AiIn(d->step_up, 0, 10) || !AiIn(d->step_down, 0, 50) ||
         !AiIn(d->reach, 0, 20) || !AiIn(d->start_delay, 0, 120))
@@ -926,7 +931,8 @@ static void MvChanges(const HfMoverDef* was, const HfMoverDef* now, char* out, s
         {"grip", offsetof(HfMoverDef, grip)}, {"max_slope", offsetof(HfMoverDef, max_slope)}, {"tilt_limit", offsetof(HfMoverDef, tilt_limit)},
         {"boost_speed", offsetof(HfMoverDef, boost_speed)}, {"strafe_speed", offsetof(HfMoverDef, strafe_speed)},
         {"stall_speed", offsetof(HfMoverDef, stall_speed)}, {"bank_max", offsetof(HfMoverDef, bank_max)},
-        {"thrust_max", offsetof(HfMoverDef, thrust_max)}, {"hover.height", offsetof(HfMoverDef, hover.height)},
+        {"thrust_max", offsetof(HfMoverDef, thrust_max)}, {"side_grip", offsetof(HfMoverDef, side_grip)},
+        {"vent_tilt", offsetof(HfMoverDef, vent_tilt)}, {"turn_rate_top", offsetof(HfMoverDef, turn_rate_top)}, {"hover.height", offsetof(HfMoverDef, hover.height)},
         {"hover.height_min", offsetof(HfMoverDef, hover.height_min)}, {"hover.height_max", offsetof(HfMoverDef, hover.height_max)},
         {"hover.climb_rate", offsetof(HfMoverDef, hover.climb_rate)}, {"hover.mass", offsetof(HfMoverDef, hover.mass)},
         {"hover.stiffness", offsetof(HfMoverDef, hover.stiffness)}, {"hover.damping", offsetof(HfMoverDef, hover.damping)}};
