@@ -251,8 +251,15 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
     if (in == NULL || in->size < HF_MOVER_DEF_SIZE_62 || in->entity == 0)
         return "no HfMoverDef, its size (SDK 62 replaced the layout: build against SDK 62's header) or its entity";
     const uint32_t mode = in->mode;
+    if (mode == HF_MOVE_GAME) /* SDK 64: the game moves it; only its kit is HellForge's */
+    {
+        memset(d, 0, sizeof *d);
+        d->mode = mode;
+        d->entity = in->entity;
+        return NULL;
+    }
     if (mode > HF_MOVE_WHEELS || (mode >= 4 && mode <= 6) || mode == 10 || mode == 11 || in->ground.water > HF_WATER_SINK || in->ground.drivetrain > HF_AXLE_BOTH)
-        return "mode WALK, DRIVE, TRACKS, HOVER, HELI, PLANE, BOAT or WHEELS (SDK 62: drivetrains are ground.drivetrain; submarines and rails are gone), "
+        return "mode WALK, DRIVE, TRACKS, HOVER, HELI, PLANE, BOAT, WHEELS or GAME (SDK 62: drivetrains are ground.drivetrain; submarines and rails are gone), "
                "ground.water WADE, DRY, FLOAT or SINK, ground.drivetrain HF_AXLE_ bits";
     MvFromDef(in, d);
     MvDefaults(d);

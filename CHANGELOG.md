@@ -26,6 +26,8 @@ On `dev`, since 0.5.0-beta.
   `stops` lists sounds its event ends first. WeaponHeat names the wind-up sounds (`charge_start_audio_event`,
   `charge_complete_audio_event`, `charge_release_audio_event`, `charge_drained_audio_event`, `audio_node`), traced in
   the game's heat step, so a weapon with a longer charge can have a charge sound that lasts.
+- **A gun for one seat (SDK 64).** `HF_MOVE_GAME` puts fixed guns on a vehicle the game drives, and
+  `HfFixedGunDef.game_seat` gives one game seat its own camera-aimed gun ([movers](docs/modding/movers.md#a-gun-for-one-game-seat-on-a-vanilla-vehicle-sdk-64)).
 - **Two guns, two mouse buttons (SDK 63).** `HfTurretDef.trigger` puts a turret on a host's gunner left or right
   mouse button, so one seat fires two guns as the TD-110 Maelstrom does ([turrets](docs/modding/turrets.md#two-guns-two-buttons)).
 - **Every vehicle value in one compact `HfMoverDef` (SDK 62).** `add_mover`'s definition is now shared blocks
