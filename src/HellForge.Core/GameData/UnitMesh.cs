@@ -20,6 +20,10 @@ public static class UnitMesh
         IReadOnlyList<string?>? Joints = null);
 
     const int RenderMesh = 0x9, ShadowMesh = 0xA;
+    // A mesh's kind without its flag bits: the tanks' render meshes are 0x89 and 0x189 (flags 0x80, 0x100 over a render
+    // mesh 9; the FRVs' are plain 9). Their vertices are written in their stream's own layout like any other, so the flags
+    // stay as they are. Other high bits are not known, so such a mesh is left alone.
+    static uint Kind(uint type) => (type & ~0x1FFu) == 0 ? type & 0x7F : type;
 
     sealed record Item(uint Type, uint Format, uint Layer);
     sealed record Stream(int At, IReadOnlyList<Item> Items, uint Vertices, uint Stride, uint Indices, uint IndexType, uint VbOffset, uint VbSize, uint IbOffset, uint IbSize);
@@ -104,7 +108,7 @@ public static class UnitMesh
     static Dictionary<int, Parted> Parts(byte[] m, List<UnitMeshRecord> meshes, HashSet<int> replaced, Geometry geometry)
     {
         var skeleton = Skeleton(m);
-        var first = replaced.Where(i => meshes[i].Type == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
+        var first = replaced.Where(i => Kind(meshes[i].Type) == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
         var mainJoint = MainJoint(m, meshes[first]);
         var byName = new Dictionary<string, int>();
         foreach (var name in geometry.Mesh.Joints!.OfType<string>().Distinct())
@@ -192,7 +196,7 @@ public static class UnitMesh
     // The render and shadow meshes that get the mod's geometry, each culled by its own joint, which is not rotated or scaled.
     static HashSet<int> Replaced(List<UnitMeshRecord> meshes, List<(double[] T, bool Plain)> joints)
     {
-        var replace = Enumerable.Range(0, meshes.Count).Where(i => meshes[i].Type is RenderMesh or ShadowMesh && meshes[i].Stream >= 0).ToHashSet();
+        var replace = Enumerable.Range(0, meshes.Count).Where(i => Kind(meshes[i].Type) is RenderMesh or ShadowMesh && meshes[i].Stream >= 0).ToHashSet();
         if (replace.Count == 0) throw new InvalidDataException("the model has no render meshes.");
         foreach (var i in replace)
         {
@@ -206,7 +210,7 @@ public static class UnitMesh
     // where the first render mesh puts it.
     static Dictionary<int, Bind> Binds(byte[] m, List<UnitMeshRecord> meshes, List<(double[] T, bool Plain)> joints, HashSet<int> replaced, bool unitSpace)
     {
-        var first = replaced.Where(i => meshes[i].Type == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
+        var first = replaced.Where(i => Kind(meshes[i].Type) == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
         var main = MainJoint(m, meshes[first]);
         var place = replaced.ToDictionary(i => i, i => Placement(m, meshes[i], joints, main));
         double[] target = unitSpace ? [0, 0, 0] : place[first].T;
@@ -473,7 +477,7 @@ public static class UnitMesh
             for (var q = 0; q < count; q++)
             {
                 var index = (int)U32(m, entry + 12 + 4 * q);
-                if (index >= meshes.Count || meshes[index].Type != RenderMesh) continue;
+                if (index >= meshes.Count || Kind(meshes[index].Type) != RenderMesh) continue;
                 var me = meshes[index];
                 var t = placement(index);
                 for (var k = 0; k < 3; k++)
@@ -506,6 +510,9 @@ public static class UnitMesh
                 case (5, 4): at[..4].Fill(255); break;
                 case (7, 0): BitConverter.TryWriteBytes(at, 1.0f); break;
                 case (7, 35): BitConverter.TryWriteBytes(at, (Half)1.0); break; // weights 1, 0, 0, 0 (the rest stay 0)
+                // weights as R10G10B10A2 UNORM (the tanks'): the first three weights in 10 bits each, A always 3. Every
+                // vertex of the TD-110's 223,312 sums its three to 1,021 .. 1,023, so rigid on one bone is 1023, 0, 0, 3.
+                case (7, 29): BitConverter.TryWriteBytes(at, 0xC00003FFu); break;
                 case (6, 28) when bone <= 255: at[0] = (byte)bone; break; // the bone index group 0's remap gives the joint
                 case (6, 28): throw new InvalidDataException("a part's joint is past bone 255 of a mesh whose bone indices are bytes.");
                 case (6, 24): BitConverter.TryWriteBytes(at, (uint)bone); break;
