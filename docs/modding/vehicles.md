@@ -151,6 +151,16 @@ wheel hung from `boss` spins but no longer steers or rides the suspension. The u
 resource (the unit's +0x08 names it); the FRV's include every suspension joint and `steering_wheel`, but not `boss`,
 the `*_rotation` joints, the seats or the interact points.
 
+A bone that pivots, such as a tank gun's `elevation`, takes `"clips": true` instead. HellForge then gives the copy the
+base's animations under its own name, with that joint's positions in every clip moved with it:
+
+```json
+"joints": { "elevation": { "at": [0, 5.6, 1.4], "clips": true } }
+```
+
+The joint must be one of the base's bones, and it must stay within 10 m of its parent. A copy with an `animations`
+file of its own builds its clips from the moved joints anyway.
+
 A seat is two joints: where the player sits (`attach_driver` and its passengers) and where they get in (the interact
 zone's joint, `interact_driver` and its passengers). The M-102's are:
 

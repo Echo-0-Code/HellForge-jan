@@ -121,10 +121,12 @@ public static class UnitMesh
         var wanted = geometry.Mesh.Joints!.Select(name => name == null ? mainJoint : byName[name]).ToArray();
         if (wanted.Any(j => j < 0)) throw new InvalidDataException("the model's first render mesh has no main bone for the parts without a joint.");
         var parts = new Dictionary<int, Parted>();
+        var claimed = new HashSet<int>();
         foreach (var i in replaced)
         {
             if (SkeletonMap(m, meshes[i]) is not { } map) throw new InvalidDataException("a mesh of the model has no skeleton map, so parts cannot ride their joints.");
             var remaps = GroupRemaps(m, meshes[i]);
+            Claim(m, map, remaps[0], skeleton, wanted.Distinct().ToHashSet(), claimed.Add(meshes[i].SkeletonMap));
             var placed = new Dictionary<int, (int Group, int Bone, System.Numerics.Matrix4x4 Inverse)>();
             // A part's group and bone in this mesh: the first group whose bones reach its joint (the FRV's tyres are a group
             // of their own, drawn with their own material), else the nearest joint above it any group reaches.
@@ -163,6 +165,24 @@ public static class UnitMesh
             parts[i] = new(groups, bones, positions, normals, tangents, lo, hi, radius);
         }
         return parts;
+    }
+
+    // A tank's gun meshes bind only the elevation and barrels, so a turret part on traverse would pitch with the gun. A
+    // map slot no part wants is pointed at a wanted joint it lacks, bound at rest as the game's own slots are (inverse world).
+    static void Claim(byte[] m, (int Joints, int Matrices, int Count, int[] Remap) map, int[] slots, List<Joint> skeleton, HashSet<int> wanted, bool first)
+    {
+        if (!first) return; // meshes can share a map
+        var joint = (int e) => (int)U32(m, map.Joints + 4 * e);
+        var missing = new Queue<int>(wanted.Where(w => !slots.Any(e => joint(e) == w)).OrderBy(w => w));
+        foreach (var e in slots.Where(e => !wanted.Contains(joint(e))).ToList())
+        {
+            if (missing.Count == 0) return;
+            var w = missing.Dequeue();
+            if (!System.Numerics.Matrix4x4.Invert(skeleton[w].World, out var bind)) throw new InvalidDataException("a joint of the model has a rest pose that cannot be undone.");
+            BitConverter.TryWriteBytes(m.AsSpan(map.Joints + 4 * e), (uint)w);
+            float[] f = [bind.M11, bind.M12, bind.M13, bind.M14, bind.M21, bind.M22, bind.M23, bind.M24, bind.M31, bind.M32, bind.M33, bind.M34, bind.M41, bind.M42, bind.M43, bind.M44];
+            for (var k = 0; k < 16; k++) BitConverter.TryWriteBytes(m.AsSpan(map.Matrices + 64 * e + 4 * k), f[k]);
+        }
     }
 
     // A mesh's bone remap list for each of its groups (a group past the map's lists uses the first, as the game does).
