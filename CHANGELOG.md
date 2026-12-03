@@ -14,6 +14,9 @@ On `dev`, since 0.5.0-beta.
 
 - **A big vehicle's driver camera (SDK 64).** `HfMoverDef.camera` moves the driver's camera further back and up, so
   the driver of a craft bigger than the FRV no longer looks out from inside its hull ([movers](docs/modding/movers.md#the-drivers-camera-sdk-64)).
+- **Turn a unit's animation off (SDK 64).** `UnitDisableAnimationStateMachine` and `UnitEnableAnimationStateMachine`
+  by name: with a vehicle copy's state machine off, its clips no longer set a posed bone back on some frames
+  ([sdk reference](docs/sdk-reference.md#unitdisableanimationstatemachine)).
 - **Mouse-steered craft aim at the crosshair's point.** They steer the nose at the first thing under the crosshair,
   not along the camera's direction a few metres off. A plane allows for its wing's angle of attack and the point's
   drift, so its fixed guns land on the point instead of trailing or riding over it ([movers](docs/modding/movers.md#mouse-steering)).
