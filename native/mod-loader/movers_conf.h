@@ -42,6 +42,8 @@ typedef struct MvConf
     float spool_time;     /* heli */
     float keel;           /* boat */
     float takeoff_run, landing_run; /* plane: only for the defaults above */
+    /* SDK 63: tracks (HfMoverTracks) */
+    float tread, contact, side_mu, power, crr;
 } MvConf;
 
 #endif
