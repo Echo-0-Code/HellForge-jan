@@ -570,6 +570,8 @@ static const SdkFunction kSdkFunctions[] = {
     {"UnitAlive", "helldivers2.exe", 0x1FEEB0u, "48 83 EC 28 E8 07 EA E9 FF 48 85 C0 0F 95 C0 48 83 C4 28 C3", 1},
     {"UnitHasAnimationBlender", "helldivers2.exe", 0x2016E0u, "48 83 EC 28 E8 D7 C1 E9 FF 48 8B C8 48 8B 10 FF 92 A8 01 00 00 33 C9 48 85 C0 0F 95 C1 8B C1 48", 1},
     {"UnitHasAnimationStateMachine", "helldivers2.exe", 0x2016B0u, "48 83 EC 28 E8 07 C2 E9 FF 48 8B C8 48 8B 10 FF 92 B0 01 00 00 33 C9 48 85 C0 0F 95 C1 8B C1 48", 1},
+    {"UnitDisableAnimationStateMachine", "helldivers2.exe", 0x201500u, "40 53 48 83 EC 20 8B D9 E8 B3 C3 E9 FF 4C 8B 40 18 B8 01 00 00 00 F0 41 0F C1 80 38 00 17 00 8B", 1},
+    {"UnitEnableAnimationStateMachine", "helldivers2.exe", 0x201540u, "48 83 EC 28 E8 77 C3 E9 FF 48 8B C8 48 8B 10 48 83 C4 28 48 FF A2 C8 01 00 00 CC CC CC CC CC CC", 1},
     {"UnitAnimationRootMode", "helldivers2.exe", 0x202DA0u, "40 53 48 83 EC 20 E8 15 AB E9 FF 48 8B C8 48 8B D8 48 8B 10 FF 92 A8 01 00 00 48 8B 13 48 8B CB", 1},
     {"UnitAnimationBoneMode", "helldivers2.exe", 0x202DE0u, "40 53 48 83 EC 20 E8 D5 AA E9 FF 48 8B C8 48 8B D8 48 8B 10 FF 92 A8 01 00 00 48 8B 13 48 8B CB", 1},
     {"TriggerAnimationEvent", "game.dll", 0x808810u, "48 89 5C 24 18 56 57 41 57 48 83 EC 20 3B 15 ?? ?? ?? ?? 45 0F B6 F9 41 8B F8 8B DA 48 8B F1 0F 84 28 01 00 00", 1},
