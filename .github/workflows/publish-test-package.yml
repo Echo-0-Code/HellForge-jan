@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47197615462"
-          TAG: "test-d50e7d5"
-          TARGET: "d50e7d5a9e827c27897513a3dd1d4df3a8fb2a37"
-          TITLE: "Test build d50e7d5, SDK 65 combined: seat gun, flier aim and camera, charge sounds (run 47197615462)"
+          RUN_ID: "47218266931"
+          TAG: "test-a14ec45"
+          TARGET: "a14ec451d242477ba24faac53cc5f3542d601a0d"
+          TITLE: "Test build a14ec45, Combined: helicopters fly by their nose (SDK 64) on d50e7d5 (run 47218266931)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
