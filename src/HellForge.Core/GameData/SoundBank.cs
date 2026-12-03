@@ -5,7 +5,8 @@ using System.Text;
 namespace HellForge.Core.GameData;
 
 // A Wwise sound bank of a mod's own (a data spec's "sounds"; docs/modding/data.md "Sounds of your own"): one event per
-// WAV file, each a Play action on a sound with the WAV as 16-bit PCM, all sounds under one actor-mixer copied from a
+// WAV file, each a Play action on a sound with the WAV as 16-bit PCM (plus Stop actions on the sounds it names in
+// Stops), and a second event "<event>_stop" that stops the sound on the game object it was posted on. All sounds sit under one actor-mixer copied from a
 // root mixer of a game bank (its bus, positioning, attenuation and game-parameter curves). The game's Wwise is bank
 // version 154 and XORs the header's first words with a fixed key; the plugin registers the PCM codec itself.
 public static class SoundBank
@@ -19,7 +20,11 @@ public static class SoundBank
     const byte MakeUpGain = 0x05, AttenuationId = 0x4B;
     const byte SoundType = 2, ActionType = 3, EventType = 4, MixerType = 7, AttenuationType = 14;
 
-    public sealed record Sound(string Event, byte[] Wav, double Gain);
+    // Stops: other sounds of the bank that this sound's event stops before it plays (a charge's release ends the charge).
+    public sealed record Sound(string Event, byte[] Wav, double Gain, IReadOnlyList<string>? Stops = null);
+
+    // The event that stops a sound: its name plus this. hf_wwise_id("yourname_charge_stop") stops "yourname_charge".
+    public const string StopSuffix = "_stop";
 
     // Wwise's short id: FNV-1 (32-bit) of the lower-case name. Event ids are this of the event's name.
     public static uint Id(string name)
@@ -39,6 +44,10 @@ public static class SoundBank
         if (sounds.Count == 0) throw new InvalidDataException("a sound bank needs a sound.");
         var names = sounds.Select(s => s.Event.ToLowerInvariant()).ToList();
         if (names.Distinct().Count() != names.Count) throw new InvalidDataException("each sound's event name is unique.");
+        foreach (var s in sounds)
+            foreach (var stop in s.Stops ?? [])
+                if (!names.Contains(stop.ToLowerInvariant()) || stop.Equals(s.Event, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"{s.Event} stops {stop}, which is not another sound of this bank.");
         var bankId = BankId(path);
         var mixerId = Id(path + "/mixer");
         var objects = MixerObjects(mixerBank, mixer, mixerId, sounds.Select(s => Id(s.Event + "/sound")).ToList());
@@ -51,7 +60,14 @@ public static class SoundBank
             objects.Insert(objects.Count - 1, (SoundType, Id(s.Event + "/sound"), SoundObject(source, wem, mixerId, s.Gain)));
         }
         foreach (var s in sounds) objects.Add((ActionType, Id(s.Event + "/play"), PlayAction(Id(s.Event + "/sound"), bankId)));
-        foreach (var s in sounds) objects.Add((EventType, Id(s.Event), [1, .. U32(Id(s.Event + "/play"))]));
+        foreach (var s in sounds) objects.Add((ActionType, Id(s.Event + "/stop"), StopAction(Id(s.Event + "/sound"))));
+        foreach (var s in sounds)
+        {
+            // the named sounds' stops first, then the play: Wwise runs an event's actions in order
+            var actions = (s.Stops ?? []).Select(n => Id(n + "/stop")).Append(Id(s.Event + "/play")).ToList();
+            objects.Add((EventType, Id(s.Event), [(byte)actions.Count, .. actions.SelectMany(U32)]));
+        }
+        foreach (var s in sounds) objects.Add((EventType, Id(s.Event + StopSuffix), [1, .. U32(Id(s.Event + "/stop"))]));
         var ids = objects.Select(o => o.Id).ToList();
         if (ids.Distinct().Count() != ids.Count) throw new InvalidDataException("two of the bank's objects have the same id; rename an event.");
         return (Container(path, bankId, media, objects), Dependency(path));
@@ -110,6 +126,12 @@ public static class SoundBank
 
     static byte[] PlayAction(uint target, uint bank) =>
         [0x03, 0x04, .. U32(target), 0, 0, 0, 0x04, .. U32(bank), .. U32(0)];
+
+    // Stop_E_O (0x0103): stops the target's instances on the game object the event is posted on, not every gun's.
+    // Not a bus, no props or ranged props; fade curve linear (4); stop bits 6 (apply to state transitions and dynamic
+    // sequences, Wwise's default); no exceptions (count 0).
+    static byte[] StopAction(uint target) =>
+        [0x03, 0x01, .. U32(target), 0, 0, 0, 0x04, 0x06, 0];
 
     // The media cache key: one per media content (the game's banks share it only between identical media), never 0.
     static uint CacheId(byte[] wem) => BinaryPrimitives.ReadUInt32LittleEndian(SHA256.HashData(wem)) | 1;

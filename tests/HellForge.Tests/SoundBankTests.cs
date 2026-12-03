@@ -21,7 +21,7 @@ static class SoundBankTests
             check(Encoding.ASCII.GetString(bank, 16, 4) == "BKHD" && (U32(bank, 0x18) ^ 0x9211BCAC) == 154 && (U32(bank, 0x1C) ^ 0xA3107038) == SoundBank.Id("test/mod/rifle_sounds") &&
                 (U32(bank, 0x20) ^ 0xC9CF6298) == SoundBank.Id("SFX"), "The header is not version 154 with the bank's id under the plugin's key.");
             var objects = SoundBank.Objects(bank);
-            check(objects.Select(o => o.Type).SequenceEqual(new byte[] { 14, 2, 2, 7, 3, 3, 4, 4 }), "Not attenuation, sounds, mixer, actions, events: " + string.Join(",", objects.Select(o => o.Type)));
+            check(objects.Select(o => o.Type).SequenceEqual(new byte[] { 14, 2, 2, 7, 3, 3, 3, 3, 4, 4, 4, 4 }), "Not attenuation, sounds, mixer, actions, events: " + string.Join(",", objects.Select(o => o.Type)));
             var mixer = objects.Single(o => o.Type == 7);
             var sounds = objects.Where(o => o.Type == 2).ToList();
             check(objects[0].Id == Attenuation && mixer.Id == SoundBank.Id("test/mod/rifle_sounds/mixer") && U32(mixer.Data, 4) == Bus && U32(mixer.Data, 8) == 0,
@@ -31,8 +31,18 @@ static class SoundBankTests
                 BinaryPrimitives.ReadUInt32LittleEndian(children[4..]) == sounds[0].Id, "The sounds are not PCM children of the mixer.");
             check(sounds[0].Data[31] == 1 && sounds[0].Data[32] == 0x05 && BitConverter.ToSingle(sounds[0].Data, 33) == -3f && sounds[1].Data[31] == 0, "The gain is not make-up gain.");
             var events = objects.Where(o => o.Type == 4).Select(o => o.Id).ToList();
-            check(events.SequenceEqual(new[] { SoundBank.Id("test_rifle_fire"), SoundBank.Id("TEST_RIFLE_CLICK") }), "Event ids are not their names' short ids.");
-            check(objects.Where(o => o.Type == 3).All(a => a.Data[0] == 3 && a.Data[1] == 4 && U32(a.Data, 10) == SoundBank.Id("test/mod/rifle_sounds")), "An action is not a Play in this bank.");
+            check(events.SequenceEqual(new[] { SoundBank.Id("test_rifle_fire"), SoundBank.Id("TEST_RIFLE_CLICK"), SoundBank.Id("test_rifle_fire_stop"), SoundBank.Id("test_rifle_click_stop") }),
+                "Event ids are not their names' short ids, each with a stop event.");
+            var actions = objects.Where(o => o.Type == 3).ToList();
+            check(actions.Take(2).All(a => a.Data[0] == 3 && a.Data[1] == 4 && U32(a.Data, 10) == SoundBank.Id("test/mod/rifle_sounds")), "An action is not a Play in this bank.");
+            check(actions.Skip(2).Select(a => (a.Data[0], a.Data[1], U32(a.Data, 2), a.Data.Length)).SequenceEqual(new[] { ((byte)3, (byte)1, sounds[0].Id, 12), ((byte)3, (byte)1, sounds[1].Id, 12) }),
+                "The stop actions are not Stop_E_O on each sound.");
+            var stopEvent = objects.Single(o => o.Id == SoundBank.Id("test_rifle_fire_stop"));
+            check(stopEvent.Data.Length == 5 && stopEvent.Data[0] == 1 && U32(stopEvent.Data, 1) == actions[2].Id, "The stop event does not run the sound's stop action.");
+
+            var (chained, _) = SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), 0), new("b", Wav(1, 48000, 16), 0, ["a"])], GameBank(), Root);
+            var release = SoundBank.Objects(chained).Single(o => o.Id == SoundBank.Id("b"));
+            check(release.Data[0] == 2 && U32(release.Data, 1) == SoundBank.Id("a/stop") && U32(release.Data, 5) == SoundBank.Id("b/play"), "A sound's stops do not run before its play.");
             check(Encoding.ASCII.GetString(dep, 8, dep.Length - 9) == "test/mod/rifle_sounds" && U32(dep, 4) == dep.Length - 8 && dep[^1] == 0, "The dependency does not name the bank.");
             var data = Chunk(bank, "DATA");
             check(Encoding.ASCII.GetString(data, 0, 4) == "RIFF" && BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(20)) == 0xFFFE &&
@@ -43,6 +53,9 @@ static class SoundBankTests
             reject(() => SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 8), 0)], GameBank(), Root));
             reject(() => SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), 0), new("A", Wav(1, 48000, 16), 0)], GameBank(), Root));
             reject(() => SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), 0)], GameBank(attenuation: false), Root));
+            reject(() => SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), 0, ["c"])], GameBank(), Root));
+            reject(() => SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), 0, ["a"])], GameBank(), Root));
+            reject(() => SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), 0), new("a_stop", Wav(1, 48000, 16), 0)], GameBank(), Root));
         });
 
         test("A data spec's sounds build a bank and its dependency from the mod's WAVs, with a game bank's mixer", () =>
@@ -67,6 +80,7 @@ static class SoundBankTests
                 ("""{"sounds":[{"event":"a","wav":"sounds/none.wav"}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "is missing"),
                 ("""{"sounds":[{"event":"a","wav":"sounds/fire.wav","gain":40}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "gain"),
                 ("""{"sounds":[],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "no sounds"),
+                ("""{"sounds":[{"event":"a","wav":"sounds/fire.wav","stops":[3]}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "stops lists"),
                 ("""{"sounds":[{"event":"a","wav":"sounds/fire.wav"}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"root"}""", "mixer is") })
             {
                 try { Spec(bad); throw new Exception("Accepted: " + bad); }
@@ -78,7 +92,7 @@ static class SoundBankTests
             ModDataBuilder.Build(spec, mod, reader, output);
             var built = ResourceArchive.Read(File.ReadAllBytes(Path.Combine(output, "1111111111111111.patch_0")), [], []);
             var name = EngineHash.Murmur64A("test/mod/rifle_sounds"u8);
-            check(built.TryGetValue(new(ResourceTypes.WwiseBank, name), out var bank) && SoundBank.Objects(bank.Main).Count(o => o.Type == 4) == 1 &&
+            check(built.TryGetValue(new(ResourceTypes.WwiseBank, name), out var bank) && SoundBank.Objects(bank.Main).Count(o => o.Type == 4) == 2 &&
                 built.ContainsKey(new(ResourceTypes.WwiseDependency, name)), "The patch lacks the bank or its dependency.");
         });
     }

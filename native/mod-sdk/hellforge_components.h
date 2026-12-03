@@ -2588,7 +2588,13 @@ typedef struct HfWeaponHeat
     float charge_gain_per_second;                /* +0x98 Wind-up: charge gained per second (charge_per_second) (unverified) [respawn?] */
     float charge_loss_per_second;                /* +0x9C Wind-up: charge lost per second (charge_per_second) (unverified) [respawn?] */
     uint8_t reset_charge_after_shot;             /* +0xA0 Wind-up: charge resets after each shot (unverified) [respawn?] */
-    uint8_t _unknown_A1[431];
+    uint8_t _unknown_A1[323];
+    uint32_t charge_start_audio_event;           /* +0x1E4 posted when the trigger is pressed and the charge starts (wind-up weapons) [respawn?] */
+    uint32_t charge_complete_audio_event;        /* +0x1E8 posted the frame the charge reaches firing_charge [respawn?] */
+    uint32_t charge_release_audio_event;         /* +0x1EC posted when the trigger is let go while charging (cancel) [respawn?] */
+    uint32_t charge_drained_audio_event;         /* +0x1F0 posted when a released charge has run down to 0 [respawn?] */
+    uint32_t audio_node;                         /* +0x1F4 the node the heat and charge sounds play from (hash); also the generic_rtpc/temperature game object [respawn?] */
+    uint8_t _unknown_1F8[88];
 } HfWeaponHeat;
 HF_ASSERT_SIZE(HfWeaponHeat, 592);
 HF_ASSERT_OFFSET(HfWeaponHeat, level_1_threshold, 0);
@@ -2647,6 +2653,16 @@ HF_ASSERT_OFFSET(HfWeaponHeat, charge_loss_per_second, 156);
 #define HF_TYPE_WeaponHeat_charge_loss_per_second HF_TYPE_F32
 HF_ASSERT_OFFSET(HfWeaponHeat, reset_charge_after_shot, 160);
 #define HF_TYPE_WeaponHeat_reset_charge_after_shot HF_TYPE_U8
+HF_ASSERT_OFFSET(HfWeaponHeat, charge_start_audio_event, 484);
+#define HF_TYPE_WeaponHeat_charge_start_audio_event HF_TYPE_U32
+HF_ASSERT_OFFSET(HfWeaponHeat, charge_complete_audio_event, 488);
+#define HF_TYPE_WeaponHeat_charge_complete_audio_event HF_TYPE_U32
+HF_ASSERT_OFFSET(HfWeaponHeat, charge_release_audio_event, 492);
+#define HF_TYPE_WeaponHeat_charge_release_audio_event HF_TYPE_U32
+HF_ASSERT_OFFSET(HfWeaponHeat, charge_drained_audio_event, 496);
+#define HF_TYPE_WeaponHeat_charge_drained_audio_event HF_TYPE_U32
+HF_ASSERT_OFFSET(HfWeaponHeat, audio_node, 500);
+#define HF_TYPE_WeaponHeat_audio_node HF_TYPE_U32
 
 /* EagleComponentData (component 320, 152-byte records): (from the stats schema) */
 #define HfEagle_INFO "EagleComponentData", 25480438u

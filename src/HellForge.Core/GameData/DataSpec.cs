@@ -89,7 +89,7 @@ public sealed record ModelResource(string Where, string Name, string File, IRead
     ulong? Physics, ulong? AnimationsFrom, ulong? Ragdoll = null, double CullMargin = 0) : DataResource(Where);
 // A sound bank of the mod's own: its events from WAVs in the mod folder, under a copy of a game bank's root mixer.
 public sealed record SoundsResource(string Where, string Name, IReadOnlyList<SoundFile> Sounds, ulong MixerBank, uint Mixer) : DataResource(Where);
-public sealed record SoundFile(string Event, string Wav, double Gain);
+public sealed record SoundFile(string Event, string Wav, double Gain, IReadOnlyList<string>? Stops = null);
 public sealed record Replacement(ulong From, ulong To, IReadOnlyList<int>? At);
 // Colour curve keys recoloured by a preset or towards a colour; Keys, if given, is how many keys must change. Any: every
 // key at least 2 bright (a green gas, a white smoke), not only the warm ones.
@@ -342,7 +342,7 @@ public static partial class DataSpecs
 
     static SoundFile ReadSound(JsonElement s, string at, string? folder, ISet<string> inputs)
     {
-        Fields(s, at, "event", "wav", "gain");
+        Fields(s, at, "event", "wav", "gain", "stops");
         var name = Text(s, "event", at);
         if (!EventName().IsMatch(name)) throw new InvalidDataException($"{at}: event is a name of letters, digits and _ (up to 100), prefixed with yours.");
         var wav = Text(s, "wav", at).Replace('\\', '/');
@@ -351,7 +351,9 @@ public static partial class DataSpecs
         inputs.Add(wav);
         var gain = s.TryGetProperty("gain", out var g) && g.ValueKind == JsonValueKind.Number ? g.GetDouble() : s.TryGetProperty("gain", out _) ? double.NaN : 0;
         if (!double.IsFinite(gain) || gain is < -96 or > 24) throw new InvalidDataException($"{at}: gain is a number of dB, -96 to 24.");
-        return new SoundFile(name, wav, gain);
+        var stops = s.TryGetProperty("stops", out _) ? Items(s, "stops", at).Select(v => v.ValueKind == JsonValueKind.String && EventName().IsMatch(v.GetString()!) ? v.GetString()!
+            : throw new InvalidDataException($"{at}: stops lists event names of this bank's other sounds.")).ToList() : null;
+        return new SoundFile(name, wav, gain, stops);
     }
 
     static ModelResource ReadModel(JsonElement e, string at, string? folder, ISet<string> inputs)
