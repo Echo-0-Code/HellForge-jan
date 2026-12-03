@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Two guns, two mouse buttons (SDK 63).** `HfTurretDef.trigger` puts a turret on a host's gunner left or right
+  mouse button, so one seat fires two guns as the TD-110 Maelstrom does ([turrets](docs/modding/turrets.md#two-guns-two-buttons)).
 - **Every vehicle value in one compact `HfMoverDef` (SDK 62).** `add_mover`'s definition is now shared blocks
   (`body`, `drive`, `turn`, `ground`, `control`, `sounds`) and one block for the vehicle's type (`plane`, `heli`,
   `hover`, `boat`, or `wheels`) ([movers](docs/modding/movers.md#describe-how-it-moves)).

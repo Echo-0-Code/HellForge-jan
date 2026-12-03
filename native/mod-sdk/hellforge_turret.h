@@ -47,6 +47,12 @@ typedef struct HfTurretDef
     float fire_rate;        /* rounds (or beam pulses) a minute */
     uint32_t rounds;        /* rounds a magazine, at most 2047 */
     uint32_t face;          /* SDK 41: HF_FACE_GAME or HF_FACE_AWAY; an SDK 39 HfTurretDef ends before it */
+    /* SDK 63: with a host, which mouse button of the host's gunner seat fires it: HF_TRIGGER_FIRE (left, mount_slot 0)
+     * or HF_TRIGGER_ALT (right, mount_slot 1); 0 keeps the slot as the game has it. The game splits the buttons only
+     * while two of the host's slots are marked, so mark both (slot 0 FIRE, slot 1 ALT) and leave its other slots 0.
+     * A pilot's seat (Exosuit) fires them the other way round. The entity must be a gun the host can wield (the
+     * FRV's roof gun kind). docs/modding/turrets.md "Two guns, two buttons". An SDK 41 HfTurretDef ends before it. */
+    uint32_t trigger;
 } HfTurretDef;
 
 #endif

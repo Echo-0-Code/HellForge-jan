@@ -468,27 +468,34 @@ static float MvDrivenShare(uint32_t axles, float grade, float accel)
 
 /* The speed after dt toward `want`: acceleration speeding up, brake slowing down or turning about. With a drivetrain,
  * the tyres' grip caps both, and a grade adds gravity's pull along it. */
+/* SDK 63 tracks with power: the push is the tracks' grip or the power over the speed, whichever is less; the slope and
+ * rolling take theirs; drive.acceleration (a) caps what is left (a smooth ride for riders on the deck). */
+static float MvPowerAccel(const MvUnit* m, const MvConf* d, float v, float want, float a)
+{
+    const float c = 1.0f / sqrtf(1 + m->grade * m->grade), dir = want > v ? 1.0f : -1.0f;
+    const float push = fminf(d->grip * MV_G * c, d->power / (d->hover.mass * fmaxf(fabsf(v), 0.3f)));
+    return fminf(a, push - MV_G * (m->grade * c * dir + d->crr * c));
+}
+
+/* Wheels or tracks on the ground: every wheel brakes, only the driven ones push; uphill takes some of it, downhill adds. */
+static float MvGripAccel(const MvUnit* m, const MvDef* def, float v, float want, float a, int slowing)
+{
+    const float c = 1.0f / sqrtf(1 + m->grade * m->grade), dir = want > v ? 1.0f : -1.0f;
+    const float grip = def->def.grip * MV_G * c;
+    a = slowing ? fminf(a, grip) : fminf(a, grip * MvDrivenShare(def->axles, m->grade * dir, a * dir));
+    return a - MV_G * m->grade * c * dir;
+}
+
 static float MvSpeedToward(const MvUnit* m, const MvDef* def, float want, float top, float dt)
 {
     const MvConf* d = &def->def;
     const float v = m->speed;
     const int slowing = fabsf(want) < fabsf(v) || want * v < 0;
     float a = slowing ? d->brake : d->acceleration;
-    if (def->axles && d->power > 0 && !slowing)
-    {   /* SDK 63 tracks with power: the push is the tracks' grip or the power over the speed, whichever is less; the slope
-         * and rolling take theirs; drive.acceleration caps what is left (a smooth ride for riders on the deck) */
-        const float c = 1.0f / sqrtf(1 + m->grade * m->grade), dir = want > v ? 1.0f : -1.0f;
-        const float push = fminf(d->grip * MV_G * c, d->power / (d->hover.mass * fmaxf(fabsf(v), 0.3f)));
-        a = fminf(a, push - MV_G * (m->grade * c * dir + d->crr * c));
-        if (a < 0 && fabsf(v) < 0.05f) return 0; /* too steep for its power or grip: it holds where it is */
-    }
-    else if (def->axles)
+    if (def->axles)
     {
-        const float c = 1.0f / sqrtf(1 + m->grade * m->grade), dir = want > v ? 1.0f : -1.0f;
-        const float grip = d->grip * MV_G * c; /* every wheel brakes; only the driven ones push */
-        a = slowing ? fminf(a, grip) : fminf(a, grip * MvDrivenShare(def->axles, m->grade * dir, a * dir));
-        a -= MV_G * m->grade * c * dir; /* uphill takes some of it, downhill adds */
-        if (a < 0 && fabsf(v) < 0.05f) return 0; /* too steep for its grip: it holds where it is */
+        a = d->power > 0 && !slowing ? MvPowerAccel(m, d, v, want, a) : MvGripAccel(m, def, v, want, a, slowing);
+        if (a < 0 && fabsf(v) < 0.05f) return 0; /* too steep for its power or grip: it holds where it is */
     }
     const float dv = a * dt; /* negative when a grade beats its grip or brakes: it loses ground or runs away downhill */
     return MvClamp(MvToward(v, want, dv), -d->reverse_speed, top);

@@ -11,6 +11,7 @@ types are in `hellforge_turret.h`, which `hellforge_mod.h` includes.
 - [Before you call](#before-you-call)
 - [Set up a turret](#set-up-a-turret)
 - [Put it on a host](#put-it-on-a-host)
+- [Two guns, two buttons](#two-guns-two-buttons)
 - [Who aims it](#who-aims-it)
 - [What HellForge writes](#what-hellforge-writes)
 - [Change it live](#change-it-live)
@@ -78,6 +79,29 @@ gun.host = MY_STRIDER;
 gun.mount_slot = 1;
 gun.attach_node = MY_BACK_JOINT;
 ```
+
+## Two guns, two buttons
+
+From SDK 63, `trigger` lets one gunner seat fire two guns, one on each mouse button, as the TD-110 Maelstrom does.
+Put the left-button gun in `mount_slot` 0 with `HF_TRIGGER_FIRE`, and the right-button gun in `mount_slot` 1 with
+`HF_TRIGGER_ALT`. HellForge marks each slot's side in the host's `MountComponentData`. That is what the game reads.
+
+```c
+main_gun.host = MY_TANK; main_gun.mount_slot = 0; main_gun.trigger = HF_TRIGGER_FIRE; /* left mouse */
+coax.host = MY_TANK;     coax.mount_slot = 1;     coax.trigger = HF_TRIGGER_ALT;      /* right mouse */
+```
+
+- Mark both slots. The game splits the buttons only while exactly two of the host's slots are marked. With one, the
+  left button fires slot 0 and the right button fires nothing.
+- Leave the host's other slots at 0 (no `trigger`), or they count too.
+- The gunner seat fires them. An Exosuit-style pilot seat fires the same two slots the other way round. A driver's
+  seat fires no mounted guns.
+- Each gun must be one the host can wield, such as the FRV's roof gun. The game wields mount slot k from the host's
+  own weapon slot k when it spawns.
+- A player who joins later gets control of the slots that the seat's mount list names. A copied vehicle whose
+  gunner seat lists only slot 0 needs slot 1's name added there.
+
+How the game routes the buttons: `game-code/VEHICLE-GUNNER-TRIGGERS.md`.
 
 ## Who aims it
 

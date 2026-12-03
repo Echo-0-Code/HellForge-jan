@@ -44,9 +44,16 @@ static int TrSpans(const HfTurretDef* d)
     return 1;
 }
 
+/* SDK 63: a trigger needs a host and the slot the game fires on that button (gunner: left slot 0, right slot 1). */
+static int TrTriggerFits(const HfTurretDef* d)
+{
+    if (d->trigger == 0) return 1;
+    return d->host && ((d->trigger == HF_TRIGGER_FIRE && d->mount_slot == 0) || (d->trigger == HF_TRIGGER_ALT && d->mount_slot == 1));
+}
+
 static int TrHostFits(const HfTurretDef* d)
 {
-    if (d->face > HF_FACE_AWAY) return 0;
+    if (d->face > HF_FACE_AWAY || !TrTriggerFits(d)) return 0;
     if (d->host == 0) return !d->mount_slot && !d->attach_node && !d->seat;
     return d->mount_slot <= 4 && d->host != d->entity && d->face == HF_FACE_GAME;
 }
@@ -66,7 +73,8 @@ static const char* TrRefusal(const HfTurretDef* in, HfTurretDef* d)
         return "no HfTurretDef, its entity, or an SDK 37 one (rebuild the mod with SDK 39 or later)";
     memset(d, 0, sizeof *d);
     memcpy(d, in, in->size < sizeof *d ? in->size : sizeof *d);
-    if (!TrHostFits(d)) return "mount_slot 0 .. 4 on a host that is not the turret; mount_slot, attach_node and seat need a host; face GAME or AWAY, AWAY without a host";
+    if (!TrHostFits(d)) return "mount_slot 0 .. 4 on a host that is not the turret; mount_slot, attach_node, seat and trigger need a host; face GAME or AWAY, "
+                                "AWAY without a host; trigger FIRE on mount_slot 0, ALT on mount_slot 1";
     if (!TrAimerFits(d))
         return "aimer AI, PLAYER, BOTH or CUSTOM; a seat with PLAYER and BOTH only; ranges only for AI and BOTH, side and rear no longer than range";
     if (!TrSpans(d) || d->rounds > 2047)
@@ -76,13 +84,18 @@ static const char* TrRefusal(const HfTurretDef* in, HfTurretDef* d)
     return NULL;
 }
 
-/* The host's mount slot and node. */
+/* The host's mount slot, node and (SDK 63) side. MountInfo is 0x18 bytes: +0x08 the node, +0x0C the side (0 none,
+ * 1 right, 2 left), so the side is the u32 after slotN_attach_node. The game reads the side only to count the host's
+ * marked slots (seat_count_sided_mounts a82d20, game-code/VEHICLE-GUNNER-TRIGGERS.md): two marked, a gunner's left
+ * button fires wield slot 0 and the right one slot 1. The values follow the Maelstrom's (slot 0 left, slot 1 right). */
 static int TrMount(HfMod* mod, const HfTurretDef* d)
 {
     char node[32];
     if (!d->host) return 0;
     snprintf(node, sizeof node, "slot%u_attach_node", d->mount_slot);
-    return ApiMount(mod, d->host, d->mount_slot, d->entity) | (d->attach_node ? TrSet(mod, d->host, "Mount", node, 0, HF_TYPE_U32, d->attach_node) : 0);
+    const int side = d->trigger ? TrSet(mod, d->host, "Mount", node, 1, HF_TYPE_U32, d->trigger == HF_TRIGGER_FIRE ? 2 : 1) : 0;
+    return ApiMount(mod, d->host, d->mount_slot, d->entity) | side |
+        (d->attach_node ? TrSet(mod, d->host, "Mount", node, 0, HF_TYPE_U32, d->attach_node) : 0);
 }
 
 /* Turning, limits and aim, on the entity that aims. */
@@ -157,8 +170,8 @@ static const char* TrRedefine(HfMod* mod, LONG slot, const HfTurretDef* d)
     TrDef* t = &g_trDefs[slot];
     if (t->mod != mod && !ModGone(t->mod)) return "it is a turret already (another mod's)";
     if (g_gameThread == 0 || GetCurrentThreadId() != g_gameThread) return "it is a turret already (redefine it on the game thread)";
-    if (t->def.host != d->host || t->def.mount_slot != d->mount_slot || t->def.attach_node != d->attach_node)
-        return "a redefinition keeps host, mount_slot and attach_node";
+    if (t->def.host != d->host || t->def.mount_slot != d->mount_slot || t->def.attach_node != d->attach_node || t->def.trigger != d->trigger)
+        return "a redefinition keeps host, mount_slot, attach_node and trigger";
     t->mod = mod;
     t->def = *d;
     t->gunDone = 0;
