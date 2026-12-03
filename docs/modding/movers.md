@@ -326,6 +326,8 @@ How a plane takes off and lands:
 
 - It sits on its gear at `plane.gear_height`. Nothing lifts it but its wings: rolling, they carry at most 0.9 of its
   weight, so it stays on its gear until the pilot pulls up at `takeoff_speed` or faster.
+- Climbing out, under `landing_speed` and within 15 m of its gear, it pulls at most 1.15 g, as a real rotation does.
+  It builds speed in a shallow climb instead of zooming up on the margin its wings first have (SDK 64).
 - Aloft, `lift` sets its climb angle, up to `climb_max` either way. Its wings pull it onto that path, at most
   `pull_up` and `push_down`.
 - Climbing costs speed and diving gains it. `plane.climb_rate` is the climb its spare thrust holds at top speed.
@@ -363,8 +365,14 @@ SDK 48's `control.mouse_steer` 1 lets a seated driver fly with the mouse. The mo
 
 - A plane aloft banks into the turn, up to `plane.bank_max`, rolling at most `control.roll_rate` (90° a second). On its gear, or below
   `stall_speed`, it steers like a car.
-- A flier's `lift` follows the camera's pitch. A plane's flight path follows it, up to `plane.climb_max`, and its nose points along
-  that path plus its wing's angle of attack. A helicopter moves its collective, past 3° of pitch in full.
+- It steers at the point under the crosshair, not along the camera's direction (SDK 64). That point is the first
+  thing the camera's ray hits within 800 m, else 800 m out. The game's vehicle camera orbits a point about 4 m off
+  the craft, so a nose parallel to the view would hit that far off the crosshair, more on near ground.
+- A plane aloft also turns with the point's own drift across its nose, so a target held under the crosshair while
+  flying past it isn't trailed.
+- A flier's `lift` follows the point's pitch from the craft. A plane's nose points along its flight path plus its
+  wing's angle of attack, so the path is asked that angle lower and the nose, with its fixed guns, lands on the point.
+  The path follows up to `plane.climb_max`. A helicopter moves its collective, past 3° of pitch in full.
 - A plane holds its height only while the camera is within about 1.5° of level. Only the ground limits a dive.
 - A/D steer by hand while held, such as a roll. Space and Control still move `lift`.
 - W/S move a throttle lever that stays where it is left. S with the lever closed brakes, as throttle below 0 does.
@@ -376,6 +384,21 @@ SDK 48's `control.mouse_steer` 1 lets a seated driver fly with the mouse. The mo
   `mouse_steer` craft. It gives the player's setting back half a second after they stop (SDK 61).
 
 `view_pose` (docs/modding/world.md) reads the same camera, for a HUD that marks where the mover flies.
+
+### The driver's camera (SDK 64)
+
+The game's vehicle camera orbits about 4 m around a fixed point near the vehicle's front seats, sized for the FRV. A
+big craft's driver looks out from inside its hull. `HfMoverDef.camera` moves it:
+
+| `camera.` field | Default | What it does |
+|---|---|---|
+| `back` | 0 | Metres further back than the game's camera, along the view, 0 to 60 |
+| `up` | 0 | Metres higher, -5 to 30 |
+
+It applies while this machine's Helldiver sits in the driver's seat (its `attach_driver` joint), `mouse_steer` or
+not. Just before each frame renders, after the game has placed the camera, HellForge moves it along the view and up.
+The view's direction stays the game's, so the mouse aims as before. Ground or a wall between the game's spot and the
+new one stops it 0.4 m short; it eases back out at 12 m/s.
 
 ## Fixed weapons
 

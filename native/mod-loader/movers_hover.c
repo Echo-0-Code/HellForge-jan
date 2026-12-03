@@ -84,17 +84,20 @@ static uint32_t HvChassis(const MvUnit* m)
     return 0;
 }
 
-/* The surface under p: the ground (rays pass units, its crew among them) or the water over it, the higher. -1e9 none. */
+/* The surface under p: the ground (rays pass units, its crew among them) or the water over it, the higher. -1e9 none.
+ * SDK 64: the ray starts HV_SKIP over p, so its skipped stretch ends at p itself: from p it skipped ground nearer than
+ * HV_SKIP, and a craft resting lower than that on its wheels (the AH-4 Eagle's root sits 0.46 m up) read no ground at
+ * rest, only the water far under it. It took itself for flying, kept its blades pitched and floated ~0.85 m up. */
 static float HvSurface(MvUnit* m, const float p[3], float reach)
 {
     HfSight how = {sizeof how, {m->unit, 0, 0, 0}, HV_SKIP, 0};
-    const float to[3] = {p[0], p[1], p[2] - reach};
+    const float from[3] = {p[0], p[1], p[2] + HV_SKIP}, to[3] = {p[0], p[1], p[2] - reach};
     float ground = -1e9f;
     for (int k = 1; k <= 4; k++)
     {
         HfSightHit hit;
         memset(&hit, 0, sizeof hit);
-        if (ApiLineOfSight(&g_mvMod, p, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) break;
+        if (ApiLineOfSight(&g_mvMod, from, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) break;
         if (hit.unit == 0) { ground = hit.position[2]; break; }
         if (k < 4) how.ignore[k] = hit.unit;
     }
@@ -180,7 +183,7 @@ static void HvTargetUp(const MvUnit* m, const MvConf* d, const float* w, float n
     n[0] = n[1] = 0; n[2] = 1;
     if (d->tilt_limit <= 0 || m->waterDepth > 0) return;
     const float* r = w, * f = w + 4, * p = w + 12, here = p[2] - m->height;
-    const float zf = HvGroundAt(m, p[0] + f[0] * 1.5f, p[1] + f[1] * 1.5f, p[2], here), zr = HvGroundAt(m, p[0] + r[0], p[1] + r[1], p[2], here);
+    const float zf = HvGroundAt(m, p[0] + f[0] * 1.5f, p[1] + f[1] * 1.5f, p[2] + HV_SKIP, here), zr = HvGroundAt(m, p[0] + r[0], p[1] + r[1], p[2] + HV_SKIP, here);
     const float sf = (zf - here) / 1.5f, sr = zr - here; /* rise per metre ahead and to the right */
     const float lim = tanf(d->tilt_limit * 0.0174533f), gf = MvClamp(sf, -lim, lim), gr = MvClamp(sr, -lim, lim);
     /* the normal of a plane rising gf along f and gr along r (both level-projected) */

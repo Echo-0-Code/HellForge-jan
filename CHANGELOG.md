@@ -12,6 +12,13 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A big vehicle's driver camera (SDK 64).** `HfMoverDef.camera` moves the driver's camera further back and up, so
+  the driver of a craft bigger than the FRV no longer looks out from inside its hull ([movers](docs/modding/movers.md#the-drivers-camera-sdk-64)).
+- **Mouse-steered craft aim at the crosshair's point.** They steer the nose at the first thing under the crosshair,
+  not along the camera's direction a few metres off. A plane allows for its wing's angle of attack and the point's
+  drift, so its fixed guns land on the point instead of trailing or riding over it ([movers](docs/modding/movers.md#mouse-steering)).
+- **Planes climb out gently.** Just off its gear, under `landing_speed`, a plane pulls at most 1.15 g, as a real
+  rotation does ([movers](docs/modding/movers.md#helicopters-and-planes)).
 - **Two guns, two mouse buttons (SDK 63).** `HfTurretDef.trigger` puts a turret on a host's gunner left or right
   mouse button, so one seat fires two guns as the TD-110 Maelstrom does ([turrets](docs/modding/turrets.md#two-guns-two-buttons)).
 - **Every vehicle value in one compact `HfMoverDef` (SDK 62).** `add_mover`'s definition is now shared blocks
@@ -123,6 +130,10 @@ On `dev`, since 0.5.0-beta.
 
 - **The armour list keeps its search band's height when a mod rebuilds it.** A mod that rebuilt the open armour list
   itself, such as Armor Transmog, got the full column height, so the last rows sat below the edge.
+
+- **Fliers and hovers resting low on their wheels read the ground.** The ray down skipped ground nearer than 0.5 m to
+  the root. A craft whose root rests lower (the AH-4 Eagle's at 0.46 m) read no ground at rest. It took itself for
+  flying and floated about 0.85 m up. The ray now starts 0.5 m higher.
 
 - **Mouse-flown planes and helicopters follow the view.** A plane no longer keeps `hover.height` over the ground while
   flown, which lifted it over hills and stopped every dive. A view's pitch past 3° is followed in full. A helicopter

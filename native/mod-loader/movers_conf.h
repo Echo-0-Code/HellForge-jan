@@ -38,6 +38,7 @@ typedef struct MvConf
     float unit_inertia[3];
     /* SDK 62: values that were fixed in code */
     float auto_land_s, land_rate, roll_rate, view_turn_gain, view_turn_max; /* control */
+    float cam_back, cam_up; /* SDK 64: camera */
     float takeoff_speed, landing_speed, wheel_brake, air_brake, climb_max, pull_up, push_down, alpha_max, path_gain, glide; /* plane (angles in radians) */
     float spool_time;     /* heli */
     float keel;           /* boat */
