@@ -177,7 +177,7 @@ HellForge gives the inputs the game reads, at the game's motion update:
 | `friction` | 0 (the file's) | Every tyre's friction (VRW word 13), set live |
 | `max_friction` | 0 (the file's) | Its friction when sliding fast (VRW word 14) |
 | `slip_angle` | 0 (the file's) | VRW word 16, degrees |
-| `front_friction` | 0 (`friction`) | The front axle's tyres instead: axle 1 (VRW word 20), the FRV's steered pair |
+| `front_friction` | 0 (`friction`) | The front axle's tyres instead: Havok axle 0 (VRW word 1), the FRV's steered pair |
 | `front_max_friction` | 0 (`max_friction`) | The front axle's `max_friction` |
 | `governor_fade` | 1 m/s | How far under a governor's speed the throttle fades out (SDK 62) |
 

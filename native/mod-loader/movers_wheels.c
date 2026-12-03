@@ -91,11 +91,11 @@ static int WhVehicle(const MvUnit* m, uint32_t* vehicle, WhWheelFn* get, WhWheel
     return 1;
 }
 
-/* One wheel's live block toward the wheels. tyre values ([3], [5], [6]: VRW words 13, 14, 16; byte 0x24 its axle,
- * Havok's wheel params). 1 when it changed. */
+/* One wheel's live block toward the wheels. tyre values ([3], [5], [6]: VRW words 13, 14, 16; byte 0x24 its Havok
+ * axle, VRW word 1: 0 front, 1 rear, game-code/VEHICLE-PHYSICS.md, loader 8a4490). 1 when it changed. */
 static int WhTyre(const HfMoverWheels* t, float b[32])
 {
-    const int front = ((const uint8_t*)b)[0x24] == 1;
+    const int front = ((const uint8_t*)b)[0x24] == 0;
     const float fr = front && t->front_friction > 0 ? t->front_friction : t->friction;
     const float mx = front && t->front_max_friction > 0 ? t->front_max_friction : t->max_friction;
     const float want[3] = {fr > 0 ? fr : b[3], mx > 0 ? mx : b[5], t->slip_angle > 0 ? t->slip_angle * 0.0174533f : b[6]};
@@ -104,7 +104,7 @@ static int WhTyre(const HfMoverWheels* t, float b[32])
     return 1;
 }
 
-/* The front tyres' slip angle in degrees from the live wheels (axle 1; else the first wheel), for WhSteerCap. */
+/* The front tyres' slip angle in degrees from the live wheels (axle 0; else the first wheel), for WhSteerCap. */
 static void WhFrontSlip(MvUnit* m, const MvDef* def)
 {
     uint32_t vehicle, k;
@@ -115,7 +115,7 @@ static void WhFrontSlip(MvUnit* m, const MvDef* def)
         float b[32] = {0};
         get(vehicle, k, b);
         if (!(b[0] > 0.01f && b[0] < 10.0f)) break;
-        if (b[6] > 0 && b[6] < 1.5f && (((const uint8_t*)b)[0x24] == 1 || !(m->whSlip > 0))) m->whSlip = b[6] * 57.29578f;
+        if (b[6] > 0 && b[6] < 1.5f && (((const uint8_t*)b)[0x24] == 0 || !(m->whSlip > 0))) m->whSlip = b[6] * 57.29578f;
     }
     if (m->whSlip > 0) ApiLog(def->mod, "mover: unit %u: steering cut keeps the front tyres' slip angle, %.1f deg", m->entity, (double)m->whSlip);
 }
