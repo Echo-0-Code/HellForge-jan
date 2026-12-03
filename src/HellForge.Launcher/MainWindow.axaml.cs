@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel; // lint-ok: R15 the fork's Play-page modpack refresh puts upstream's 999-line window 2 over; split when upstream splits it
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -914,11 +914,9 @@ public partial class MainWindow : Window
         if (running && NewProfileForm.IsVisible) ShowNewProfileForm(false);
         if (!running) SetLiveBackend(null);
         SetModsLocked(running);
-        // Each second: only the page that shows is read from disk again (ShowPage draws each when it opens).
-        if (PlayPage.IsVisible) DrawPlayModpacks();
         SetWeaponLevelsLocked(running);
         UpdateSettingsImport();
-        if (SettingsPage.IsVisible) UpdateLanguages();
+        RedrawShownPage();
     }
 
     void BuildSteps()

@@ -77,6 +77,13 @@ public partial class MainWindow
         RefreshMods();
     }
 
+    // Each second only the page that shows is read from disk again; ShowPage draws each when it opens.
+    void RedrawShownPage()
+    {
+        if (PlayPage.IsVisible) DrawPlayModpacks();
+        if (SettingsPage.IsVisible) UpdateLanguages();
+    }
+
     // The Play page's chooser, read from the mods folder itself: the Mods page may not have loaded yet.
     string? playModpacksDrawn;
 
