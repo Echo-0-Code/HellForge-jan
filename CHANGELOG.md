@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A gun for one seat (SDK 64).** `HF_MOVE_GAME` puts fixed guns on a vehicle the game drives, and
+  `HfFixedGunDef.game_seat` gives one game seat its own camera-aimed gun ([movers](docs/modding/movers.md#a-gun-for-one-game-seat-on-a-vanilla-vehicle-sdk-64)).
 - **Two guns, two mouse buttons (SDK 63).** `HfTurretDef.trigger` puts a turret on a host's gunner left or right
   mouse button, so one seat fires two guns as the TD-110 Maelstrom does ([turrets](docs/modding/turrets.md#two-guns-two-buttons)).
 - **Every vehicle value in one compact `HfMoverDef` (SDK 62).** `add_mover`'s definition is now shared blocks

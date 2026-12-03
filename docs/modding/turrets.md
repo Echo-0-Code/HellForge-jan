@@ -115,7 +115,8 @@ How the game routes the buttons: `game-code/VEHICLE-GUNNER-TRIGGERS.md`.
 `HF_AIM_PLAYER` and `HF_AIM_CUSTOM` shut the turret's sight, so it never picks a target. Leave the ranges at 0 with
 them. Its behaviour still runs, because the behaviour also deploys it and feeds its gun.
 
-Seats aim turrets from a later SDK. Until then the seat is kept, and `HF_AIM_BOTH` aims as `HF_AIM_AI`.
+Seats aim turrets from a later SDK. Until then the seat is kept, and `HF_AIM_BOTH` aims as `HF_AIM_AI`. A gun one
+seat aims and fires is a camera-aimed fixed gun with `game_seat` ([movers](movers.md#a-gun-for-one-game-seat-on-a-vanilla-vehicle-sdk-64)).
 
 ## What HellForge writes
 

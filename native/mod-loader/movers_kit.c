@@ -87,11 +87,51 @@ static int KitLocalRoot(float out[3])
     return EvpUnitPosition(h.unit, out);
 }
 
-/* The gun's seat this machine's Helldiver sits in: 1 its `seat`, 2 .. its fallback_seats (SDK 53), 0 none. The nearest
- * within KIT_SEAT_R when two are close. */
-static uint32_t KitSeatOf(const HfFixedGunDef* d, const float w[16])
+/* SDK 64: the game's seater records (game.dll 25480438, game-code/VEHICLE-GUNNER-TRIGGERS.md): the Seater manager
+ * [game + 0x3326D78] maps an entity at +0x20 to its record in +0x48 (0x40 bytes: +0x00 the seat collection's entity,
+ * +0x18 the node it is at; Seater__goto_node 0x63A670 writes it). Both are checked in the code before use. */
+#define KIT_SEATERS 0x3326D78u
+#define KIT_SEATER_ADD 0x549A70u   /* seater_add: mov rbx, [rip -> KIT_SEATERS] at +10 */
+#define KIT_SEATER_GOTO 0x63A670u  /* Seater__goto_node: the record's node at +0x1E */
+static const uint8_t kKitGotoPin[] = {0x48, 0x8B, 0x41, 0x48, 0x4C, 0x8B, 0xC9, 0x41, 0x8B, 0xE8, 0x44, 0x8B, 0xC2, 0x8B, 0xD2,
+    0x48, 0xC1, 0xE2, 0x06, 0x89, 0x6C, 0x10, 0x18};
+static int g_kitSeaters; /* 0 not checked, 1 read, -1 the code is not the reviewed one */
+
+static int KitSeatersReviewed(uintptr_t game)
+{
+    if (g_kitSeaters) return g_kitSeaters > 0;
+    static const uint8_t movRbx[] = {0x48, 0x8B, 0x1D};
+    int32_t disp = 0;
+    const int ok = !strcmp(g_build, "25480438") && PinMatches(game + KIT_SEATER_ADD + 10, movRbx, sizeof movRbx) &&
+        !SafeRead(game + KIT_SEATER_ADD + 13, &disp, 4) && game + KIT_SEATER_ADD + 17 + disp == game + KIT_SEATERS &&
+        PinMatches(game + KIT_SEATER_GOTO + 0x1E, kKitGotoPin, sizeof kKitGotoPin);
+    g_kitSeaters = ok ? 1 : -1;
+    Note(ok ? "fixed guns: game seats read from the seater records" : "fixed guns: game seats off; the seater code is not the reviewed one");
+    return ok;
+}
+
+/* SDK 64: the seat map node + 1 this machine's Helldiver sits at on the unit's vehicle, or 0. */
+static uint32_t KitGameNode(const MvUnit* m)
+{
+    const uintptr_t game = (uintptr_t)GetModuleHandleW(L"game.dll");
+    ActHealth h;
+    const char* why;
+    uintptr_t manager, records;
+    uint32_t index, at[7];
+    if (!game || !KitSeatersReviewed(game)) return 0;
+    const uint32_t avatar = ActLocalAvatar(game, 0, &h, &why);
+    if (!avatar || !EvpPtr(game + KIT_SEATERS, &manager) || !EvpHash(manager + 0x20, avatar, 8, 4, &index) || !EvpPtr(manager + 0x48, &records) ||
+        SafeRead(records + (uintptr_t)index * 0x40, at, sizeof at))
+        return 0;
+    return at[0] == m->entity && at[6] < 64 ? at[6] + 1 : 0;
+}
+
+/* The gun's seat this machine's Helldiver sits in: 1 its `seat` (SDK 64: or its game_seat), 2 .. its fallback_seats
+ * (SDK 53), 0 none. The nearest within KIT_SEAT_R when two are close. */
+static uint32_t KitSeatOf(const MvUnit* m, const HfFixedGunDef* d, const float w[16])
 {
     float root[3];
+    if (d->game_seat) return KitGameNode(m) == d->game_seat ? 1 : 0;
     if (!KitLocalRoot(root)) return 0;
     uint32_t best = 0;
     float bestD = KIT_SEAT_R * KIT_SEAT_R;
@@ -250,7 +290,7 @@ static int KitViewAim(const MvUnit* m, const HfFixedGunDef* d, const float w[16]
  * (KitTake). */
 static int KitHeld(MvUnit* m, const KitGun* g, const float w[16], float dt, int joiner, float want[2])
 {
-    const uint32_t s = g->slot, mine = KitSeatOf(&g->def, w);
+    const uint32_t s = g->slot, mine = KitSeatOf(m, &g->def, w);
     const int pressed = mine && KitTrigger(g->def.trigger);
     float myAim[2] = {m->gunYaw[s], m->gunPitch[s]};
     const int view = g->def.aim == HF_GUN_AIM_VIEW && mine && KitViewAim(m, &g->def, w, myAim);
@@ -575,7 +615,7 @@ static const char* KitGunRefusal(const HfFixedGunDef* in, HfFixedGunDef* d)
 {
     if (in == NULL || in->size < offsetof(HfFixedGunDef, fallback_seats) || in->entity == 0) return "no HfFixedGunDef, its size or its entity";
     memset(d, 0, sizeof *d);
-    memcpy(d, in, in->size < sizeof *d ? in->size : sizeof *d); /* an SDK 47 mod's has no fallback seats, an SDK 53 one's no spool or aim */
+    memcpy(d, in, in->size < sizeof *d ? in->size : sizeof *d); /* an SDK 47 mod's has no fallback seats, an SDK 53 one's no spool or aim, an SDK 56 one's no game_seat */
     d->size = sizeof *d;
     if (!d->trigger) d->trigger = HF_TRIGGER_FIRE;
     if (!d->rounds) d->rounds = 100;
@@ -584,6 +624,7 @@ static const char* KitGunRefusal(const HfFixedGunDef* in, HfFixedGunDef* d)
     if (d->trigger > HF_TRIGGER_ALT || d->projectile == 0 || !AiIn(d->fire_rate, 1, 6000) || d->rounds > 100000 || !AiIn(d->spread, 0, 30) ||
         !AiIn(d->converge, 0, 2000) || !AiIn(d->recoil, 0, 1e6f))
         return "trigger FIRE or ALT, a projectile, fire_rate 1 .. 6000, rounds up to 100000, spread 0 .. 30, converge 0 .. 2000, recoil 0 .. 1e6";
+    if (d->game_seat > 22 || (d->game_seat && d->fallback_count)) return "game_seat 0 .. 22 (node + 1), and no fallback_seats with it";
     const char* where = KitAimRefusal(d);
     if (where) return where;
     where = KitPointsRefusal(d);
@@ -629,6 +670,7 @@ static uint32_t ApiAddFixedGun(HfMod* mod, const HfFixedGunDef* in)
     if (taken) { ApiLog(mod, "add_fixed_gun: refused: that mover has all its guns already"); return 0; }
     ApiLog(mod, "add_fixed_gun(%016llx): gun %u, projectile %u, %.0f rpm, %u rounds, %s, at %.2f %.2f %.2f", (unsigned long long)d.entity, slot + 1,
         d.projectile, (double)d.fire_rate, d.rounds, d.trigger == HF_TRIGGER_ALT ? "aim button" : "fire button", (double)d.muzzle[0], (double)d.muzzle[1], (double)d.muzzle[2]);
+    if (d.game_seat) ApiLog(mod, "add_fixed_gun(%016llx): gun %u fires for the game seat at node %u", (unsigned long long)d.entity, slot + 1, d.game_seat - 1);
     if (d.spool > 0 || d.aim == HF_GUN_AIM_VIEW)
         ApiLog(mod, "add_fixed_gun(%016llx): gun %u spools up in %.1f s; aim %s", (unsigned long long)d.entity, slot + 1, (double)d.spool,
             d.aim == HF_GUN_AIM_VIEW ? "the camera's, within its arc" : "the nose");

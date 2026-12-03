@@ -430,6 +430,30 @@ gun.pivot[1] = 2.75f; gun.pivot[2] = 1.45f;    /* the turret's pivot; the muzzle
 nose). Pose the turret's joints and turn its barrels with them in an `on_render` callback ([world.md](world.md)). The
 host sees each seat's aim; another joiner's machine sees only its own.
 
+### A gun for one game seat, on a vanilla vehicle (SDK 64)
+
+The game fires a vehicle's own mounted guns by seat role: every gunner seat fires the same gun. To give a second
+gunner a gun of its own, make it a fixed gun that the game seat fires:
+
+```c
+HfMoverDef car = {sizeof car};
+car.entity = MY_FRV_COPY;
+car.mode = HF_MOVE_GAME;      /* the game drives it; HellForge runs only its guns and zones */
+api->add_mover(mod, &car);
+
+HfFixedGunDef gun2 = {sizeof gun2};
+gun2.entity = MY_FRV_COPY;
+gun2.game_seat = 17;          /* seat map node 16, + 1 */
+gun2.aim = HF_GUN_AIM_VIEW;   /* plus projectile, muzzle, pivot and arc as above */
+api->add_fixed_gun(mod, &gun2);
+```
+
+- `HF_MOVE_GAME` reads only `entity`. HellForge never moves the vehicle or reads its driver.
+- `game_seat` is the seat map node + 1. The game's seater record says who sits there, so seats a few centimetres
+  apart don't mix. `seat` and `fallback_seats` are not used with it.
+- Keep that seat out of the game's gunner role (a seat library can make it a passenger seat). A gunner seat also fires
+  the vehicle's own gun.
+
 ## Damage zones
 
 SDK 47's `add_damage_zone` puts a sphere on a mover that takes the hits landing in it.

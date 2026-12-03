@@ -29,6 +29,9 @@
  * the aids of HfMoverDef.wheels, and reads the state. The game reads inputs only while a Helldiver sits in the driver's
  * seat, so ai_drive refuses this mode. */
 #define HF_MOVE_WHEELS 13u
+/* SDK 64: the game moves it (a vanilla vehicle copy, as it drives); HellForge only runs its fixed guns and damage zones.
+ * Only entity is read: its other blocks may stay zero. */
+#define HF_MOVE_GAME 14u
 
 /* HfMoverGround.water: what a walker or driver does in water. Hovers, fliers and boats always cross it. */
 #define HF_WATER_WADE 1u  /* it wades water up to wade_depth and stops at deeper water (default) */
@@ -295,11 +298,16 @@ typedef struct HfFixedGunDef
     float aim_pitch_min, aim_pitch_max; /* HF_GUN_AIM_VIEW: degrees down (negative) and up, -90 .. 90 */
     float aim_speed;      /* HF_GUN_AIM_VIEW: degrees a second it slews, both axes (default 120) */
     float pivot[3];       /* HF_GUN_AIM_VIEW: the turret's pivot in the mover's frame; the muzzle swings round it */
+    /* SDK 64: the game seat that fires it, as its seat map's node + 1 (a seat library's node numbers; the FRV's roof
+     * gunner is node 4, so 5). The game's own seater record decides who sits there, so two seats a few cm apart don't
+     * mix. 0: `seat` and fallback_seats, by distance, as before. */
+    uint32_t game_seat;
 } HfFixedGunDef;
 
 #define HF_GUN_AIM_NOSE 0u /* SDK 56: HfFixedGunDef.aim: along the nose (converge, as before) */
 #define HF_GUN_AIM_VIEW 1u /* SDK 56: toward the firing seat's camera, within aim_yaw and aim_pitch_min .. max */
 #define HF_FIXED_GUN_DEF_SIZE_53 ((uint32_t)offsetof(HfFixedGunDef, spool))
+#define HF_FIXED_GUN_DEF_SIZE_56 ((uint32_t)offsetof(HfFixedGunDef, game_seat))
 
 /* fixed_gun_state's answer: one gun on one unit */
 typedef struct HfFixedGunState

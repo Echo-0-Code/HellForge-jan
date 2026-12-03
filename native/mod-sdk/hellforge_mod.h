@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 63
+#define HF_MOD_SDK_VERSION 64
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1819,6 +1819,8 @@ typedef struct HfApi
      * on this machine, not sent with the loadout. A vanilla support weapon is refused one (its hellpod would give no
      * pickup prompt). 0 queued, 1 refused (the mod's log says why). SDK 58 also grows HfFind (resource, faction). */
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
+    /* SDK 64 adds no call: HF_MOVE_GAME (fixed guns on a vehicle the game moves) and HfFixedGunDef.game_seat (the game
+     * seat that fires it) in hellforge_move.h (docs/modding/movers.md). Check hf->version >= 64 before using them. */
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

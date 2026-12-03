@@ -368,6 +368,7 @@ static void HvSeat(uintptr_t record, uintptr_t input, uintptr_t leverAt, float d
     if (m == NULL || m->remote || SafeRead(input, in, 12) || SafeRead(leverAt, &lever, 4) ||
         !AiIn(in[0], -1.01f, 1.01f) || !AiIn(in[1], -0.01f, 1.01f) || !AiIn(in[2], -0.01f, 1.01f))
         return;
+    if (g_mvDefs[m->def - 1].def.mode == HF_MOVE_GAME) return; /* SDK 64: the game drives it */
     if (g_mvDefs[m->def - 1].def.mode == HF_MOVE_WHEELS) { WhSeat(m, input, in); return; } /* SDK 60: the game reads them right after */
     if (ViewSeat(m, in, lever, dt)) return; /* mouse_steer: its throttle lever and A/D, while this machine's Helldiver drives */
     const float throttle = lever == 0 ? -fmaxf(in[1], in[2]) : lever == 1 ? 0.0f : in[1] - in[2];

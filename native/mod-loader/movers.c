@@ -26,8 +26,9 @@ typedef struct MvDef { HfMod* mod; MvConf def; int ai; float arrive, slopeTan; u
 /* A hover, flier or vessel: a physics body HellForge pushes (movers_hover.c, movers_fly.c), followed on every machine. */
 static int MvFlier(uint32_t mode) { return mode == HF_MOVE_HELI || mode == HF_MOVE_PLANE; }
 static int MvVessel(uint32_t mode) { return mode == HF_MOVE_BOAT; }
-/* SDK 60: the game's own wheels move it; like the bodies above, the engine replicates it and movers_sync.c passes it. */
-static int MvPhysical(uint32_t mode) { return mode == HF_MOVE_HOVER || MvFlier(mode) || MvVessel(mode) || mode == HF_MOVE_WHEELS; }
+/* SDK 60: the game's own wheels move it; like the bodies above, the engine replicates it and movers_sync.c passes it.
+ * SDK 64: HF_MOVE_GAME too (the game moves it all; HellForge runs only its kit). */
+static int MvPhysical(uint32_t mode) { return mode == HF_MOVE_HOVER || MvFlier(mode) || MvVessel(mode) || mode == HF_MOVE_WHEELS || mode == HF_MOVE_GAME; }
 
 /* A mover's pose as the machine that moves it sends it to the others (movers_sync.c). */
 typedef struct MvWire
@@ -686,6 +687,7 @@ static void MvWhoMoves(MvUnit* m, const MvDef* def)
 /* A hover, a walker or driver its body drives, or another machine's copy: 1 when it had its update here. */
 static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 {
+    if (def->def.mode == HF_MOVE_GAME) { m->status = HF_MOVER_MOVING; return 1; } /* SDK 64: its kit only (KitTick) */
     if (m->remote) { MvSyncTick(m, dt); return 1; }
     if (def->def.mode == HF_MOVE_WHEELS) { WhUnitTick(m, def, dt); return 1; }
     if (MvPhysical(def->def.mode)) { HvUnitTick(m, def, dt); return 1; }
@@ -915,6 +917,19 @@ static int MvRedefined(HfMod* mod, uint64_t entity, const char* why, const char*
 
 /* SDK 35, add_mover: HellForge moves the entity's units (hellforge_move.h). Any time, best from hellforge_mod_init.
  * SDK 54: again on the game thread, it replaces the definition. 0 done, 1 refused (the log says why). */
+/* add_mover's log lines for a new mover. */
+static void MvAddLog(HfMod* mod, const MvConf* d, uint32_t asked)
+{
+    static const char* const kMode[] = {"", "walks", "drives", "hovers", "drives (FWD)", "drives (RWD)", "drives (4WD)", "flies (helicopter)", "flies (plane)", "sails (boat)", "", "", "drives (tracks)", "drives (the game's wheels)", "is moved by the game (fixed guns and zones only)"}, * const kWater[] = {"", "wades", "stays dry", "floats", "sinks"};
+    if (d->mode == HF_MOVE_GAME) ApiLog(mod, "add_mover(%016llx): %s", (unsigned long long)d->entity, kMode[asked]);
+    else ApiLog(mod, "add_mover(%016llx): %s, %.1f m/s (%.1f back), %s at %.0f deg/s, brakes %.1f m/s2, %s (%.2f m)%s", (unsigned long long)d->entity,
+        kMode[asked], (double)d->speed, (double)d->reverse_speed, d->turn_radius > 0 ? "turns like a vehicle" : "turns on the spot",
+        (double)d->turn_rate, (double)d->brake, MvPhysical(d->mode) ? "crosses water" : kWater[d->water], (double)d->wade_depth, d->drive ? ", its own push" : "");
+    if (MvPhysical(d->mode) && d->mode != HF_MOVE_WHEELS && d->mode != HF_MOVE_GAME)
+        ApiLog(mod, "add_mover(%016llx): holds %.2f m up, %.0f kg (%.0f%% carried by its data), %.1f Hz", (unsigned long long)d->entity,
+            (double)d->hover.height, (double)d->hover.mass, (double)(d->hover.carried * 100), (double)d->hover.stiffness);
+}
+
 static int ApiAddMover(HfMod* mod, const HfMoverDef* in)
 {
     MvConf d;
@@ -922,7 +937,7 @@ static int ApiAddMover(HfMod* mod, const HfMoverDef* in)
     if (why) { ApiLog(mod, "add_mover: refused: %s", why); return 1; }
     /* Readers walk g_mvDefs up to the count without a lock, so a slot is written whole before the count covers it. */
     static SRWLOCK addLock = SRWLOCK_INIT;
-    static const uint32_t kAxles[] = {0, 0, 0, 0, HF_AXLE_FRONT, HF_AXLE_REAR, HF_AXLE_FRONT | HF_AXLE_REAR, 0, 0, 0, 0, 0, HF_AXLE_FRONT | HF_AXLE_REAR, 0};
+    static const uint32_t kAxles[] = {0, 0, 0, 0, HF_AXLE_FRONT, HF_AXLE_REAR, HF_AXLE_FRONT | HF_AXLE_REAR, 0, 0, 0, 0, 0, HF_AXLE_FRONT | HF_AXLE_REAR, 0, 0};
     const uint32_t asked = d.mode;
     if (kAxles[d.mode]) d.mode = HF_MOVE_DRIVE; /* one driver from here on, with its axles */
     char changes[512];
@@ -937,13 +952,7 @@ static int ApiAddMover(HfMod* mod, const HfMoverDef* in)
     ReleaseSRWLockExclusive(&addLock);
     if (dup >= 0) return MvRedefined(mod, d.entity, again, changes);
     if (at >= MV_DEFS) { ApiLog(mod, "add_mover: refused: %d movers already", MV_DEFS); return 1; }
-    static const char* const kMode[] = {"", "walks", "drives", "hovers", "drives (FWD)", "drives (RWD)", "drives (4WD)", "flies (helicopter)", "flies (plane)", "sails (boat)", "", "", "drives (tracks)", "drives (the game's wheels)"}, * const kWater[] = {"", "wades", "stays dry", "floats", "sinks"};
-    ApiLog(mod, "add_mover(%016llx): %s, %.1f m/s (%.1f back), %s at %.0f deg/s, brakes %.1f m/s2, %s (%.2f m)%s", (unsigned long long)d.entity,
-        kMode[asked], (double)d.speed, (double)d.reverse_speed, d.turn_radius > 0 ? "turns like a vehicle" : "turns on the spot",
-        (double)d.turn_rate, (double)d.brake, MvPhysical(d.mode) ? "crosses water" : kWater[d.water], (double)d.wade_depth, d.drive ? ", its own push" : "");
-    if (MvPhysical(d.mode) && d.mode != HF_MOVE_WHEELS)
-        ApiLog(mod, "add_mover(%016llx): holds %.2f m up, %.0f kg (%.0f%% carried by its data), %.1f Hz", (unsigned long long)d.entity,
-            (double)d.hover.height, (double)d.hover.mass, (double)(d.hover.carried * 100), (double)d.hover.stiffness);
+    MvAddLog(mod, &d, asked);
     MvStart();
     HvStart(); /* any mover with a driver's seat is driven from it */
     return 0;
@@ -1010,6 +1019,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
     while (d < g_mvDefCount && g_mvDefs[d].def.entity != entity) d++;
     if (d == g_mvDefCount) { ApiLog(mod, "ai_drive(%016llx): refused: add_mover it first", (unsigned long long)entity); return 1; }
     if (g_mvDefs[d].def.mode == HF_MOVE_WHEELS) { ApiLog(mod, "ai_drive(%016llx): refused: an empty wheeled vehicle ignores inputs", (unsigned long long)entity); return 1; }
+    if (g_mvDefs[d].def.mode == HF_MOVE_GAME) { ApiLog(mod, "ai_drive(%016llx): refused: the game moves an HF_MOVE_GAME vehicle", (unsigned long long)entity); return 1; }
     HfAiObey obey;
     memset(&obey, 0, sizeof obey);
     obey.size = sizeof obey; obey.entity = entity; obey.range = in->range; obey.follow_distance = in->follow_distance;
