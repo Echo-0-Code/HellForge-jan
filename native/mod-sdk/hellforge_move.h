@@ -188,7 +188,16 @@ typedef struct HfMoverHeli
     float climb_rate;     /* m/s at full lift (default 5) */
     float gear_height;    /* metres: its root over the ground sitting on its gear (default 1) */
     float spool_time;     /* seconds its blades take between flat on its gear and flying pitch (default 1) */
+    uint32_t mouse_pitch; /* SDK 64, with control.mouse_steer: what the view's pitch moves. HF_HELI_PITCH_COLLECTIVE
+                           * (default): its height. HF_HELI_PITCH_NOSE: its nose, as a pilot's cyclic does: the nose
+                           * points at the crosshair's point (at most body.tilt_limit, default 30), and its rotor's tilt
+                           * speeds it that way: nose down flies forward, nose up backs off. Space/Control (and W/S)
+                           * move its height, which it holds */
+    float level_zone;     /* SDK 64, HF_HELI_PITCH_NOSE: degrees of view pitch either side of level that hover: it
+                           * holds still, easing out of any drift (default 3; negative: none) */
 } HfMoverHeli;
+#define HF_HELI_PITCH_COLLECTIVE 0u
+#define HF_HELI_PITCH_NOSE 1u
 
 /* HF_MOVE_HOVER: a cushion or fans. */
 typedef struct HfMoverHover

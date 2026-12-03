@@ -150,6 +150,34 @@ static void FlUp(const MvUnit* m, const MvConf* d, const float fl[2], const floa
     n[0] /= l; n[1] /= l; n[2] /= l;
 }
 
+/* SDK 64, heli.mouse_pitch NOSE: a pilot's cyclic. Its rotor's thrust tilts with its nose, m->flCyclic forward (the
+ * view's ask, ViewSteer), so its forward push is g tan(tilt) while the collective holds its weight. Air drag, quadratic,
+ * tops it out at `speed` with the nose at its most tilt (body.tilt_limit, default 30 degrees); its sideways slide dies
+ * at side_drag, turning its path with its heading. aTilt (what FlUp tilts its rotor by) is the push without the drag. */
+static void FlCyclic(MvUnit* m, const MvConf* d, const float fl[2], const float v[3], float a[2], float aTilt[2], float* yawRate)
+{
+    const float tmax = d->tilt_limit > 0 ? fminf(d->tilt_limit * 0.0174533f, 1.2f) : FL_TILT_MAX;
+    const float vf = v[0] * fl[0] + v[1] * fl[1], side = -fl[1] * v[0] + fl[0] * v[1], vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
+    const float pace = fminf(fabsf(vf) / d->speed, 1.0f);
+    *yawRate = m->steer * MvRate(d, vf) * (1.0f + (d->turn_rate_top / d->turn_rate - 1.0f) * pace);
+    const float push = MV_G * tanf(MvClamp(m->flCyclic, -tmax, tmax)), cd = MV_G * tanf(tmax) / (d->speed * d->speed);
+    const float cap = d->side_grip * MV_G, grip = cap > 0 ? MvClamp(d->hover.side_drag * side, -cap, cap) : d->hover.side_drag * side;
+    aTilt[0] = push * fl[0] + grip * fl[1];
+    aTilt[1] = push * fl[1] - grip * fl[0];
+    a[0] = aTilt[0] - cd * vh * v[0];
+    a[1] = aTilt[1] - cd * vh * v[1];
+}
+
+/* A helicopter's horizontal push (a[0..1]) and what its rotor tilts by (a[2..3]): its cyclic while the view flies its
+ * nose aloft (SDK 64), else HvDrive's push, which it tilts by whole. */
+static void FlHeliPush(MvUnit* m, const MvDef* def, const float fl[2], const float v[3], float dt, float a[4], float* yawRate)
+{
+    const int onGround = m->height < def->def.hover.height_min + FL_GEAR;
+    if (m->flCyclicOn && def->def.drive == NULL && !onGround) FlCyclic(m, &def->def, fl, v, a, a + 2, yawRate);
+    else { HvDrive(m, def, fl, v, dt, a, yawRate); a[2] = a[0]; a[3] = a[1]; }
+    m->flCyclicOn = 0; /* ViewSteer sets it again next update while the view flies it */
+}
+
 /* SDK 56: another machine's flier, a physics body the engine replicates: its vertical speed from its root's height and
  * its thrust over its weight from its climb's change, (g + dvz/dt) / g, both eased over FL_COPY_S so a frame's jitter
  * doesn't flicker a wing beat or a rotor sound. */
@@ -186,7 +214,7 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
     m->vz = v[2];
     if (!m->engaged) { m->status = HF_MOVER_WAITING; m->flThrust = 0; return; }
     m->status = HF_MOVER_MOVING;
-    float fl[2] = {-sinf(m->yaw), cosf(m->yaw)}, a[2] = {0, 0}, yawRate = 0, n[3];
+    float fl[2] = {-sinf(m->yaw), cosf(m->yaw)}, a[4] = {0, 0, 0, 0}, yawRate = 0, n[3];
     const int plane = d->mode == HF_MOVE_PLANE, onGround = gap < d->hover.height_min + FL_GEAR;
     const float vf = v[0] * fl[0] + v[1] * fl[1];
     float az;
@@ -199,12 +227,12 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
         const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
         if (vh > 1.0f) { a[0] -= back * v[0] / vh; a[1] -= back * v[1] / vh; }
     }
-    else { az = FlHeliHeave(m, d, w + 12, gap, v[2], dt); HvDrive(m, def, fl, v, dt, a, &yawRate); }
+    else { az = FlHeliHeave(m, d, w + 12, gap, v[2], dt); FlHeliPush(m, def, fl, v, dt, a, &yawRate); }
     yawRate += m->znSpin; /* a broken tail rotor's torque turns it whatever the pedals do */
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt};
     g_hvImpulse(m->body, j, NULL);
     if (plane ? onGround && m->flThrust < 0.95f * (1.0f - d->hover.carried) : onGround && m->targetHeight <= FL_GEAR) HvTargetUp(m, d, w, n);
-    else FlUp(m, d, fl, v, a, yawRate, n);
+    else FlUp(m, d, fl, v, plane ? a : a + 2, yawRate, n);
     HvAttitude(m, d, w, om, n, yawRate, dt);
     m->speed = vf;
     m->turning = om[2];

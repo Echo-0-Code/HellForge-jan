@@ -120,6 +120,9 @@ static void MvDefaults(MvConf* d)
 
 /* SDK 62: add_mover's compact HfMoverDef into the flat MvConf the mode code reads. Angles the public layout gives in
  * degrees and the mode code uses in radians are turned here. */
+/* SDK 64: heli.level_zone in radians: 0 is the default 3 degrees, negative none. */
+static float MvLevelZone(float deg) { return (deg < 0 ? 0.0f : deg > 0 ? deg : 3.0f) * 0.0174533f; }
+
 static void MvFromDef(const HfMoverDef* in, MvConf* d)
 {
     static const float kRad = 0.0174533f;
@@ -160,6 +163,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
         const HfMoverHeli* h = &in->heli;
         d->thrust_max = h->thrust_max; d->hover.height_max = h->ceiling; d->hover.climb_rate = h->climb_rate;
         d->hover.height_min = h->gear_height; d->spool_time = h->spool_time;
+        d->heli_pitch = h->mouse_pitch; d->level_zone = MvLevelZone(h->level_zone);
     }
     else if (d->mode == HF_MOVE_HOVER)
     {
@@ -229,6 +233,7 @@ static const char* MvRangeRefusal(const MvConf* d)
     if (!AiIn(d->thrust_max, 1.05f, 3) || !AiIn(d->spool_time, 0.05f, 30)) return "heli: thrust_max 1.05 .. 3, spool_time 0.05 .. 30";
     if (d->mouse_steer > 1 || !AiIn(d->auto_land_s, -1, 3600) || !AiIn(d->land_rate, 0.05f, 50) || !AiIn(d->view_turn_gain, 0.01f, 10) || !AiIn(d->view_turn_max, 0.01f, 10))
         return "control: mouse_steer 0 or 1, auto_land_s -1 .. 3600 (negative: never), land_rate 0.05 .. 50, view_turn_gain and view_turn_max 0.01 .. 10";
+    if (d->heli_pitch > HF_HELI_PITCH_NOSE || !AiIn(d->level_zone, 0, 15 * 0.0174533f)) return "heli: mouse_pitch COLLECTIVE or NOSE, level_zone 0 .. 15";
     if (!AiIn(d->cam_back, 0, 60) || !AiIn(d->cam_up, -5, 30)) return "camera: back 0 .. 60, up -5 .. 30";
     if (!AiIn(d->keel, 0.01f, 20)) return "boat: keel 0.01 .. 20";
     if (!AiIn(d->tread, 0, 40) || !AiIn(d->contact, 0, 80) || !AiIn(d->side_mu, 0, 2) || !AiIn(d->power, 0, 1e9f) || !AiIn(d->crr, 0, 0.5f))

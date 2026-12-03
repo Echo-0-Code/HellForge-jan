@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Helicopters fly by their nose (SDK 64).** `heli.mouse_pitch` `HF_HELI_PITCH_NOSE` points a `mouse_steer`
+  helicopter's nose at the crosshair, and its tilted rotor flies it that way, as a cyclic does. A `level_zone` around
+  level hovers ([movers](docs/modding/movers.md#mouse-steering)).
 - **A big vehicle's driver camera (SDK 64).** `HfMoverDef.camera` moves the driver's camera further back and up, so
   the driver of a craft bigger than the FRV no longer looks out from inside its hull ([movers](docs/modding/movers.md#the-drivers-camera-sdk-64)).
 - **Turn a unit's animation off (SDK 64).** `UnitDisableAnimationStateMachine` and `UnitEnableAnimationStateMachine`
