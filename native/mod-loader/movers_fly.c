@@ -10,6 +10,9 @@
  * FL_ALPHA_MAX and FL_GLIDE are MvConf's auto_land_s, climb_max, spool_time, path_gain, pull_up, push_down, alpha_max
  * and glide (HfMoverControl, HfMoverHeli, HfMoverPlane). */
 
+#define FL_CLIMB_OUT 15.0f /* metres over its gear: the climb-out after take-off (FlWings) */
+#define FL_ROTATE_G 1.15f  /* the most a plane pulls climbing out, times its weight */
+
 /* Nobody has flown it for auto_land_s (negative: it never comes down by itself). */
 static int FlUnmanned(const MvUnit* m, const MvConf* d) { return d->auto_land_s >= 0 && m->flIdle > d->auto_land_s; }
 #define FL_REST 2.0f      /* metres over height_min, its gear springs at full droop included, that count as resting */
@@ -63,6 +66,10 @@ static void FlWings(MvUnit* m, const MvConf* d, const float v[3], int onGround, 
     if (onGround) n = fmaxf(n, 0); /* on its gear the ground holds it down, not the wings */
     /* SDK 62: rolling on its gear its wings sit flat; only a pull-up at takeoff_speed or faster rotates it off */
     if (onGround && (V < d->takeoff_speed || want <= 0.01f)) n = fminf(n, 0.9f * weight);
+    /* SDK 64: climbing out (just off its gear, under landing_speed, within FL_CLIMB_OUT m) it pulls no more than
+     * FL_ROTATE_G: a real rotation holds about 1.1-1.2 g and the plane accelerates to its climb speed in ground effect,
+     * rather than zooming up on the margin its wings first have at takeoff_speed (1.15 x stall: 1.32 g) */
+    if (!onGround && V < d->landing_speed && m->height < h->height_min + FL_CLIMB_OUT) n = fminf(n, FL_ROTATE_G * weight);
     n = MvClamp(n, -fminf(d->push_down, 0.5f * most), fminf(d->pull_up, most));
     *az = MV_G * n * cosf(gamma);
     *aBack = MV_G * n * sinf(gamma); /* lift leans back with the climb */

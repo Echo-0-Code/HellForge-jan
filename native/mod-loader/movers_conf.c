@@ -143,6 +143,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
     d->mouse_steer = c->mouse_steer; d->start_delay = c->start_delay; d->auto_land_s = c->auto_land_s; d->land_rate = c->land_rate;
     d->roll_rate = c->roll_rate; d->view_turn_gain = c->view_turn_gain; d->view_turn_max = c->view_turn_max;
     d->drive = c->drive; d->drive_user = c->drive_user;
+    d->cam_back = in->camera.back; d->cam_up = in->camera.up;
     d->sounds = in->sounds;
     d->wheels = in->wheels;
     if (d->mode == HF_MOVE_PLANE)
@@ -228,6 +229,7 @@ static const char* MvRangeRefusal(const MvConf* d)
     if (!AiIn(d->thrust_max, 1.05f, 3) || !AiIn(d->spool_time, 0.05f, 30)) return "heli: thrust_max 1.05 .. 3, spool_time 0.05 .. 30";
     if (d->mouse_steer > 1 || !AiIn(d->auto_land_s, -1, 3600) || !AiIn(d->land_rate, 0.05f, 50) || !AiIn(d->view_turn_gain, 0.01f, 10) || !AiIn(d->view_turn_max, 0.01f, 10))
         return "control: mouse_steer 0 or 1, auto_land_s -1 .. 3600 (negative: never), land_rate 0.05 .. 50, view_turn_gain and view_turn_max 0.01 .. 10";
+    if (!AiIn(d->cam_back, 0, 60) || !AiIn(d->cam_up, -5, 30)) return "camera: back 0 .. 60, up -5 .. 30";
     if (!AiIn(d->keel, 0.01f, 20)) return "boat: keel 0.01 .. 20";
     if (!AiIn(d->tread, 0, 40) || !AiIn(d->contact, 0, 80) || !AiIn(d->side_mu, 0, 2) || !AiIn(d->power, 0, 1e9f) || !AiIn(d->crr, 0, 0.5f))
         return "tracks: tread 0 .. 40, contact 0 .. 80, side_friction 0 .. 2, power 0 .. 1e9, rolling 0 .. 0.5";

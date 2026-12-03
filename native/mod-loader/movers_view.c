@@ -74,6 +74,69 @@ static int ViewLocalDriver(const MvUnit* m)
     return dx * dx + dy * dy + dz * dz < VW_SEAT_R * VW_SEAT_R;
 }
 
+/* SDK 64: control's camera (HfMoverCamera). While this machine's Helldiver sits in the driver's seat of a mover with
+ * camera.back or camera.up, the camera unit (terminal_camera.c: the main world's unit whose pose the frame renders
+ * with) is moved back along its view and up, just before each frame renders (joint_poses.c's render step), after the
+ * game has set it. The view's direction stays the game's, so the mouse aims as before. The way back is cast from the
+ * game's own camera spot: ground or a wall between stops it VW_CAM_GAP short. */
+#define VW_CAM_GAP 0.4f
+#define VW_CAM_OUT 12.0f /* m/s: the camera eases back out after an obstacle pulled it in (in, it snaps) */
+#define VW_CAM_HOLD_MS 200 /* the driver unseen this long: the game's camera again */
+static volatile LONG g_vwCamHooked; /* 0 not yet, 1 its render callback added, -1 refused */
+static uint32_t g_vwCamUnit, g_vwCamRef;
+static float g_vwCamBack, g_vwCamUp, g_vwCamNow;
+static volatile ULONGLONG g_vwCamSeen;
+static ULONGLONG g_vwCamLast;
+
+/* How far the camera can go from `at` along dir (unit length), up to want: ground or a wall stops it VW_CAM_GAP short. */
+static float ViewCameraRoom(const float at[3], const float dir[3], float want)
+{
+    const float to[3] = {at[0] + dir[0] * want, at[1] + dir[1] * want, at[2] + dir[2] * want};
+    HfSight how = {sizeof how, {g_vwCamUnit, 0, 0, 0}, 0, 0};
+    HfSightHit hit;
+    memset(&hit, 0, sizeof hit);
+    if (ApiLineOfSight(&g_mvMod, at, to, &how, &hit) == HF_SIGHT_BLOCKED && isfinite(hit.distance)) return fmaxf(0, hit.distance - VW_CAM_GAP);
+    return want;
+}
+
+static void ViewCameraRender(HfMod* mod, void* user)
+{
+    (void)mod; (void)user;
+    const ULONGLONG now = GetTickCount64();
+    const uintptr_t world = g_tcamWorld ? g_tcamWorld() : 0;
+    if (now - g_vwCamSeen > VW_CAM_HOLD_MS || world == 0) { g_vwCamRef = 0; g_vwCamNow = 0; return; }
+    float nearest, game[16], pose[16];
+    if (g_vwCamRef == 0 && (g_vwCamRef = TcamFindCamera(world, &nearest)) == 0) return; /* found while still the game's */
+    const uintptr_t unit = g_tcamUnit(g_vwCamRef), poses = TcamPose(unit);
+    if (poses == 0 || SafeRead(poses, game, sizeof game)) { g_vwCamRef = 0; return; }
+    if (!isfinite(game[3] + game[4] + game[5] + game[9] + game[10] + game[11])) return;
+    const float* f = game + 3, * at = game + 9;
+    const float want = sqrtf(g_vwCamBack * g_vwCamBack + g_vwCamUp * g_vwCamUp);
+    if (want < 0.01f) return;
+    const float dir[3] = {-f[0] * g_vwCamBack / want, -f[1] * g_vwCamBack / want, -f[2] * g_vwCamBack / want + g_vwCamUp / want};
+    const float room = ViewCameraRoom(at, dir, want), dt = g_vwCamLast ? (float)(now - g_vwCamLast) * 0.001f : 0;
+    g_vwCamLast = now;
+    g_vwCamNow = room < g_vwCamNow ? room : fminf(room, g_vwCamNow + VW_CAM_OUT * MvClamp(dt, 0, 0.1f));
+    memcpy(pose, game, sizeof pose);
+    for (int k = 0; k < 3; k++) pose[9 + k] = at[k] + dir[k] * g_vwCamNow;
+    g_tcamSetPose(g_vwCamRef, 0, pose);
+    g_tcamUpdate(world, unit);
+}
+
+/* ViewSeat, every update of a mover with a camera block: this machine's Helldiver drives it, so its camera applies. */
+static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
+{
+    if (g_vwCamHooked == 0)
+    {
+        const LONG ok = ApiOnRender(&g_mvMod, ViewCameraRender, NULL) ? 1 : -1;
+        InterlockedExchange(&g_vwCamHooked, ok);
+        if (ok > 0) Note("movers: driver camera (camera.back / camera.up) set before each frame renders");
+    }
+    if (g_vwCamHooked < 0) return;
+    g_vwCamUnit = m->unit; g_vwCamBack = d->cam_back; g_vwCamUp = d->cam_up;
+    g_vwCamSeen = GetTickCount64();
+}
+
 /* HvSeat's input, for a mouse_steer mover this machine's Helldiver drives: W/S move the throttle lever (S with the
  * lever closed brakes, and reverses on the ground as the game's lever does), A/D are kept apart for ViewSteer. Returns 0
  * when the seat drives as before. Under g_mvLock. */
@@ -81,7 +144,9 @@ static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
 {
     const MvDef* def = m->def ? &g_mvDefs[m->def - 1] : NULL;
     m->seatLocal = def != NULL && def->def.mouse_steer && ViewLocalDriver(m);
-    if (!m->seatLocal) { m->seatLever = 0; return 0; }
+    if (def != NULL && (def->def.cam_back > 0 || def->def.cam_up != 0) && (def->def.mouse_steer ? m->seatLocal : ViewLocalDriver(m)))
+        ViewCameraSeen(m, &def->def);
+    if (!m->seatLocal) { m->seatLever = 0; m->viewBearOk = 0; m->viewBearRate = 0; return 0; }
     const float keys = lever == 0 ? -fmaxf(in[1], in[2]) : in[1] - in[2];
     float throttle;
     if (keys > 0.02f) m->seatLever = fminf(1.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
@@ -103,7 +168,9 @@ static float ViewTurn(const MvUnit* m, const MvConf* d, float e)
 {
     const int aloft = d->mode == HF_MOVE_PLANE && m->speed >= d->stall_speed && m->height > d->hover.height_min + 0.5f;
     if (!aloft) return MvClamp((e - m->turning * VW_YAW_LAG) / VW_STEER_SPAN, -1, 1); /* aimed where its spin takes it: no overshoot */
-    const float rate = MvClamp(d->view_turn_gain * e, -d->view_turn_max, d->view_turn_max);
+    /* SDK 64: plus the aimed point's own drift (m->viewBearRate): a point held under the crosshair while the craft
+     * flies past it moves across its nose, and a turn on the error alone always trails it ("it avoids my aim") */
+    const float rate = MvClamp(d->view_turn_gain * e + m->viewBearRate, -d->view_turn_max, d->view_turn_max);
     return MvClamp(atanf(rate * m->speed / MV_G) / (d->bank_max * 0.0174533f), -1, 1);
 }
 
@@ -118,30 +185,80 @@ static float ViewLift(const MvUnit* m, const MvConf* d, float pitch)
 
 static float ViewEase(float now, float want, float rate, float dt) { return now + MvClamp(want - now, -rate * dt, rate * dt); }
 
-/* MvDriver, a seated mouse_steer driver: steer (and a flier's lift) toward the view, unless A/D (or Space/Control)
- * are held. A plane aloft rolls at control.roll_rate at most: the view's every small move would otherwise snap its bank. */
+/* SDK 64: the point under the crosshair: the first thing the camera's ray hits within VW_AIM_REACH (not the craft
+ * nor its crew), else that far along it. The craft steers its nose at this point, not along the camera's direction:
+ * the game's vehicle camera orbits a pivot ~4 m off the craft (vehicles/FINDINGS.md), so a nose parallel to the view
+ * hits that far off the crosshair, and more where the ground is near. */
+#define VW_AIM_REACH 800.0f
+#define VW_BEAR_S 0.3f /* seconds the aimed point's bearing rate is eased over */
+static void ViewAimPoint(const MvUnit* m, const float v[16], float out[3])
+{
+    const float* f = v + 4;
+    float to[3];
+    for (int k = 0; k < 3; k++) to[k] = v[12 + k] + f[k] * VW_AIM_REACH;
+    HfSight how = {sizeof how, {m->unit, 0, 0, 0}, 0.5f, 0};
+    for (int k = 1; k <= 3; k++)
+    {
+        HfSightHit hit;
+        memset(&hit, 0, sizeof hit);
+        if (ApiLineOfSight(&g_mvMod, v + 12, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) break;
+        /* a rider in it or on it (within 4 m of its root) is passed; anything else is the target */
+        const float dx = hit.position[0] - m->pos[0], dy = hit.position[1] - m->pos[1], dz = hit.position[2] - m->pos[2];
+        if (hit.unit == 0 || dx * dx + dy * dy + dz * dz > 16.0f) { memcpy(to, hit.position, sizeof to); break; }
+        how.ignore[k] = hit.unit;
+    }
+    memcpy(out, to, sizeof to);
+}
+
+/* From the craft to the point under the crosshair (its guns sit on its root's line), its level length *h, and the
+ * point's bearing and how fast it drifts (m->viewBear, m->viewBearRate). 0: no direction this update. */
+static int ViewAimDir(MvUnit* m, const float v[16], float dt, float to[3], float* h)
+{
+    const float* f = v + 4;
+    float aim[3];
+    ViewAimPoint(m, v, aim);
+    for (int k = 0; k < 3; k++) to[k] = aim[k] - m->pos[k];
+    *h = sqrtf(to[0] * to[0] + to[1] * to[1]);
+    if (*h < 3.0f) { memcpy(to, f, 3 * sizeof(float)); *h = sqrtf(f[0] * f[0] + f[1] * f[1]); } /* the point is on top of it: the view's direction */
+    if (*h < 1e-3f) return 0;
+    const float bear = atan2f(-to[0], to[1]); /* yaw: counter-clockwise from +Y */
+    const float drift = m->viewBearOk && dt > 0 ? MvClamp(remainderf(bear - m->viewBear, 6.28318531f) / dt, -2, 2) : 0;
+    m->viewBearRate = m->viewBearOk ? m->viewBearRate + (drift - m->viewBearRate) * fminf(1.0f, dt / VW_BEAR_S) : 0;
+    m->viewBear = bear;
+    m->viewBearOk = 1;
+    return 1;
+}
+
+/* Test logging (SDK 61), every 2 s: the aimed point against the craft, until Jan's flight test passes. */
+static void ViewLogLine(MvUnit* m, const MvDef* def, float e, const float to[3], float h, float dt)
+{
+    if ((m->viewLogAge += dt) < 2.0f) return;
+    m->viewLogAge = 0;
+    ApiLog(def->mod, "mover: unit %u aim %.0f m away, %+.1f deg off its heading (drifting %+.1f deg/s), pitch %+.1f deg (craft %+.1f, wing %+.1f); steer %+.2f, lift %+.2f, keys %+.2f / %+.0f, centering %s",
+        m->entity, (double)sqrtf(h * h + to[2] * to[2]), (double)(e * 57.29578f), (double)(m->viewBearRate * 57.29578f),
+        (double)(atan2f(to[2], h) * 57.29578f), (double)(m->pitch * 57.29578f), (double)(m->flAoa * 57.29578f), (double)m->steer,
+        (double)m->lift, (double)m->seatKeys, (double)m->seatLift, g_vwCenterAt ? "held off" : "the player's");
+}
+
+/* MvDriver, a seated mouse_steer driver: steer (and a flier's lift) toward the point under the crosshair, unless A/D
+ * (or Space/Control) are held. A plane aloft rolls at control.roll_rate at most: the view's every small move would
+ * otherwise snap its bank. */
 static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
 {
     const MvConf* d = &def->def;
-    float v[16];
-    if (!TcamView(v)) return;
-    const float* f = v + 4;
-    const float h = sqrtf(f[0] * f[0] + f[1] * f[1]);
-    if (h < 1e-3f) return;
-    const float e = remainderf(atan2f(-f[0], f[1]) - m->yaw, 6.28318531f); /* yaw: counter-clockwise from +Y */
+    float v[16], to[3], h;
+    if (!TcamView(v) || !ViewAimDir(m, v, dt, to, &h)) return;
+    const float e = remainderf(m->viewBear - m->yaw, 6.28318531f);
+    /* a plane's nose rides its wing's angle of attack over its flight path (movers_fly.c FlUp): the path is asked that
+     * much under the point, so the nose and its guns, not the path, land on it */
+    const float pitch = atan2f(to[2], h) - (d->mode == HF_MOVE_PLANE ? m->flAoa : 0.0f);
     ViewCenteringOff(def);
     const float roll = d->mode == HF_MOVE_PLANE && d->bank_max > 0 ? d->roll_rate / d->bank_max : 1e3f;
     m->viewSteer = ViewEase(m->viewSteer, fabsf(m->seatKeys) < 0.1f ? ViewTurn(m, d, e) : m->steer, roll, dt);
     if (fabsf(m->seatKeys) < 0.1f) m->steer = m->viewSteer;
     if (d->mode != HF_MOVE_PLANE && d->mode != HF_MOVE_HELI) return;
     if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) return; /* SDK 56: the view's pitch aims its chin gun */
-    m->viewLift = ViewEase(m->viewLift, m->seatLift == 0 ? ViewLift(m, d, atan2f(f[2], h)) : m->lift, VW_LIFT_RATE, dt);
+    m->viewLift = ViewEase(m->viewLift, m->seatLift == 0 ? ViewLift(m, d, pitch) : m->lift, VW_LIFT_RATE, dt);
     if (m->seatLift == 0) m->lift = m->viewLift;
-    if ((m->viewLogAge += dt) >= 2.0f) /* test logging (SDK 61): the view against the craft, until Jan's flight test passes */
-    {
-        m->viewLogAge = 0;
-        ApiLog(def->mod, "mover: unit %u view %+.1f deg off its heading, pitch %+.1f deg (craft %+.1f); steer %+.2f, lift %+.2f, keys %+.2f / %+.0f, centering %s",
-            m->entity, (double)(e * 57.29578f), (double)(atan2f(f[2], h) * 57.29578f), (double)(m->pitch * 57.29578f), (double)m->steer,
-            (double)m->lift, (double)m->seatKeys, (double)m->seatLift, g_vwCenterAt ? "held off" : "the player's");
-    }
+    ViewLogLine(m, def, e, to, h, dt);
 }

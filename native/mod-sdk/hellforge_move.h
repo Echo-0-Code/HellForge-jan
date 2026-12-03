@@ -132,6 +132,17 @@ typedef struct HfMoverControl
     void* drive_user;     /* passed to drive */
 } HfMoverControl;
 
+/* SDK 64: the seated driver's camera. The game's vehicle camera orbits about 4 m around a fixed point near the
+ * vehicle's front seats, sized for the FRV: a big craft's driver looks from inside its hull. HellForge moves that
+ * camera back along its view and up, every frame, while this machine's Helldiver sits in the driver's seat (its
+ * attach_driver joint; mouse_steer or not), stopping short of the ground and walls between. 0 leaves the game's. */
+typedef struct HfMoverCamera
+{
+    float back;           /* metres further back than the game's camera, along the view (0 .. 60) */
+    float up;             /* metres higher (-5 .. 30) */
+    float reserved[2];    /* 0 */
+} HfMoverCamera;
+
 /* Sounds a mover posts on its unit as its state changes: Wwise event ids (hf_wwise_id), 0 none. A loop the moving or
  * idle event starts is the mod's bank's to end, on the next start or stop event. */
 typedef struct HfMoverSounds
@@ -256,7 +267,8 @@ typedef struct HfMoverDef
         HfMoverTracks tracks; /* SDK 63 */
         float type_reserved[32]; /* 0: room for later fields */
     };
-    uint32_t reserved[8]; /* 0 */
+    HfMoverCamera camera; /* SDK 64: in what was reserved room */
+    uint32_t reserved[4]; /* 0 */
 } HfMoverDef;
 
 #define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))
