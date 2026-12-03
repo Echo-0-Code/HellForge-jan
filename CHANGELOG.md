@@ -91,6 +91,10 @@ On `dev`, since 0.5.0-beta.
   tracks drive as before.
 - **Tank bodies.** A tank copy's unit takes a mod's own model: HellForge now writes the tanks' packed bone weights and
   replaces their flagged render meshes (it used to refuse them, or change only the shadow).
+- **Turrets in parts.** A part on a gun's `traverse` now turns with the turret only: HellForge points a bone slot the
+  mod's parts leave unused at the joint, where the gun's meshes bound only its elevation and barrels.
+- **Moved pivots.** A joint given `"clips": true` moves in the base's clips too, so a tank gun can pitch about a
+  trunnion of its own. See [vehicles](docs/modding/vehicles.md#moving-seats-and-joints).
 - **Long movers climb hills.** The wall check ahead of a walker, driver or tracked mover rises at its `ground.max_slope`,
   so a vehicle with a long `ground.reach` no longer takes a gentle hill for a wall.
 - **Faster start: hooks go in together.** HellForge queues the hooks placed after the mods' set-up and puts them in at

@@ -54,6 +54,9 @@ public sealed record CopyResource(string Where, ulong Type, ulong From, string N
     // Joints given a new parent ("joints": {"name": {"at": [x, y, z], "parent": "boss"}}): a joint the game animates
     // keeps its old parent's pose, so a part that must follow the body hangs from a joint the clips leave alone.
     public IReadOnlyDictionary<string, string>? JointParents { get; init; }
+    // Joints whose move the base's clips follow ({"at": [x, y, z], "clips": true}): a turret's elevation, which its
+    // aim clip would otherwise hold at the base's pivot.
+    public IReadOnlySet<string>? ClipJoints { get; init; }
 }
 // A unit copy's own geometry: an OBJ in the mod folder (UnitMesh), scaled, Y-up or the game's Z-up; with UnitSpace its
 // coordinates are the unit's own (the frame its joints and attach points are in), otherwise its render mesh's.
@@ -415,7 +418,8 @@ public static partial class DataSpecs
         var physics = ReadPhysics(e, at, type, folder, inputs);
         var joints = ReadJoints(e, at, type);
         return new CopyResource(at, type, Id(Property(e, "copy", at), at), Name(e, at), expect, replace, curves, colours, lut, mesh, textures, shaders)
-            { Steam = steam, Build = build, Physics = physics, Joints = joints?.Item1, JointParents = joints is { Item2.Count: > 0 } j ? j.Item2 : null };
+            { Steam = steam, Build = build, Physics = physics, Joints = joints?.Item1, JointParents = joints is { Item2.Count: > 0 } j ? j.Item2 : null,
+              ClipJoints = joints is { Item3.Count: > 0 } c ? c.Item3 : null };
     }
 
     // A shader in a host, which says what else the resource needs.
@@ -577,29 +581,34 @@ public static partial class DataSpecs
 
     // "joints": {"attach_driver": [x, y, z], "#cf12eb4f": [x, y, z], "l_rear_rotation": {"at": [x, y, z], "parent": "boss"}}:
     // rest positions in the unit's own space (metres), and for a joint given as an object, optionally a new parent.
-    static (Dictionary<string, double[]>, Dictionary<string, string>)? ReadJoints(JsonElement e, string at, ulong type)
+    static (Dictionary<string, double[]>, Dictionary<string, string>, HashSet<string>)? ReadJoints(JsonElement e, string at, ulong type)
     {
         if (!e.TryGetProperty("joints", out var spec)) return null;
         if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: joints is for a unit copy.");
         var joints = new Dictionary<string, double[]>();
         var parents = new Dictionary<string, string>();
+        var clips = new HashSet<string>();
         foreach (var joint in Object(spec, $"{at}.joints"))
         {
             var where = $"{at}.joints.{joint.Name}";
             if (joint.Name.Length is 0 or > 100) throw new InvalidDataException($"{where}: a joint's name, or # and its 8-digit hash.");
-            var (xyz, parent) = ReadJoint(joint.Value, where);
+            var (xyz, parent, follow) = ReadJoint(joint.Value, where);
             joints[joint.Name] = xyz;
             if (parent != null) parents[joint.Name] = parent;
+            if (follow) clips.Add(joint.Name);
         }
         if (joints.Count == 0) throw new InvalidDataException($"{at}.joints names no joint.");
-        return (joints, parents);
+        return (joints, parents, clips);
     }
 
-    // One joint: [x, y, z], or {"at": [x, y, z], "parent": "<joint>"}.
-    static (double[], string?) ReadJoint(JsonElement v, string where)
+    // One joint: [x, y, z], or {"at": [x, y, z], "parent": "<joint>", "clips": true}.
+    static (double[], string?, bool) ReadJoint(JsonElement v, string where)
     {
-        if (v.ValueKind != JsonValueKind.Object) return (Position(v, where), null);
-        Fields(v, where, "at", "parent");
+        if (v.ValueKind != JsonValueKind.Object) return (Position(v, where), null, false);
+        Fields(v, where, "at", "parent", "clips");
+        var follow = false;
+        if (v.TryGetProperty("clips", out var clips))
+            follow = clips.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw new InvalidDataException($"{where}.clips: true or false.") };
         string? name = null;
         if (v.TryGetProperty("parent", out var parent))
         {
@@ -607,7 +616,7 @@ public static partial class DataSpecs
             if (name is not { Length: > 0 and <= 100 }) throw new InvalidDataException($"{where}.parent: a joint's name, or # and its 8-digit hash.");
         }
         if (!v.TryGetProperty("at", out var position)) throw new InvalidDataException($"{where}: at [x, y, z] is required.");
-        return (Position(position, where), name);
+        return (Position(position, where), name, follow);
     }
 
     static double[] Position(JsonElement v, string where)

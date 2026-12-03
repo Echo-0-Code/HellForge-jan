@@ -50,6 +50,20 @@ public static class UnitJoints
         return moved.Count;
     }
 
+    // Each joint's local translation (in its parent's space) by name hash; the first joint of a name wins.
+    public static Dictionary<uint, double[]> LocalTranslations(byte[] m)
+    {
+        var result = new Dictionary<uint, double[]>();
+        var graph = m.Length < 0x38 ? 0 : (int)U32(m, 0x34);
+        if (graph == 0) return result;
+        var n = (int)U32(m, graph);
+        int local = graph + 16, names = local + 64 * n + 64 * n + 4 * n;
+        if (n <= 0 || n > 4096 || names + 4 * n > m.Length) throw new InvalidDataException("the unit's scene graph is not laid out as reviewed.");
+        for (var i = 0; i < n; i++)
+            result.TryAdd(U32(m, names + 4 * i), [F32(m, local + 64 * i + 36), F32(m, local + 64 * i + 40), F32(m, local + 64 * i + 44)]);
+        return result;
+    }
+
     readonly record struct Graph(int Count, int Local, int World, int Parents, int Names, int[] Parent);
 
     // The joint hung from another: its local rotation becomes its world rotation times the inverse of the new parent's,

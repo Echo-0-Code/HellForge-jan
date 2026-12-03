@@ -585,6 +585,9 @@ static class DataBuilderTests
             reject(() => Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"wheel":{"parent":"boss"}}}""")); // no position
             reject(() => Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"wheel":{"at":[1,0,0],"parent":3}}}"""));
             reject(() => Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"wheel":{"at":[1,0,0],"turn":1}}}"""));
+            var follow = Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"seat":[0,0,1],"elevation":{"at":[0,5,1],"clips":true}}}""").Patches[0].Resources.OfType<CopyResource>().Single();
+            check(follow.ClipJoints!.SetEquals(["elevation"]) && hung.ClipJoints == null, "A joint the clips follow was not kept.");
+            reject(() => Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"elevation":{"at":[0,5,1],"clips":1}}}"""));
             reject(() => ModDataBuilder.Build(Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","source":"steam","joints":{"seat":[0,0,1]}}"""), mod, gameReader, output + "j", steamReader)); // no scene graph
             var material = built[new(ResourceTypes.Material, 0x7777)].Main;
             check(BinaryPrimitives.ReadInt32LittleEndian(material.AsSpan(0x40)) == 1 && Value(material, 0x50) == 42 &&
@@ -695,6 +698,11 @@ static class DataBuilderTests
                 "A clip does not read back.");
             check(BinaryPrimitives.ReadInt32LittleEndian(clipBytes.AsSpan(0x0C)) == clipBytes.Length, "A clip's first copy does not hold the file size at +0x0C.");
             check(read.Keys.Count(k => k.Bone == 3 && k.Channel == AnimationClip.Channel.Position) == 2, "The keys of a curve do not read back.");
+            var shifted = AnimationClip.Shift(read, new Dictionary<int, double[]> { [3] = [0, 1, 0] });
+            check(Math.Abs(AnimationClip.Dequantize(shifted.Rest[3].Position[1]) - 1) < 1e-3 && shifted.Rest[2].Position.SequenceEqual(read.Rest[2].Position)
+                && shifted.Keys.Where(k => k.Channel == AnimationClip.Channel.Position).All(k => Math.Abs(AnimationClip.Dequantize(k.Vector![1]) - 0.85) < 0.06)
+                && shifted.Keys.Single(k => k.Channel == AnimationClip.Channel.Rotation) == read.Keys.Single(k => k.Channel == AnimationClip.Channel.Rotation), "A shifted clip did not move only that bone's positions.");
+            reject(() => AnimationClip.Shift(read, new Dictionary<int, double[]> { [3] = [0, 11, 0] }));
             reject(() => AnimationClip.Write(clip with { Rest = [Rest()] }));
             reject(() => AnimationClip.Read(clipBytes[..(clipBytes.Length / 2 - 4)]));
 

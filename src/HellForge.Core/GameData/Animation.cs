@@ -129,6 +129,17 @@ public static class AnimationClip
         return q;
     }
 
+    // The clip with bones' positions moved: each bone's rest pose and position keys by its shift (metres, local).
+    public static Clip Shift(Clip clip, IReadOnlyDictionary<int, double[]> shifts)
+    {
+        // whole quantization steps, so a key that does not move keeps its exact value
+        ushort[] Moved(ushort[] v, double[] d) =>
+            [.. v.Select((u, k) => u + (int)Math.Round(d[k] * 3276.7) is var x && x is >= 0 and <= 65534 ? (ushort)x : throw new InvalidDataException("a moved joint lands more than 10 m from its parent, past what a clip holds."))];
+        var rest = clip.Rest.Select((p, b) => shifts.TryGetValue(b, out var d) ? p with { Position = Moved(p.Position, d) } : p).ToList();
+        var keys = clip.Keys.Select(k => k.Channel == Channel.Position && shifts.TryGetValue(k.Bone, out var d) ? k with { Vector = Moved(k.Vector!, d) } : k).ToList();
+        return clip with { Rest = rest, Keys = keys };
+    }
+
     // The file: the clip body twice, the first copy holding the file's size at +0x0C.
     public static byte[] Write(Clip clip)
     {
