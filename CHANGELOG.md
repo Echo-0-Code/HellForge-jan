@@ -74,6 +74,9 @@ On `dev`, since 0.5.0-beta.
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
   other planet. The HellForge war and the live war stay as their servers send them.
+- **The launcher can show other languages (#603).** Settings > LAUNCHER LANGUAGE picks one, or Auto follows Windows'
+  display language. A language needs a word list, in the same format as the in-game editor's; none ships yet
+  ([launcher-translations.md](docs/launcher-translations.md)).
 
 ### Changed
 
@@ -105,6 +108,8 @@ On `dev`, since 0.5.0-beta.
     Preview Cache, Match Your Colors, Better Lobby Management, Stratagem Hero Expanded, Sound Systems Rebalanced.
   - Know Your Constellation, whose forecasts are logged; its panel on the war table needs Bingus Shared Loader and is
     not in the bundled copy.
+- **Up to 256 packages.** HellForge holds up to 256 packages a session instead of 64, so mods with many packages are
+  no longer refused while the game has room. Friends' packages leave 64 of them for your own (#597).
 
 ### Fixed
 
@@ -146,6 +151,20 @@ On `dev`, since 0.5.0-beta.
   `lut` cell), and HellForge writes the number that layer has on each player's machine.
 - **find_enemies and other position reads see every unit class.** A unit's position was read for two pinned classes
   only, so units of other classes were left out. The scene-graph offset now comes from each class's own getter.
+- **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
+  when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
+  are in the projectile picker too, under Mods, with their names.
+- **No more crash at start with Hell Forge Difficulty and mod attachments (#574).** Level 11's mission countdown and
+  mods' weapon attachments both add rows to the game's entity deltas. When the countdown went first, the game could
+  crash as it loaded. The countdown now waits for the attachments. A table that can't be read is left alone and
+  logged instead of crashing.
+- **Magazine and attachment edits work with mods that add attachments or patterns (#582).** With a mod such as
+  Scope of Authority on, editor and stats file changes to a weapon's magazine size, starting and spare magazines and
+  attachments said "next respawn" but never reached the game. The game reads a copy of those values that HellForge
+  makes to add the mods' attachments, and the edits went to the original. The copy now follows them, from your next
+  respawn.
+- **A stratagem's Input code shows its arrows again (#566).** The in-game editor showed garbled text such as "â??"
+  instead of the arrows, so the code could not be edited from what it showed. Type U, R, D and L, or the arrows.
 - **The editor no longer says NEXT BOOT for changes the game already took.** An attachment's or default magazine's
   stats and a status multiplier change when you apply them. A weapon takes them when it is next built. Their pages
   still said NEXT BOOT, while the CHANGES list said EDITED. A stratagem's unlimited mission uses now read "next

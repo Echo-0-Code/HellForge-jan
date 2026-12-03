@@ -806,7 +806,20 @@ static void DifficultyFixture(void)
             DifficultyDelta(base);
             assert(!memcmp(game + DIF_LAUNCH_SITE, kLaunchPin, sizeof kLaunchPin)); /* no table yet */
             uintptr_t at = (uintptr_t)holder - DIF_DELTA_HOLDER; memcpy(game + DIF_DELTA_TABLE, &at, 8); memcpy(holder, &table, 8);
+            /* With attachments added, the countdown waits until the attachment step has made from the table (#574):
+             * the game's table is left as it is, then taken once the step is done with it. */
+            int savedAttachments = g_attachmentCount, savedProven = g_attProven, savedTick = g_tickState;
+            g_attachmentCount = 1; g_attProven = 0; g_tickState = 1;
+            uint64_t before[10]; memcpy(before, deltas + d->header, sizeof before);
             DifficultyDelta(base);
+            assert(!memcmp(before, deltas + d->header, sizeof before) && !memcmp(game + DIF_LAUNCH_SITE, kLaunchPin, sizeof kLaunchPin));
+            assert(!AttDeltasSettled(table));
+            g_tickState = -1; assert(AttDeltasSettled(table)); /* no game-thread update: the step never runs */
+            g_tickState = 1; g_attProven = -1; assert(AttDeltasSettled(table)); /* the lookups not as reviewed: nor here */
+            g_attProven = 0;
+            g_attSeen = (uint8_t*)table;
+            DifficultyDelta(base);
+            g_attachmentCount = savedAttachments; g_attProven = savedProven; g_tickState = savedTick; g_attSeen = NULL;
             uint64_t arrays[10]; memcpy(arrays, deltas + d->header, sizeof arrays);
             uint32_t data = (d->counts[4] + 3) & ~3u;
             assert(arrays[0] == table + d->offsets[0] && arrays[1] == d->counts[0]);
@@ -2516,7 +2529,6 @@ static void RefRequest(uintptr_t system, const uint64_t* ids, uint32_t count)
     g_refRequested[g_refRequestedCount++] = ids[0];
 }
 
-
 /* A mod's own "request" package with a new id, for filling HellForge's budget past the catalogue's packages. */
 static uint64_t PadPackage(void)
 {
@@ -2526,6 +2538,7 @@ static uint64_t PadPackage(void)
     assert(PlanLine(line) == 0 && CataloguePackage(id) != NULL);
     return id;
 }
+
 static void RefsFixture(void)
 {
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, PKG_SYSTEM + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -4030,12 +4043,39 @@ static void AttachmentsFixture(void)
     AttachmentsTick(); memcpy(&count, game + ATT_COUNT, 4); assert(count == 2); /* once */
     count = 1; memcpy(game + ATT_COUNT, &count, 4); /* the game loaded its items again */
     AttachmentsTick(); memcpy(&count, game + ATT_COUNT, 4); assert(count == 2 && StatePointer(state, ATT_DELTAS) == grown);
+    /* An edit of the game's deltas after the grown copy was made (the stats pass, set_stat: StatsDeltaRow keeps the game's
+     * storage) reaches the copy the game reads at its next compare, at the same offset; the mod's own copy keeps its unit (#582). */
+    const uint32_t edited = 0x0BADF00Du;
+    uint8_t* grownData = *(uint8_t* const*)(grown + 0x40);
+    memcpy(data, &edited, 4);
+    g_attMirrorAt = GetTickCount64() + 60000;
+    AttachmentsTick(); assert(*(const uint64_t*)grownData == baseUnit); /* not before its next compare */
+    g_attMirrorAt = 0;
+    AttachmentsTick();
+    assert(*(const uint32_t*)grownData == edited && *(const uint32_t*)(grownData + 4) == (uint32_t)(baseUnit >> 32));
+    assert(*(const uint64_t*)(grownData + newDelta[2]) == modUnit && StatePointer(state, ATT_DELTAS) == grown);
+    memcpy(data, &baseUnit, 8); g_attMirrorAt = 0;
+    AttachmentsTick(); assert(*(const uint64_t*)grownData == baseUnit);
     static char text[REG_ITEM_ROOM + 512];
     int n = AttachmentItems(text, 0, sizeof text);
     text[n] = 0;
     assert(strstr(text, "\"attachments\":[{\"mixId\":") && strstr(text, "\"weapons\":[32343]}]") && Occurrences(text, "\"mixId\":") == 3);
+    /* A storage with a named row past readable memory is left as it is, nothing measured, until it reads (#574). */
+    static uint8_t brokenKeys[16 * 3], brokenStorage[0x50];
+    static uint32_t brokenSettings[2] = {1, 0}, brokenComps[3] = {ATT_CUSTOMIZATION, 0, 1};
+    memcpy(brokenKeys + 16 * (baseUnit % 3), &baseUnit, 8);
+    void* gone = VirtualAlloc(NULL, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    VirtualFree(gone, 0, MEM_RELEASE);
+    void* brokenParts[5] = {brokenKeys, brokenSettings, brokenComps, gone, data};
+    for (int p = 0; p < 5; p++) memcpy(brokenStorage + 0x10 * p, &brokenParts[p], 8);
+    memcpy(brokenStorage + 8, &three, 4);
+    assert(AttReadable(storage) && AttReadable(grown) && !AttReadable(brokenStorage));
+    at = (uintptr_t)brokenStorage; memcpy(state + ATT_DELTAS, &at, 8);
+    AttachmentsTick();
+    assert(StatePointer(state, ATT_DELTAS) == brokenStorage && g_attGrown == grown && g_attSeen == storage);
+    assert(!AttDeltasSettled((uintptr_t)brokenStorage) && AttDeltasSettled((uintptr_t)grown) && AttDeltasSettled((uintptr_t)storage));
 
-    g_attachmentCount = 0; g_attGrown = g_attGrownFrom = NULL; g_attBlock.count = 0;
+    g_attachmentCount = 0; g_attGrown = g_attGrownFrom = g_attSeen = NULL; g_attBlock.count = 0;
     g_weaponCount = savedWeapons;
     g_game = savedGame;
     InterlockedExchange(&g_fired[HF_EVENT_ENTITIES_READY], savedReady);
@@ -4262,6 +4302,23 @@ static void AttachmentExtrasFixture(void)
     setting = AttDeltaSetting(grown, cooldown);
     delta = *(uint32_t* const*)(grown + 0x30) + 3 * (*(uint32_t* const*)(grown + 0x20))[3 * setting[1] + 1];
     assert(StatePointer(state, ATT_DELTAS) == grown && *(const uint32_t*)(bytes + delta[5]) == 7); /* in place */
+    /* The level's countdown moved the grown data to a read-only copy (difficulty_countdown.c): the added member's new
+     * value and edits of the game's deltas go there, the latter to the vanilla offsets and to each key's copy (#582). */
+    uint8_t* moved = (uint8_t*)VirtualAlloc(NULL, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    assert(moved != NULL);
+    memcpy(moved, bytes, 24); /* the game's 8 bytes, then each key's copy with its added member */
+    at = (uintptr_t)moved; memcpy(grown + 0x40, &at, 8);
+    DWORD protect; VirtualProtect(moved, 0x1000, PAGE_READONLY, &protect);
+    float colder = 9.5f, steadier = -6.0f;
+    memcpy(data, &colder, 4); memcpy(data + 4, &steadier, 4);
+    *spare = 8; g_attMirrorAt = 0;
+    AttachmentsTick();
+    assert(StatePointer(state, ATT_DELTAS) == grown && *(const float*)moved == 9.5f && *(const float*)(moved + 4) == -6.0f);
+    assert(*(const float*)(moved + delta[2]) == 9.5f && *(const uint32_t*)(moved + delta[5]) == 8 && *(const float*)(bytes + delta[2]) == 8.5f);
+    setting = AttDeltaSetting(grown, other);
+    comp = *(uint32_t* const*)(grown + 0x20) + 3 * setting[1];
+    assert(*(const float*)(moved + (*(uint32_t* const*)(grown + 0x30))[3 * comp[1] + 2]) == -6.0f);
+    memcpy(data, &cooling, 4); memcpy(data + 4, &ergonomics, 4);
     *spare = 0; *starting = 0;
     AttachmentsTick();
     uint8_t* again = StatePointer(state, ATT_DELTAS);
@@ -4275,6 +4332,7 @@ static void AttachmentExtrasFixture(void)
 
     g_attExtraCount = 0; g_attGrown = g_attGrownFrom = NULL;
     g_game = savedGame;
+    VirtualFree(moved, 0, MEM_RELEASE);
     VirtualFree(state, 0, MEM_RELEASE);
     VirtualFree(game, 0, MEM_RELEASE);
 }
