@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47182272124"
-          TAG: "test-34d7c5b"
-          TARGET: "34d7c5be9beb75c417a9980ea7cdecda7a065d7d"
-          TITLE: "Test build 34d7c5b, Lists: armour list keeps band height when a mod rebuilds it (run 47182272124)"
+          RUN_ID: "47193748507"
+          TAG: "test-81388aa"
+          TARGET: "81388aa3ee7175def4f93e8c146854d5cc1f6a0e"
+          TITLE: "Test build 81388aa, SDK 64 game seat fixed gun (Twin-Gun gun 2) + flight fixes (run 47193748507)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
