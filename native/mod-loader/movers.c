@@ -74,6 +74,8 @@ typedef struct MvUnit
     /* SDK 48 (movers_view.c): mouse_steer's throttle lever, whether this machine's Helldiver drives it, and A/D */
     float seatLever, seatKeys, viewSteer, viewLift; /* viewSteer, viewLift: the view's asks, eased in */
     float viewLogAge; /* SDK 61: seconds since the view's last log line */
+    float viewBear, viewBearRate; /* SDK 64: the aimed point's bearing, radians, and how fast it moves (eased) */
+    uint32_t viewBearOk;
     uint32_t seatLocal;
     /* SDK 56: a flier's thrust over its weight and vertical speed (movers_fly.c; a copy's from its climb), and its guns'
      * barrel spin and turret aim (movers_kit.c): this machine's, a joiner's wanted aim on the host, what a joiner sent */
