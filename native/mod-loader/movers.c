@@ -232,11 +232,13 @@ static int MvSurface(MvUnit* m, const MvConf* d, float x, float y, float z, floa
     return 1;
 }
 
-/* A wall ahead: a ray just over its highest step, from its root to reach past the step. */
+/* A wall ahead: a ray just over its highest step, from its root to reach past the step, rising at max_slope so that
+ * ground it may climb passes under it (a level ray from a long body called a 6 degree hill a wall 15 m out). */
 static int MvWall(const MvUnit* m, const MvConf* d, float ux, float uy, float step)
 {
     const float h = m->pos[2] + d->step_up + 0.05f, reach = step + d->reach;
-    const float from[3] = {m->pos[0], m->pos[1], h}, to[3] = {m->pos[0] + ux * reach, m->pos[1] + uy * reach, h};
+    const float rise = d->max_slope < 89.9f ? reach * tanf(d->max_slope * 0.0174533f) : 0.0f;
+    const float from[3] = {m->pos[0], m->pos[1], h}, to[3] = {m->pos[0] + ux * reach, m->pos[1] + uy * reach, h + rise};
     float z;
     return MvRay(m, from, to, &z);
 }
