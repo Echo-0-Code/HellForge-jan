@@ -900,7 +900,7 @@ packs, and the launcher says when a newer HellForge is out.
 - **Every mapped function resolves by name.** The loader kept only the first 512 of the 559 functions mapped for
   game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
   `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
-  the build (#10).
+  the build, for mapped globals too (#10, #604).
 - **A sandboxed game with DLSS on closes at the first ALT-F4.**
   NVIDIA's telemetry service `NvTelemetryAPI64.dll` could not succeed inside a low integrity session and would continuously
   retry a connection during play which caused an infinite hang on ALT-F4. HellForge now refuses offending DLL allowing for clean exits
