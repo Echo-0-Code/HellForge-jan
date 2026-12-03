@@ -110,6 +110,12 @@ static void MvDefaults(MvConf* d)
     MvOr(&d->spool_time, 1.0f);
     MvOr(&d->keel, 0.2f);
     MvOr(&d->wheels.governor_fade, 1.0f);
+    if (d->tread > 0)
+    {
+        MvOr(&d->contact, 1.5f * d->tread); /* most tanks: ground length / tread 1.2 .. 1.8 */
+        MvOr(&d->side_mu, 0.5f);
+        MvOr(&d->crr, 0.05f);
+    }
 }
 
 /* SDK 62: add_mover's compact HfMoverDef into the flat MvConf the mode code reads. Angles the public layout gives in
@@ -161,6 +167,11 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
         d->hover.climb_rate = h->climb_rate; d->hover.climb_max = h->climb_max; d->hover.sink_max = h->sink_max; d->vent_tilt = h->vent_tilt;
     }
     else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
+    else if (d->mode == HF_MOVE_TRACKS)
+    {
+        const HfMoverTracks* t = &in->tracks;
+        d->tread = t->tread; d->contact = t->contact; d->side_mu = t->side_friction; d->power = t->power; d->crr = t->rolling;
+    }
 }
 
 static const char* MvHoverRefusal(const MvHover* h, int flier)
@@ -218,6 +229,8 @@ static const char* MvRangeRefusal(const MvConf* d)
     if (d->mouse_steer > 1 || !AiIn(d->auto_land_s, -1, 3600) || !AiIn(d->land_rate, 0.05f, 50) || !AiIn(d->view_turn_gain, 0.01f, 10) || !AiIn(d->view_turn_max, 0.01f, 10))
         return "control: mouse_steer 0 or 1, auto_land_s -1 .. 3600 (negative: never), land_rate 0.05 .. 50, view_turn_gain and view_turn_max 0.01 .. 10";
     if (!AiIn(d->keel, 0.01f, 20)) return "boat: keel 0.01 .. 20";
+    if (!AiIn(d->tread, 0, 40) || !AiIn(d->contact, 0, 80) || !AiIn(d->side_mu, 0, 2) || !AiIn(d->power, 0, 1e9f) || !AiIn(d->crr, 0, 0.5f))
+        return "tracks: tread 0 .. 40, contact 0 .. 80, side_friction 0 .. 2, power 0 .. 1e9, rolling 0 .. 0.5";
     if (!AiIn(d->reverse_speed, 0, 40) || !AiIn(d->acceleration, 0.1f, 200) || !AiIn(d->brake, 0.1f, 200) ||
         !AiIn(d->turn_rate, 1, 1440) || !AiIn(d->turn_radius, 0, 100) || !AiIn(d->step_up, 0, 10) || !AiIn(d->step_down, 0, 50) ||
         !AiIn(d->reach, 0, 20) || !AiIn(d->start_delay, 0, 120))

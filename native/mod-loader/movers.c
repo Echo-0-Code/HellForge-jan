@@ -474,7 +474,15 @@ static float MvSpeedToward(const MvUnit* m, const MvDef* def, float want, float 
     const float v = m->speed;
     const int slowing = fabsf(want) < fabsf(v) || want * v < 0;
     float a = slowing ? d->brake : d->acceleration;
-    if (def->axles)
+    if (def->axles && d->power > 0 && !slowing)
+    {   /* SDK 63 tracks with power: the push is the tracks' grip or the power over the speed, whichever is less; the slope
+         * and rolling take theirs; drive.acceleration caps what is left (a smooth ride for riders on the deck) */
+        const float c = 1.0f / sqrtf(1 + m->grade * m->grade), dir = want > v ? 1.0f : -1.0f;
+        const float push = fminf(d->grip * MV_G * c, d->power / (d->hover.mass * fmaxf(fabsf(v), 0.3f)));
+        a = fminf(a, push - MV_G * (m->grade * c * dir + d->crr * c));
+        if (a < 0 && fabsf(v) < 0.05f) return 0; /* too steep for its power or grip: it holds where it is */
+    }
+    else if (def->axles)
     {
         const float c = 1.0f / sqrtf(1 + m->grade * m->grade), dir = want > v ? 1.0f : -1.0f;
         const float grip = d->grip * MV_G * c; /* every wheel brakes; only the driven ones push */
@@ -516,6 +524,32 @@ static void MvStrafe(MvUnit* m, const MvDef* def, float dt)
 
 /* Speed and heading from the inputs (or a mod's push), then the step over the ground and a walker's sideways slide. */
 /* Speed, turn and (a walker's, from a mod's push) sideways speed from the inputs or the mod's drive function. */
+/* SDK 63, tracks with a tread: what skid steering and power allow of the speed and turn asked. The slewing tracks resist a
+ * turn with mu x weight x contact / 4 (newton metres; mu falls as the turn widens, Steeds' fit), which the tracks must beat
+ * with opposite pushes on a tread lever; past their grip the turn widens until they can. The turn's power (moment x rate)
+ * and the climb's (resistance x speed) share tracks.power: both shrink together, the radius kept. */
+static void MvTracksLimit(const MvUnit* m, const MvConf* d, float* v, float* w)
+{
+    const float c = 1.0f / sqrtf(1 + m->grade * m->grade), s = m->grade * c;
+    const float W = d->hover.mass * MV_G * c, grip = d->grip * W * 0.5f;
+    float moment = 0;
+    for (int i = 0; i < 12 && fabsf(*w) > 1e-4f; i++)
+    {
+        const float radius = fabsf(*v / *w);
+        const float mu = fminf(d->side_mu, d->side_mu / (0.925f + 0.15f * radius / d->tread));
+        moment = mu * W * d->contact * 0.25f;
+        if (moment / d->tread <= grip) break;
+        *w *= 0.7f; /* too tight for its grip: widen the turn */
+        moment = 0;
+    }
+    if (fabsf(*w) <= 1e-4f) { *w = 0; moment = 0; }
+    if (d->power <= 0) return;
+    const float dir = *v >= 0 ? 1.0f : -1.0f;
+    const float climb = fmaxf(0, d->hover.mass * MV_G * (s * dir + d->crr * c)) * fabsf(*v);
+    const float need = moment * fabsf(*w) + climb;
+    if (need > d->power) { const float k = d->power / need; *v *= k; *w *= k; }
+}
+
 static void MvSpeedTurn(MvUnit* m, const MvDef* def, float top, float dt)
 {
     const MvConf* d = &def->def;
@@ -526,6 +560,14 @@ static void MvSpeedTurn(MvUnit* m, const MvDef* def, float top, float dt)
         m->speed = MvClamp(m->speed + push.forward * dt, -d->reverse_speed, top);
         m->turning = MvClamp(push.turn, -rate, rate);
         if (d->mode == HF_MOVE_WALK) m->side = MvClamp(m->side + push.side * dt, -d->strafe_speed, d->strafe_speed);
+        return;
+    }
+    if (def->asked == HF_MOVE_TRACKS && d->tread > 0)
+    {
+        float v = m->throttle >= 0 ? m->throttle * top : m->throttle * d->reverse_speed, w = m->steer * d->turn_rate * 0.0174533f;
+        MvTracksLimit(m, d, &v, &w);
+        m->speed = MvSpeedToward(m, def, v, top, dt);
+        m->turning = w;
         return;
     }
     if (def->asked == HF_MOVE_TRACKS) top *= 1.0f - 0.5f * fabsf(m->steer); /* the inner track brakes to turn */
@@ -588,7 +630,7 @@ static float MvSkid(const MvUnit* m, const MvDef* def, float yawRate, float mass
 {
     const float miss = m->turning - yawRate;
     if (def->asked != HF_MOVE_TRACKS || fabsf(m->turning) < 0.05f || fabsf(miss) < 0.05f) return 0;
-    return copysignf(def->def.grip * mass * MV_G * 1.5f * dt, miss);
+    return copysignf(def->def.grip * mass * MV_G * (def->def.tread > 0 ? 0.5f * def->def.tread : 1.5f) * dt, miss);
 }
 
 /* A walker or driver whose physics body undid its moves: the body is pushed toward the speed, sideways speed and turn
@@ -817,7 +859,9 @@ static void MvChanges(const MvConf* was, const MvConf* now, char* out, size_t si
         {"gear_height / hover.height_min", offsetof(MvConf, hover.height_min)}, {"ceiling / hover.height_max", offsetof(MvConf, hover.height_max)},
         {"climb_rate", offsetof(MvConf, hover.climb_rate)}, {"body.mass", offsetof(MvConf, hover.mass)}, {"body.buoyancy", offsetof(MvConf, hover.carried)},
         {"body.stiffness", offsetof(MvConf, hover.stiffness)}, {"body.damping", offsetof(MvConf, hover.damping)},
-        {"control.auto_land_s", offsetof(MvConf, auto_land_s)}, {"control.land_rate", offsetof(MvConf, land_rate)}};
+        {"control.auto_land_s", offsetof(MvConf, auto_land_s)}, {"control.land_rate", offsetof(MvConf, land_rate)},
+        {"tracks.tread", offsetof(MvConf, tread)}, {"tracks.contact", offsetof(MvConf, contact)},
+        {"tracks.side_friction", offsetof(MvConf, side_mu)}, {"tracks.power", offsetof(MvConf, power)}, {"tracks.rolling", offsetof(MvConf, crr)}};
     size_t n = 0;
     out[0] = 0;
     for (size_t i = 0; i < sizeof kFields / sizeof kFields[0] && n + 1 < size; i++)

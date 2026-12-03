@@ -83,6 +83,10 @@ On `dev`, since 0.5.0-beta.
 
 - **Movers take up to 5,000 t.** `add_mover` accepts a `body.mass` up to 5,000,000 kg, so airships, super-heavy tanks
   and other large craft fit.
+- **Tracked movers skid-steer and run on engine power (SDK 63).** A `tracks` block (`tread`, `contact`,
+  `side_friction`, `power`, `rolling`) makes a tracked vehicle's turn cost what slewing its tracks costs, and lets slopes
+  and turns slow it down on its engine's power ([movers](docs/modding/movers.md#tracked-vehicles)). Without the block,
+  tracks drive as before.
 - **Long movers climb hills.** The wall check ahead of a walker, driver or tracked mover rises at its `ground.max_slope`,
   so a vehicle with a long `ground.reach` no longer takes a gentle hill for a wall.
 - **Faster start: hooks go in together.** HellForge queues the hooks placed after the mods' set-up and puts them in at

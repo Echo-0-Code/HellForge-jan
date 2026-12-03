@@ -25,6 +25,7 @@ against SDK 62's header. Submarines, rails (`add_rail`) and the `_FWD`/`_RWD`/`_
 - [Water](#water)
 - [Drivetrains and your own drive code](#drivetrains-and-your-own-drive-code)
 - [Wheeled vehicles](#wheeled-vehicles)
+- [Tracked vehicles](#tracked-vehicles)
 - [Hover vehicles](#hover-vehicles)
 - [Helicopters and planes](#helicopters-and-planes)
 - [Mouse steering](#mouse-steering)
@@ -186,6 +187,36 @@ HellForge gives the inputs the game reads, at the game's motion update:
 - The game reads inputs only while a Helldiver sits in the driver's seat, so `ai_drive` refuses this mode.
 - `control.mouse_steer` and a `control.drive` function are refused: the game's wheels move it.
 - `mover_state` reads speed, turning, grade, pitch and roll from its pose on every machine.
+
+## Tracked vehicles
+
+`HF_MOVE_TRACKS` turns on the spot. Without a `tracks` block it turns at `turn.rate` at any speed and drops to half
+speed at full steer. Give `tracks.tread` and HellForge works out skid steering and engine power instead:
+
+| `tracks.` field | Default | What it does |
+|---|---|---|
+| `tread` | 0 (the simple model) | Metres between the left and right tracks' centres |
+| `contact` | 1.5 x `tread` | Metres of one track on the ground |
+| `side_friction` | 0.5 (dirt) | The tracks' sideways friction as they slew at a pivot. It falls as the turn widens (Steeds: divided by 0.925 + 0.15 x radius / tread) |
+| `power` | 0 (no cap) | Watts at the sprockets. The turn and the climb share it |
+| `rolling` | 0.05 | Rolling resistance, a share of the weight (steel tracks on firm ground) |
+
+- A turn takes `side_friction` x weight x `contact` / 4 newton metres to slew the tracks. The tracks push against it on
+  the `tread` lever, up to `ground.grip` x half the weight on each side. If a turn needs more, it widens until they can,
+  so a long, narrow vehicle can't pivot on slippery ground.
+- With `power`, the push is the tracks' grip or the power over the speed, whichever is less. The slope and rolling
+  resistance take their share, and `drive.acceleration` caps what is left. The turn (moment x turn rate) and the climb
+  (resistance x speed) share the power, and both slow down together, keeping the radius.
+
+```c
+m.mode = HF_MOVE_TRACKS;
+m.body.mass = 1750000.0f;
+m.drive.speed = 4.0f;
+m.turn.rate = 4.0f;               /* the fastest pivot it is asked for */
+m.tracks.tread = 11.2f;
+m.tracks.contact = 19.0f;         /* L/T 1.7: skid steering works at 1.2 .. 1.8 */
+m.tracks.power = 10.5e6f;         /* 14 MW of engines, 75 % to the sprockets */
+```
 
 ## Hover vehicles
 

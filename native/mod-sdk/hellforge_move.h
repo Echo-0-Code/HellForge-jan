@@ -199,6 +199,20 @@ typedef struct HfMoverBoat
     float keel;           /* metres of water it needs under its draft; shallower, it sits aground (default 0.2) */
 } HfMoverBoat;
 
+/* HF_MOVE_TRACKS (SDK 63): skid steering and engine power. A tracked vehicle turns by driving one track faster than the
+ * other, so the tracks slew sideways along their whole ground length: a long, narrow one turns hardest, and on the spot
+ * hardest of all. Its turn costs power that its speed then lacks, and a slope takes more. With tread 0 it keeps the simple
+ * model: turn.rate at any speed, half speed at full steer. */
+typedef struct HfMoverTracks
+{
+    float tread;          /* metres between the left and right tracks' centres (0: the simple model) */
+    float contact;        /* metres of one track on the ground (default 1.5 x tread) */
+    float side_friction;  /* the tracks' sideways friction as they slew, at a pivot (default 0.5, dirt); it falls as the turn
+                           * widens (Steeds: / (0.925 + 0.15 radius / tread)) */
+    float power;          /* watts at the sprockets: the turn's slew and the climb share it, and it caps both (0: no cap) */
+    float rolling;        /* rolling resistance, a share of its weight (default 0.05, steel tracks on firm ground) */
+} HfMoverTracks;
+
 /* HF_MOVE_WHEELS: driver aids and live tyre values. Zero fields leave the game's own behaviour. */
 typedef struct HfMoverWheels
 {
@@ -236,12 +250,14 @@ typedef struct HfMoverDef
         HfMoverHeli heli;
         HfMoverHover hover;
         HfMoverBoat boat;
+        HfMoverTracks tracks; /* SDK 63 */
         float type_reserved[32]; /* 0: room for later fields */
     };
     uint32_t reserved[8]; /* 0 */
 } HfMoverDef;
 
 #define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))
+_Static_assert(sizeof(HfMoverDef) == 400, "HfMoverDef keeps its SDK 62 size: new fields go in a block's spare room");
 
 /* SDK 47: fixed forward weapons a mover's driver fires (add_fixed_gun): gun pods and rocket pods locked to the nose,
  * aimed by pointing the vehicle. They fire on the host, while this machine's Helldiver sits in the driver's seat
