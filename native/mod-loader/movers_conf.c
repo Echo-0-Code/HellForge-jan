@@ -167,10 +167,10 @@ static const char* MvHoverRefusal(const MvHover* h, int flier)
 {
     const float top = flier ? 500.0f : 25.0f;
     if (!AiIn(h->height_min, 0.2f, top) || !AiIn(h->height_max, h->height_min, top) || !AiIn(h->height, h->height_min, h->height_max) ||
-        !AiIn(h->climb_rate, 0.1f, 50) || !AiIn(h->carried, 0, 0.99f) || !AiIn(h->mass, 50, 1000000) || !AiIn(h->stiffness, 0.2f, 10) ||
+        !AiIn(h->climb_rate, 0.1f, 50) || !AiIn(h->carried, 0, 0.99f) || !AiIn(h->mass, 50, 5000000) || !AiIn(h->stiffness, 0.2f, 10) ||
         !AiIn(h->damping, 0.1f, 2) || !AiIn(h->side_drag, 0, 20) || !AiIn(h->climb_max, 0.1f, 50) || !AiIn(h->sink_max, 0.1f, 50))
         return "heights 0.2 .. 25 (a flier's gear_height and ceiling up to 500), climb_rate 0.1 .. 50, body.buoyancy 0 .. 0.99, "
-               "body.mass 50 .. 1000000, body.stiffness 0.2 .. 10, body.damping 0.1 .. 2, body.side_drag 0 .. 20, hover.climb_max and sink_max 0.1 .. 50";
+               "body.mass 50 .. 5000000, body.stiffness 0.2 .. 10, body.damping 0.1 .. 2, body.side_drag 0 .. 20, hover.climb_max and sink_max 0.1 .. 50";
     return NULL;
 }
 
