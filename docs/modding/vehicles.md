@@ -193,4 +193,5 @@ fewer wheels in its physics (a motorbike's two) names the joints of its own.
 - Damage zones and where they are.
 - Room: the game's vehicle tables have space for about 3 new tracked vehicles and 13 ground vehicles in all.
 
-Models HellForge cannot rewrite yet are refused with the reason, such as the tanks' bone weights.
+Tanks' models rewrite too (SDK 63 HellForge): their render meshes carry flag bits (0x89) and 10-bit packed bone weights,
+which HellForge writes as one weight on each part's joint. Models HellForge cannot rewrite yet are refused with the reason.
