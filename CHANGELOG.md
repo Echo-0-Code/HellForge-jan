@@ -118,6 +118,8 @@ On `dev`, since 0.5.0-beta.
   `side_friction`, `power`, `rolling`) makes a tracked vehicle's turn cost what slewing its tracks costs, and lets slopes
   and turns slow it down on its engine's power ([movers](docs/modding/movers.md#tracked-vehicles)). Without the block,
   tracks drive as before.
+- **Tank bodies.** A tank copy's unit takes a mod's own model: HellForge now writes the tanks' packed bone weights and
+  replaces their flagged render meshes (it used to refuse them, or change only the shadow).
 - **Long movers climb hills.** The wall check ahead of a walker, driver or tracked mover rises at its `ground.max_slope`,
   so a vehicle with a long `ground.reach` no longer takes a gentle hill for a wall.
 - **Faster start: hooks go in together.** HellForge queues the hooks placed after the mods' set-up and puts them in at
