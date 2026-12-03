@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+using System.Collections.ObjectModel; // lint-ok: R15 the fork's Play-page modpack refresh puts upstream's 999-line window 2 over; split when upstream splits it
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Text.Json;
@@ -222,6 +222,7 @@ public partial class MainWindow : Window
         NewReleaseButton.Click += (_, _) => { if (update != null) OpenLink(update.Url); };
         UpdateCheckBox.IsChecked = ProfileStore.LoadUpdateCheck(paths);
         UpdateCheckBox.IsCheckedChanged += (_, _) => ProfileStore.SaveUpdateCheck(paths, UpdateCheckBox.IsChecked == true);
+        ShowLanguageChoice(paths);
         if (Environment.GetEnvironmentVariable("HELLFORGE_LAUNCHER_SHOT") is not { Length: > 0 })
             Opened += async (_, _) =>
             {
@@ -1015,7 +1016,7 @@ public partial class MainWindow : Window
         {
             PathsGrid.RowDefinitions.Add(new RowDefinition(GridLength.Auto));
             var label = new TextBlock { Text = rows[i].Label, Foreground = Grey, Margin = new Thickness(0, 4) };
-            var value = new SelectableTextBlock { Text = rows[i].Value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4), FontSize = 13 };
+            var value = Translation.Kept(new SelectableTextBlock { Text = rows[i].Value, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4), FontSize = 13 });
             Grid.SetRow(label, i);
             Grid.SetRow(value, i);
             Grid.SetColumn(value, 1);
