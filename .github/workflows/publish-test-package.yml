@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47193748507"
-          TAG: "test-81388aa"
-          TARGET: "81388aa3ee7175def4f93e8c146854d5cc1f6a0e"
-          TITLE: "Test build 81388aa, SDK 64 game seat fixed gun (Twin-Gun gun 2) + flight fixes (run 47193748507)"
+          RUN_ID: "47197615462"
+          TAG: "test-d50e7d5"
+          TARGET: "d50e7d5a9e827c27897513a3dd1d4df3a8fb2a37"
+          TITLE: "Test build d50e7d5, SDK 65 combined: seat gun, flier aim and camera, charge sounds (run 47197615462)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
