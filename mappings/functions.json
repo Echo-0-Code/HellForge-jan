@@ -7400,6 +7400,30 @@
       "meaning": "1 when the unit has an animation state machine, else 0: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x340",
       "source": "the Unit table's slot 104 (+0x340) and its Lua twin Unit.has_animation_state_machine; the arguments from the code, the return from the game's callers or the twin, and both checked in the game on a mission (build 25480438)"
     },
+    "UnitDisableAnimationStateMachine": {
+      "module": "helldivers2.exe",
+      "rva": "0x201500",
+      "code": "40 53 48 83 EC 20 8B D9 E8 B3 C3 E9 FF 4C 8B 40 18 B8 01 00 00 00 F0 41 0F C1 80 38 00 17 00 8B",
+      "returns": "void",
+      "params": [
+        {"name": "unit", "type": "uint32_t", "meaning": "the unit's handle"}
+      ],
+      "hook": true,
+      "meaning": "Stops a unit's animation state machine, so its clips no longer set its bones and a pose set on a bone (pose_joint) stays: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x300. Queued: it adds command 0x11 to the unit's world's queue (world +0x170038 count, 0x58-byte entries at +0x10038), and the world's queue run (0x12EA20) calls the unit's vfn +0x1C0 if it has a state machine (vfn +0x1B0). UnitEnableAnimationStateMachine undoes it",
+      "source": "the Unit table's slot 96 (+0x300) and its Lua twin Unit.disable_animation_state_machine (0x40D720, same body); the queue's case 0x11 in 0x12EA20; traced in Ghidra (build 25480438), not yet checked in the game"
+    },
+    "UnitEnableAnimationStateMachine": {
+      "module": "helldivers2.exe",
+      "rva": "0x201540",
+      "code": "48 83 EC 28 E8 77 C3 E9 FF 48 8B C8 48 8B 10 48 83 C4 28 48 FF A2 C8 01 00 00 CC CC CC CC CC CC",
+      "returns": "void",
+      "params": [
+        {"name": "unit", "type": "uint32_t", "meaning": "the unit's handle"}
+      ],
+      "hook": true,
+      "meaning": "Starts a unit's animation state machine again after UnitDisableAnimationStateMachine: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x308. At once (the unit's vfn +0x1C8), not queued",
+      "source": "the Unit table's slot 97 (+0x308) and its Lua twin Unit.enable_animation_state_machine; traced in Ghidra (build 25480438), not yet checked in the game"
+    },
     "UnitAnimationRootMode": {
       "module": "helldivers2.exe",
       "rva": "0x202DA0",
