@@ -77,6 +77,8 @@ typedef struct MvUnit
     float viewLogAge; /* SDK 61: seconds since the view's last log line */
     float viewBear, viewBearRate; /* SDK 64: the aimed point's bearing, radians, and how fast it moves (eased) */
     uint32_t viewBearOk;
+    float flCyclic;       /* SDK 64, heli.mouse_pitch NOSE: the nose-down angle the view asks, radians (- nose up) */
+    uint32_t flCyclicOn;  /* 1 while the seated driver's view sets flCyclic this update */
     uint32_t seatLocal;
     /* SDK 56: a flier's thrust over its weight and vertical speed (movers_fly.c; a copy's from its climb), and its guns'
      * barrel spin and turret aim (movers_kit.c): this machine's, a joiner's wanted aim on the host, what a joiner sent */

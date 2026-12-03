@@ -285,6 +285,8 @@ api->add_mover(mod, &jet);
 | `climb_rate` | 5 m/s | How fast full `lift` moves its collective |
 | `gear_height` | 1 m | Its root over the ground sitting on its gear |
 | `spool_time` | 1 s | How long its blades take between flat on its gear and flying pitch |
+| `mouse_pitch` | `HF_HELI_PITCH_COLLECTIVE` | With `mouse_steer`, what the view's pitch moves: its height, or its nose (`HF_HELI_PITCH_NOSE`, SDK 64) |
+| `level_zone` | 3° | `HF_HELI_PITCH_NOSE`: view pitch either side of level that hovers. Negative: none |
 
 | `plane.` field | Default | What it does |
 |---|---|---|
@@ -373,6 +375,12 @@ SDK 48's `control.mouse_steer` 1 lets a seated driver fly with the mouse. The mo
 - A flier's `lift` follows the point's pitch from the craft. A plane's nose points along its flight path plus its
   wing's angle of attack, so the path is asked that angle lower and the nose, with its fixed guns, lands on the point.
   The path follows up to `plane.climb_max`. A helicopter moves its collective, past 3° of pitch in full.
+- With `heli.mouse_pitch` `HF_HELI_PITCH_NOSE` (SDK 64), a helicopter flies as a pilot's cyclic does. Its nose
+  points at the crosshair's point, at most `body.tilt_limit`. The rotor tilts with it and pushes it that way at
+  g·tan(tilt): look down to fly forward, up to back off. Drag sets its top speed `drive.speed` at the most tilt.
+- Within `heli.level_zone` of level it hovers. It levels its nose against any drift and slows at most 2 m/s² to a
+  stop. Past the zone the nose blends to the view over another zone's width.
+- In nose mode Space/Control, else W/S, move its collective; it holds the height it is left at.
 - A plane holds its height only while the camera is within about 1.5° of level. Only the ground limits a dive.
 - A/D steer by hand while held, such as a roll. Space and Control still move `lift`.
 - W/S move a throttle lever that stays where it is left. S with the lever closed brakes, as throttle below 0 does.
