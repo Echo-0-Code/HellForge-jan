@@ -739,6 +739,11 @@ static const SdkField kSdkFieldsWeaponHeat[] = {
     {"charge_gain_per_second", 152, 4, HF_TYPE_F32, HF_APPLIES_RESPAWN, REF_NONE},
     {"charge_loss_per_second", 156, 4, HF_TYPE_F32, HF_APPLIES_RESPAWN, REF_NONE},
     {"reset_charge_after_shot", 160, 1, HF_TYPE_U8, HF_APPLIES_RESPAWN, REF_NONE},
+    {"charge_start_audio_event", 484, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"charge_complete_audio_event", 488, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"charge_release_audio_event", 492, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"charge_drained_audio_event", 496, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"audio_node", 500, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
 };
 static const SdkField kSdkFieldsEagle[] = {
     {"airstrike_pattern", 20, 4, HF_TYPE_I32, HF_APPLIES_RESPAWN, REF_NONE},
@@ -1544,7 +1549,7 @@ static const SdkComponent kSdkComponents[] = {
     {"Turret", "TurretComponentData", 25480438u, 76u, kSdkFieldsTurret, 7, 0, 248},
     {"WeaponWindUp", "WeaponWindUpComponentData", 25480438u, 36u, kSdkFieldsWeaponWindUp, 2, 0, 70},
     {"BeamWeapon", "BeamWeaponComponentData", 25480438u, 120u, kSdkFieldsBeamWeapon, 4, 0, 270},
-    {"WeaponHeat", "WeaponHeatComponentData", 25480438u, 592u, kSdkFieldsWeaponHeat, 28, 0, 266},
+    {"WeaponHeat", "WeaponHeatComponentData", 25480438u, 592u, kSdkFieldsWeaponHeat, 33, 0, 266},
     {"Eagle", "EagleComponentData", 25480438u, 152u, kSdkFieldsEagle, 6, 0, 320},
     {"Thrower", "ThrowerComponentData", 25480438u, 752u, kSdkFieldsThrower, 2, 0, 258},
     {"Bombardment", "BombardmentComponentData", 25480438u, 192u, kSdkFieldsBombardment, 12, 0, 193},

@@ -211,12 +211,19 @@ its sounds, and name a mixer of a game bank whose routing, 3D placement and dist
 | `event` | the event's name: letters, digits and `_`, prefixed with yours; its id is `hf_wwise_id(name)` |
 | `wav` | a 16-bit PCM WAV, mono or stereo, 8 to 96 kHz |
 | `gain` | dB added to the sound, -96 to 24 (default 0) |
+| `stops` | optional: other sounds of this bank that this sound's event stops before it plays, such as a charge that its release ends |
 | `mixer_bank`, `mixer` | a game bank and one of its root actor-mixers: no parent, its own output bus |
 
 - The bank and its `wwise_dep` take `name`. Put them in the package or bundle that loads with what plays them, such as
   the weapon's package.
 - A record field that names a sound event takes the id: `hf_set(mod, rifle, ProjectileWeapon, fire_single_audio_event,
   HF_U32(hf_wwise_id("yourname_rifle_fire")))`.
+- Every sound also gets a stop event, its name plus `_stop`: `hf_wwise_id("yourname_rifle_charge_stop")` stops
+  `yourname_rifle_charge` on the game object it is posted on (that gun, not every gun). Name no other sound so.
+- A wind-up weapon's charge sounds are WeaponHeat fields: `charge_start_audio_event` (trigger pressed),
+  `charge_complete_audio_event` (charge reached `firing_charge`), `charge_release_audio_event` (let go while charging)
+  and `charge_drained_audio_event` (the released charge ran down), all played at `audio_node`. A charge sound as long
+  as the charge, with a release sound that `stops` it, replaces a base weapon's charge of another length.
 - Sounds are stored uncompressed, about 94 KB a second for mono at 48 kHz. Keep them short.
 
 ### edit

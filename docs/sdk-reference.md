@@ -10150,6 +10150,11 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 | `charge_gain_per_second` | +0x98 | f32 | respawn? | Wind-up: charge gained per second (charge_per_second) (unverified) |
 | `charge_loss_per_second` | +0x9C | f32 | respawn? | Wind-up: charge lost per second (charge_per_second) (unverified) |
 | `reset_charge_after_shot` | +0xA0 | u8 | respawn? | Wind-up: charge resets after each shot (unverified) |
+| `charge_start_audio_event` | +0x1E4 | u32 | respawn? | posted when the trigger is pressed and the charge starts (wind-up weapons) |
+| `charge_complete_audio_event` | +0x1E8 | u32 | respawn? | posted the frame the charge reaches firing_charge |
+| `charge_release_audio_event` | +0x1EC | u32 | respawn? | posted when the trigger is let go while charging (cancel) |
+| `charge_drained_audio_event` | +0x1F0 | u32 | respawn? | posted when a released charge has run down to 0 |
+| `audio_node` | +0x1F4 | u32 | respawn? | the node the heat and charge sounds play from (hash); also the generic_rtpc/temperature game object |
 
 ### HfEagle
 
