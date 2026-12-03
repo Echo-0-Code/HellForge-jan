@@ -113,6 +113,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **The armour list keeps its search band's height when a mod rebuilds it.** A mod that rebuilt the open armour list
+  itself, such as Armor Transmog, got the full column height, so the last rows sat below the edge.
+
 - **Mouse-flown planes and helicopters follow the view.** A plane no longer keeps `hover.height` over the ground while
   flown, which lifted it over hills and stopped every dive. A view's pitch past 3° is followed in full. A helicopter
   with its lever closed no longer sets down by itself, and it turns onto the view without swinging past. A
