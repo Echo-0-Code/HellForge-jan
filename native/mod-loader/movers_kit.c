@@ -269,17 +269,23 @@ static void KitTake(void)
 /* SDK 56: where this machine's camera looks, as a VIEW gun's yaw and pitch from its pivot (degrees, its arc's
  * clamp): the first thing the camera's ray hits within KIT_VIEW_REACH, so the rounds cross the view's line there
  * rather than run parallel to it a camera's offset away. 0: no camera this frame. */
+#define KIT_VIEW_PAST 1.5f /* m: a VIEW gun's aim ray starts this far past its pivot's distance from the camera */
 #define KIT_VIEW_REACH 600.0f
 static int KitViewAim(const MvUnit* m, const HfFixedGunDef* d, const float w[16], float aim[2])
 {
     float v[16], to[3], pivot[3], dir[3], local[3];
     if (!TcamView(v)) return 0;
     const float* f = v + 4;
-    for (int k = 0; k < 3; k++) to[k] = v[12 + k] + f[k] * KIT_VIEW_REACH;
+    /* The ray starts past the gun: a camera behind a seat looks through the gun's own model and its gunner, which
+     * are other units, and a hit on them puts the aimed point at the pivot. */
+    KitToWorld(w, d->pivot, 1, pivot);
+    const float gap[3] = {pivot[0] - v[12], pivot[1] - v[13], pivot[2] - v[14]};
+    const float past = sqrtf(gap[0] * gap[0] + gap[1] * gap[1] + gap[2] * gap[2]) + KIT_VIEW_PAST;
+    float from[3];
+    for (int k = 0; k < 3; k++) { from[k] = v[12 + k] + f[k] * past; to[k] = v[12 + k] + f[k] * KIT_VIEW_REACH; }
     HfSight how = {sizeof how, {m->unit, 0, 0, 0}, 0.5f, 0};
     HfSightHit hit = {0};
-    if (ApiLineOfSight(&g_mvMod, v + 12, to, &how, &hit) == HF_SIGHT_BLOCKED) memcpy(to, hit.position, sizeof to);
-    KitToWorld(w, d->pivot, 1, pivot);
+    if (ApiLineOfSight(&g_mvMod, from, to, &how, &hit) == HF_SIGHT_BLOCKED) memcpy(to, hit.position, sizeof to);
     for (int k = 0; k < 3; k++) dir[k] = to[k] - pivot[k] + w[12 + k]; /* a direction, as a point off the root */
     KitToLocal(w, dir, local);
     const float h = sqrtf(local[0] * local[0] + local[1] * local[1]);
