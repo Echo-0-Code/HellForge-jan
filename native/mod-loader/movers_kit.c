@@ -287,6 +287,22 @@ static void KitSlew(MvUnit* m, const HfFixedGunDef* d, uint32_t s, const float w
 
 #define KIT_SPIN_FIRES 0.05f /* the barrels' share of full speed from which a spooling gun fires */
 
+/* The shots due this tick (rate: SDK 65 fixed_gun_rate, else the gun's own). */
+static void KitShots(MvUnit* m, const KitGun* g, const float w[16], int joiner)
+{
+    const uint32_t s = g->slot;
+    const float rate = m->gunRate[s] > 0 ? m->gunRate[s] : g->def.fire_rate;
+    const float period = 60.0f / (rate * fmaxf(m->gunSpin[s], KIT_SPIN_FIRES));
+    for (int shots = 0; m->gunFiring[s] && shots < KIT_MAX_SHOTS && m->gunWait[s] <= 0 && m->gunRounds[s] > 0 && m->gunBurst[s] > 0; shots++)
+    {
+        if (!joiner && !KitShot(m, g, w, period)) { m->gunWait[s] = 1.0f; return; }
+        m->gunRounds[s]--;
+        if (m->gunBurst[s] != 0xFFFFFFFFu) m->gunBurst[s]--;
+        m->gunWait[s] += period;
+        if (m->gunRounds[s] == 0) ApiLog(g->mod, "fixed gun %u on unit %u: empty", s + 1, m->entity);
+    }
+}
+
 static void KitFire(MvUnit* m, const KitGun* g, const float w[16], float dt, int joiner)
 {
     const HfFixedGunDef* d = &g->def;
@@ -298,16 +314,7 @@ static void KitFire(MvUnit* m, const KitGun* g, const float w[16], float dt, int
     m->gunHeld[s] = (uint8_t)held;
     KitSlew(m, d, s, want, held, dt);
     m->gunFiring[s] = held && m->gunBurst[s] > 0 && m->gunRounds[s] > 0 && m->gunSpin[s] >= KIT_SPIN_FIRES;
-    const float rate = m->gunRate[s] > 0 ? m->gunRate[s] : d->fire_rate; /* SDK 65: fixed_gun_rate */
-    const float period = 60.0f / (rate * fmaxf(m->gunSpin[s], KIT_SPIN_FIRES));
-    for (int shots = 0; m->gunFiring[s] && shots < KIT_MAX_SHOTS && m->gunWait[s] <= 0 && m->gunRounds[s] > 0 && m->gunBurst[s] > 0; shots++)
-    {
-        if (!joiner && !KitShot(m, g, w, period)) { m->gunWait[s] = 1.0f; return; }
-        m->gunRounds[s]--;
-        if (m->gunBurst[s] != 0xFFFFFFFFu) m->gunBurst[s]--;
-        m->gunWait[s] += period;
-        if (m->gunRounds[s] == 0) ApiLog(g->mod, "fixed gun %u on unit %u: empty", s + 1, m->entity);
-    }
+    KitShots(m, g, w, joiner);
 }
 
 static void ZnBreak(MvUnit* m, const struct KitZone* z);
@@ -685,21 +692,23 @@ static int ApiFixedGunRefill(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t
     return done;
 }
 
-/* SDK 65: one setting on a unit's gun (gun 0: every gun of it). Host, game thread. 0 done. */
+/* SDK 65: set one gun's lock or rate; true when the gun is the unit's (gun 0: every gun of it). */
+static int KitGunApply(const MvUnit* m, MvUnit* mm, const KitGun* g, uint32_t gun, uint32_t locked, float rate, int isLock)
+{
+    if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) return 0;
+    if (isLock) mm->gunLock[g->slot] = locked ? 1 : 0; else mm->gunRate[g->slot] = rate;
+    return 1;
+}
+
+/* SDK 65: one setting on a unit's gun. Host, game thread. 0 done. */
 static int KitGunSet(HfMod* mod, uint32_t entity, uint32_t gun, const char* what, uint32_t locked, float rate, int isLock)
 {
     int done = 1;
     if (!WcGameThread(mod, what) || g_mvPushThread == GetCurrentThreadId()) return 1;
     AcquireSRWLockExclusive(&g_mvLock);
     MvUnit* m = MvUnitOf(entity);
-    if (m != NULL && !m->remote)
-        for (LONG i = 0; i < g_kitGunCount; i++)
-        {
-            const KitGun* g = &g_kitGuns[i];
-            if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) continue;
-            if (isLock) m->gunLock[g->slot] = locked ? 1 : 0; else m->gunRate[g->slot] = rate;
-            done = 0;
-        }
+    for (LONG i = 0; m != NULL && !m->remote && i < g_kitGunCount; i++)
+        if (KitGunApply(m, m, &g_kitGuns[i], gun, locked, rate, isLock)) done = 0;
     ReleaseSRWLockExclusive(&g_mvLock);
     if (done) ApiLog(mod, "%s: unit %u has no such gun", what, entity);
     return done;
