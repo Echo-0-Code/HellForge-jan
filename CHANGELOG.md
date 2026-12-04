@@ -165,6 +165,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A parked walker on a vehicle's body stands on the ground.** A walker or driver whose unit has a physics body is
+  pushed through that body once nothing carries it, not only after it first moves. Parked after a Pelican drop, it
+  was held at the drop height while the body pushed back.
+
 - **Heavy helicopters settle on their gear.** A landed helicopter that keeps bouncing on its gear springs now
   flattens its blades after 1 s with the collective down, instead of hovering a metre up.
 - **The armour list keeps its search band's height when a mod rebuilds it.** A mod that rebuilt the open armour list

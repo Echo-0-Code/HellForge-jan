@@ -385,6 +385,16 @@ static void MvBodyUndoes(MvUnit* m, const MvDef* def)
     else if (m->undone == 2) ApiLog(def->mod, "mover: unit %u: something undoes HellForge's moves, and it has no physics body to push", m->entity);
 }
 
+/* A vehicle copy's body owns its height and fights a root held still, so once nothing carries it (its root's parent is
+ * the world) it is driven through its body from the start, not only after its first moves are undone. */
+static void MvTakeBody(MvUnit* m, const MvDef* def)
+{
+    const float* o = m->par[3];
+    if (m->physics || o[0] * o[0] + o[1] * o[1] + o[2] * o[2] > 0.01f || !HvReady() || !(m->body = HvChassis(m))) return;
+    m->physics = 1;
+    ApiLog(def->mod, "mover: unit %u has a physics body (actor %08x) and nothing carries it: it is driven through the body", m->entity, m->body);
+}
+
 static int MvKeepFrame(MvUnit* m, const MvDef* def)
 {
     float w[16];
@@ -727,6 +737,17 @@ static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 static void KitTick(MvUnit* m, float dt); /* movers_kit.c */
 static void KitTake(void);               /* movers_kit.c */
 
+/* Twice a second: the moving units near it, whether the game moved it, whether its body takes over. 1: its update ends. */
+static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
+{
+    if ((m->sinceSolid += dt) < MV_SOLID_S) return 0;
+    m->sinceSolid = 0;
+    MvListMobile(m);
+    if (!MvKeepFrame(m, def)) { ApiLog(def->mod, "mover: unit %u: its root no longer reads; it waits", m->entity); m->started = 0; return 1; }
+    MvTakeBody(m, def);
+    return m->physics;
+}
+
 static void MvUnitTick(MvUnit* m, float dt)
 {
     const MvDef* def = &g_mvDefs[m->def - 1];
@@ -750,12 +771,7 @@ static void MvUnitTick(MvUnit* m, float dt)
         memcpy(m->start, m->pos, 12);
         ApiLog(def->mod, "mover: unit %u moved by HellForge from %.1f %.1f %.1f", m->entity, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
     }
-    if ((m->sinceSolid += dt) >= MV_SOLID_S)
-    {
-        m->sinceSolid = 0;
-        MvListMobile(m);
-        if (!MvKeepFrame(m, def)) { ApiLog(def->mod, "mover: unit %u: its root no longer reads; it waits", m->entity); m->started = 0; return; }
-    }
+    if (MvSolidCheck(m, def, dt)) return;
     if (!m->written && !MvParent(m)) { m->status = HF_MOVER_WAITING; return; } /* still the game's: where it shows it now */
     MvDriver(m, def, dt);
     MvDrive(m, def, dt);
