@@ -519,6 +519,7 @@ static void WorldCallsStart(void)
 #include "status_effects.c" /* SDK 29: after this file (WcEntity and the channel's lines) */
 #include "nav_routes.c"    /* SDK 32: after world_sight.c (ApiLineOfSight), before ai_orders.c (its routes for units with no agent) */
 #include "ai_orders.c"     /* SDK 31: after this file (WcEntity, EvpUnitPosition and the channel's lines) */
+#include "sound_keys.c"    /* SDK 69: before movers.c (SkEngineParameters); after hooks.c (LoaderHook, HookedCode) */
 #include "movers.c"        /* SDK 35: after ai_orders.c (AiDrivePoint, ApiAiObey) and world_sight.c (ApiLineOfSight) */
 #include "ai_combat.c"     /* SDK 37: after movers.c; ai_orders.c calls it (AcStep) */
 #include "turrets.c"       /* SDK 37: after movers.c (AiIn via ai_orders.c); fields.c (its edits) comes first */

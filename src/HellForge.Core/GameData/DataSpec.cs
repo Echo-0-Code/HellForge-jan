@@ -92,7 +92,10 @@ public sealed record ModelResource(string Where, string Name, string File, IRead
     ulong? Physics, ulong? AnimationsFrom, ulong? Ragdoll = null, double CullMargin = 0) : DataResource(Where);
 // A sound bank of the mod's own: its events from WAVs in the mod folder, under a copy of a game bank's root mixer.
 public sealed record SoundsResource(string Where, string Name, IReadOnlyList<SoundFile> Sounds, ulong MixerBank, uint Mixer) : DataResource(Where);
-public sealed record SoundFile(string Event, string Wav, double Gain, IReadOnlyList<string>? Stops = null);
+public sealed record SoundFile(string Event, string Wav, double Gain, IReadOnlyList<string>? Stops = null, bool Loop = false,
+    IReadOnlyList<string>? Plays = null, IReadOnlyList<SoundCurve>? Curves = null);
+// SDK 69: a sound's pitch (cents) or volume (dB) along a game parameter, such as vehicle_rpm, linear between points.
+public sealed record SoundCurve(string Parameter, string Property, IReadOnlyList<(double X, double Y)> Points);
 public sealed record Replacement(ulong From, ulong To, IReadOnlyList<int>? At);
 // Colour curve keys recoloured by a preset or towards a colour; Keys, if given, is how many keys must change. Any: every
 // key at least 2 bright (a green gas, a white smoke), not only the warm ones.
@@ -345,7 +348,7 @@ public static partial class DataSpecs
 
     static SoundFile ReadSound(JsonElement s, string at, string? folder, ISet<string> inputs)
     {
-        Fields(s, at, "event", "wav", "gain", "stops");
+        Fields(s, at, "event", "wav", "gain", "stops", "loop", "plays", "curves");
         var name = Text(s, "event", at);
         if (!EventName().IsMatch(name)) throw new InvalidDataException($"{at}: event is a name of letters, digits and _ (up to 100), prefixed with yours.");
         var wav = Text(s, "wav", at).Replace('\\', '/');
@@ -354,9 +357,44 @@ public static partial class DataSpecs
         inputs.Add(wav);
         var gain = s.TryGetProperty("gain", out var g) && g.ValueKind == JsonValueKind.Number ? g.GetDouble() : s.TryGetProperty("gain", out _) ? double.NaN : 0;
         if (!double.IsFinite(gain) || gain is < -96 or > 24) throw new InvalidDataException($"{at}: gain is a number of dB, -96 to 24.");
-        var stops = s.TryGetProperty("stops", out _) ? Items(s, "stops", at).Select(v => v.ValueKind == JsonValueKind.String && EventName().IsMatch(v.GetString()!) ? v.GetString()!
-            : throw new InvalidDataException($"{at}: stops lists event names of this bank's other sounds.")).ToList() : null;
-        return new SoundFile(name, wav, gain, stops);
+        var stops = OtherSounds(s, "stops", at);
+        var loop = s.TryGetProperty("loop", out var l) && (l.ValueKind is JsonValueKind.True or JsonValueKind.False ? l.GetBoolean()
+            : throw new InvalidDataException($"{at}: loop is true or false."));
+        var plays = OtherSounds(s, "plays", at);
+        var curves = s.TryGetProperty("curves", out _) ? Items(s, "curves", at).Select((c, i) => ReadCurve(c, $"{at}.curves[{i}]")).ToList() : null;
+        return new SoundFile(name, wav, gain, stops, loop, plays, curves);
+    }
+
+    static List<string>? OtherSounds(JsonElement s, string field, string at) => s.TryGetProperty(field, out _)
+        ? Items(s, field, at).Select(v => v.ValueKind == JsonValueKind.String && EventName().IsMatch(v.GetString()!) ? v.GetString()!
+            : throw new InvalidDataException($"{at}: {field} lists event names of this bank's other sounds.")).ToList()
+        : null;
+
+    // {"parameter": "vehicle_rpm", "property": "pitch", "points": [[0, -1200], [10000, 1200]]}: x ascending, 2 to 32 points;
+    // pitch in cents (-2400 .. 2400), volume in dB (-96 .. 24).
+    static SoundCurve ReadCurve(JsonElement c, string at)
+    {
+        Fields(c, at, "parameter", "property", "points");
+        var parameter = Text(c, "parameter", at);
+        if (!EventName().IsMatch(parameter)) throw new InvalidDataException($"{at}: parameter is a game parameter's name, such as vehicle_rpm.");
+        var property = Text(c, "property", at);
+        var (lo, hi) = property switch
+        {
+            "pitch" => (-2400.0, 2400.0),
+            "volume" => (-96.0, 24.0),
+            _ => throw new InvalidDataException($"{at}: property is pitch or volume."),
+        };
+        var points = Items(c, "points", at).Select(p => p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 2 &&
+            p[0].ValueKind == JsonValueKind.Number && p[1].ValueKind == JsonValueKind.Number ? (p[0].GetDouble(), p[1].GetDouble())
+            : throw new InvalidDataException($"{at}: points are [x, y] pairs of numbers.")).ToList();
+        if (points.Count is < 2 or > 32) throw new InvalidDataException($"{at}: points lists 2 to 32 [x, y] pairs.");
+        for (var i = 0; i < points.Count; i++)
+        {
+            if (!double.IsFinite(points[i].Item1) || !double.IsFinite(points[i].Item2) || points[i].Item2 < lo || points[i].Item2 > hi)
+                throw new InvalidDataException($"{at}: a {property} point's y is {lo} to {hi}.");
+            if (i > 0 && points[i].Item1 <= points[i - 1].Item1) throw new InvalidDataException($"{at}: the points' x rise.");
+        }
+        return new SoundCurve(parameter, property, points);
     }
 
     static ModelResource ReadModel(JsonElement e, string at, string? folder, ISet<string> inputs)

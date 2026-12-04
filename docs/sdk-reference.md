@@ -11044,6 +11044,10 @@ Group `spread` (the missile spread: its veer off the launch line, its curve and 
 | `wheel7_steering_joint` | +0x1DC | u32 | respawn? | physics wheel 7: the joint the wheel steers (FRV front wheels: l_front_steering, r_front_steering; 0 on the rear) (unverified) |
 | `wheel7_rotation_joint` | +0x1E0 | u32 | respawn? | physics wheel 7: the joint the wheel spins (FRV: l_rear_rotation ...) (unverified) |
 | `wheel7_joint_d` | +0x1E4 | u32 | respawn? | physics wheel 7: a fourth joint hash per wheel (meaning unproven) (unverified) |
+| `engine_sound_node` | +0x80C | u32 | respawn? | the node its engine sound plays at (a thin joint hash); the engine source the game sets vehicle_rpm on |
+| `engine_start_sound` | +0x830 | u32 | respawn? | sound key posted on the engine source when a driver starts it (a key of the game's sound map; a mod's own event once passed with sound_keys); 0 none |
+| `engine_stop_sound` | +0x834 | u32 | respawn? | sound key posted on the engine source when it stops (no driver) |
+| `engine_start_delay` | +0x880 | f32 | respawn? | seconds from a driver's start until the engine runs |
 
 ### HfFaction
 

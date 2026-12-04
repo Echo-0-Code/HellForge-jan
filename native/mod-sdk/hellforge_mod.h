@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 68
+#define HF_MOD_SDK_VERSION 69
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1848,6 +1848,11 @@ typedef struct HfApi
     int (*legs_pose)(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s);
     /* legs_disable: disabled 1 holds leg (0 .. 7) up off the ground, a lost leg; 0 gives it back. Every machine. */
     int (*legs_disable)(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled);
+    /* ---- SDK 69: own sounds where a record names a sound key (docs/modding/data.md "sounds"; check hf->size) ------- */
+    /* sound_keys: these Wwise events (hf_wwise_id of a "sounds" event) pass the game's sound key map as they are, so a
+     * field holding a sound key, such as Vehicle engine_start_sound and engine_stop_sound, can name them. Main thread,
+     * at init. 0 done, 1 refused (logged). SDK 69 also sets hf_engine_power and hf_engine_speed on a mover's engine. */
+    int (*sound_keys)(HfMod* mod, const uint32_t* events, uint32_t count);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

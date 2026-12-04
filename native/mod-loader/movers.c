@@ -53,6 +53,7 @@ typedef struct MvUnit
     uint32_t lastHit; float lastHitZ; /* the last solid unit a ray stopped on (the blocked log names it) */
     float height, waterDepth, grade, climb, pitch, roll, side, strafe, lift, boost, boostLeft, targetHeight;
     uint32_t driven, boosting, wasMoving, wasBlocked, sounded;
+    float engPower; uint64_t engAt; /* SDK 69: hf_engine_power as last set, and when (sound_keys.c) */
     /* hover (movers_hover.c) */
     uint32_t body, engaged, told;
     float lost, lastSurface, seatThrottle, seatSteer, seatLift;
@@ -192,9 +193,23 @@ static void MvSound(uint32_t entity, uint32_t event)
     if (g_ablGame) AbilitySound(entity, event);
 }
 
+/* SDK 69: hf_engine_power and hf_engine_speed on its engine sound. The machine that moves it knows the throttle; a copy
+ * has only its speed and a flier's thrust, so its power follows those (15 m/s reads as full). Spools over ~0.6 s. */
+static void MvEngine(MvUnit* m)
+{
+    const uint64_t now = GetTickCount64();
+    const float dt = m->engAt ? fminf((float)(now - m->engAt) / 1000.0f, 0.25f) : 0.0f;
+    m->engAt = now;
+    const float lift = m->flThrust > 0 ? MvClamp(m->flThrust / 1.5f, 0, 1) : 0;
+    const float own = m->remote ? fminf(fabsf(m->speed) / 15.0f, 1.0f) : fmaxf(fabsf(m->throttle), fabsf(m->lift));
+    m->engPower += (fmaxf(own, lift) - m->engPower) * (1.0f - expf(-dt / 0.6f));
+    SkEngineParameters(m->entity, MvClamp(m->engPower, 0, 1), fabsf(m->speed));
+}
+
 /* Start, stop and blocked sounds on its state's changes; the idle sound once at its start. */
 static void MvSounds(MvUnit* m, const HfMoverSounds* s)
 {
+    MvEngine(m);
     const uint32_t moving = fabsf(m->speed) > 0.3f || fabsf(m->side) > 0.3f, blocked = m->status == HF_MOVER_BLOCKED;
     if (!m->sounded) { m->sounded = 1; m->wasMoving = moving; MvSound(m->entity, moving ? s->moving : s->idle); }
     else if (moving != m->wasMoving)

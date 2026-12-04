@@ -1505,6 +1505,10 @@ static const SdkField kSdkFieldsVehicle[] = {
     {"wheel7_steering_joint", 476, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
     {"wheel7_rotation_joint", 480, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
     {"wheel7_joint_d", 484, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"engine_sound_node", 2060, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"engine_start_sound", 2096, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"engine_stop_sound", 2100, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"engine_start_delay", 2176, 4, HF_TYPE_F32, HF_APPLIES_RESPAWN, REF_NONE},
 };
 static const SdkField kSdkFieldsFaction[] = {
     {"factions", 0, 12, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
