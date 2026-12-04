@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47350786482"
-          TAG: "test-bd47bfe"
-          TARGET: "bd47bfe082680ac0c67c9506621a5598401c50ba"
-          TITLE: "Test build bd47bfe, Combined: seat gun node and aim ray, heli settles on gear (run 47350786482)"
+          RUN_ID: "47364991130"
+          TAG: "test-e9fa582"
+          TARGET: "e9fa5823928203d06deed54ede93bbb807eab6a5"
+          TITLE: "Test build e9fa582, Combined: hover ground ray stops on props (run 47364991130)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
