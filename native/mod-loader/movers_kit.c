@@ -293,12 +293,13 @@ static void KitFire(MvUnit* m, const KitGun* g, const float w[16], float dt, int
     const uint32_t s = g->slot;
     float want[2];
     m->gunWait[s] = fmaxf(m->gunWait[s] - dt, -dt);
-    const int held = KitHeld(m, g, w, dt, joiner, want);
+    const int held = KitHeld(m, g, w, dt, joiner, want) && !m->gunLock[s]; /* SDK 65: fixed_gun_lock */
     if (held && !m->gunHeld[s]) m->gunBurst[s] = d->burst ? d->burst : 0xFFFFFFFFu; /* a new press */
     m->gunHeld[s] = (uint8_t)held;
     KitSlew(m, d, s, want, held, dt);
     m->gunFiring[s] = held && m->gunBurst[s] > 0 && m->gunRounds[s] > 0 && m->gunSpin[s] >= KIT_SPIN_FIRES;
-    const float period = 60.0f / (d->fire_rate * fmaxf(m->gunSpin[s], KIT_SPIN_FIRES));
+    const float rate = m->gunRate[s] > 0 ? m->gunRate[s] : d->fire_rate; /* SDK 65: fixed_gun_rate */
+    const float period = 60.0f / (rate * fmaxf(m->gunSpin[s], KIT_SPIN_FIRES));
     for (int shots = 0; m->gunFiring[s] && shots < KIT_MAX_SHOTS && m->gunWait[s] <= 0 && m->gunRounds[s] > 0 && m->gunBurst[s] > 0; shots++)
     {
         if (!joiner && !KitShot(m, g, w, period)) { m->gunWait[s] = 1.0f; return; }
@@ -683,6 +684,36 @@ static int ApiFixedGunRefill(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t
     if (done) ApiLog(mod, "fixed_gun_refill: unit %u has no such gun", entity);
     return done;
 }
+
+/* SDK 65: one setting on a unit's gun (gun 0: every gun of it). Host, game thread. 0 done. */
+static int KitGunSet(HfMod* mod, uint32_t entity, uint32_t gun, const char* what, uint32_t locked, float rate, int isLock)
+{
+    int done = 1;
+    if (!WcGameThread(mod, what) || g_mvPushThread == GetCurrentThreadId()) return 1;
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    if (m != NULL && !m->remote)
+        for (LONG i = 0; i < g_kitGunCount; i++)
+        {
+            const KitGun* g = &g_kitGuns[i];
+            if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) continue;
+            if (isLock) m->gunLock[g->slot] = locked ? 1 : 0; else m->gunRate[g->slot] = rate;
+            done = 0;
+        }
+    ReleaseSRWLockExclusive(&g_mvLock);
+    if (done) ApiLog(mod, "%s: unit %u has no such gun", what, entity);
+    return done;
+}
+
+static int ApiFixedGunLock(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t locked) { return KitGunSet(mod, entity, gun, "fixed_gun_lock", locked, 0, 1); }
+
+static int ApiFixedGunRate(HfMod* mod, uint32_t entity, uint32_t gun, float rate)
+{
+    if (!(rate == 0 || AiIn(rate, 1, 6000))) { ApiLog(mod, "fixed_gun_rate: refused: rounds a minute 1 .. 6000, or 0 for the gun's own"); return 1; }
+    return KitGunSet(mod, entity, gun, "fixed_gun_rate", 0, rate, 0);
+}
+
+#define MV_HOLD_API ApiFixedGunLock, ApiFixedGunRate, ApiMoverHold /* SDK 65, at the end of the table */
 
 static const char* ZnRefusal(const HfDamageZoneDef* in, HfDamageZoneDef* d)
 {

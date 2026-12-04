@@ -402,6 +402,11 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
 - `burst` fires that many rounds a press; 0 fires while held. `spread`, `converge` and `recoil` shape the shots.
 - Points are metres in the mover's frame: x right, y forward, z up.
 - `fixed_gun_state` reads a unit's rounds. `fixed_gun_refill` adds rounds, 0 for full.
+- SDK 65: `fixed_gun_lock(entity, gun, 1)` makes a gun ignore its trigger (rounds kept; 0 frees it; gun 0 = every gun), for a
+  gun that may fire only braced, cooled or unstowed. `fixed_gun_rate(entity, gun, rpm)` changes its rate live (1 .. 6000; 0 = its
+  own `fire_rate`), for a rate that follows power or crew. Both run on the host and are not saved.
+- SDK 65: `mover_hold(entity, 1)` keeps a mover where it is: every input (driver, mod, AI) reads as none, so it brakes at its
+  own rate and stays. 0 frees it. Host. For an anchored (braced) walker or a stowed vehicle.
 
 ### Spin-up and a chin turret (SDK 56)
 
