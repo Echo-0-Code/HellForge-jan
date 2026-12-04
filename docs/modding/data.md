@@ -131,7 +131,8 @@ mod, never a game resource's name. The copy can then be changed, in this order:
   - Materials, physics, hitboxes and attachment points (the muzzle, magazine, optic) stay the base's. Recolour the
     materials in the same patch and model around the attachment points. Its UVs sample the base material's own textures.
   - With `"parts": true` each object of the OBJ rides the unit joint it is named after, in the unit's own space, so a
-    vehicle's wheels turn ([new vehicles](vehicles.md#a-model-of-its-own)).
+    vehicle's wheels turn ([new vehicles](vehicles.md#a-model-of-its-own)). A joint the game names only by hash is
+    `#` and its 8 hex digits (`o #9dee49c0`).
 
 A `unit` copy also gets its base's physics under its own name, because the engine finds a unit's physics by its name.
 Its `physics` brings a physics file of the mod's own or byte edits on the copied one, and its `joints` moves joints to

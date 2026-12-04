@@ -113,7 +113,7 @@ public static class UnitMesh
         var byName = new Dictionary<string, int>();
         foreach (var name in geometry.Mesh.Joints!.OfType<string>().Distinct())
         {
-            var hash = EngineHash.Id32(name);
+            var hash = UnitJoints.Hash(name);   // a joint the game names only by hash: "#" and its 8 hex digits
             var index = skeleton.FindIndex(j => j.Name == hash);
             if (index < 0) throw new InvalidDataException($"the model has no joint named {name}.");
             byName[name] = index;
@@ -126,7 +126,7 @@ public static class UnitMesh
         {
             if (SkeletonMap(m, meshes[i]) is not { } map) throw new InvalidDataException("a mesh of the model has no skeleton map, so parts cannot ride their joints.");
             var remaps = GroupRemaps(m, meshes[i]);
-            Claim(m, map, remaps[0], skeleton, wanted.Distinct().ToHashSet(), claimed.Add(meshes[i].SkeletonMap));
+            Claim(m, map, remaps, skeleton, wanted.Distinct().ToHashSet(), claimed.Add(meshes[i].SkeletonMap));
             var placed = new Dictionary<int, (int Group, int Bone, System.Numerics.Matrix4x4 Inverse)>();
             // A part's group and bone in this mesh: the first group whose bones reach its joint (the FRV's tyres are a group
             // of their own, drawn with their own material), else the nearest joint above it any group reaches.
@@ -168,12 +168,15 @@ public static class UnitMesh
     }
 
     // A tank's gun meshes bind only the elevation and barrels, so a turret part on traverse would pitch with the gun. A
-    // map slot no part wants is pointed at a wanted joint it lacks, bound at rest as the game's own slots are (inverse world).
-    static void Claim(byte[] m, (int Joints, int Matrices, int Count, int[] Remap) map, int[] slots, List<Joint> skeleton, HashSet<int> wanted, bool first)
+    // group-0 map slot no part wants is pointed at a wanted joint no group reaches, bound at rest as the game's own slots
+    // are (inverse world). A joint another group reaches stays with that group, so its parts keep that group's material
+    // (a tank's track parents: the tread, not the body).
+    static void Claim(byte[] m, (int Joints, int Matrices, int Count, int[] Remap) map, int[][] remaps, List<Joint> skeleton, HashSet<int> wanted, bool first)
     {
         if (!first) return; // meshes can share a map
         var joint = (int e) => (int)U32(m, map.Joints + 4 * e);
-        var missing = new Queue<int>(wanted.Where(w => !slots.Any(e => joint(e) == w)).OrderBy(w => w));
+        var slots = remaps[0];
+        var missing = new Queue<int>(wanted.Where(w => !remaps.Any(r => r.Any(e => joint(e) == w))).OrderBy(w => w));
         foreach (var e in slots.Where(e => !wanted.Contains(joint(e))).ToList())
         {
             if (missing.Count == 0) return;

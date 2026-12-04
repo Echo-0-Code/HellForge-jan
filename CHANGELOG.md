@@ -122,6 +122,8 @@ On `dev`, since 0.5.0-beta.
   replaces their flagged render meshes (it used to refuse them, or change only the shadow).
 - **Turrets in parts.** A part on a gun's `traverse` now turns with the turret only: HellForge points a bone slot the
   mod's parts leave unused at the joint, where the gun's meshes bound only its elevation and barrels.
+  Only a joint no mesh group reaches is pointed at this way, so a part on a tank's track parent keeps the tread's
+  material. A part may name its joint by hash (`o #9dee49c0`), as `joints` does.
 - **Moved pivots.** A joint given `"clips": true` moves in the base's clips too, so a tank gun can pitch about a
   trunnion of its own. See [vehicles](docs/modding/vehicles.md#moving-seats-and-joints).
 - **Long movers climb hills.** The wall check ahead of a walker, driver or tracked mover rises at its `ground.max_slope`,
