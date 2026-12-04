@@ -550,7 +550,7 @@ Spawn a boat on the water: one dropped on land sits aground.
 ## Legs (SDK 68)
 
 `add_legs` walks a mover's leg joints with it, so a walker's legs need no code of its own. Call it after `add_mover`,
-with an `HfLegsDef` for the same entity.
+with an `HfLegsDef` for the same entity resource (its `entity` is the resource's low 32 bits).
 
 - Each leg is a femur and a tibia joint, both children of the `body` joint and unrotated in it. Borrowed bones, such as
   an FRV's doors, work: HellForge poses them after the clips have run, then again at render.
@@ -560,7 +560,7 @@ with an `HfLegsDef` for the same entity.
   0.5 and 0.75 a four-beat crawl with `duty` 0.75. The body bobs by `bob` once a footfall.
 - A planted foot sweeps back `stride` metres. At `speed` the gait is full; slower, the steps shorten, and at a stop
   every foot is planted. A turn on the spot steps as fast as a foot `turn_reach` out would move.
-- `legs_pose(entity, HF_LEGS_BRACE, s)` lowers the body by `brace_drop` and moves the feet out by `brace_widen`.
+- `legs_pose(entity, HF_LEGS_BRACE, s)`, for one spawned unit (`HfSpawnEvent.entity`), lowers the body by `brace_drop` and moves the feet out by `brace_widen`.
   Pair it with `mover_hold` (SDK 66) for an anchored walker.
 - `legs_disable(entity, leg, 1)` holds a lost leg up. Cap the walker's speed yourself.
 

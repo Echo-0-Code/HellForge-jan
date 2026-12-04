@@ -165,6 +165,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Walkers' legs move (SDK 68).** `add_legs` matched its entity against each spawned unit's id instead of the
+  resource given to `add_mover`, so no unit's legs were ever posed; it now looks the legs up through the unit's mover.
+
 - **A dropped tank lands instead of falling through the ground.** A walker or tracked mover starts only once its root
   holds still between two samples half a second apart. Before, it started at `start_delay` while its drop still fell.
 - **A hover reads the ground ahead.** On land it holds its height over the ground 0.4 s ahead too, so a fast hover

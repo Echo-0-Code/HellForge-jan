@@ -33,6 +33,12 @@ static const LgDef* LgDefOf(uint32_t entity)
     for (LONG i = 0; i < g_lgDefCount; i++) if (g_lgDefs[i].def.entity == entity) return &g_lgDefs[i];
     return NULL;
 }
+/* A mover unit's legs: HfLegsDef.entity names the entity resource add_mover was given (its low 32 bits), while a unit
+ * holds its spawned entity id, so look the def up through the unit's mover def. */
+static const LgDef* LgDefOfUnit(const MvUnit* m)
+{
+    return m->entity && m->def ? LgDefOf((uint32_t)g_mvDefs[m->def - 1].def.entity) : NULL;
+}
 static float LgLen(const float a[3]) { return sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
 static void LgSub(const float a[3], const float b[3], float o[3]) { o[0] = a[0] - b[0]; o[1] = a[1] - b[1]; o[2] = a[2] - b[2]; }
 static void LgCross(const float a[3], const float b[3], float o[3])
@@ -175,7 +181,7 @@ static LgUnit* LgUnitAt(int i, const MvUnit* m)
 static void LgSceneUnit(int i, float dt)
 {
     const MvUnit* m = &g_mvUnits[i];
-    const LgDef* g = m->entity && m->unit ? LgDefOf(m->entity) : NULL;
+    const LgDef* g = m->unit ? LgDefOfUnit(m) : NULL;
     if (g == NULL || JpNodeOf(m->unit, 0) < 0) return;
     LgUnit* s = LgUnitAt(i, m);
     LgPose(s, g, dt);
@@ -270,7 +276,7 @@ static int LgSet(HfMod* mod, const char* what, uint32_t entity, int leg, uint32_
     for (int i = 0; i < MV_UNITS; i++)
     {
         const MvUnit* m = &g_mvUnits[i];
-        if (m->entity != entity || !m->unit || !LgDefOf(entity)) continue;
+        if (m->entity != entity || !m->unit || !LgDefOfUnit(m)) continue;
         LgUnit* s = LgUnitAt(i, m);
         if (leg < 0) { s->braceWant = value ? 1.0f : 0.0f; s->braceRate = blend; }
         else s->disabled = value ? s->disabled | (1u << leg) : s->disabled & ~(1u << leg);
