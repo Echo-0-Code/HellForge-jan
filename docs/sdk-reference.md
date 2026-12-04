@@ -354,7 +354,6 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 - `item_pick`: `uint32_t (HfMod* mod, uint32_t item, uint32_t slot)`. weapon_pick for any item (a weapon, or a card such as a pack's), slots 1 to 9 (3 is the paint).
 - `set_item_pick`: `int (HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick)`. set_weapon_pick for any item: one with no customization record (a pack's or emplacement's card) takes a paint only (a game paint or a mod's pattern, slot 3); one the game keeps no picks for gets an entry of its own, kept on this machine, not sent with the loadout. A vanilla support weapon is refused one (its hellpod would give no pickup prompt). 0 queued, 1 refused (the mod's log says why). SDK 58 also grows HfFind (resource, faction).
-- `fixed_gun_set_rounds`: `int (HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds)`. Sets a gun's (0: every gun's) rounds on one unit, at most its def's: host, 0 done, 1 not a mover's unit or gun. SDK 66 also adds HfMoverHover.nose_follow and HF_MOUSE_STEER_KEYS (hellforge_move.h).
 
 ### SDK 66: lock a fixed gun, change its rate, hold a mover still (docs/modding/movers.md; check hf->size)
 
