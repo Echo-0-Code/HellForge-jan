@@ -17,11 +17,16 @@ public static class SoundBank
     const uint Language = 0x17705D3E; // FNV-1 of "SFX": no language
     const uint Project = 0xD16;
     const uint Pcm = 0x00010001;
-    const byte MakeUpGain = 0x05, AttenuationId = 0x4B;
+    const byte MakeUpGain = 0x05, AttenuationId = 0x4B, LoopId = 0x4A; // Loop: a count, 0 forever (FRV engine loops)
+    // RTPC targets (v154 AkRTPC_ParameterID, as the FRV engine layer's vehicle_rpm curves): 0 volume, 1 pitch.
+    const byte RtpcVolume = 0, RtpcPitch = 1;
     const byte SoundType = 2, ActionType = 3, EventType = 4, MixerType = 7, AttenuationType = 14;
 
     // Stops: other sounds of the bank that this sound's event stops before it plays (a charge's release ends the charge).
-    public sealed record Sound(string Event, byte[] Wav, double Gain, IReadOnlyList<string>? Stops = null);
+    // SDK 69: Loop plays it until stopped; Plays, other sounds of the bank its event plays with it (and its stop event
+    // stops); Curves, its pitch or volume along game parameters (vehicle_rpm, vehicle_groundspeed, hf_engine_power ...).
+    public sealed record Sound(string Event, byte[] Wav, double Gain, IReadOnlyList<string>? Stops = null, bool Loop = false,
+        IReadOnlyList<string>? Plays = null, IReadOnlyList<SoundCurve>? Curves = null);
 
     // The event that stops a sound: its name plus this. hf_wwise_id("yourname_charge_stop") stops "yourname_charge".
     public const string StopSuffix = "_stop";
@@ -44,10 +49,8 @@ public static class SoundBank
         if (sounds.Count == 0) throw new InvalidDataException("a sound bank needs a sound.");
         var names = sounds.Select(s => s.Event.ToLowerInvariant()).ToList();
         if (names.Distinct().Count() != names.Count) throw new InvalidDataException("each sound's event name is unique.");
-        foreach (var s in sounds)
-            foreach (var stop in s.Stops ?? [])
-                if (!names.Contains(stop.ToLowerInvariant()) || stop.Equals(s.Event, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException($"{s.Event} stops {stop}, which is not another sound of this bank.");
+        CheckOthers(sounds, names, s => s.Stops, "stops");
+        CheckOthers(sounds, names, s => s.Plays, "plays");
         var bankId = BankId(path);
         var mixerId = Id(path + "/mixer");
         var objects = MixerObjects(mixerBank, mixer, mixerId, sounds.Select(s => Id(s.Event + "/sound")).ToList());
@@ -57,20 +60,34 @@ public static class SoundBank
             var wem = Wem(s.Wav, s.Event);
             var source = Id(s.Event + "/media");
             media.Add((source, wem));
-            objects.Insert(objects.Count - 1, (SoundType, Id(s.Event + "/sound"), SoundObject(source, wem, mixerId, s.Gain)));
+            objects.Insert(objects.Count - 1, (SoundType, Id(s.Event + "/sound"), SoundObject(source, wem, mixerId, s.Gain, s.Loop, Curves(s))));
         }
         foreach (var s in sounds) objects.Add((ActionType, Id(s.Event + "/play"), PlayAction(Id(s.Event + "/sound"), bankId)));
         foreach (var s in sounds) objects.Add((ActionType, Id(s.Event + "/stop"), StopAction(Id(s.Event + "/sound"))));
         foreach (var s in sounds)
         {
             // the named sounds' stops first, then the play: Wwise runs an event's actions in order
-            var actions = (s.Stops ?? []).Select(n => Id(n + "/stop")).Append(Id(s.Event + "/play")).ToList();
+            var actions = (s.Stops ?? []).Select(n => Id(n + "/stop")).Append(Id(s.Event + "/play"))
+                .Concat((s.Plays ?? []).Select(n => Id(n + "/play"))).ToList();
             objects.Add((EventType, Id(s.Event), [(byte)actions.Count, .. actions.SelectMany(U32)]));
         }
-        foreach (var s in sounds) objects.Add((EventType, Id(s.Event + StopSuffix), [1, .. U32(Id(s.Event + "/stop"))]));
+        foreach (var s in sounds)
+        {
+            var stops = (s.Plays ?? []).Select(n => Id(n + "/stop")).Prepend(Id(s.Event + "/stop")).ToList();
+            objects.Add((EventType, Id(s.Event + StopSuffix), [(byte)stops.Count, .. stops.SelectMany(U32)]));
+        }
         var ids = objects.Select(o => o.Id).ToList();
         if (ids.Distinct().Count() != ids.Count) throw new InvalidDataException("two of the bank's objects have the same id; rename an event.");
         return (Container(path, bankId, media, objects), Dependency(path));
+    }
+
+    // A sound's stops or plays name other sounds of the same bank.
+    static void CheckOthers(IReadOnlyList<Sound> sounds, List<string> names, Func<Sound, IReadOnlyList<string>?> others, string verb)
+    {
+        foreach (var s in sounds)
+            foreach (var other in others(s) ?? [])
+                if (!names.Contains(other.ToLowerInvariant()) || other.Equals(s.Event, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException($"{s.Event} {verb} {other}, which is not another sound of this bank.");
     }
 
     static byte[] U32(uint v)
@@ -102,7 +119,7 @@ public static class SoundBank
 
     // A sound playing in-memory PCM media under the mixer; gain in dB as make-up gain, as the game's weapon sounds set
     // their level. Everything else comes from the mixer (positioning 0: inherited).
-    static byte[] SoundObject(uint source, byte[] wem, uint parent, double gain)
+    static byte[] SoundObject(uint source, byte[] wem, uint parent, double gain, bool loop = false, byte[]? curves = null)
     {
         using var o = new MemoryStream();
         o.Write(U32(Pcm));
@@ -115,12 +132,40 @@ public static class SoundBank
         o.Write(U32(0)); // the parent's bus
         o.Write(U32(parent));
         o.WriteByte(0);
-        if (gain != 0) { o.Write([1, MakeUpGain]); o.Write(BitConverter.GetBytes((float)gain)); }
-        else o.WriteByte(0);
+        // props: ids, then their values (Loop's is an integer count, 0 forever)
+        var props = new List<(byte Id, byte[] Value)>();
+        if (gain != 0) props.Add((MakeUpGain, BitConverter.GetBytes((float)gain)));
+        if (loop) props.Add((LoopId, U32(0)));
+        o.WriteByte((byte)props.Count);
+        foreach (var p in props) o.WriteByte(p.Id);
+        foreach (var p in props) o.Write(p.Value);
         o.Write([0, 0, 0]); // no ranged props, positioning and aux from the parent
         o.Write(U32(0)); // reflections bus
         o.Write([0x00, 0x01, 0x00, 0x00, 0x03, 0x00]); // advanced settings as most game sounds
-        o.Write([0, 0, 0, 0]); // no state props, state groups or curves
+        o.Write([0, 0]); // no state props or state groups
+        o.Write(curves ?? [0, 0]); // RTPC curves: a u16 count, then each
+        return o.ToArray();
+    }
+
+    // A sound's RTPC curves (v154, as the FRV engine layer's): game parameter id, type 0 (game parameter), accumulation
+    // 2 (additive), the property (var-int), curve id, scaling 0 (none: cents, dB as given), the points {x, y, linear 4}.
+    static byte[]? Curves(Sound s)
+    {
+        if (s.Curves is not { Count: > 0 } curves) return null;
+        using var o = new MemoryStream();
+        o.Write(BitConverter.GetBytes((ushort)curves.Count));
+        for (var i = 0; i < curves.Count; i++)
+        {
+            var c = curves[i];
+            o.Write(U32(Id(c.Parameter)));
+            o.WriteByte(0);
+            o.WriteByte(2);
+            o.WriteByte(c.Property == "pitch" ? RtpcPitch : RtpcVolume);
+            o.Write(U32(Id($"{s.Event}/curve/{i}")));
+            o.WriteByte(0);
+            o.Write(BitConverter.GetBytes((ushort)c.Points.Count));
+            foreach (var (x, y) in c.Points) { o.Write(BitConverter.GetBytes((float)x)); o.Write(BitConverter.GetBytes((float)y)); o.Write(U32(4)); }
+        }
         return o.ToArray();
     }
 

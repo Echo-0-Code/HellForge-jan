@@ -164,5 +164,6 @@ static void MvSyncTick(MvUnit* m, float dt)
     m->pitch += (s->pitch - m->pitch) * k; m->roll += (s->roll - m->roll) * k;
     m->speed = s->speed; m->turning = s->turning; m->grade = s->grade;
     m->driver = s->driver; m->driven = s->driven; m->boosting = s->boosting;
+    MvEngine(m);
     MvSetRoot(m);
 }

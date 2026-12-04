@@ -589,6 +589,15 @@ on every machine.
 
 A loop that `moving` or `idle` starts is your sound bank's to end, on the next `start` or `stop` event.
 
+SDK 69: on a vehicle copy, HellForge also sets two game parameters on its engine sound, on every machine:
+
+| Parameter | Value |
+|---|---|
+| `hf_engine_power` | 0 to 1: the throttle, or a flier's thrust over 1.5 times its weight, whichever is more; it spools over about 0.6 s. A copy on another machine follows its speed (15 m/s reads as 1) |
+| `hf_engine_speed` | its speed, m/s |
+
+A looping engine sound with `curves` on them follows the engine ([data.md](data.md#sounds)).
+
 ## Drive it from code
 
 On the host's game thread, call `mover_input` every update while you drive. An input holds for half a second.

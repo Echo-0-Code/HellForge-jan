@@ -213,6 +213,9 @@ its sounds, and name a mixer of a game bank whose routing, 3D placement and dist
 | `wav` | a 16-bit PCM WAV, mono or stereo, 8 to 96 kHz |
 | `gain` | dB added to the sound, -96 to 24 (default 0) |
 | `stops` | optional: other sounds of this bank that this sound's event stops before it plays, such as a charge that its release ends |
+| `loop` | optional, SDK 69: `true` plays it until a stop event ends it, such as an engine |
+| `plays` | optional, SDK 69: other sounds of this bank that this sound's event also plays, and its stop event stops |
+| `curves` | optional, SDK 69: its `pitch` (cents, -2400 to 2400) or `volume` (dB, -96 to 24) along a game parameter, linear between 2 to 32 `points` `[x, y]` |
 | `mixer_bank`, `mixer` | a game bank and one of its root actor-mixers: no parent, its own output bus |
 
 - The bank and its `wwise_dep` take `name`. Put them in the package or bundle that loads with what plays them, such as
@@ -225,6 +228,16 @@ its sounds, and name a mixer of a game bank whose routing, 3D placement and dist
   `charge_complete_audio_event` (charge reached `firing_charge`), `charge_release_audio_event` (let go while charging)
   and `charge_drained_audio_event` (the released charge ran down), all played at `audio_node`. A charge sound as long
   as the charge, with a release sound that `stops` it, replaces a base weapon's charge of another length.
+- A vehicle's engine: a looping sound with `curves` on `vehicle_rpm` (0 to 10000, the game's wheels), `vehicle_groundspeed`
+  (m/s), or on a mover `hf_engine_power` (0 to 1) and `hf_engine_speed` (m/s). Name it in the vehicle copy's `Vehicle`
+  `engine_start_sound`, its `_stop` event in `engine_stop_sound`, and pass both with `sound_keys`: those fields hold
+  sound keys, which the game maps to events.
+
+```json
+{ "event": "yourname_buggy_engine", "wav": "sounds/engine.wav", "loop": true, "plays": ["yourname_buggy_whine"],
+  "curves": [{ "parameter": "hf_engine_power", "property": "pitch", "points": [[0, -700], [1, 500]] }] }
+```
+
 - Sounds are stored uncompressed, about 94 KB a second for mono at 48 kHz. Keep them short.
 
 ### edit

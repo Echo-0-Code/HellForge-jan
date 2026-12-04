@@ -5178,7 +5178,14 @@ typedef struct HfVehicle
     uint32_t wheel7_steering_joint;              /* +0x1DC physics wheel 7: the joint the wheel steers (FRV front wheels: l_front_steering, r_front_steering; 0 on the rear) (unverified) [respawn?] */
     uint32_t wheel7_rotation_joint;              /* +0x1E0 physics wheel 7: the joint the wheel spins (FRV: l_rear_rotation ...) (unverified) [respawn?] */
     uint32_t wheel7_joint_d;                     /* +0x1E4 physics wheel 7: a fourth joint hash per wheel (meaning unproven) (unverified) [respawn?] */
-    uint8_t _unknown_1E8[3216];
+    uint8_t _unknown_1E8[1572];
+    uint32_t engine_sound_node;                  /* +0x80C the node its engine sound plays at (a thin joint hash); the engine source the game sets vehicle_rpm on [respawn?] */
+    uint8_t _unknown_810[32];
+    uint32_t engine_start_sound;                 /* +0x830 sound key posted on the engine source when a driver starts it (a key of the game's sound map; a mod's own event once passed with sound_keys); 0 none [respawn?] */
+    uint32_t engine_stop_sound;                  /* +0x834 sound key posted on the engine source when it stops (no driver) [respawn?] */
+    uint8_t _unknown_838[72];
+    float engine_start_delay;                    /* +0x880 seconds from a driver's start until the engine runs [respawn?] */
+    uint8_t _unknown_884[1524];
 } HfVehicle;
 HF_ASSERT_SIZE(HfVehicle, 3704);
 HF_ASSERT_OFFSET(HfVehicle, wheel0_joint_a, 24);
@@ -5245,6 +5252,14 @@ HF_ASSERT_OFFSET(HfVehicle, wheel7_rotation_joint, 480);
 #define HF_TYPE_Vehicle_wheel7_rotation_joint HF_TYPE_U32
 HF_ASSERT_OFFSET(HfVehicle, wheel7_joint_d, 484);
 #define HF_TYPE_Vehicle_wheel7_joint_d HF_TYPE_U32
+HF_ASSERT_OFFSET(HfVehicle, engine_sound_node, 2060);
+#define HF_TYPE_Vehicle_engine_sound_node HF_TYPE_U32
+HF_ASSERT_OFFSET(HfVehicle, engine_start_sound, 2096);
+#define HF_TYPE_Vehicle_engine_start_sound HF_TYPE_U32
+HF_ASSERT_OFFSET(HfVehicle, engine_stop_sound, 2100);
+#define HF_TYPE_Vehicle_engine_stop_sound HF_TYPE_U32
+HF_ASSERT_OFFSET(HfVehicle, engine_start_delay, 2176);
+#define HF_TYPE_Vehicle_engine_start_delay HF_TYPE_F32
 
 /* FactionComponentData (component 90, 152-byte records): the side an entity is on: its factions, and how others aim at it */
 #define HfFaction_INFO "FactionComponentData", 25480438u

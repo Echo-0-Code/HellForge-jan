@@ -10703,6 +10703,34 @@
           "meaning": "physics wheel 7: a fourth joint hash per wheel (meaning unproven)",
           "verified": false,
           "source": "game DL type library WheelInfo (0x40 bytes from +0x8); FileDiver generated_entities: the M-102 wheels 0-3 name l_rear, r_rear, l_front and r_front joints, the order of its physics VRW wheels"
+        },
+        "engine_sound_node": {
+          "offset": 2060,
+          "type": "u32",
+          "meaning": "the node its engine sound plays at (a thin joint hash); the engine source the game sets vehicle_rpm on",
+          "verified": true,
+          "source": "game.dll 0x6FE480 (engine on/off), 0x6FEA30 (engine source), 0x12556E0 (sound key map); traced 25480438"
+        },
+        "engine_start_sound": {
+          "offset": 2096,
+          "type": "u32",
+          "meaning": "sound key posted on the engine source when a driver starts it (a key of the game's sound map; a mod's own event once passed with sound_keys); 0 none",
+          "verified": true,
+          "source": "game.dll 0x6FE480 (engine on/off), 0x6FEA30 (engine source), 0x12556E0 (sound key map); traced 25480438"
+        },
+        "engine_stop_sound": {
+          "offset": 2100,
+          "type": "u32",
+          "meaning": "sound key posted on the engine source when it stops (no driver)",
+          "verified": true,
+          "source": "game.dll 0x6FE480 (engine on/off), 0x6FEA30 (engine source), 0x12556E0 (sound key map); traced 25480438"
+        },
+        "engine_start_delay": {
+          "offset": 2176,
+          "type": "f32",
+          "meaning": "seconds from a driver's start until the engine runs",
+          "verified": true,
+          "source": "game.dll 0x6FE480 (engine on/off), 0x6FEA30 (engine source), 0x12556E0 (sound key map); traced 25480438"
         }
       },
       "applies": "respawn",

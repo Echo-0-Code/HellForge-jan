@@ -1,0 +1,111 @@
+/* SDK 69. Records such as VehicleComponentData's engine start/stop (+0x830, +0x834) name a sound KEY, which the game maps
+ * to a Wwise event (0x12556E0); a key the map lacks posts nothing, so sound_keys lets mods' own events pass. A mover not
+ * driven through the game's wheels leaves vehicle_rpm at idle, so HellForge also sets hf_engine_power (0 .. 1, eased as
+ * an engine spools) and hf_engine_speed (m/s) on its engine source (0x6FEA30), where the game sets vehicle_rpm. */
+
+#define SK_MAP_LOOKUP 0x12556E0u   /* (key) -> Wwise event, 0 none */
+#define SK_ENGINE_SOURCE 0x6FEA30u /* (vehicle manager, entity) -> the engine source, the API's invalid one when none */
+#define SK_VEHICLES 0x3326668u     /* the vehicle manager */
+#define SK_API_SET_PARAMETER 0x378u /* the Wwise plugin's API: (world, source, name, value), a game parameter on a source */
+#define SK_MAX 512u
+
+typedef uint32_t (*SkLookupFn)(int32_t key);
+typedef uint64_t (*SkEngineSourceFn)(uintptr_t vehicles, uint32_t entity);
+typedef void (*SkSetParameterFn)(void* world, uint64_t source, const char* name, float value);
+
+static SkLookupFn g_skLookup;
+static uint32_t g_skKeys[SK_MAX];
+static volatile LONG g_skCount, g_skHooked;
+static SRWLOCK g_skLock = SRWLOCK_INIT;
+
+/* Under g_skLock. */
+static int SkHas(uint32_t key)
+{
+    for (LONG i = 0; i < g_skCount; i++) if (g_skKeys[i] == key) return 1;
+    return 0;
+}
+
+static int SkKnown(uint32_t key)
+{
+    AcquireSRWLockShared(&g_skLock);
+    const int found = SkHas(key);
+    ReleaseSRWLockShared(&g_skLock);
+    return found;
+}
+
+/* The game's map first; a key it lacks that a mod named is its own event. */
+static uint32_t SkLookupDetour(int32_t key)
+{
+    const uint32_t event = g_skLookup((int32_t)key);
+    return event == 0 && key != 0 && SkKnown((uint32_t)key) ? (uint32_t)key : event;
+}
+
+/* The lookup as reviewed (build 25480438): its saves and the map size's load (RIP displacements left out). */
+static int SkCodeOk(uintptr_t game)
+{
+    static const uint8_t kHead[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x48, 0x89, 0x7C, 0x24, 0x18, 0x44, 0x8B, 0x05};
+    uint8_t code[sizeof kHead];
+    return !HookedCode(game + SK_MAP_LOOKUP, code, sizeof code) && memcmp(code, kHead, sizeof kHead) == 0;
+}
+
+/* Adds the events the list lacks; how many it took. */
+static uint32_t SkAdd(const uint32_t* events, uint32_t count)
+{
+    uint32_t added = 0;
+    AcquireSRWLockExclusive(&g_skLock);
+    for (uint32_t i = 0; i < count && g_skCount < (LONG)SK_MAX; i++)
+    {
+        if (events[i] == 0 || SkHas(events[i])) continue;
+        g_skKeys[g_skCount++] = events[i];
+        added++;
+    }
+    ReleaseSRWLockExclusive(&g_skLock);
+    return added;
+}
+
+/* HfApi.sound_keys (SDK 69). */
+static int ApiSoundKeys(HfMod* mod, const uint32_t* events, uint32_t count)
+{
+    if (mod == NULL || (events == NULL && count != 0) || count > SK_MAX) return 1;
+    const uintptr_t game = ApiModuleBase("game.dll", NULL);
+    if (game == 0 || !SkCodeOk(game)) { ApiLog(mod, "sound_keys refused: the game's sound key lookup is not the reviewed code"); return 1; }
+    const uint32_t added = SkAdd(events, count);
+    if (added < count) ApiLog(mod, "sound_keys: %u of %u events taken (%d of %u in all)", added, count, (int)g_skCount, SK_MAX);
+    if (InterlockedCompareExchange(&g_skHooked, 1, 0) == 0 &&
+        LoaderHook("sound keys: mods' own events", game + SK_MAP_LOOKUP, (void*)SkLookupDetour, (void**)&g_skLookup))
+    {
+        InterlockedExchange(&g_skHooked, 0);
+        ApiLog(mod, "sound_keys: the game's sound key lookup could not be hooked");
+        return 1;
+    }
+    ApiLog(mod, "sound_keys: %u events pass the game's sound key map", added);
+    return 0;
+}
+
+/* hf_engine_power and hf_engine_speed on the vehicle's engine source; nothing when it has none (not a vehicle, engine
+ * node missing) or the game has not loaded. Game thread, on every machine. */
+static void SkEngineParameters(uint32_t entity, float power, float speed)
+{
+    const uintptr_t game = ApiModuleBase("game.dll", NULL);
+    uintptr_t api = 0, context = 0, world = 0, setFn = 0, vehicles = 0;
+    uint64_t invalid = 0;
+    static int s_ok = -1;
+    if (game == 0) return;
+    if (s_ok < 0)
+    {
+        static const uint8_t kHead[] = {0x48, 0x89, 0x5C, 0x24};
+        static const uint8_t kMid[] = {0x41, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x3B, 0x15};
+        uint8_t code[28];
+        s_ok = !HookedCode(game + SK_ENGINE_SOURCE, code, sizeof code) && memcmp(code, kHead, sizeof kHead) == 0 &&
+            memcmp(code + 20, kMid, sizeof kMid) == 0;
+        if (!s_ok) Note("sound keys: the engine source code (0x6FEA30) is not the reviewed code; no engine parameters");
+    }
+    if (!s_ok || SafeRead(game + 0x3326318u, &api, 8) || api == 0 || SafeRead(api, &invalid, 8) ||
+        SafeRead(game + 0x3326340u, &context, 8) || context == 0 || SafeRead(context + 0x10F8u, &world, 8) || world == 0 ||
+        SafeRead(api + SK_API_SET_PARAMETER, &setFn, 8) || setFn == 0 || SafeRead(game + SK_VEHICLES, &vehicles, 8) || vehicles == 0)
+        return;
+    const uint64_t source = ((SkEngineSourceFn)(game + SK_ENGINE_SOURCE))(vehicles, entity);
+    if (source == invalid) return;
+    ((SkSetParameterFn)setFn)((void*)world, source, "hf_engine_power", power);
+    ((SkSetParameterFn)setFn)((void*)world, source, "hf_engine_speed", speed);
+}
