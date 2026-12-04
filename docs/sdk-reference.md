@@ -368,8 +368,8 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 ### SDK 68: legs (HfLegsDef in hellforge_move.h; docs/modding/movers.md; check hf->size)
 
 - `add_legs`: `int (HfMod* mod, const HfLegsDef* def)`. add_legs: a mover's leg joints walk with it, posed after the animation update and again at render, on every machine from its own copy's movement. Main thread, after add_mover. 0 added, 1 refused (logged).
-- `legs_pose`: `int (HfMod* mod, uint32_t entity, uint32_t pose, float blend_s)`. legs_pose: HF_LEGS_WALK or HF_LEGS_BRACE, blended over blend_s (0 .. 30). Call it on every machine (it is not sent), with mover_hold for a braced walker. 0 done, 1 refused or no legged unit of entity here.
-- `legs_disable`: `int (HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled)`. legs_disable: disabled 1 holds leg (0 .. 7) up off the ground, a lost leg; 0 gives it back. Every machine.
+- `legs_pose`: `int (HfMod* mod, uint32_t entity, uint32_t pose, float blend_s)`. legs_pose: HF_LEGS_WALK or HF_LEGS_BRACE, blended over blend_s (0 .. 30), for one spawned unit (entity: its HfSpawnEvent.entity, not the resource). Call it on every machine (it is not sent), with mover_hold for a braced walker. 0 done, 1 refused or no legged unit of entity here.
+- `legs_disable`: `int (HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled)`. legs_disable: disabled 1 holds leg (0 .. 7) of a spawned unit (as legs_pose) up off the ground, a lost leg; 0 gives it back. Every machine.
 
 ## Functions
 

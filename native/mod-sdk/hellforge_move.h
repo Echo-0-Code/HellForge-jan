@@ -307,7 +307,7 @@ typedef struct HfLeg
 typedef struct HfLegsDef
 {
     uint32_t size;         /* sizeof(HfLegsDef) */
-    uint32_t entity;       /* a mover's entity (add_mover) */
+    uint32_t entity;       /* the entity resource given to add_mover (HfMoverDef.entity), its low 32 bits */
     const char* body;      /* the joint the legs hang from; it bobs with the gait */
     float body_at[3];      /* its rest point */
     uint32_t leg_count;    /* 1 .. HF_LEGS_MAX */
