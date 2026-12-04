@@ -68,7 +68,8 @@ typedef struct MvUnit
     /* SDK 47 (movers_kit.c): its fixed guns and damage zones, by their slot on its mover */
     uint32_t kitInit, gunRounds[MV_KIT_SLOTS], gunBurst[MV_KIT_SLOTS], gunFiring[MV_KIT_SLOTS], gunSeated[MV_KIT_SLOTS];
     float gunWait[MV_KIT_SLOTS], znSink, znSpin, znSweep, znContact[MV_ZONE_SLOTS]; /* znSink, znSpin: m/s, rad/s a broken zone forces */
-    uint8_t gunHeld[MV_KIT_SLOTS];
+    uint8_t gunHeld[MV_KIT_SLOTS], gunLock[MV_KIT_SLOTS], hold; /* SDK 66: fixed_gun_lock, mover_hold */
+    float gunRate[MV_KIT_SLOTS];                               /* SDK 66: fixed_gun_rate (0: the gun's own) */
     /* co-op (movers_kit.c "@hellforge.guns"): a joiner's trigger on the host (seconds it holds), and what a joiner last sent */
     float gunRemote[MV_KIT_SLOTS][MV_GUN_SEATS], gunSent[MV_KIT_SLOTS]; /* gunRemote: seconds a joiner's seat stays taken */
     uint8_t gunRemoteHeld[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentSeat[MV_KIT_SLOTS], gunSentHeld[MV_KIT_SLOTS], gunSeat[MV_KIT_SLOTS];
@@ -621,7 +622,7 @@ static void MvTrace(MvUnit* m, const MvDef* def, float dt)
 static void ViewSteer(MvUnit* m, const MvDef* def, float dt); /* movers_view.c (SDK 48) */
 static void ViewCenteringBack(void);                         /* movers_view.c (SDK 61) */
 /* Who drives it now: a mod's input while it holds, a hover's seated driver, the custom AI, or nobody. */
-static void MvDriver(MvUnit* m, const MvDef* def, float dt)
+static void MvDriverRead(MvUnit* m, const MvDef* def, float dt)
 {
     if (m->inputAge < MV_INPUT_S) { m->driver = HF_DRIVER_MOD; return; }
     m->strafe = m->lift = m->boost = 0; /* a mod's input has them, and a seat's lift keys */
@@ -632,6 +633,24 @@ static void MvDriver(MvUnit* m, const MvDef* def, float dt)
     }
     else if (def->ai) { m->driver = HF_DRIVER_AI; MvAiInputs(m, def); }
     else { m->driver = HF_DRIVER_NONE; m->throttle = 0; m->steer = 0; }
+}
+
+/* SDK 66, mover_hold: whoever drives it, the inputs read as none. */
+static void MvDriver(MvUnit* m, const MvDef* def, float dt)
+{
+    MvDriverRead(m, def, dt);
+    if (m->hold) { m->throttle = m->steer = m->strafe = m->lift = m->boost = 0; }
+}
+
+static int ApiMoverHold(HfMod* mod, uint32_t entity, uint32_t hold)
+{
+    int done = 1;
+    if (!WcGameThread(mod, "mover_hold") || g_mvPushThread == GetCurrentThreadId()) return 1;
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    if (m != NULL && !m->remote) { m->hold = hold ? 1 : 0; done = 0; }
+    ReleaseSRWLockExclusive(&g_mvLock);
+    return done;
 }
 
 #include "movers_hover.c" /* SDK 36: hover vehicles (MvUnit, MvRay, MvWaterAt, MvPush, MvRate) */

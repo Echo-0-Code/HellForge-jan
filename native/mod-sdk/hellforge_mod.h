@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 65
+#define HF_MOD_SDK_VERSION 66
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1823,6 +1823,18 @@ typedef struct HfApi
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
     /* SDK 64 adds no call: HF_MOVE_GAME (fixed guns on a vehicle the game moves) and HfFixedGunDef.game_seat (the game
      * seat that fires it) in hellforge_move.h (docs/modding/movers.md). Check hf->version >= 64 before using them. */
+    /* ---- SDK 66: lock a fixed gun, change its rate, hold a mover still (docs/modding/movers.md; check hf->size) -- */
+    /* fixed_gun_lock: locked 1 makes the gun ignore its trigger (rounds kept, spool and aim go on), 0 frees it. gun 0: every
+     * gun of the unit. Host, game thread. 0 done, 1 not a mover's unit or no such gun. Not saved: a gun is free at a
+     * mission's start. For a gun that may fire only braced, overheated or stowed. */
+    int (*fixed_gun_lock)(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t locked);
+    /* fixed_gun_rate: rounds a minute from now on (1 .. 6000); 0 back to the gun's own fire_rate. gun 0: every gun. Host.
+     * 0 done, 1 refused. For a gun whose rate follows its power or its crew. */
+    int (*fixed_gun_rate)(HfMod* mod, uint32_t entity, uint32_t gun, float rounds_a_minute);
+    /* mover_hold: hold 1 keeps the mover where it is: every input (a driver's, a mod's, the AI's) reads as none, so it
+     * brakes at its own rate and stays; its gun seats and its guns are not touched. 0 frees it. Host. 0 done, 1 not a
+     * mover's unit. For a walker that is anchored (braced) or a vehicle that is stowed. */
+    int (*mover_hold)(HfMod* mod, uint32_t entity, uint32_t hold);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

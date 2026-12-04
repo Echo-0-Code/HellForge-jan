@@ -12,6 +12,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Lock a gun, change its rate, hold a vehicle still (SDK 66).** `fixed_gun_lock`, `fixed_gun_rate` and `mover_hold`:
+  a gun that fires only when braced, a rate that follows power, or a walker that stands still while anchored
+  ([movers](docs/modding/movers.md)).
+
 - **Helicopters fly by their nose (SDK 64).** `heli.mouse_pitch` `HF_HELI_PITCH_NOSE` points a `mouse_steer`
   helicopter's nose at the crosshair, and its tilted rotor flies it that way, as a cyclic does. A `level_zone` around
   level hovers ([movers](docs/modding/movers.md#mouse-steering)).
