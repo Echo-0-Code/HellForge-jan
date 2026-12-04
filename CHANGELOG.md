@@ -129,6 +129,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A big mouse-steered craft rocked nose up and down.** The crosshair's ray stopped on its own parts 6 to 7 m from its
+  root, past the 4 m it passed, so the nose was asked +26° and then -20° as the ray cleared them. It now passes units
+  within 4 m plus `camera.back` of its root.
 - **A hovering craft or helicopter lands on props.** Its ground ray passed every unit, so on a container's roof it read
   the terrain 3.2 m below, kept its blades pitched and never counted as landed. Rays now pass only characters (a
   faction, or an enemy by type) and stop on the level's units and props.

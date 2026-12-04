@@ -368,7 +368,8 @@ SDK 48's `control.mouse_steer` 1 lets a seated driver fly with the mouse. The mo
 - A plane aloft banks into the turn, up to `plane.bank_max`, rolling at most `control.roll_rate` (90° a second). On its gear, or below
   `stall_speed`, it steers like a car.
 - It steers at the point under the crosshair, not along the camera's direction (SDK 64). That point is the first
-  thing the camera's ray hits within 800 m, else 800 m out. The game's vehicle camera orbits a point about 4 m off
+  thing the camera's ray hits within 800 m, else 800 m out. Units within 4 m plus `camera.back` of the root are its
+  riders or parts, and the ray passes them. The game's vehicle camera orbits a point about 4 m off
   the craft, so a nose parallel to the view would hit that far off the crosshair, more on near ground.
 - A plane aloft also turns with the point's own drift across its nose, so a target held under the crosshair while
   flying past it isn't trailed.
