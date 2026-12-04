@@ -1602,7 +1602,7 @@ static const SdkComponent kSdkComponents[] = {
     {"Locomotion", "LocomotionComponentData", 25480438u, 4624u, kSdkFieldsLocomotion, 2, 0, 311},
     {"StatusEffectReceiver", "StatusEffectReceiverComponentData", 25480438u, 46600u, kSdkFieldsStatusEffectReceiver, 148, 0, 307},
     {"Interactable", "InteractableComponentData", 25480438u, 1104u, kSdkFieldsInteractable, 48, 0, 244},
-    {"Vehicle", "VehicleComponentData", 25480438u, 3704u, kSdkFieldsVehicle, 32, 0, 91},
+    {"Vehicle", "VehicleComponentData", 25480438u, 3704u, kSdkFieldsVehicle, 36, 0, 91},
     {"Faction", "FactionComponentData", 25480438u, 152u, kSdkFieldsFaction, 6, 0, 90},
     {"Targeting", "TargetingComponentData", 25480438u, 64u, kSdkFieldsTargeting, 2, 0, 234},
     {"EncyclopediaEntry", "EncyclopediaEntryComponentData", 25480438u, 56u, kSdkFieldsEncyclopediaEntry, 1, 0, 76},
