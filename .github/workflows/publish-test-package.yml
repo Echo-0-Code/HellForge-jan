@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47395647836"
-          TAG: "test-138fd9a"
-          TARGET: "138fd9ac32f0fdd6b1ebf16f254e8816fcf4535d"
-          TITLE: "Test build 138fd9a, SDK 66 to 68 (gun lock, hover bike, legs) + tank unit meshes (run 47395647836)"
+          RUN_ID: "47431358078"
+          TAG: "test-f7afe22"
+          TARGET: "f7afe228e189b9c86baf4adc5bf2f6f361708a4a"
+          TITLE: "Test build f7afe22, Movers fixes: body takeover, landing wait, pod start, Eagle aim, Courser reverse (run 47431358078)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
