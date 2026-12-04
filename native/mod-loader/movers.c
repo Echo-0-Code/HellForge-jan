@@ -1062,6 +1062,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 
 #include "movers_kit.c" /* SDK 47: fixed guns and damage zones (MvUnitOf, g_hvImpulse, ActLocalAvatar) */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
+#include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
 
 /* A mod taken out live, on the game thread: its guns and zones stay (its movers keep them) until the mod set up again
  * takes their slots. */

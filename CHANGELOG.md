@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Walkers' legs walk (SDK 68).** `add_legs` poses a mover's leg joints from its movement: a gait of any leg
+  count, a two-bone knee, the body's bob, a brace pose and lost legs ([movers](docs/modding/movers.md#legs-sdk-68)).
+
 - **Lock a gun, change its rate, hold a vehicle still (SDK 66).** `fixed_gun_lock`, `fixed_gun_rate` and `mover_hold`:
   a gun that fires only when braced, a rate that follows power, or a walker that stands still while anchored
   ([movers](docs/modding/movers.md)).

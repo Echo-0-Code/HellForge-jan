@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 67
+#define HF_MOD_SDK_VERSION 68
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1839,6 +1839,15 @@ typedef struct HfApi
     /* Sets a gun's (0: every gun's) rounds on one unit, at most its def's: host, 0 done, 1 not a mover's unit or gun.
      * SDK 67 also adds HfMoverHover.nose_follow and HF_MOUSE_STEER_KEYS (hellforge_move.h). */
     int (*fixed_gun_set_rounds)(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds);
+    /* ---- SDK 68: legs (HfLegsDef in hellforge_move.h; docs/modding/movers.md; check hf->size) ----------------------- */
+    /* add_legs: a mover's leg joints walk with it, posed after the animation update and again at render, on every
+     * machine from its own copy's movement. Main thread, after add_mover. 0 added, 1 refused (logged). */
+    int (*add_legs)(HfMod* mod, const HfLegsDef* def);
+    /* legs_pose: HF_LEGS_WALK or HF_LEGS_BRACE, blended over blend_s (0 .. 30). Call it on every machine (it is not
+     * sent), with mover_hold for a braced walker. 0 done, 1 refused or no legged unit of entity here. */
+    int (*legs_pose)(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s);
+    /* legs_disable: disabled 1 holds leg (0 .. 7) up off the ground, a lost leg; 0 gives it back. Every machine. */
+    int (*legs_disable)(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

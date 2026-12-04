@@ -287,6 +287,41 @@ typedef struct HfMoverDef
     uint32_t reserved[4]; /* 0 */
 } HfMoverDef;
 
+/* SDK 68, add_legs (docs/modding/movers.md "Legs"): a mover's leg joints posed from its own movement. Each leg is a
+ * femur and a tibia, both children of the body joint, unrotated; points are in the model frame (x right, y forward,
+ * z up), metres. Every machine poses its own copy, so nothing is sent. */
+#define HF_LEGS_MAX 8
+#define HF_LEGS_WALK 0u  /* legs_pose: the gait */
+#define HF_LEGS_BRACE 1u /* legs_pose: body lowered by brace_drop, feet out by brace_widen */
+typedef struct HfLeg
+{
+    const char* femur;     /* joint names (hf_node_id is taken of them) */
+    const char* tibia;
+    float hip[3];          /* rest points: the femur's pivot, the knee (the tibia's pivot), the foot's tip */
+    float knee[3];
+    float foot[3];
+    float femur_axes[9];   /* the joints' rest local axes (3 rows), as joint_pose HF_POSE_LOCAL gives them */
+    float tibia_axes[9];
+    float phase;           /* 0 .. 1: when in the cycle its stance starts; legs with one phase step together */
+} HfLeg;
+typedef struct HfLegsDef
+{
+    uint32_t size;         /* sizeof(HfLegsDef) */
+    uint32_t entity;       /* a mover's entity (add_mover) */
+    const char* body;      /* the joint the legs hang from; it bobs with the gait */
+    float body_at[3];      /* its rest point */
+    uint32_t leg_count;    /* 1 .. HF_LEGS_MAX */
+    HfLeg legs[HF_LEGS_MAX];
+    float stride;          /* m a foot sweeps while planted */
+    float speed;           /* m/s of the full gait; slower walking takes a shorter step */
+    float lift;            /* m a swinging foot rises */
+    float bob;             /* m the body rises between footfalls */
+    float turn_reach;      /* m: turning on the spot steps as fast as a foot this far out moves (0: 8) */
+    float duty;            /* the planted share of a cycle, 0.05 .. 0.95: 0.5 for tripods, 0.75 for a four-beat crawl */
+    float brace_drop;      /* HF_LEGS_BRACE: m the body lowers */
+    float brace_widen;     /* HF_LEGS_BRACE: m each foot moves out from the body */
+} HfLegsDef;
+
 #define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))
 _Static_assert(sizeof(HfMoverDef) == 400, "HfMoverDef keeps its SDK 62 size: new fields go in a block's spare room");
 
