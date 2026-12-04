@@ -49,6 +49,8 @@ typedef struct MvUnit
     uint32_t written, reframed, undone, physics; /* physics: driven through its body, which undid HellForge's moves */
     double age, inputAge, sinceSolid, sinceTrace;
     uint32_t mobile[32], mobileCount, blockedLogged;
+    uint32_t inside[4], insideCount; /* units it started inside (its hellpod): never a wall or ground to it */
+    uint32_t lastHit; float lastHitZ; /* the last solid unit a ray stopped on (the blocked log names it) */
     float height, waterDepth, grade, climb, pitch, roll, side, strafe, lift, boost, boostLeft, targetHeight;
     uint32_t driven, boosting, wasMoving, wasBlocked, sounded;
     /* hover (movers_hover.c) */
@@ -142,6 +144,7 @@ static int MvSolid(const MvUnit* m, uint32_t unit)
     if (g_mvFromHandle && g_mvFromHandle(unit) == NULL) return 0;
     if (g_mvFromHandle && g_mvLevel && g_mvLevel(unit) != NULL) return 1;
     for (uint32_t i = 0; i < m->mobileCount; i++) if (m->mobile[i] == unit) return 0;
+    for (uint32_t i = 0; i < m->insideCount; i++) if (m->inside[i] == unit) return 0;
     return 1;
 }
 
@@ -154,7 +157,7 @@ static int MvRay(const MvUnit* m, const float from[3], const float to[3], float*
         HfSightHit hit;
         memset(&hit, 0, sizeof hit);
         if (ApiLineOfSight(&g_mvMod, from, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) return 0;
-        if (hit.unit == 0 || MvSolid(m, hit.unit)) { *z = hit.position[2]; return 1; }
+        if (hit.unit == 0 || MvSolid(m, hit.unit)) { *z = hit.position[2]; ((MvUnit*)m)->lastHit = hit.unit; ((MvUnit*)m)->lastHitZ = hit.position[2]; return 1; }
         if (k < 4) how.ignore[k] = hit.unit;
     }
     return 0;
@@ -540,8 +543,9 @@ static void MvBlocked(MvUnit* m, const MvDef* def)
     m->speed = 0;
     m->status = HF_MOVER_BLOCKED;
     if (m->blockedLogged++ == 0)
-        ApiLog(def->mod, "mover: unit %u blocked at %.1f %.1f %.1f (a step it can't take, a wall, a slope or water too deep)", m->entity,
-            (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
+        ApiLog(def->mod, "mover: unit %u blocked at %.1f %.1f %.1f (a step it can't take, a wall, a slope or water too deep; last ray hit "
+            "unit %u at %+.2f m)", m->entity, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2], m->lastHit,
+            (double)(m->lastHitZ - m->pos[2]));
 }
 
 /* A walker's sideways speed toward strafe x strafe_speed, then its slide. */
@@ -775,6 +779,46 @@ static int MvLanded(MvUnit* m, const MvDef* def, float dt)
     return 0;
 }
 
+/* One start-spot ray: each non-level unit other than its own that stops it is listed as one it stands inside. */
+static void MvInsideRay(MvUnit* m, const MvDef* def, const float from[3], const float to[3])
+{
+    HfSight how = {sizeof how, {m->unit, 0, 0, 0}, 0, 0};
+    for (int n = 1; n <= 3; n++)
+    {
+        HfSightHit hit;
+        memset(&hit, 0, sizeof hit);
+        if (ApiLineOfSight(&g_mvMod, from, to, &how, &hit) != HF_SIGHT_BLOCKED || hit.unit == 0 || hit.unit == m->unit) return;
+        if (g_mvFromHandle && (g_mvFromHandle(hit.unit) == NULL || (g_mvLevel && g_mvLevel(hit.unit) != NULL))) return; /* the level's own stays solid */
+        uint32_t i = 0;
+        while (i < m->insideCount && m->inside[i] != hit.unit) i++;
+        if (i == m->insideCount && m->insideCount < 4)
+        {
+            m->inside[m->insideCount++] = hit.unit;
+            ApiLog(def->mod, "mover: unit %u starts inside unit %u (%.2f m up): not a wall or ground to it", m->entity, hit.unit,
+                (double)(hit.position[2] - m->pos[2]));
+        }
+        how.ignore[n] = hit.unit;
+    }
+}
+
+/* At its start: the units it stands inside, such as the hellpod a sentry rose out of (its root is a child of the pod's
+ * frame and the pod stays around its base), are not walls or ground to it, or a called-in sentry is blocked every way.
+ * The rays it would cast from there (down, and out at its step height all round to its reach) find them. */
+static void MvInside(MvUnit* m, const MvDef* def)
+{
+    const MvConf* d = &def->def;
+    m->insideCount = 0;
+    const float h = m->pos[2] + d->step_up + 0.05f, reach = d->reach + 0.6f;
+    const float up[3] = {m->pos[0], m->pos[1], m->pos[2] + 1.2f}, down[3] = {m->pos[0], m->pos[1], m->pos[2] - 0.5f};
+    MvInsideRay(m, def, up, down);
+    for (int k = 0; k < 8; k++)
+    {
+        const float a = (float)k * 0.785398f, from[3] = {m->pos[0], m->pos[1], h};
+        const float to[3] = {m->pos[0] - sinf(a) * reach, m->pos[1] + cosf(a) * reach, h};
+        MvInsideRay(m, def, from, to);
+    }
+}
+
 static void MvUnitTick(MvUnit* m, float dt)
 {
     const MvDef* def = &g_mvDefs[m->def - 1];
@@ -798,6 +842,7 @@ static void MvUnitTick(MvUnit* m, float dt)
         m->landOk = 0; m->landWait = 0; m->landTold = 0;
         memcpy(m->start, m->pos, 12);
         ApiLog(def->mod, "mover: unit %u moved by HellForge from %.1f %.1f %.1f", m->entity, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
+        MvInside(m, def);
     }
     if (MvSolidCheck(m, def, dt)) return;
     if (!m->written && !MvParent(m)) { m->status = HF_MOVER_WAITING; return; } /* still the game's: where it shows it now */
