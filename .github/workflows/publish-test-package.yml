@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47340750442"
-          TAG: "test-e5b7191"
-          TARGET: "e5b71913c3b546dfe7a67f7e32feb5a41acaa4e2"
-          TITLE: "Test build e5b7191, SDK 65: game-seat gun reads the seater node at +0x14, on a14ec45 (run 47340750442)"
+          RUN_ID: "47347891060"
+          TAG: "test-4bb7c3c"
+          TARGET: "4bb7c3c6284c858b0e54ee92d62e8bb40086993a"
+          TITLE: "Test build 4bb7c3c, SDK 65: VIEW gun aim ray starts past the gun, on e5b7191 (run 47347891060)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
