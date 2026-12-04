@@ -50,7 +50,8 @@ typedef struct HfMoverBody
 {
     float mass;           /* kg (default: walker or driver 3000, hover 3000, heli 2500, plane 1100, boat 4000) */
     float unit_inertia[3]; /* physics data's chassis unit inertia, m2 per kg, yaw / roll / pitch (VRD words 12-14); it
-                            * turns and rights with these times mass. 0: the M-102 FRV's 1 / 0.8 / 1 */
+                            * turns and rights with these times mass. 0: the M-102 FRV's 1 / 0.8 / 1 (a walker's or
+                            * driver's body: yaw 2) */
     float buoyancy;       /* the share of its weight held up by something else, 0 .. 0.99: a lift craft's gas, or a
                            * physics file's extraGravity (VRA). Its rotor, wings or cushion carry the rest (default 0) */
     float stiffness;      /* Hz: how fast it settles to its height and attitude (a hover's cushion, a boat's float, a

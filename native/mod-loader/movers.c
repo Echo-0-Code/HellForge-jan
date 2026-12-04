@@ -665,7 +665,9 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
     const float want[2] = {fx * m->speed - fy * m->side, fy * m->speed + fx * m->side};
     const float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
-    const float t[3] = {0, 0, (m->turning - om[2]) * mass * 2.0f * k + MvSkid(m, def, om[2], mass, dt)}; /* about 2 m^2 x mass: a car's yaw inertia */
+    /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
+    const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
+    const float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, dt)};
     g_hvImpulse(m->body, j, NULL);
     g_hvAngular(m->body, t);
     const float got = v[0] * fx + v[1] * fy;

@@ -101,6 +101,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Changed
 
+- **Walkers and drivers turn with their own yaw inertia.** A body-driven walker or driver now turns with
+  `body.unit_inertia`'s yaw, as a hover does, so a heavy walker no longer needs a made-up value to turn at the right
+  speed ([movers](docs/modding/movers.md#helicopters-and-planes)).
+
 - **`find_enemies` and `find_entities` work on the ship.** They listed nothing outside a mission, so a test in the
   ship's dev room found no targets ([sdk reference](docs/sdk-reference.md)).
 

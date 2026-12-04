@@ -356,6 +356,7 @@ to 14. Times `body.mass` it is the body's inertia, which the game sets from thos
 
 - HellForge turns and rights the craft with it, about its own axes, so it settles as fast as `body.stiffness` says.
 - Left at 0, HellForge pushes it as it would the FRV's chassis (yaw 1, roll and pitch 0.9).
+- A walker or driver whose body moves it turns with its yaw too. Left at 0, its yaw is 2, a car's.
 - Give it for any flier whose `VRD` words differ from the FRV's. Without it, a 20 t gunship at yaw 21 turns 20 times
   slower than asked, and a light helicopter at 0.37 is pushed nearly 3 times too hard.
 - Hovers and vessels read it too.
