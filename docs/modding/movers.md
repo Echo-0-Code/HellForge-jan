@@ -233,7 +233,7 @@ replicates and seats players as before. HellForge pushes its chassis on the mach
 
 | `hover.` field | Default | What it does |
 |---|---|---|
-| `height` | 1.5 m | Its root over the ground or water |
+| `height` | 1.5 m | Its root over the ground or water. On land it holds that over the higher of the ground under it and the ground 0.4 s ahead (at most 4 m), so it climbs a rise before its nose meets it |
 | `height_min`, `height_max` | `height` | The heights the `lift` input moves it between, up to 25 m |
 | `climb_rate` | 2 m/s | How fast full `lift` raises or lowers it |
 | `climb_max`, `sink_max` | 2 m/s, 4 m/s | It never pushes up climbing faster than `climb_max`, and sinks to a surface far below (off a ledge) no faster than `sink_max` |
@@ -391,8 +391,8 @@ SDK 48's `control.mouse_steer` 1 lets a seated driver fly with the mouse. The mo
 - It counts as driven while this machine's Helldiver sits in the seat, lever closed included. A hovering helicopter
   doesn't set down by itself.
 - Only this machine's driver steers by its camera. Another machine's driver drives with the keys.
-- `mouse_steer` 2, `HF_MOUSE_STEER_KEYS` (SDK 67), drives like a car: W/S drive while held, and the mouse always
-  steers. A/D strafe a hover or walker at `strafe_speed`.
+- `mouse_steer` 2, `HF_MOUSE_STEER_KEYS` (SDK 67), drives like a car: W/S drive while held (S brakes, then
+  reverses), and the mouse always steers. A/D strafe a hover or walker at `strafe_speed`.
 - The game's "vehicle camera centering" option swings the camera behind a moving vehicle a second after the mouse
   stops, which pulls the aim back onto the nose. HellForge holds the option off while this machine's Helldiver flies a
   `mouse_steer` craft. It gives the player's setting back half a second after they stop (SDK 61).

@@ -8,6 +8,8 @@
 #define HV_REACH 30.0f      /* metres: the ray down, and the gap beyond which a reading is no good */
 #define HV_LOST_S 30.0f     /* no good reading this long and it lets go; until then it holds over the last surface it saw */
 /* SDK 62: the fastest climb and sink it pushes for are HfMoverHover.climb_max and sink_max (were 2 and 4 m/s) */
+#define HV_LOOK_S 0.4f      /* seconds of travel ahead the height reads the ground (HvGap) */
+#define HV_LOOK_MAX 4.0f    /* metres, at most */
 #define HV_SKIP 0.5f        /* metres: ray hits nearer its root are its own parts or crew */
 #define HV_EXE_ACTORS 0x27CD910u /* helldivers2.exe: the actor table, whose +0xC0 must hold ActorAddImpulse */
 #define HV_EXE_WORLDS 0x27BA8A8u /* the physics worlds, 0xB0 apart: a world's vtable +0x70 gives a body by its id */
@@ -199,16 +201,28 @@ static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float 
     a[1] += push * fl[1] + sidePush * fl[0] - cd * vh * v[1] - grip * fl[0];
 }
 
+static float HvGroundAt(const MvUnit* m, float x, float y, float z, float fallback);
+/* Fast at a rise, the spring held only the gap under it and its nose ran into the slope: on land the higher ground
+ * HV_LOOK_S ahead counts too (a roof or bank steeper than ~39 deg does not). */
+static float HvGapAhead(const MvUnit* m, const MvDef* def, const float p[3], const float v[3], float surface, float gap)
+{
+    const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]), look = fminf(vh * HV_LOOK_S, HV_LOOK_MAX);
+    if (!m->engaged || m->lost > 0 || m->waterDepth > 0 || MvFlier(def->def.mode) || look < 0.5f) return gap;
+    const float ahead = HvGroundAt(m, p[0] + v[0] / vh * look, p[1] + v[1] / vh * look, p[2] + HV_LOOK_MAX, surface);
+    return ahead > surface && ahead - surface < 0.8f * look ? fminf(gap, p[2] - ahead) : gap;
+}
+
 /* Its gap over the surface, and whether it hovers: it takes hold once the surface is close, lets go when it is lost. */
-static float HvGap(MvUnit* m, const MvDef* def, const float p[3], float dt)
+static float HvGap(MvUnit* m, const MvDef* def, const float p[3], const float v[3], float dt)
 {
     const float surface = HvSurface(m, p, HV_REACH);
     const int good = surface > -1e8f && p[2] - surface > -3.0f && p[2] - surface < HV_REACH;
     if (good) m->lastSurface = surface;
     /* deep water it can't read, or a drop: it holds over the last surface it saw rather than falling in */
-    const float gap = p[2] - (good || !m->engaged ? surface : m->lastSurface);
+    float gap = p[2] - (good || !m->engaged ? surface : m->lastSurface);
     m->height = good ? gap : 0;
     m->lost = good ? 0 : m->lost + dt;
+    gap = HvGapAhead(m, def, p, v, surface, gap);
     if (!m->engaged && good && gap < HV_ENGAGE * def->def.hover.height)
     {
         m->targetHeight = def->def.hover.height;
@@ -333,7 +347,7 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     float w[16], v[3] = {0}, om[3] = {0};
     if (!HvRead(m, w, v, om)) return;
     const float* f = w + 4, * p = w + 12;
-    const float gap = HvGap(m, def, p, dt), mass = d->hover.mass;
+    const float gap = HvGap(m, def, p, v, dt), mass = d->hover.mass;
     if (!m->engaged)
     {
         m->status = HF_MOVER_WAITING;

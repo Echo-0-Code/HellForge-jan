@@ -167,6 +167,9 @@ On `dev`, since 0.5.0-beta.
 
 - **A dropped tank lands instead of falling through the ground.** A walker or tracked mover starts only once its root
   holds still between two samples half a second apart. Before, it started at `start_delay` while its drop still fell.
+- **A hover reads the ground ahead.** On land it holds its height over the ground 0.4 s ahead too, so a fast hover
+  bike climbs a rise instead of running into it. With `HF_MOUSE_STEER_KEYS`, S now brakes and reverses.
+
 - **A parked walker on a vehicle's body stands on the ground.** A walker or driver whose unit has a physics body is
   pushed through that body once nothing carries it, not only after it first moves. Parked after a Pelican drop, it
   was held at the drop height while the body pushed back.
