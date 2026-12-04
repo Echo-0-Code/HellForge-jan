@@ -425,7 +425,9 @@ static uint32_t WcFindLiving(HfMod* mod, const char* what, const HfFind* q, HfFo
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     WcScan s;
     if (q->sides == 0 || (capacity > 0 && out == NULL) || !(q->radius > 0.0f)) { ApiLog(mod, "%s: refused: no sides, no room or no radius", what); return 0; }
-    if (!game || ReadState(game) != HF_STATE_MISSION || !WcScanOf(game, &s)) return 0;
+    /* The health manager is built once at game start (0x551b60), so the ship reads it as safely as a mission. */
+    const uint32_t state = game ? ReadState(game) : 0;
+    if ((state != HF_STATE_MISSION && state != HF_STATE_SHIP) || !WcScanOf(game, &s)) return 0;
     AcquireSRWLockExclusive(&g_wcFoundLock);
     uint32_t found = 0;
     for (uint32_t i = 0; i < s.live && found < WC_FOUND_MAX; i++) found += (uint32_t)WcFoundAt(&s, i, q, &g_wcFound[found]);

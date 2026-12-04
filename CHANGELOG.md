@@ -101,6 +101,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Changed
 
+- **`find_enemies` and `find_entities` work on the ship.** They listed nothing outside a mission, so a test in the
+  ship's dev room found no targets ([sdk reference](docs/sdk-reference.md)).
+
 - **Submarines, rails and the drivetrain modes are gone (SDK 62).** `HF_MOVE_SUB`, `HF_MOVE_RAIL` and `add_rail` are
   removed (`add_rail` now always answers 0), and `HF_MOVE_DRIVE_FWD`, `_RWD` and `_4WD` are `HF_MOVE_DRIVE` with
   `ground.drivetrain` ([movers](docs/modding/movers.md#drivetrains-and-your-own-drive-code)).
