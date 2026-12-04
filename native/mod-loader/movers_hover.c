@@ -314,6 +314,18 @@ static void HvCushion(const MvUnit* m, const MvConf* d, const float up[3], float
     c[0] *= keep; c[1] *= keep;
 }
 
+/* SDK 66, hover.nose_follow: the up it rights toward tips back by the view's pitch, about its level right axis, so the
+ * nose and a gun fixed to it come up toward the crosshair's point. Its lift stays straight up: it doesn't climb. */
+static void HvNoseFollow(const MvUnit* m, const float f[3], float n[3])
+{
+    const float l = sqrtf(f[0] * f[0] + f[1] * f[1]);
+    if (m->viewPitch == 0 || l < 1e-3f) return;
+    const float c = cosf(m->viewPitch), s = sinf(m->viewPitch);
+    n[0] = c * n[0] - s * f[0] / l; n[1] = c * n[1] - s * f[1] / l; n[2] *= c;
+    const float k = 1.0f / sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    n[0] *= k; n[1] *= k; n[2] *= k;
+}
+
 /* One update of a hover on the machine that simulates it. */
 static void HvControl(MvUnit* m, const MvDef* def, float dt)
 {
@@ -331,6 +343,7 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     m->status = HF_MOVER_MOVING;
     float n[3];
     HvTargetUp(m, d, w, n);
+    HvNoseFollow(m, w + 4, n);
     HvVent(m, def, w + 8, n);
     /* heave: the weight its data leaves, plus a spring-damper toward its height (hover.height, moved by lift) */
     const float wn = 6.2831853f * d->hover.stiffness;

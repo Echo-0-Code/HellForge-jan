@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 65
+#define HF_MOD_SDK_VERSION 66
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1821,6 +1821,10 @@ typedef struct HfApi
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
     /* SDK 64 adds no call: HF_MOVE_GAME (fixed guns on a vehicle the game moves) and HfFixedGunDef.game_seat (the game
      * seat that fires it) in hellforge_move.h (docs/modding/movers.md). Check hf->version >= 64 before using them. */
+    /* ---- SDK 66: a fixed gun fed from the mod's own store, such as a battery (docs/modding/movers.md; check hf->size) */
+    /* Sets a gun's (0: every gun's) rounds on one unit, at most its def's: host, 0 done, 1 not a mover's unit or gun.
+     * SDK 66 also adds HfMoverHover.nose_follow and HF_MOUSE_STEER_KEYS (hellforge_move.h). */
+    int (*fixed_gun_set_rounds)(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

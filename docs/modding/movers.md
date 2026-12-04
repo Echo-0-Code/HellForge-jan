@@ -237,6 +237,7 @@ replicates and seats players as before. HellForge pushes its chassis on the mach
 | `climb_rate` | 2 m/s | How fast full `lift` raises or lowers it |
 | `climb_max`, `sink_max` | 2 m/s, 4 m/s | It never pushes up climbing faster than `climb_max`, and sinks to a surface far below (off a ledge) no faster than `sink_max` |
 | `vent_tilt` | 0: off | A skirted cushion. It lifts square to its hull, so it drifts down slopes its thrust or `brake` can't hold. Tilted this many degrees off the up it rights toward, it vents: no lift, no righting |
+| `nose_follow` | 0: level | SDK 66, with `control.mouse_steer`: degrees, up to 30, its nose tips toward the crosshair's point. A gun fixed to the nose aims up and down that far. Its lift stays straight up |
 
 Its mass, buoyancy, stiffness, damping, side drag and side grip are in `body`, its slower turn at speed is
 `turn.rate_top`. A hover's `strafe_speed` defaults to 5 m/s, and its `control.drive` function, if any, gives forward
@@ -387,6 +388,8 @@ SDK 48's `control.mouse_steer` 1 lets a seated driver fly with the mouse. The mo
 - It counts as driven while this machine's Helldiver sits in the seat, lever closed included. A hovering helicopter
   doesn't set down by itself.
 - Only this machine's driver steers by its camera. Another machine's driver drives with the keys.
+- `mouse_steer` 2, `HF_MOUSE_STEER_KEYS` (SDK 66), drives like a car: W/S drive while held, and the mouse always
+  steers. A/D strafe a hover or walker at `strafe_speed`.
 - The game's "vehicle camera centering" option swings the camera behind a moving vehicle a second after the mouse
   stops, which pulls the aim back onto the nose. HellForge holds the option off while this machine's Helldiver flies a
   `mouse_steer` craft. It gives the player's setting back half a second after they stop (SDK 61).
@@ -433,6 +436,8 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
 - `burst` fires that many rounds a press; 0 fires while held. `spread`, `converge` and `recoil` shape the shots.
 - Points are metres in the mover's frame: x right, y forward, z up.
 - `fixed_gun_state` reads a unit's rounds. `fixed_gun_refill` adds rounds, 0 for full.
+- `fixed_gun_set_rounds` (SDK 66) sets them, at most `rounds`. A gun fed from a battery sets what the charge left
+  allows, and it stops at 0.
 
 ### Spin-up and a chin turret (SDK 56)
 

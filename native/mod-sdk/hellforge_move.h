@@ -119,7 +119,9 @@ typedef struct HfMoverControl
 {
     uint32_t mouse_steer; /* 1: a seated driver flies or steers it with the mouse: it turns (and a flier climbs) toward
                            * where the camera looks, A/D steer by hand while held, W/S move a throttle lever that stays
-                           * where it is left. 0: the keys drive it (default). Not HF_MOVE_WHEELS */
+                           * where it is left. SDK 66, HF_MOUSE_STEER_KEYS (2): the mouse always steers, W/S drive
+                           * while held as a car's do, A/D strafe (a hover or walker). 0: the keys drive it (default).
+                           * Not HF_MOVE_WHEELS */
     float start_delay;    /* seconds after its spawn before HellForge moves it (a hellpod's landing; default 0) */
     float auto_land_s;    /* flier: seconds with nobody flying it (its crew dead or gone) before it comes down
                            * (default 3; negative: never) */
@@ -131,6 +133,8 @@ typedef struct HfMoverControl
     HfMoverDriveFn drive; /* the mod's own push each update instead of HellForge's (NULL: HellForge's; not WHEELS) */
     void* drive_user;     /* passed to drive */
 } HfMoverControl;
+#define HF_MOUSE_STEER_LEVER 1u
+#define HF_MOUSE_STEER_KEYS 2u /* SDK 66 */
 
 /* SDK 64: the seated driver's camera. The game's vehicle camera orbits about 4 m around a fixed point near the
  * vehicle's front seats, sized for the FRV: a big craft's driver looks from inside its hull. HellForge moves that
@@ -213,6 +217,8 @@ typedef struct HfMoverHover
     float sink_max;       /* m/s: the fastest it lets itself sink to a surface far below, off a ledge (default 4) */
     float vent_tilt;      /* a skirted cushion: it lifts square to its hull, so it drifts down slopes, and tilted this
                            * many degrees off the surface it vents (no lift, no righting). 0: straight up, never vents */
+    float nose_follow;    /* SDK 66, with control.mouse_steer: degrees its nose tips up or down toward the crosshair's
+                           * point, so a gun fixed to the nose aims a little up and down (0: it stays level), 0 .. 30 */
 } HfMoverHover;
 
 /* HF_MOVE_BOAT */
