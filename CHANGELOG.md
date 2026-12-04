@@ -140,6 +140,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Heavy helicopters settle on their gear.** A landed helicopter that keeps bouncing on its gear springs now
+  flattens its blades after 1 s with the collective down, instead of hovering a metre up.
 - **The armour list keeps its search band's height when a mod rebuilds it.** A mod that rebuilt the open armour list
   itself, such as Armor Transmog, got the full column height, so the last rows sat below the edge.
 

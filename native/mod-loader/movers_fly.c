@@ -15,6 +15,7 @@
 
 /* Nobody has flown it for auto_land_s (negative: it never comes down by itself). */
 static int FlUnmanned(const MvUnit* m, const MvConf* d) { return d->auto_land_s >= 0 && m->flIdle > d->auto_land_s; }
+#define FL_SETTLE_S 1.0f /* seconds a helicopter sits low with its collective down before it flattens, bouncing or not */
 #define FL_REST 2.0f      /* metres over height_min, its gear springs at full droop included, that count as resting */
 
 /* Rays reach past its highest height, so a cruise over hills keeps reading the ground. */
@@ -96,7 +97,10 @@ static float FlHeliHeave(MvUnit* m, const MvConf* d, const float p[3], float gap
     /* The collective's floor still gives ~97 % of its weight at this H, so it would ride its gear springs at full droop.
      * Resting there with the collective down, it flattens its blades, as a pilot does, and its weight settles it. */
     const int down = m->flWant <= groundAlt - 1.95f, low = gap < h->height_min + FL_REST;
-    const int flatten = down && low && (fabsf(vz) < 0.25f || m->flPitch < 1.0f); /* once begun, a gear bounce can't stop it */
+    /* A heavy craft bounces on its gear springs carrying only a few % of its weight, so vz never settles: after
+     * FL_SETTLE_S down and low it flattens anyway. Once begun, a gear bounce can't stop it. */
+    m->flLow = down && low ? m->flLow + dt : 0;
+    const int flatten = down && low && (fabsf(vz) < 0.25f || m->flLow > FL_SETTLE_S || m->flPitch < 1.0f);
     m->flPitch = MvClamp(m->flPitch + (flatten ? -dt : dt) / d->spool_time, 0, 1);
     const float thrust = m->flPitch * fminf(expf((m->flWant - alt) / scale), d->thrust_max); /* times its weight */
     m->flThrust = thrust * (1.0f - h->carried); /* SDK 56: mover_state's thrust, the share its rotor carries */
