@@ -801,6 +801,7 @@ static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
                 m->entity = e->entity; m->def = (uint32_t)d + 1;
                 m->boostLeft = g_mvDefs[d].def.boost_time; m->targetHeight = g_mvDefs[d].def.hover.height;
                 m->seatAge = 1e9; /* no seat has driven it: the lift keys wait for one */
+                m->inputAge = 1e9; /* nor a mod: a zero age would read as a mod driving it for MV_INPUT_S */
                 m->remote = !e->authority && !MvPhysical(g_mvDefs[d].def.mode);
                 break;
             }
