@@ -99,7 +99,7 @@ field is 0 by default, which takes the default below. The blocks every vehicle h
 | `control.` field | Default | What it does |
 |---|---|---|
 | `mouse_steer` | 0: the keys | [Mouse steering](#mouse-steering) |
-| `start_delay` | 0 s | Time after its spawn before HellForge moves it, such as a hellpod's landing |
+| `start_delay` | 0 s | Time after its spawn before HellForge moves it; it also waits until the game stops moving it, such as a drop |
 | `auto_land_s` | 3 s | A flier: seconds with nobody flying it (its crew dead or gone) before it comes down. Negative: never |
 | `land_rate` | half the heli's `climb_rate` | A heli: m/s it sinks coming down on its own. An airship's is slow, about 1 |
 | `roll_rate` | 90 °/s | A mouse-steered plane's fastest roll, a light jet's |

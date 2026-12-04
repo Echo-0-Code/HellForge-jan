@@ -11,6 +11,9 @@
 #define MV_ZONE_SLOTS 24 /* damage zones on one mover: armour plates and rotors need more than guns do */
 #define MV_INPUT_S 0.5     /* a mod's input holds this long */
 #define MV_SOLID_S 0.5     /* how often the moving units near a mover are listed */
+#define MV_LAND_S 0.5      /* a falling unit's landing samples: seconds apart, */
+#define MV_LAND_M 0.25f    /* the most its root may move between two to count as landed, */
+#define MV_LAND_MAX_S 60.0f /* and how long it waits before HellForge moves it anyway */
 #include "movers_conf.h" /* SDK 62: MvConf, the flat config add_mover's HfMoverDef becomes */
 #define MV_G 9.81f
 #define MV_SLOPE_BASE 0.5f /* metres: an incline is read over at least this, so a millimetre step reads no slope */
@@ -96,6 +99,8 @@ typedef struct MvUnit
     uint32_t whOutOk, whSeen, whTold, whTyreLogs, whSlipTries;
     float whSlip; double whSlipAge;  /* the front tyres' slip angle, degrees (0 unread) */
     double whTyreAge;
+    float landAt[3], landAge, landWait; /* where its root was at the last landing sample, and since when (MvLanded) */
+    uint32_t landOk, landTold;
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -748,6 +753,27 @@ static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
     return m->physics;
 }
 
+/* A drop pod or Pelican still carries a unit after start_delay: roots written then fight its fall, and it falls through the
+ * ground. A root-writing mover starts only once its root holds still between two samples. 0 while it still moves. */
+static int MvLanded(MvUnit* m, const MvDef* def, float dt)
+{
+    m->landWait += dt;
+    if (!m->landOk) { memcpy(m->landAt, m->pos, 12); m->landOk = 1; m->landAge = 0; return 0; }
+    if ((m->landAge += dt) < MV_LAND_S) return 0;
+    const float d[3] = {m->pos[0] - m->landAt[0], m->pos[1] - m->landAt[1], m->pos[2] - m->landAt[2]};
+    const float moved = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    memcpy(m->landAt, m->pos, 12);
+    m->landAge = 0;
+    if (moved < MV_LAND_M) return 1;
+    if (m->landWait > MV_LAND_MAX_S)
+    {
+        ApiLog(def->mod, "mover: unit %u still moves %.1f m in %.1f s after %.0f s; HellForge moves it anyway", m->entity, (double)moved, (double)MV_LAND_S, (double)m->landWait);
+        return 1;
+    }
+    if (!m->landTold++) ApiLog(def->mod, "mover: unit %u waits: the game still moves it (%.1f m in %.1f s, at %.1f %.1f %.1f)", m->entity, (double)moved, (double)MV_LAND_S, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
+    return 0;
+}
+
 static void MvUnitTick(MvUnit* m, float dt)
 {
     const MvDef* def = &g_mvDefs[m->def - 1];
@@ -766,8 +792,9 @@ static void MvUnitTick(MvUnit* m, float dt)
     if (MvBodyModes(m, def, dt)) return;
     if (!m->started)
     {
-        if (!MvParent(m)) { m->status = HF_MOVER_WAITING; return; }
+        if (!MvParent(m) || !MvLanded(m, def, dt)) { m->status = HF_MOVER_WAITING; return; }
         m->started = 1;
+        m->landOk = 0; m->landWait = 0; m->landTold = 0;
         memcpy(m->start, m->pos, 12);
         ApiLog(def->mod, "mover: unit %u moved by HellForge from %.1f %.1f %.1f", m->entity, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
     }
