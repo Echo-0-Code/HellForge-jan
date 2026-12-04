@@ -32,6 +32,7 @@ against SDK 62's header. Submarines, rails (`add_rail`) and the `_FWD`/`_RWD`/`_
 - [Fixed weapons](#fixed-weapons)
 - [Damage zones](#damage-zones)
 - [Boats](#boats)
+- [Legs (SDK 68)](#legs-sdk-68)
 - [Slopes, tilt, boost and sounds](#slopes-tilt-boost-and-sounds)
 - [Drive it from code](#drive-it-from-code)
 - [Let the custom AI drive it](#let-the-custom-ai-drive-it)
@@ -237,7 +238,7 @@ replicates and seats players as before. HellForge pushes its chassis on the mach
 | `climb_rate` | 2 m/s | How fast full `lift` raises or lowers it |
 | `climb_max`, `sink_max` | 2 m/s, 4 m/s | It never pushes up climbing faster than `climb_max`, and sinks to a surface far below (off a ledge) no faster than `sink_max` |
 | `vent_tilt` | 0: off | A skirted cushion. It lifts square to its hull, so it drifts down slopes its thrust or `brake` can't hold. Tilted this many degrees off the up it rights toward, it vents: no lift, no righting |
-| `nose_follow` | 0: level | SDK 66, with `control.mouse_steer`: degrees, up to 30, its nose tips toward the crosshair's point. A gun fixed to the nose aims up and down that far. Its lift stays straight up |
+| `nose_follow` | 0: level | SDK 67, with `control.mouse_steer`: degrees, up to 30, its nose tips toward the crosshair's point. A gun fixed to the nose aims up and down that far. Its lift stays straight up |
 
 Its mass, buoyancy, stiffness, damping, side drag and side grip are in `body`, its slower turn at speed is
 `turn.rate_top`. A hover's `strafe_speed` defaults to 5 m/s, and its `control.drive` function, if any, gives forward
@@ -357,6 +358,7 @@ to 14. Times `body.mass` it is the body's inertia, which the game sets from thos
 
 - HellForge turns and rights the craft with it, about its own axes, so it settles as fast as `body.stiffness` says.
 - Left at 0, HellForge pushes it as it would the FRV's chassis (yaw 1, roll and pitch 0.9).
+- A walker or driver whose body moves it turns with its yaw too. Left at 0, its yaw is 2, a car's.
 - Give it for any flier whose `VRD` words differ from the FRV's. Without it, a 20 t gunship at yaw 21 turns 20 times
   slower than asked, and a light helicopter at 0.37 is pushed nearly 3 times too hard.
 - Hovers and vessels read it too.
@@ -388,7 +390,7 @@ SDK 48's `control.mouse_steer` 1 lets a seated driver fly with the mouse. The mo
 - It counts as driven while this machine's Helldiver sits in the seat, lever closed included. A hovering helicopter
   doesn't set down by itself.
 - Only this machine's driver steers by its camera. Another machine's driver drives with the keys.
-- `mouse_steer` 2, `HF_MOUSE_STEER_KEYS` (SDK 66), drives like a car: W/S drive while held, and the mouse always
+- `mouse_steer` 2, `HF_MOUSE_STEER_KEYS` (SDK 67), drives like a car: W/S drive while held, and the mouse always
   steers. A/D strafe a hover or walker at `strafe_speed`.
 - The game's "vehicle camera centering" option swings the camera behind a moving vehicle a second after the mouse
   stops, which pulls the aim back onto the nose. HellForge holds the option off while this machine's Helldiver flies a
@@ -436,7 +438,12 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
 - `burst` fires that many rounds a press; 0 fires while held. `spread`, `converge` and `recoil` shape the shots.
 - Points are metres in the mover's frame: x right, y forward, z up.
 - `fixed_gun_state` reads a unit's rounds. `fixed_gun_refill` adds rounds, 0 for full.
-- `fixed_gun_set_rounds` (SDK 66) sets them, at most `rounds`. A gun fed from a battery sets what the charge left
+- SDK 66: `fixed_gun_lock(entity, gun, 1)` makes a gun ignore its trigger (rounds kept; 0 frees it; gun 0 = every gun), for a
+  gun that may fire only braced, cooled or unstowed. `fixed_gun_rate(entity, gun, rpm)` changes its rate live (1 .. 6000; 0 = its
+  own `fire_rate`), for a rate that follows power or crew. Both run on the host and are not saved.
+- SDK 66: `mover_hold(entity, 1)` keeps a mover where it is: every input (driver, mod, AI) reads as none, so it brakes at its
+  own rate and stays. 0 frees it. Host. For an anchored (braced) walker or a stowed vehicle.
+- `fixed_gun_set_rounds` (SDK 67) sets them, at most `rounds`. A gun fed from a battery sets what the charge left
   allows, and it stops at 0.
 
 ### Spin-up and a chin turret (SDK 56)
@@ -538,6 +545,26 @@ Spawn a boat on the water: one dropped on land sits aground.
 | `body.mass`, `body.side_drag`, `body.stiffness` | 4000 kg, 2 /s, 0.6 Hz |
 
 `mover_state` gives `height` as its root over the surface, negative under it, and `water_depth` under it.
+
+## Legs (SDK 68)
+
+`add_legs` walks a mover's leg joints with it, so a walker's legs need no code of its own. Call it after `add_mover`,
+with an `HfLegsDef` for the same entity.
+
+- Each leg is a femur and a tibia joint, both children of the `body` joint and unrotated in it. Borrowed bones, such as
+  an FRV's doors, work: HellForge poses them after the clips have run, then again at render.
+- Give each leg's rest `hip`, `knee` and `foot` points and its joints' rest axes, in the model frame (x right, y
+  forward, z up). A two-bone solve bends the knee upward to reach the foot.
+- `phase` sets when a leg's stance starts. Legs with one phase step together: 0 and 0.5 make tripods, and 0, 0.25,
+  0.5 and 0.75 a four-beat crawl with `duty` 0.75. The body bobs by `bob` once a footfall.
+- A planted foot sweeps back `stride` metres. At `speed` the gait is full; slower, the steps shorten, and at a stop
+  every foot is planted. A turn on the spot steps as fast as a foot `turn_reach` out would move.
+- `legs_pose(entity, HF_LEGS_BRACE, s)` lowers the body by `brace_drop` and moves the feet out by `brace_widen`.
+  Pair it with `mover_hold` (SDK 66) for an anchored walker.
+- `legs_disable(entity, leg, 1)` holds a lost leg up. Cap the walker's speed yourself.
+
+Every machine poses its own copy from that copy's movement, so nothing is sent. Call `legs_pose` and `legs_disable`
+on every machine.
 
 ## Slopes, tilt, boost and sounds
 
@@ -677,4 +704,4 @@ SDK 54: call `add_mover` again for the same entity, on the game thread, to repla
 5. When no step works, `status` is `HF_MOVER_BLOCKED` and the speed drops to 0.
 6. It writes the root's new position and heading, only when it moved or turned. Standing still, its parent (a hellpod) holds it.
 7. When the game moves it between its own moves, such as a Pelican drop or a push, it goes on from where the game shows it.
-8. A unit with a vehicle's physics body puts its root back where the body is, so written moves don't stick. Once that happens twice while it drives, HellForge pushes the body instead, with `body.mass` as its mass. Ground, walls and height stay the body's own.
+8. A unit with a vehicle's physics body puts its root back where the body is, so written moves don't stick. HellForge pushes the body instead, with `body.mass` as its mass, once nothing carries the unit. Ground, walls and height stay the body's own.

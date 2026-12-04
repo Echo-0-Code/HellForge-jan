@@ -20,6 +20,10 @@ public static class UnitMesh
         IReadOnlyList<string?>? Joints = null);
 
     const int RenderMesh = 0x9, ShadowMesh = 0xA;
+    // A mesh's kind without its flag bits: the tanks' render meshes are 0x89 and 0x189 (flags 0x80, 0x100 over a render
+    // mesh 9; the FRVs' are plain 9). Their vertices are written in their stream's own layout like any other, so the flags
+    // stay as they are. Other high bits are not known, so such a mesh is left alone.
+    static uint Kind(uint type) => (type & ~0x1FFu) == 0 ? type & 0x7F : type;
 
     sealed record Item(uint Type, uint Format, uint Layer);
     sealed record Stream(int At, IReadOnlyList<Item> Items, uint Vertices, uint Stride, uint Indices, uint IndexType, uint VbOffset, uint VbSize, uint IbOffset, uint IbSize);
@@ -104,12 +108,12 @@ public static class UnitMesh
     static Dictionary<int, Parted> Parts(byte[] m, List<UnitMeshRecord> meshes, HashSet<int> replaced, Geometry geometry)
     {
         var skeleton = Skeleton(m);
-        var first = replaced.Where(i => meshes[i].Type == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
+        var first = replaced.Where(i => Kind(meshes[i].Type) == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
         var mainJoint = MainJoint(m, meshes[first]);
         var byName = new Dictionary<string, int>();
         foreach (var name in geometry.Mesh.Joints!.OfType<string>().Distinct())
         {
-            var hash = EngineHash.Id32(name);
+            var hash = UnitJoints.Hash(name);   // a joint the game names only by hash: "#" and its 8 hex digits
             var index = skeleton.FindIndex(j => j.Name == hash);
             if (index < 0) throw new InvalidDataException($"the model has no joint named {name}.");
             byName[name] = index;
@@ -117,10 +121,12 @@ public static class UnitMesh
         var wanted = geometry.Mesh.Joints!.Select(name => name == null ? mainJoint : byName[name]).ToArray();
         if (wanted.Any(j => j < 0)) throw new InvalidDataException("the model's first render mesh has no main bone for the parts without a joint.");
         var parts = new Dictionary<int, Parted>();
+        var claimed = new HashSet<int>();
         foreach (var i in replaced)
         {
             if (SkeletonMap(m, meshes[i]) is not { } map) throw new InvalidDataException("a mesh of the model has no skeleton map, so parts cannot ride their joints.");
             var remaps = GroupRemaps(m, meshes[i]);
+            Claim(m, map, remaps, skeleton, wanted.Distinct().ToHashSet(), claimed.Add(meshes[i].SkeletonMap));
             var placed = new Dictionary<int, (int Group, int Bone, System.Numerics.Matrix4x4 Inverse)>();
             // A part's group and bone in this mesh: the first group whose bones reach its joint (the FRV's tyres are a group
             // of their own, drawn with their own material), else the nearest joint above it any group reaches.
@@ -161,6 +167,27 @@ public static class UnitMesh
         return parts;
     }
 
+    // A tank's gun meshes bind only the elevation and barrels, so a turret part on traverse would pitch with the gun. A
+    // group-0 map slot no part wants is pointed at a wanted joint no group reaches, bound at rest as the game's own slots
+    // are (inverse world). A joint another group reaches stays with that group, so its parts keep that group's material
+    // (a tank's track parents: the tread, not the body).
+    static void Claim(byte[] m, (int Joints, int Matrices, int Count, int[] Remap) map, int[][] remaps, List<Joint> skeleton, HashSet<int> wanted, bool first)
+    {
+        if (!first) return; // meshes can share a map
+        var joint = (int e) => (int)U32(m, map.Joints + 4 * e);
+        var slots = remaps[0];
+        var missing = new Queue<int>(wanted.Where(w => !remaps.Any(r => r.Any(e => joint(e) == w))).OrderBy(w => w));
+        foreach (var e in slots.Where(e => !wanted.Contains(joint(e))).ToList())
+        {
+            if (missing.Count == 0) return;
+            var w = missing.Dequeue();
+            if (!System.Numerics.Matrix4x4.Invert(skeleton[w].World, out var bind)) throw new InvalidDataException("a joint of the model has a rest pose that cannot be undone.");
+            BitConverter.TryWriteBytes(m.AsSpan(map.Joints + 4 * e), (uint)w);
+            float[] f = [bind.M11, bind.M12, bind.M13, bind.M14, bind.M21, bind.M22, bind.M23, bind.M24, bind.M31, bind.M32, bind.M33, bind.M34, bind.M41, bind.M42, bind.M43, bind.M44];
+            for (var k = 0; k < 16; k++) BitConverter.TryWriteBytes(m.AsSpan(map.Matrices + 64 * e + 4 * k), f[k]);
+        }
+    }
+
     // A mesh's bone remap list for each of its groups (a group past the map's lists uses the first, as the game does).
     static int[][] GroupRemaps(byte[] m, UnitMeshRecord mesh)
     {
@@ -192,7 +219,7 @@ public static class UnitMesh
     // The render and shadow meshes that get the mod's geometry, each culled by its own joint, which is not rotated or scaled.
     static HashSet<int> Replaced(List<UnitMeshRecord> meshes, List<(double[] T, bool Plain)> joints)
     {
-        var replace = Enumerable.Range(0, meshes.Count).Where(i => meshes[i].Type is RenderMesh or ShadowMesh && meshes[i].Stream >= 0).ToHashSet();
+        var replace = Enumerable.Range(0, meshes.Count).Where(i => Kind(meshes[i].Type) is RenderMesh or ShadowMesh && meshes[i].Stream >= 0).ToHashSet();
         if (replace.Count == 0) throw new InvalidDataException("the model has no render meshes.");
         foreach (var i in replace)
         {
@@ -206,7 +233,7 @@ public static class UnitMesh
     // where the first render mesh puts it.
     static Dictionary<int, Bind> Binds(byte[] m, List<UnitMeshRecord> meshes, List<(double[] T, bool Plain)> joints, HashSet<int> replaced, bool unitSpace)
     {
-        var first = replaced.Where(i => meshes[i].Type == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
+        var first = replaced.Where(i => Kind(meshes[i].Type) == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
         var main = MainJoint(m, meshes[first]);
         var place = replaced.ToDictionary(i => i, i => Placement(m, meshes[i], joints, main));
         double[] target = unitSpace ? [0, 0, 0] : place[first].T;
@@ -473,7 +500,7 @@ public static class UnitMesh
             for (var q = 0; q < count; q++)
             {
                 var index = (int)U32(m, entry + 12 + 4 * q);
-                if (index >= meshes.Count || meshes[index].Type != RenderMesh) continue;
+                if (index >= meshes.Count || Kind(meshes[index].Type) != RenderMesh) continue;
                 var me = meshes[index];
                 var t = placement(index);
                 for (var k = 0; k < 3; k++)
@@ -506,6 +533,9 @@ public static class UnitMesh
                 case (5, 4): at[..4].Fill(255); break;
                 case (7, 0): BitConverter.TryWriteBytes(at, 1.0f); break;
                 case (7, 35): BitConverter.TryWriteBytes(at, (Half)1.0); break; // weights 1, 0, 0, 0 (the rest stay 0)
+                // weights as R10G10B10A2 UNORM (the tanks'): the first three weights in 10 bits each, A always 3. Every
+                // vertex of the TD-110's 223,312 sums its three to 1,021 .. 1,023, so rigid on one bone is 1023, 0, 0, 3.
+                case (7, 29): BitConverter.TryWriteBytes(at, 0xC00003FFu); break;
                 case (6, 28) when bone <= 255: at[0] = (byte)bone; break; // the bone index group 0's remap gives the joint
                 case (6, 28): throw new InvalidDataException("a part's joint is past bone 255 of a mesh whose bone indices are bytes.");
                 case (6, 24): BitConverter.TryWriteBytes(at, (uint)bone); break;

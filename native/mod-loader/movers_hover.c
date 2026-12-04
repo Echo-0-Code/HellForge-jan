@@ -314,7 +314,7 @@ static void HvCushion(const MvUnit* m, const MvConf* d, const float up[3], float
     c[0] *= keep; c[1] *= keep;
 }
 
-/* SDK 66, hover.nose_follow: the up it rights toward tips back by the view's pitch, about its level right axis, so the
+/* SDK 67, hover.nose_follow: the up it rights toward tips back by the view's pitch, about its level right axis, so the
  * nose and a gun fixed to it come up toward the crosshair's point. Its lift stays straight up: it doesn't climb. */
 static void HvNoseFollow(const MvUnit* m, const float f[3], float n[3])
 {

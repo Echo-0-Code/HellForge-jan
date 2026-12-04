@@ -137,7 +137,7 @@ static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
     g_vwCamSeen = GetTickCount64();
 }
 
-/* SDK 66, mouse_steer KEYS: W/S as a car's, held (the game's lever reverses); A/D strafe, so the mouse always steers. */
+/* SDK 67, mouse_steer KEYS: W/S as a car's, held (the game's lever reverses); A/D strafe, so the mouse always steers. */
 static void ViewSeatKeys(MvUnit* m, const float in[3], uint32_t lever)
 {
     m->seatThrottle = MvClamp(lever == 0 ? -fmaxf(in[1], in[2]) : lever == 1 ? 0.0f : in[1] - in[2], -1, 1);
@@ -275,7 +275,7 @@ static void ViewLogLine(MvUnit* m, const MvDef* def, float e, const float to[3],
         (double)m->lift, (double)m->seatKeys, (double)m->seatLift, g_vwCenterAt ? "held off" : "the player's");
 }
 
-/* SDK 66, hover.nose_follow: the nose-up the hover rights toward (movers_hover.c HvNoseFollow), radians. */
+/* SDK 67, hover.nose_follow: the nose-up the hover rights toward (movers_hover.c HvNoseFollow), radians. */
 static void ViewNose(MvUnit* m, const MvConf* d, float pitch)
 {
     if (d->mode == HF_MOVE_HOVER) m->viewPitch = MvClamp(pitch, -d->nose_follow, d->nose_follow);

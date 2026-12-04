@@ -12,7 +12,14 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
-- **Hover bikes (SDK 66).** `hover.nose_follow` tips a `mouse_steer` hover's nose toward the crosshair, so its fixed
+- **Walkers' legs walk (SDK 68).** `add_legs` poses a mover's leg joints from its movement: a gait of any leg
+  count, a two-bone knee, the body's bob, a brace pose and lost legs ([movers](docs/modding/movers.md#legs-sdk-68)).
+
+- **Lock a gun, change its rate, hold a vehicle still (SDK 66).** `fixed_gun_lock`, `fixed_gun_rate` and `mover_hold`:
+  a gun that fires only when braced, a rate that follows power, or a walker that stands still while anchored
+  ([movers](docs/modding/movers.md)).
+
+- **Hover bikes (SDK 67).** `hover.nose_follow` tips a `mouse_steer` hover's nose toward the crosshair, so its fixed
   gun aims up and down. `mouse_steer` 2 drives with held W/S, A/D strafing, and `fixed_gun_set_rounds` feeds a gun
   from a battery ([movers](docs/modding/movers.md#mouse-steering)).
 - **Helicopters fly by their nose (SDK 64).** `heli.mouse_pitch` `HF_HELI_PITCH_NOSE` points a `mouse_steer`
@@ -104,6 +111,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Changed
 
+- **Walkers and drivers turn with their own yaw inertia.** A body-driven walker or driver now turns with
+  `body.unit_inertia`'s yaw, as a hover does, so a heavy walker no longer needs a made-up value to turn at the right
+  speed ([movers](docs/modding/movers.md#helicopters-and-planes)).
+
 - **`find_enemies` and `find_entities` work on the ship.** They listed nothing outside a mission, so a test in the
   ship's dev room found no targets ([sdk reference](docs/sdk-reference.md)).
 
@@ -117,6 +128,14 @@ On `dev`, since 0.5.0-beta.
   `side_friction`, `power`, `rolling`) makes a tracked vehicle's turn cost what slewing its tracks costs, and lets slopes
   and turns slow it down on its engine's power ([movers](docs/modding/movers.md#tracked-vehicles)). Without the block,
   tracks drive as before.
+- **Tank bodies.** A tank copy's unit takes a mod's own model: HellForge now writes the tanks' packed bone weights and
+  replaces their flagged render meshes (it used to refuse them, or change only the shadow).
+- **Turrets in parts.** A part on a gun's `traverse` now turns with the turret only: HellForge points a bone slot the
+  mod's parts leave unused at the joint, where the gun's meshes bound only its elevation and barrels.
+  Only a joint no mesh group reaches is pointed at this way, so a part on a tank's track parent keeps the tread's
+  material. A part may name its joint by hash (`o #9dee49c0`), as `joints` does.
+- **Moved pivots.** A joint given `"clips": true` moves in the base's clips too, so a tank gun can pitch about a
+  trunnion of its own. See [vehicles](docs/modding/vehicles.md#moving-seats-and-joints).
 - **Long movers climb hills.** The wall check ahead of a walker, driver or tracked mover rises at its `ground.max_slope`,
   so a vehicle with a long `ground.reach` no longer takes a gentle hill for a wall.
 - **Faster start: hooks go in together.** HellForge queues the hooks placed after the mods' set-up and puts them in at
@@ -145,6 +164,10 @@ On `dev`, since 0.5.0-beta.
   no longer refused while the game has room. Friends' packages leave 64 of them for your own (#597).
 
 ### Fixed
+
+- **A parked walker on a vehicle's body stands on the ground.** A walker or driver whose unit has a physics body is
+  pushed through that body once nothing carries it, not only after it first moves. Parked after a Pelican drop, it
+  was held at the drop height while the body pushed back.
 
 - **Heavy helicopters settle on their gear.** A landed helicopter that keeps bouncing on its gear springs now
   flattens its blades after 1 s with the collective down, instead of hovering a metre up.

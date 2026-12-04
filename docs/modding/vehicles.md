@@ -151,6 +151,16 @@ wheel hung from `boss` spins but no longer steers or rides the suspension. The u
 resource (the unit's +0x08 names it); the FRV's include every suspension joint and `steering_wheel`, but not `boss`,
 the `*_rotation` joints, the seats or the interact points.
 
+A bone that pivots, such as a tank gun's `elevation`, takes `"clips": true` instead. HellForge then gives the copy the
+base's animations under its own name, with that joint's positions in every clip moved with it:
+
+```json
+"joints": { "elevation": { "at": [0, 5.6, 1.4], "clips": true } }
+```
+
+The joint must be one of the base's bones, and it must stay within 10 m of its parent. A copy with an `animations`
+file of its own builds its clips from the moved joints anyway.
+
 A seat is two joints: where the player sits (`attach_driver` and its passengers) and where they get in (the interact
 zone's joint, `interact_driver` and its passengers). The M-102's are:
 
@@ -193,4 +203,5 @@ fewer wheels in its physics (a motorbike's two) names the joints of its own.
 - Damage zones and where they are.
 - Room: the game's vehicle tables have space for about 3 new tracked vehicles and 13 ground vehicles in all.
 
-Models HellForge cannot rewrite yet are refused with the reason, such as the tanks' bone weights.
+Tanks' models rewrite too (SDK 63 HellForge): their render meshes carry flag bits (0x89) and 10-bit packed bone weights,
+which HellForge writes as one weight on each part's joint. Models HellForge cannot rewrite yet are refused with the reason.

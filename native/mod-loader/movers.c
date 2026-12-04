@@ -68,14 +68,15 @@ typedef struct MvUnit
     /* SDK 47 (movers_kit.c): its fixed guns and damage zones, by their slot on its mover */
     uint32_t kitInit, gunRounds[MV_KIT_SLOTS], gunBurst[MV_KIT_SLOTS], gunFiring[MV_KIT_SLOTS], gunSeated[MV_KIT_SLOTS];
     float gunWait[MV_KIT_SLOTS], znSink, znSpin, znSweep, znContact[MV_ZONE_SLOTS]; /* znSink, znSpin: m/s, rad/s a broken zone forces */
-    uint8_t gunHeld[MV_KIT_SLOTS];
+    uint8_t gunHeld[MV_KIT_SLOTS], gunLock[MV_KIT_SLOTS], hold; /* SDK 66: fixed_gun_lock, mover_hold */
+    float gunRate[MV_KIT_SLOTS];                               /* SDK 66: fixed_gun_rate (0: the gun's own) */
     /* co-op (movers_kit.c "@hellforge.guns"): a joiner's trigger on the host (seconds it holds), and what a joiner last sent */
     float gunRemote[MV_KIT_SLOTS][MV_GUN_SEATS], gunSent[MV_KIT_SLOTS]; /* gunRemote: seconds a joiner's seat stays taken */
     uint8_t gunRemoteHeld[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentSeat[MV_KIT_SLOTS], gunSentHeld[MV_KIT_SLOTS], gunSeat[MV_KIT_SLOTS];
     int32_t znHealth[MV_ZONE_SLOTS];
     /* SDK 48 (movers_view.c): mouse_steer's throttle lever, whether this machine's Helldiver drives it, and A/D */
     float seatLever, seatKeys, viewSteer, viewLift; /* viewSteer, viewLift: the view's asks, eased in */
-    float seatStrafe, viewPitch; /* SDK 66: mouse_steer KEYS's A/D, and hover.nose_follow's nose-up ask, radians */
+    float seatStrafe, viewPitch; /* SDK 67: mouse_steer KEYS's A/D, and hover.nose_follow's nose-up ask, radians */
     float viewLogAge; /* SDK 61: seconds since the view's last log line */
     float viewBear, viewBearRate; /* SDK 64: the aimed point's bearing, radians, and how fast it moves (eased) */
     uint32_t viewBearOk;
@@ -384,6 +385,16 @@ static void MvBodyUndoes(MvUnit* m, const MvDef* def)
     else if (m->undone == 2) ApiLog(def->mod, "mover: unit %u: something undoes HellForge's moves, and it has no physics body to push", m->entity);
 }
 
+/* A vehicle copy's body owns its height and fights a root held still, so once nothing carries it (its root's parent is
+ * the world) it is driven through its body from the start, not only after its first moves are undone. */
+static void MvTakeBody(MvUnit* m, const MvDef* def)
+{
+    const float* o = m->par[3];
+    if (m->physics || o[0] * o[0] + o[1] * o[1] + o[2] * o[2] > 0.01f || !HvReady() || !(m->body = HvChassis(m))) return;
+    m->physics = 1;
+    ApiLog(def->mod, "mover: unit %u has a physics body (actor %08x) and nothing carries it: it is driven through the body", m->entity, m->body);
+}
+
 static int MvKeepFrame(MvUnit* m, const MvDef* def)
 {
     float w[16];
@@ -622,7 +633,7 @@ static void MvTrace(MvUnit* m, const MvDef* def, float dt)
 static void ViewSteer(MvUnit* m, const MvDef* def, float dt); /* movers_view.c (SDK 48) */
 static void ViewCenteringBack(void);                         /* movers_view.c (SDK 61) */
 /* Who drives it now: a mod's input while it holds, a hover's seated driver, the custom AI, or nobody. */
-static void MvDriver(MvUnit* m, const MvDef* def, float dt)
+static void MvDriverRead(MvUnit* m, const MvDef* def, float dt)
 {
     if (m->inputAge < MV_INPUT_S) { m->driver = HF_DRIVER_MOD; return; }
     m->strafe = m->lift = m->boost = 0; /* a mod's input has them, and a seat's lift keys */
@@ -634,6 +645,24 @@ static void MvDriver(MvUnit* m, const MvDef* def, float dt)
     }
     else if (def->ai) { m->driver = HF_DRIVER_AI; MvAiInputs(m, def); }
     else { m->driver = HF_DRIVER_NONE; m->throttle = 0; m->steer = 0; }
+}
+
+/* SDK 66, mover_hold: whoever drives it, the inputs read as none. */
+static void MvDriver(MvUnit* m, const MvDef* def, float dt)
+{
+    MvDriverRead(m, def, dt);
+    if (m->hold) { m->throttle = m->steer = m->strafe = m->lift = m->boost = 0; }
+}
+
+static int ApiMoverHold(HfMod* mod, uint32_t entity, uint32_t hold)
+{
+    int done = 1;
+    if (!WcGameThread(mod, "mover_hold") || g_mvPushThread == GetCurrentThreadId()) return 1;
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    if (m != NULL && !m->remote) { m->hold = hold ? 1 : 0; done = 0; }
+    ReleaseSRWLockExclusive(&g_mvLock);
+    return done;
 }
 
 #include "movers_hover.c" /* SDK 36: hover vehicles (MvUnit, MvRay, MvWaterAt, MvPush, MvRate) */
@@ -667,7 +696,9 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
     const float want[2] = {fx * m->speed - fy * m->side, fy * m->speed + fx * m->side};
     const float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
-    const float t[3] = {0, 0, (m->turning - om[2]) * mass * 2.0f * k + MvSkid(m, def, om[2], mass, dt)}; /* about 2 m^2 x mass: a car's yaw inertia */
+    /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
+    const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
+    const float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, dt)};
     g_hvImpulse(m->body, j, NULL);
     g_hvAngular(m->body, t);
     const float got = v[0] * fx + v[1] * fy;
@@ -706,6 +737,17 @@ static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 static void KitTick(MvUnit* m, float dt); /* movers_kit.c */
 static void KitTake(void);               /* movers_kit.c */
 
+/* Twice a second: the moving units near it, whether the game moved it, whether its body takes over. 1: its update ends. */
+static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
+{
+    if ((m->sinceSolid += dt) < MV_SOLID_S) return 0;
+    m->sinceSolid = 0;
+    MvListMobile(m);
+    if (!MvKeepFrame(m, def)) { ApiLog(def->mod, "mover: unit %u: its root no longer reads; it waits", m->entity); m->started = 0; return 1; }
+    MvTakeBody(m, def);
+    return m->physics;
+}
+
 static void MvUnitTick(MvUnit* m, float dt)
 {
     const MvDef* def = &g_mvDefs[m->def - 1];
@@ -729,12 +771,7 @@ static void MvUnitTick(MvUnit* m, float dt)
         memcpy(m->start, m->pos, 12);
         ApiLog(def->mod, "mover: unit %u moved by HellForge from %.1f %.1f %.1f", m->entity, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
     }
-    if ((m->sinceSolid += dt) >= MV_SOLID_S)
-    {
-        m->sinceSolid = 0;
-        MvListMobile(m);
-        if (!MvKeepFrame(m, def)) { ApiLog(def->mod, "mover: unit %u: its root no longer reads; it waits", m->entity); m->started = 0; return; }
-    }
+    if (MvSolidCheck(m, def, dt)) return;
     if (!m->written && !MvParent(m)) { m->status = HF_MOVER_WAITING; return; } /* still the game's: where it shows it now */
     MvDriver(m, def, dt);
     MvDrive(m, def, dt);
@@ -1041,6 +1078,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 
 #include "movers_kit.c" /* SDK 47: fixed guns and damage zones (MvUnitOf, g_hvImpulse, ActLocalAvatar) */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
+#include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
 
 /* A mod taken out live, on the game thread: its guns and zones stay (its movers keep them) until the mod set up again
  * takes their slots. */

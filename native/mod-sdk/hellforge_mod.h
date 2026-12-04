@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 66
+#define HF_MOD_SDK_VERSION 68
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1625,7 +1625,8 @@ typedef struct HfApi
     int (*stop_effect)(HfMod* mod, uint32_t handle, uint32_t how);
     /* The living enemies within radius metres of centre, nearest first: up to capacity of them in out, and how many
      * were written. An enemy is on a faction that is not the Helldivers' side, or of an enemy type when it has no
-     * faction. Any thread, in a mission; it reads every health record, so ask a few times a second at most. */
+     * faction. Any thread, in a mission or on the ship; it reads every health record, so ask a few times a second at
+     * most. */
     uint32_t (*find_enemies)(HfMod* mod, const float centre[3], float radius, HfFoundEnemy* out, uint32_t capacity);
     /* The loadout id of the weapon the armory's customize screen shows, or of the item selected in the Armory's grid
      * (HF_MENU_ARMORY; on its armour tabs, the armour piece's id); 0 on any other menu or with nothing selected. menu
@@ -1698,7 +1699,8 @@ typedef struct HfApi
      * an enemy type with no mask is hostile, as find_enemies counts it. Any thread. */
     uint32_t (*side_of)(HfMod* mod, uint32_t entity, uint32_t toward);
     /* The living entities of the sides a query asks for (HfFind), nearest first, as find_enemies lists enemies: up to
-     * capacity of them in out, and how many were written. Any thread, in a mission; a few times a second at most. */
+     * capacity of them in out, and how many were written. Any thread, in a mission or on the ship; a few times a
+     * second at most. */
     uint32_t (*find_entities)(HfMod* mod, const HfFind* query, HfFoundEnemy* out, uint32_t capacity);
     /* Calls back once a frame after the game has animated every unit and just before the frame renders: the place to
      * pose joints that follow other joints. On the game's main thread. 1 added, 0 refused (the mod's log says why). */
@@ -1821,10 +1823,31 @@ typedef struct HfApi
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
     /* SDK 64 adds no call: HF_MOVE_GAME (fixed guns on a vehicle the game moves) and HfFixedGunDef.game_seat (the game
      * seat that fires it) in hellforge_move.h (docs/modding/movers.md). Check hf->version >= 64 before using them. */
-    /* ---- SDK 66: a fixed gun fed from the mod's own store, such as a battery (docs/modding/movers.md; check hf->size) */
+    /* ---- SDK 66: lock a fixed gun, change its rate, hold a mover still (docs/modding/movers.md; check hf->size) -- */
+    /* fixed_gun_lock: locked 1 makes the gun ignore its trigger (rounds kept, spool and aim go on), 0 frees it. gun 0: every
+     * gun of the unit. Host, game thread. 0 done, 1 not a mover's unit or no such gun. Not saved: a gun is free at a
+     * mission's start. For a gun that may fire only braced, overheated or stowed. */
+    int (*fixed_gun_lock)(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t locked);
+    /* fixed_gun_rate: rounds a minute from now on (1 .. 6000); 0 back to the gun's own fire_rate. gun 0: every gun. Host.
+     * 0 done, 1 refused. For a gun whose rate follows its power or its crew. */
+    int (*fixed_gun_rate)(HfMod* mod, uint32_t entity, uint32_t gun, float rounds_a_minute);
+    /* mover_hold: hold 1 keeps the mover where it is: every input (a driver's, a mod's, the AI's) reads as none, so it
+     * brakes at its own rate and stays; its gun seats and its guns are not touched. 0 frees it. Host. 0 done, 1 not a
+     * mover's unit. For a walker that is anchored (braced) or a vehicle that is stowed. */
+    int (*mover_hold)(HfMod* mod, uint32_t entity, uint32_t hold);
+    /* ---- SDK 67: a fixed gun fed from the mod's own store, such as a battery (docs/modding/movers.md; check hf->size) */
     /* Sets a gun's (0: every gun's) rounds on one unit, at most its def's: host, 0 done, 1 not a mover's unit or gun.
-     * SDK 66 also adds HfMoverHover.nose_follow and HF_MOUSE_STEER_KEYS (hellforge_move.h). */
+     * SDK 67 also adds HfMoverHover.nose_follow and HF_MOUSE_STEER_KEYS (hellforge_move.h). */
     int (*fixed_gun_set_rounds)(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds);
+    /* ---- SDK 68: legs (HfLegsDef in hellforge_move.h; docs/modding/movers.md; check hf->size) ----------------------- */
+    /* add_legs: a mover's leg joints walk with it, posed after the animation update and again at render, on every
+     * machine from its own copy's movement. Main thread, after add_mover. 0 added, 1 refused (logged). */
+    int (*add_legs)(HfMod* mod, const HfLegsDef* def);
+    /* legs_pose: HF_LEGS_WALK or HF_LEGS_BRACE, blended over blend_s (0 .. 30). Call it on every machine (it is not
+     * sent), with mover_hold for a braced walker. 0 done, 1 refused or no legged unit of entity here. */
+    int (*legs_pose)(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s);
+    /* legs_disable: disabled 1 holds leg (0 .. 7) up off the ground, a lost leg; 0 gives it back. Every machine. */
+    int (*legs_disable)(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

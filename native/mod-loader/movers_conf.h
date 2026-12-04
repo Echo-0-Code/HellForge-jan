@@ -33,7 +33,7 @@ typedef struct MvConf
     MvHover hover;
     float stall_speed, bank_max, thrust_max;
     uint32_t mouse_steer;
-    float side_grip, vent_tilt, turn_rate_top, nose_follow; /* nose_follow: SDK 66, radians */
+    float side_grip, vent_tilt, turn_rate_top, nose_follow; /* nose_follow: SDK 67, radians */
     HfMoverWheels wheels;
     float unit_inertia[3];
     /* SDK 62: values that were fixed in code */
