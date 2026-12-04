@@ -80,6 +80,7 @@ typedef struct MvUnit
     float viewLogAge; /* SDK 61: seconds since the view's last log line */
     float viewBear, viewBearRate; /* SDK 64: the aimed point's bearing, radians, and how fast it moves (eased) */
     uint32_t viewBearOk;
+    uint32_t viewAimUnit; /* the unit the crosshair's ray stopped on (0: the ground, a static object or none) */
     float flCyclic;       /* SDK 64, heli.mouse_pitch NOSE: the nose-down angle the view asks, radians (- nose up) */
     uint32_t flCyclicOn;  /* 1 while the seated driver's view sets flCyclic this update */
     uint32_t seatLocal;

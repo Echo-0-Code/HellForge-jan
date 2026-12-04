@@ -208,20 +208,25 @@ static float ViewEase(float now, float want, float rate, float dt) { return now 
  * hits that far off the crosshair, and more where the ground is near. */
 #define VW_AIM_REACH 800.0f
 #define VW_BEAR_S 0.3f /* seconds the aimed point's bearing rate is eased over */
-static void ViewAimPoint(const MvUnit* m, const float v[16], float out[3])
+#define VW_RIDER_R 4.0f /* metres: a unit hit this near its root is a rider or a part of it, passed */
+static void ViewAimPoint(MvUnit* m, const MvConf* d, const float v[16], float out[3])
 {
     const float* f = v + 4;
     float to[3];
     for (int k = 0; k < 3; k++) to[k] = v[12 + k] + f[k] * VW_AIM_REACH;
     HfSight how = {sizeof how, {m->unit, 0, 0, 0}, 0.5f, 0};
+    /* Jan's run 4 Dec (AH-4 Eagle, 24 m hull, camera.back 12): the ray stopped on its own parts 6-7 m from its root, so
+     * the nose was asked +26 deg, then -20 deg once the ray cleared them: it rocked. A big craft's camera.back is sized
+     * to its hull's reach aft, so its pass reach grows by that much. */
+    const float reach = VW_RIDER_R + d->cam_back;
+    m->viewAimUnit = 0;
     for (int k = 1; k <= 3; k++)
     {
         HfSightHit hit;
         memset(&hit, 0, sizeof hit);
         if (ApiLineOfSight(&g_mvMod, v + 12, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) break;
-        /* a rider in it or on it (within 4 m of its root) is passed; anything else is the target */
         const float dx = hit.position[0] - m->pos[0], dy = hit.position[1] - m->pos[1], dz = hit.position[2] - m->pos[2];
-        if (hit.unit == 0 || dx * dx + dy * dy + dz * dz > 16.0f) { memcpy(to, hit.position, sizeof to); break; }
+        if (hit.unit == 0 || dx * dx + dy * dy + dz * dz > reach * reach) { memcpy(to, hit.position, sizeof to); m->viewAimUnit = hit.unit; break; }
         how.ignore[k] = hit.unit;
     }
     memcpy(out, to, sizeof to);
@@ -229,11 +234,11 @@ static void ViewAimPoint(const MvUnit* m, const float v[16], float out[3])
 
 /* From the craft to the point under the crosshair (its guns sit on its root's line), its level length *h, and the
  * point's bearing and how fast it drifts (m->viewBear, m->viewBearRate). 0: no direction this update. */
-static int ViewAimDir(MvUnit* m, const float v[16], float dt, float to[3], float* h)
+static int ViewAimDir(MvUnit* m, const MvConf* d, const float v[16], float dt, float to[3], float* h)
 {
     const float* f = v + 4;
     float aim[3];
-    ViewAimPoint(m, v, aim);
+    ViewAimPoint(m, d, v, aim);
     for (int k = 0; k < 3; k++) to[k] = aim[k] - m->pos[k];
     *h = sqrtf(to[0] * to[0] + to[1] * to[1]);
     if (*h < 3.0f) { memcpy(to, f, 3 * sizeof(float)); *h = sqrtf(f[0] * f[0] + f[1] * f[1]); } /* the point is on top of it: the view's direction */
@@ -269,8 +274,8 @@ static void ViewLogLine(MvUnit* m, const MvDef* def, float e, const float to[3],
 {
     if ((m->viewLogAge += dt) < 2.0f) return;
     m->viewLogAge = 0;
-    ApiLog(def->mod, "mover: unit %u aim %.0f m away, %+.1f deg off its heading (drifting %+.1f deg/s), pitch %+.1f deg (craft %+.1f, wing %+.1f); steer %+.2f, lift %+.2f, keys %+.2f / %+.0f, centering %s",
-        m->entity, (double)sqrtf(h * h + to[2] * to[2]), (double)(e * 57.29578f), (double)(m->viewBearRate * 57.29578f),
+    ApiLog(def->mod, "mover: unit %u aim %.0f m away (unit %u), %+.1f deg off its heading (drifting %+.1f deg/s), pitch %+.1f deg (craft %+.1f, wing %+.1f); steer %+.2f, lift %+.2f, keys %+.2f / %+.0f, centering %s",
+        m->entity, (double)sqrtf(h * h + to[2] * to[2]), m->viewAimUnit, (double)(e * 57.29578f), (double)(m->viewBearRate * 57.29578f),
         (double)(atan2f(to[2], h) * 57.29578f), (double)(m->pitch * 57.29578f), (double)(m->flAoa * 57.29578f), (double)m->steer,
         (double)m->lift, (double)m->seatKeys, (double)m->seatLift, g_vwCenterAt ? "held off" : "the player's");
 }
@@ -288,7 +293,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
 {
     const MvConf* d = &def->def;
     float v[16], to[3], h;
-    if (!TcamView(v) || !ViewAimDir(m, v, dt, to, &h)) return;
+    if (!TcamView(v) || !ViewAimDir(m, d, v, dt, to, &h)) return;
     const float e = remainderf(m->viewBear - m->yaw, 6.28318531f);
     /* a plane's nose rides its wing's angle of attack over its flight path (movers_fly.c FlUp): the path is asked that
      * much under the point, so the nose and its guns, not the path, land on it */
