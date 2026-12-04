@@ -12,15 +12,25 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
-- **A gun for one seat (SDK 64).** `HF_MOVE_GAME` puts fixed guns on a vehicle the game drives, and
-  `HfFixedGunDef.game_seat` gives one game seat its own camera-aimed gun ([movers](docs/modding/movers.md#a-gun-for-one-game-seat-on-a-vanilla-vehicle-sdk-64)).
+- **Helicopters fly by their nose (SDK 64).** `heli.mouse_pitch` `HF_HELI_PITCH_NOSE` points a `mouse_steer`
+  helicopter's nose at the crosshair, and its tilted rotor flies it that way, as a cyclic does. A `level_zone` around
+  level hovers ([movers](docs/modding/movers.md#mouse-steering)).
 - **A big vehicle's driver camera (SDK 64).** `HfMoverDef.camera` moves the driver's camera further back and up, so
   the driver of a craft bigger than the FRV no longer looks out from inside its hull ([movers](docs/modding/movers.md#the-drivers-camera-sdk-64)).
+- **Turn a unit's animation off (SDK 64).** `UnitDisableAnimationStateMachine` and `UnitEnableAnimationStateMachine`
+  by name: with a vehicle copy's state machine off, its clips no longer set a posed bone back on some frames
+  ([sdk reference](docs/sdk-reference.md#unitdisableanimationstatemachine)).
 - **Mouse-steered craft aim at the crosshair's point.** They steer the nose at the first thing under the crosshair,
   not along the camera's direction a few metres off. A plane allows for its wing's angle of attack and the point's
   drift, so its fixed guns land on the point instead of trailing or riding over it ([movers](docs/modding/movers.md#mouse-steering)).
 - **Planes climb out gently.** Just off its gear, under `landing_speed`, a plane pulls at most 1.15 g, as a real
   rotation does ([movers](docs/modding/movers.md#helicopters-and-planes)).
+- **Stop events and charge sounds (SDK 65).** A data spec's `sounds` give every sound a `<event>_stop` event, and a sound's
+  `stops` lists sounds its event ends first. WeaponHeat names the wind-up sounds (`charge_start_audio_event`,
+  `charge_complete_audio_event`, `charge_release_audio_event`, `charge_drained_audio_event`, `audio_node`), traced in
+  the game's heat step, so a weapon with a longer charge can have a charge sound that lasts.
+- **A gun for one seat (SDK 64).** `HF_MOVE_GAME` puts fixed guns on a vehicle the game drives, and
+  `HfFixedGunDef.game_seat` gives one game seat its own camera-aimed gun ([movers](docs/modding/movers.md#a-gun-for-one-game-seat-on-a-vanilla-vehicle-sdk-64)).
 - **Two guns, two mouse buttons (SDK 63).** `HfTurretDef.trigger` puts a turret on a host's gunner left or right
   mouse button, so one seat fires two guns as the TD-110 Maelstrom does ([turrets](docs/modding/turrets.md#two-guns-two-buttons)).
 - **Every vehicle value in one compact `HfMoverDef` (SDK 62).** `add_mover`'s definition is now shared blocks

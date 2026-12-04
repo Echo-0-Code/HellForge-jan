@@ -6880,6 +6880,34 @@ static inline int hf_hook_UnitHasAnimationStateMachine(HfMod* mod, HfFn_UnitHasA
     return hf_hook_function_(mod, "UnitHasAnimationStateMachine", (void*)detour, (void**)original, priority);
 }
 
+/* UnitDisableAnimationStateMachine (helldivers2.exe+0x201500; hook or call). Stops a unit's animation state machine, so
+ * its clips no longer set its bones and a pose set on a bone (pose_joint) stays: the Unit table's (EngineApi +0x18,
+ * 0x27C8F10) +0x300. Queued: it adds command 0x11 to the unit's world's queue (world +0x170038 count, 0x58-byte entries
+ * at +0x10038), and the world's queue run (0x12EA20) calls the unit's vfn +0x1C0 if it has a state machine (vfn
+ * +0x1B0). UnitEnableAnimationStateMachine undoes it.
+ *   unit  the unit's handle
+ * From the Unit table's slot 96 (+0x300) and its Lua twin Unit.disable_animation_state_machine (0x40D720, same body);
+ * the queue's case 0x11 in 0x12EA20; traced in Ghidra (build 25480438), not yet checked in the game. */
+typedef void (*HfFn_UnitDisableAnimationStateMachine)(uint32_t unit);
+static inline HfFn_UnitDisableAnimationStateMachine hf_fn_UnitDisableAnimationStateMachine(HfMod* mod) { return (HfFn_UnitDisableAnimationStateMachine)hf_function_(mod, "UnitDisableAnimationStateMachine"); }
+static inline int hf_hook_UnitDisableAnimationStateMachine(HfMod* mod, HfFn_UnitDisableAnimationStateMachine detour, HfFn_UnitDisableAnimationStateMachine* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UnitDisableAnimationStateMachine", (void*)detour, (void**)original, priority);
+}
+
+/* UnitEnableAnimationStateMachine (helldivers2.exe+0x201540; hook or call). Starts a unit's animation state machine
+ * again after UnitDisableAnimationStateMachine: the Unit table's (EngineApi +0x18, 0x27C8F10) +0x308. At once (the
+ * unit's vfn +0x1C8), not queued.
+ *   unit  the unit's handle
+ * From the Unit table's slot 97 (+0x308) and its Lua twin Unit.enable_animation_state_machine; traced in Ghidra (build
+ * 25480438), not yet checked in the game. */
+typedef void (*HfFn_UnitEnableAnimationStateMachine)(uint32_t unit);
+static inline HfFn_UnitEnableAnimationStateMachine hf_fn_UnitEnableAnimationStateMachine(HfMod* mod) { return (HfFn_UnitEnableAnimationStateMachine)hf_function_(mod, "UnitEnableAnimationStateMachine"); }
+static inline int hf_hook_UnitEnableAnimationStateMachine(HfMod* mod, HfFn_UnitEnableAnimationStateMachine detour, HfFn_UnitEnableAnimationStateMachine* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "UnitEnableAnimationStateMachine", (void*)detour, (void**)original, priority);
+}
+
 /* UnitAnimationRootMode (helldivers2.exe+0x202DA0; hook or call). How the root bone's animation moves the unit, as
  * bits: 1 position, 2 rotation, 4 scale (0 none, 7 all three); in Lua the names delta_position, delta_rotation and so
  * on. Call it only on a unit whose UnitHasAnimationBlender is 1: it reads the blender without checking for one: the

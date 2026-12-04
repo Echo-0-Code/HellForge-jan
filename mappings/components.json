@@ -5289,6 +5289,41 @@
           "meaning": "Wind-up: charge resets after each shot",
           "verified": false,
           "source": "stats-schema heat.reset_charge_after_shot"
+        },
+        "charge_start_audio_event": {
+          "offset": 484,
+          "type": "u32",
+          "meaning": "posted when the trigger is pressed and the charge starts (wind-up weapons)",
+          "verified": true,
+          "source": "Ghidra game.dll 25480438: heat/charge step 0x763780 posts it on the unit at audio_node (Wwise post 0x1309d00)"
+        },
+        "charge_complete_audio_event": {
+          "offset": 488,
+          "type": "u32",
+          "meaning": "posted the frame the charge reaches firing_charge",
+          "verified": true,
+          "source": "Ghidra game.dll 25480438: heat/charge step 0x763780 posts it on the unit at audio_node (Wwise post 0x1309d00)"
+        },
+        "charge_release_audio_event": {
+          "offset": 492,
+          "type": "u32",
+          "meaning": "posted when the trigger is let go while charging (cancel)",
+          "verified": true,
+          "source": "Ghidra game.dll 25480438: heat/charge step 0x763780 posts it on the unit at audio_node (Wwise post 0x1309d00)"
+        },
+        "charge_drained_audio_event": {
+          "offset": 496,
+          "type": "u32",
+          "meaning": "posted when a released charge has run down to 0",
+          "verified": true,
+          "source": "Ghidra game.dll 25480438: heat/charge step 0x763780 posts it on the unit at audio_node (Wwise post 0x1309d00)"
+        },
+        "audio_node": {
+          "offset": 500,
+          "type": "u32",
+          "meaning": "the node the heat and charge sounds play from (hash); also the generic_rtpc/temperature game object",
+          "verified": true,
+          "source": "Ghidra game.dll 25480438: heat/charge step 0x763780 posts it on the unit at audio_node (Wwise post 0x1309d00)"
         }
       },
       "applies": "respawn",

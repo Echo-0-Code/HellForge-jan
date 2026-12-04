@@ -41,6 +41,8 @@ typedef struct MvConf
     float cam_back, cam_up; /* SDK 64: camera */
     float takeoff_speed, landing_speed, wheel_brake, air_brake, climb_max, pull_up, push_down, alpha_max, path_gain, glide; /* plane (angles in radians) */
     float spool_time;     /* heli */
+    uint32_t heli_pitch;  /* SDK 64: heli.mouse_pitch */
+    float level_zone;     /* SDK 64: heli.level_zone, radians */
     float keel;           /* boat */
     float takeoff_run, landing_run; /* plane: only for the defaults above */
     /* SDK 63: tracks (HfMoverTracks) */

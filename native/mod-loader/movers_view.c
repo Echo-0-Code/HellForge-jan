@@ -156,6 +156,8 @@ static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
     m->seatKeys = MvClamp(-in[0], -1, 1);
     m->seatSteer = m->seatKeys;
     m->seatLift = HvLiftKeys();
+    /* SDK 64: a helicopter whose nose follows the view: W/S move its height too (its speed is the nose's) */
+    if (m->seatLift == 0 && def->def.mode == HF_MOVE_HELI && def->def.heli_pitch == HF_HELI_PITCH_NOSE) m->seatLift = MvClamp(in[1] - in[2], -1, 1);
     /* this machine's pilot sits in it: it is flown, lever closed and hands off included, so a hovering helicopter
      * neither lands by itself after control.auto_land_s nor stops following the view */
     m->seatAge = 0;
@@ -229,6 +231,24 @@ static int ViewAimDir(MvUnit* m, const float v[16], float dt, float to[3], float
     return 1;
 }
 
+/* SDK 64, heli.mouse_pitch NOSE: the nose points at the crosshair's point (pitch: radians, + up), so looking down
+ * tips it forward and it flies that way (movers_fly.c FlCyclic). Within level_zone of level it hovers: the nose
+ * tilts against its drift, at most VW_HOLD_A, to bring it to rest, as a hover hold does. Past it the ask blends into
+ * the point's own pitch over a second level_zone, with no jump. Its height is the keys' (Space/Control, W/S): with
+ * them let go it holds it. */
+#define VW_HOLD_A 2.0f /* m/s2: the most a hover hold decelerates */
+#define VW_HOLD_S 1.5f /* seconds a hover hold takes its drift out in */
+static void ViewCyclic(MvUnit* m, const MvConf* d, float pitch, float dt)
+{
+    (void)dt;
+    const float hold = atanf(MvClamp(-m->speed / VW_HOLD_S, -VW_HOLD_A, VW_HOLD_A) / MV_G);
+    const float w = d->level_zone > 0 ? MvClamp(fabsf(pitch) / d->level_zone - 1.0f, 0, 1) : 1.0f;
+    m->flCyclic = w * -pitch + (1.0f - w) * hold; /* nose down (+) to look down */
+    m->flCyclicOn = 1;
+    m->viewLift = 0;
+    m->lift = m->seatLift; /* the collective: only the keys move it, so a level look holds its height */
+}
+
 /* Test logging (SDK 61), every 2 s: the aimed point against the craft, until Jan's flight test passes. */
 static void ViewLogLine(MvUnit* m, const MvDef* def, float e, const float to[3], float h, float dt)
 {
@@ -258,6 +278,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     if (fabsf(m->seatKeys) < 0.1f) m->steer = m->viewSteer;
     if (d->mode != HF_MOVE_PLANE && d->mode != HF_MOVE_HELI) return;
     if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) return; /* SDK 56: the view's pitch aims its chin gun */
+    if (d->mode == HF_MOVE_HELI && d->heli_pitch == HF_HELI_PITCH_NOSE) { ViewCyclic(m, d, atan2f(to[2], h), dt); ViewLogLine(m, def, e, to, h, dt); return; }
     m->viewLift = ViewEase(m->viewLift, m->seatLift == 0 ? ViewLift(m, d, pitch) : m->lift, VW_LIFT_RATE, dt);
     if (m->seatLift == 0) m->lift = m->viewLift;
     ViewLogLine(m, def, e, to, h, dt);
