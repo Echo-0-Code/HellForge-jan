@@ -1625,7 +1625,8 @@ typedef struct HfApi
     int (*stop_effect)(HfMod* mod, uint32_t handle, uint32_t how);
     /* The living enemies within radius metres of centre, nearest first: up to capacity of them in out, and how many
      * were written. An enemy is on a faction that is not the Helldivers' side, or of an enemy type when it has no
-     * faction. Any thread, in a mission; it reads every health record, so ask a few times a second at most. */
+     * faction. Any thread, in a mission or on the ship; it reads every health record, so ask a few times a second at
+     * most. */
     uint32_t (*find_enemies)(HfMod* mod, const float centre[3], float radius, HfFoundEnemy* out, uint32_t capacity);
     /* The loadout id of the weapon the armory's customize screen shows, or of the item selected in the Armory's grid
      * (HF_MENU_ARMORY; on its armour tabs, the armour piece's id); 0 on any other menu or with nothing selected. menu
@@ -1698,7 +1699,8 @@ typedef struct HfApi
      * an enemy type with no mask is hostile, as find_enemies counts it. Any thread. */
     uint32_t (*side_of)(HfMod* mod, uint32_t entity, uint32_t toward);
     /* The living entities of the sides a query asks for (HfFind), nearest first, as find_enemies lists enemies: up to
-     * capacity of them in out, and how many were written. Any thread, in a mission; a few times a second at most. */
+     * capacity of them in out, and how many were written. Any thread, in a mission or on the ship; a few times a
+     * second at most. */
     uint32_t (*find_entities)(HfMod* mod, const HfFind* query, HfFoundEnemy* out, uint32_t capacity);
     /* Calls back once a frame after the game has animated every unit and just before the frame renders: the place to
      * pose joints that follow other joints. On the game's main thread. 1 added, 0 refused (the mod's log says why). */
