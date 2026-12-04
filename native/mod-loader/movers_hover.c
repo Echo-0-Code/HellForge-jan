@@ -84,7 +84,69 @@ static uint32_t HvChassis(const MvUnit* m)
     return 0;
 }
 
-/* The surface under p: the ground (rays pass units, its crew among them) or the water over it, the higher. -1e9 none.
+#define HV_PASS_SLOTS 8
+#define HV_PASS_MS 2000u /* a unit's verdict holds this long */
+static struct { uint32_t unit; int pass; uint64_t at; } g_hvPass[HV_PASS_SLOTS];
+
+/* Whether a ray down passes a unit it hits: 1 for a character (its crew, a Helldiver or an enemy under it: an entity
+ * with a faction, or an enemy by its type), 0 for a thing it can rest on (the level's own units, a container, a crate:
+ * no faction, or no health record at all).
+ * Run 9 (4 Dec): the Eagle sat on a container's roof while the ray, passing every unit, read the terrain 3.2 m down.
+ * It never knew it had landed. When the factions don't read, every unit passes, as before. */
+static int HvCharacter(uint32_t unit)
+{
+    if (g_mvFromHandle && g_mvFromHandle(unit) == NULL) return 1;        /* just removed: UnitLevel would read it unchecked */
+    if (g_mvFromHandle && g_mvLevel && g_mvLevel(unit) != NULL) return 0; /* the level's own (MvSolid) */
+    const uintptr_t game = ApiModuleBase("game.dll", NULL);
+    WcScan sc;
+    if (!game || !WcScanOf(game, &sc) || !sc.factionsOk) return 1;
+    for (uint32_t i = 0; i < sc.live; i++)
+    {
+        uintptr_t descriptor;
+        uint8_t d[16];
+        uint32_t entity, at;
+        uint64_t resource;
+        if (!EvpPtr(sc.descriptors + (uintptr_t)i * 8, &descriptor) || SafeRead(descriptor, d, sizeof d)) continue;
+        memcpy(&at, d + 12, 4);
+        if (at != unit) continue;
+        memcpy(&resource, d, 8); memcpy(&entity, d + 8, 4);
+        return WcFaction(&sc, entity) != 0 || ActEnemy(resource); /* WsSide's test: a side, or an enemy by its type */
+    }
+    return 0; /* no health record: a prop */
+}
+
+/* HvCharacter, its verdict kept per unit for HV_PASS_MS (a ray down hits the same few units every update). */
+static int HvPasses(uint32_t unit)
+{
+    const uint64_t now = GetTickCount64();
+    int slot = 0;
+    for (int i = 0; i < HV_PASS_SLOTS; i++)
+    {
+        if (g_hvPass[i].unit == unit && now - g_hvPass[i].at < HV_PASS_MS) return g_hvPass[i].pass;
+        if (g_hvPass[i].at < g_hvPass[slot].at) slot = i;
+    }
+    int pass = HvCharacter(unit);
+    g_hvPass[slot].unit = unit; g_hvPass[slot].pass = pass; g_hvPass[slot].at = now;
+    return pass;
+}
+
+/* The first thing a ray down from `from` can rest on: the ground, a static object or a unit HvPasses doesn't pass
+ * (how->ignore[0] holds the craft itself; up to 3 passed units fill the rest). 1 with *z its height. */
+static int HvFirstSurface(HfSight* how, const float from[3], const float to[3], float* z)
+{
+    for (int k = 1; k <= 4; k++)
+    {
+        HfSightHit hit;
+        memset(&hit, 0, sizeof hit);
+        if (ApiLineOfSight(&g_mvMod, from, to, how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) return 0;
+        if (hit.unit == 0 || !HvPasses(hit.unit)) { *z = hit.position[2]; return 1; }
+        if (k < 4) how->ignore[k] = hit.unit;
+    }
+    return 0;
+}
+
+/* The surface under p: the ground (rays pass characters, its crew among them, not props) or the water over it, the
+ * higher. -1e9 none.
  * SDK 64: the ray starts HV_SKIP over p, so its skipped stretch ends at p itself: from p it skipped ground nearer than
  * HV_SKIP, and a craft resting lower than that on its wheels (the AH-4 Eagle's root sits 0.46 m up) read no ground at
  * rest, only the water far under it. It took itself for flying, kept its blades pitched and floated ~0.85 m up. */
@@ -93,14 +155,7 @@ static float HvSurface(MvUnit* m, const float p[3], float reach)
     HfSight how = {sizeof how, {m->unit, 0, 0, 0}, HV_SKIP, 0};
     const float from[3] = {p[0], p[1], p[2] + HV_SKIP}, to[3] = {p[0], p[1], p[2] - reach};
     float ground = -1e9f;
-    for (int k = 1; k <= 4; k++)
-    {
-        HfSightHit hit;
-        memset(&hit, 0, sizeof hit);
-        if (ApiLineOfSight(&g_mvMod, from, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) break;
-        if (hit.unit == 0) { ground = hit.position[2]; break; }
-        if (k < 4) how.ignore[k] = hit.unit;
-    }
+    HvFirstSurface(&how, from, to, &ground);
     const float w = MvWaterAt(p[0], p[1], p[2]);
     const int wet = w > -499.0f && w < p[2] + 3.0f && w > ground; /* a craft sunk under the surface still floats up */
     m->waterDepth = wet ? (ground > -1e8f ? w - ground : reach) : 0;
@@ -166,14 +221,13 @@ static float HvGap(MvUnit* m, const MvDef* def, const float p[3], float dt)
     return gap;
 }
 
-/* The ground's height under (x, y), or `fallback`. */
+/* The ground's height under (x, y), a prop's roof included (HvFirstSurface), or `fallback`. */
 static float HvGroundAt(const MvUnit* m, float x, float y, float z, float fallback)
 {
     HfSight how = {sizeof how, {m->unit, 0, 0, 0}, HV_SKIP, 0};
     const float from[3] = {x, y, z}, to[3] = {x, y, z - HV_REACH};
-    HfSightHit hit;
-    memset(&hit, 0, sizeof hit);
-    return ApiLineOfSight(&g_mvMod, from, to, &how, &hit) == HF_SIGHT_BLOCKED && hit.unit == 0 && isfinite(hit.position[2]) ? hit.position[2] : fallback;
+    float top;
+    return HvFirstSurface(&how, from, to, &top) ? top : fallback;
 }
 
 /* The up it rights itself to: the world's, or with a tilt_limit the ground's under it (water is level), at most

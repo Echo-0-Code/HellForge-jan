@@ -55,6 +55,7 @@ typedef struct MvUnit
     float flDatum;        /* a flier: the ground under it when it first sat down, where its altitude is 0 */
     float flAoa;          /* a plane: its wing's angle of attack, radians: the nose over the flight path (movers_fly.c) */
     float flPitch;        /* a helicopter: its blades' share of their pitch, 0 flat on its gear to 1 flying */
+    float flLow;          /* a helicopter: seconds with its collective down within FL_REST of its gear */
     float pitchRate, rollRate; /* SDK 62: a walker's or driver's body tilt, settling to the ground (MvAlign) */
     uint32_t loggedDriver;
     double seatAge, sinceLog, logUntil;

@@ -140,9 +140,14 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Heavy helicopters settle on their gear.** A landed helicopter that keeps bouncing on its gear springs now
+  flattens its blades after 1 s with the collective down, instead of hovering a metre up.
 - **The armour list keeps its search band's height when a mod rebuilds it.** A mod that rebuilt the open armour list
   itself, such as Armor Transmog, got the full column height, so the last rows sat below the edge.
 
+- **A hovering craft or helicopter lands on props.** Its ground ray passed every unit, so on a container's roof it read
+  the terrain 3.2 m below, kept its blades pitched and never counted as landed. Rays now pass only characters (a
+  faction, or an enemy by type) and stop on the level's units and props.
 - **Fliers and hovers resting low on their wheels read the ground.** The ray down skipped ground nearer than 0.5 m to
   the root. A craft whose root rests lower (the AH-4 Eagle's at 0.46 m) read no ground at rest. It took itself for
   flying and floated about 0.85 m up. The ray now starts 0.5 m higher.
