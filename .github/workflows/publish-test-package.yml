@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47437093404"
-          TAG: "test-223417f"
-          TARGET: "223417fc7b78ec3988326108e16f2b0330f8883a"
-          TITLE: "Test build 223417f, SDK 69: vehicle engine sounds from mods (run 47437093404)"
+          RUN_ID: "47442212858"
+          TAG: "test-f9e0ef6"
+          TARGET: "f9e0ef67fd18045c981660c81dc22022b972559f"
+          TITLE: "Test build f9e0ef6, SDK 69 + legs find their unit (run 47442212858)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
