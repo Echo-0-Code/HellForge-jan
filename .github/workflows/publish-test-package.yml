@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47390784110"
-          TAG: "test-9a6ec59"
-          TARGET: "9a6ec59abae3c94fa4dc2f36f2391c0af1193bfb"
-          TITLE: "Test build 9a6ec59, Walker yaw inertia + ship entity scan on e9fa582 (run 47390784110)"
+          RUN_ID: "47395647836"
+          TAG: "test-138fd9a"
+          TARGET: "138fd9ac32f0fdd6b1ebf16f254e8816fcf4535d"
+          TITLE: "Test build 138fd9a, SDK 66 to 68 (gun lock, hover bike, legs) + tank unit meshes (run 47395647836)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
