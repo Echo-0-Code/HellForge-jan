@@ -140,7 +140,9 @@ static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
 /* SDK 67, mouse_steer KEYS: W/S as a car's, held (the game's lever reverses); A/D strafe, so the mouse always steers. */
 static void ViewSeatKeys(MvUnit* m, const float in[3], uint32_t lever)
 {
-    m->seatThrottle = MvClamp(lever == 0 ? -fmaxf(in[1], in[2]) : lever == 1 ? 0.0f : in[1] - in[2], -1, 1);
+    /* held keys, not the game's lever: its lever sat in neutral at a stop (its own speed is not the mover's), so S never reversed */
+    (void)lever;
+    m->seatThrottle = MvClamp(in[1] - in[2], -1, 1);
     m->seatKeys = m->seatSteer = 0;
     m->seatStrafe = MvClamp(-in[0], -1, 1);
 }
