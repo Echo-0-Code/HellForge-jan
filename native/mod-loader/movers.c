@@ -76,6 +76,7 @@ typedef struct MvUnit
     int32_t znHealth[MV_ZONE_SLOTS];
     /* SDK 48 (movers_view.c): mouse_steer's throttle lever, whether this machine's Helldiver drives it, and A/D */
     float seatLever, seatKeys, viewSteer, viewLift; /* viewSteer, viewLift: the view's asks, eased in */
+    float seatStrafe, viewPitch; /* SDK 67: mouse_steer KEYS's A/D, and hover.nose_follow's nose-up ask, radians */
     float viewLogAge; /* SDK 61: seconds since the view's last log line */
     float viewBear, viewBearRate; /* SDK 64: the aimed point's bearing, radians, and how fast it moves (eased) */
     uint32_t viewBearOk;
@@ -629,7 +630,8 @@ static void MvDriverRead(MvUnit* m, const MvDef* def, float dt)
     if (m->seatAge < HV_SEAT_S) /* any mover whose unit has a driver's seat, read where it is moved */
     {
         m->driver = HF_DRIVER_SEAT; m->throttle = m->seatThrottle; m->steer = m->seatSteer; m->lift = m->seatLift;
-        if (def->def.mouse_steer && m->seatLocal) ViewSteer(m, def, dt); /* SDK 48: toward where the camera looks */
+        m->viewPitch = 0;
+        if (def->def.mouse_steer && m->seatLocal) { m->strafe = m->seatStrafe; ViewSteer(m, def, dt); } /* SDK 48: toward where the camera looks */
     }
     else if (def->ai) { m->driver = HF_DRIVER_AI; MvAiInputs(m, def); }
     else { m->driver = HF_DRIVER_NONE; m->throttle = 0; m->steer = 0; }
@@ -889,7 +891,7 @@ static void MvChanges(const MvConf* was, const MvConf* now, char* out, size_t si
         {"plane.stall_speed", offsetof(MvConf, stall_speed)}, {"plane.takeoff_speed", offsetof(MvConf, takeoff_speed)},
         {"plane.landing_speed", offsetof(MvConf, landing_speed)}, {"plane.wheel_brake", offsetof(MvConf, wheel_brake)},
         {"plane.bank_max", offsetof(MvConf, bank_max)}, {"heli.thrust_max", offsetof(MvConf, thrust_max)},
-        {"body.side_grip", offsetof(MvConf, side_grip)}, {"hover.vent_tilt", offsetof(MvConf, vent_tilt)},
+        {"body.side_grip", offsetof(MvConf, side_grip)}, {"hover.vent_tilt", offsetof(MvConf, vent_tilt)}, {"hover.nose_follow", offsetof(MvConf, nose_follow)},
         {"body.unit_inertia yaw", offsetof(MvConf, unit_inertia[0])}, {"body.unit_inertia roll", offsetof(MvConf, unit_inertia[1])},
         {"body.unit_inertia pitch", offsetof(MvConf, unit_inertia[2])}, {"hover.height", offsetof(MvConf, hover.height)},
         {"gear_height / hover.height_min", offsetof(MvConf, hover.height_min)}, {"ceiling / hover.height_max", offsetof(MvConf, hover.height_max)},

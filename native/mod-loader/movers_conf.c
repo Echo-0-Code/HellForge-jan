@@ -170,6 +170,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
         const HfMoverHover* h = &in->hover;
         d->hover.height = h->height; d->hover.height_min = h->height_min; d->hover.height_max = h->height_max;
         d->hover.climb_rate = h->climb_rate; d->hover.climb_max = h->climb_max; d->hover.sink_max = h->sink_max; d->vent_tilt = h->vent_tilt;
+        d->nose_follow = h->nose_follow * 0.0174533f;
     }
     else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
     else if (d->mode == HF_MOVE_TRACKS)
@@ -214,8 +215,8 @@ static const char* MvPlaneRefusal(const MvConf* d)
 /* SDK 59's fields, the wheels block, and what a wheeled mover can't take. */
 static const char* MvWheelsRefusal(const MvConf* d)
 {
-    if (!AiIn(d->side_grip, 0, 3) || !AiIn(d->vent_tilt, 0, 90) || !AiIn(d->turn_rate_top, 1, 1440))
-        return "body.side_grip 0 .. 3, hover.vent_tilt 0 .. 90, turn.rate_top 1 .. 1440";
+    if (!AiIn(d->side_grip, 0, 3) || !AiIn(d->vent_tilt, 0, 90) || !AiIn(d->turn_rate_top, 1, 1440) || !AiIn(d->nose_follow, 0, 0.5236f))
+        return "body.side_grip 0 .. 3, hover.vent_tilt 0 .. 90, hover.nose_follow 0 .. 30, turn.rate_top 1 .. 1440";
     for (int i = 0; i < 3; i++)
         if (!AiIn(d->unit_inertia[i], 0, 1e4f)) return "body.unit_inertia 0 .. 10,000 m2 per kg (0: the FRV's)";
     const HfMoverWheels* wh = &d->wheels;
@@ -231,8 +232,8 @@ static const char* MvWheelsRefusal(const MvConf* d)
 static const char* MvRangeRefusal(const MvConf* d)
 {
     if (!AiIn(d->thrust_max, 1.05f, 3) || !AiIn(d->spool_time, 0.05f, 30)) return "heli: thrust_max 1.05 .. 3, spool_time 0.05 .. 30";
-    if (d->mouse_steer > 1 || !AiIn(d->auto_land_s, -1, 3600) || !AiIn(d->land_rate, 0.05f, 50) || !AiIn(d->view_turn_gain, 0.01f, 10) || !AiIn(d->view_turn_max, 0.01f, 10))
-        return "control: mouse_steer 0 or 1, auto_land_s -1 .. 3600 (negative: never), land_rate 0.05 .. 50, view_turn_gain and view_turn_max 0.01 .. 10";
+    if (d->mouse_steer > HF_MOUSE_STEER_KEYS || !AiIn(d->auto_land_s, -1, 3600) || !AiIn(d->land_rate, 0.05f, 50) || !AiIn(d->view_turn_gain, 0.01f, 10) || !AiIn(d->view_turn_max, 0.01f, 10))
+        return "control: mouse_steer 0 .. 2, auto_land_s -1 .. 3600 (negative: never), land_rate 0.05 .. 50, view_turn_gain and view_turn_max 0.01 .. 10";
     if (d->heli_pitch > HF_HELI_PITCH_NOSE || !AiIn(d->level_zone, 0, 15 * 0.0174533f)) return "heli: mouse_pitch COLLECTIVE or NOSE, level_zone 0 .. 15";
     if (!AiIn(d->cam_back, 0, 60) || !AiIn(d->cam_up, -5, 30)) return "camera: back 0 .. 60, up -5 .. 30";
     if (!AiIn(d->keel, 0.01f, 20)) return "boat: keel 0.01 .. 20";

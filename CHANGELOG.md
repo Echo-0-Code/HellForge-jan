@@ -16,6 +16,9 @@ On `dev`, since 0.5.0-beta.
   a gun that fires only when braced, a rate that follows power, or a walker that stands still while anchored
   ([movers](docs/modding/movers.md)).
 
+- **Hover bikes (SDK 67).** `hover.nose_follow` tips a `mouse_steer` hover's nose toward the crosshair, so its fixed
+  gun aims up and down. `mouse_steer` 2 drives with held W/S, A/D strafing, and `fixed_gun_set_rounds` feeds a gun
+  from a battery ([movers](docs/modding/movers.md#mouse-steering)).
 - **Helicopters fly by their nose (SDK 64).** `heli.mouse_pitch` `HF_HELI_PITCH_NOSE` points a `mouse_steer`
   helicopter's nose at the crosshair, and its tilted rotor flies it that way, as a cyclic does. A `level_zone` around
   level hovers ([movers](docs/modding/movers.md#mouse-steering)).

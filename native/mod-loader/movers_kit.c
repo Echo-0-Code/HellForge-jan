@@ -776,6 +776,29 @@ static int ApiFixedGunRate(HfMod* mod, uint32_t entity, uint32_t gun, float rate
 
 #define MV_HOLD_API ApiFixedGunLock, ApiFixedGunRate, ApiMoverHold /* SDK 66, at the end of the table */
 
+/* SDK 67: the mod's store (a battery, a magazine of its own) sets what is left; firing still counts it down. */
+static int ApiFixedGunSetRounds(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds)
+{
+    int done = 1;
+    if (MvInDrive(mod, "fixed_gun_set_rounds")) return 1;
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    if (m != NULL)
+    {
+        KitInit(m);
+        for (LONG i = 0; i < g_kitGunCount; i++)
+        {
+            const KitGun* g = &g_kitGuns[i];
+            if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) continue;
+            m->gunRounds[g->slot] = rounds < g->def.rounds ? rounds : g->def.rounds;
+            done = 0;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_mvLock);
+    if (done) ApiLog(mod, "fixed_gun_set_rounds: unit %u has no such gun", entity);
+    return done;
+}
+
 static const char* ZnRefusal(const HfDamageZoneDef* in, HfDamageZoneDef* d)
 {
     if (in == NULL || in->size < sizeof(HfDamageZoneDef) || in->entity == 0) return "no HfDamageZoneDef, its size or its entity";

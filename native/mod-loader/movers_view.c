@@ -137,8 +137,29 @@ static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
     g_vwCamSeen = GetTickCount64();
 }
 
+/* SDK 67, mouse_steer KEYS: W/S as a car's, held (the game's lever reverses); A/D strafe, so the mouse always steers. */
+static void ViewSeatKeys(MvUnit* m, const float in[3], uint32_t lever)
+{
+    m->seatThrottle = MvClamp(lever == 0 ? -fmaxf(in[1], in[2]) : lever == 1 ? 0.0f : in[1] - in[2], -1, 1);
+    m->seatKeys = m->seatSteer = 0;
+    m->seatStrafe = MvClamp(-in[0], -1, 1);
+}
+
+/* mouse_steer 1: W/S move a lever that stays where it is left; S with it closed brakes or reverses. A/D steer. */
+static void ViewLever(MvUnit* m, const float in[3], uint32_t lever, float dt)
+{
+    const float keys = lever == 0 ? -fmaxf(in[1], in[2]) : in[1] - in[2];
+    if (keys > 0.02f) m->seatLever = fminf(1.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
+    else if (keys < -0.02f && m->seatLever > 0) m->seatLever = fmaxf(0.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
+    m->seatThrottle = MvClamp(keys < -0.02f && m->seatLever <= 0 ? keys : m->seatLever, -1, 1);
+    m->seatKeys = MvClamp(-in[0], -1, 1);
+    m->seatSteer = m->seatKeys;
+    m->seatStrafe = 0;
+}
+
 /* HvSeat's input, for a mouse_steer mover this machine's Helldiver drives: W/S move the throttle lever (S with the
- * lever closed brakes, and reverses on the ground as the game's lever does), A/D are kept apart for ViewSteer. Returns 0
+ * lever closed brakes, and reverses on the ground as the game's lever does), A/D are kept apart for ViewSteer (KEYS:
+ * W/S held, A/D strafe). Returns 0
  * when the seat drives as before. Under g_mvLock. */
 static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
 {
@@ -146,21 +167,15 @@ static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
     m->seatLocal = def != NULL && def->def.mouse_steer && ViewLocalDriver(m);
     if (def != NULL && (def->def.cam_back > 0 || def->def.cam_up != 0) && (def->def.mouse_steer ? m->seatLocal : ViewLocalDriver(m)))
         ViewCameraSeen(m, &def->def);
-    if (!m->seatLocal) { m->seatLever = 0; m->viewBearOk = 0; m->viewBearRate = 0; return 0; }
-    const float keys = lever == 0 ? -fmaxf(in[1], in[2]) : in[1] - in[2];
-    float throttle;
-    if (keys > 0.02f) m->seatLever = fminf(1.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
-    else if (keys < -0.02f && m->seatLever > 0) m->seatLever = fmaxf(0.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
-    throttle = keys < -0.02f && m->seatLever <= 0 ? keys : m->seatLever;
-    m->seatThrottle = MvClamp(throttle, -1, 1);
-    m->seatKeys = MvClamp(-in[0], -1, 1);
-    m->seatSteer = m->seatKeys;
+    if (!m->seatLocal) { m->seatLever = 0; m->viewBearOk = 0; m->viewBearRate = 0; m->seatStrafe = 0; return 0; }
     m->seatLift = HvLiftKeys();
-    /* SDK 64: a helicopter whose nose follows the view: W/S move its height too (its speed is the nose's) */
-    if (m->seatLift == 0 && def->def.mode == HF_MOVE_HELI && def->def.heli_pitch == HF_HELI_PITCH_NOSE) m->seatLift = MvClamp(in[1] - in[2], -1, 1);
     /* this machine's pilot sits in it: it is flown, lever closed and hands off included, so a hovering helicopter
      * neither lands by itself after control.auto_land_s nor stops following the view */
     m->seatAge = 0;
+    if (def->def.mouse_steer == HF_MOUSE_STEER_KEYS) { ViewSeatKeys(m, in, lever); return 1; }
+    ViewLever(m, in, lever, dt);
+    /* SDK 64: a helicopter whose nose follows the view: W/S move its height too (its speed is the nose's) */
+    if (m->seatLift == 0 && def->def.mode == HF_MOVE_HELI && def->def.heli_pitch == HF_HELI_PITCH_NOSE) m->seatLift = MvClamp(in[1] - in[2], -1, 1);
     return 1;
 }
 
@@ -260,6 +275,12 @@ static void ViewLogLine(MvUnit* m, const MvDef* def, float e, const float to[3],
         (double)m->lift, (double)m->seatKeys, (double)m->seatLift, g_vwCenterAt ? "held off" : "the player's");
 }
 
+/* SDK 67, hover.nose_follow: the nose-up the hover rights toward (movers_hover.c HvNoseFollow), radians. */
+static void ViewNose(MvUnit* m, const MvConf* d, float pitch)
+{
+    if (d->mode == HF_MOVE_HOVER) m->viewPitch = MvClamp(pitch, -d->nose_follow, d->nose_follow);
+}
+
 /* MvDriver, a seated mouse_steer driver: steer (and a flier's lift) toward the point under the crosshair, unless A/D
  * (or Space/Control) are held. A plane aloft rolls at control.roll_rate at most: the view's every small move would
  * otherwise snap its bank. */
@@ -276,6 +297,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     const float roll = d->mode == HF_MOVE_PLANE && d->bank_max > 0 ? d->roll_rate / d->bank_max : 1e3f;
     m->viewSteer = ViewEase(m->viewSteer, fabsf(m->seatKeys) < 0.1f ? ViewTurn(m, d, e) : m->steer, roll, dt);
     if (fabsf(m->seatKeys) < 0.1f) m->steer = m->viewSteer;
+    ViewNose(m, d, atan2f(to[2], h));
     if (d->mode != HF_MOVE_PLANE && d->mode != HF_MOVE_HELI) return;
     if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) return; /* SDK 56: the view's pitch aims its chin gun */
     if (d->mode == HF_MOVE_HELI && d->heli_pitch == HF_HELI_PITCH_NOSE) { ViewCyclic(m, d, atan2f(to[2], h), dt); ViewLogLine(m, def, e, to, h, dt); return; }
