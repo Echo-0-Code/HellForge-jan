@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47531402990"
-          TAG: "test-b34d9b0"
-          TARGET: "b34d9b023647ff599e593fccd5474c9ee8571ef5"
-          TITLE: "Test build b34d9b0, HF test b34d9b0: SDK 74 + Pelican cargo unit fix (run 47531402990)"
+          RUN_ID: "47539120159"
+          TAG: "test-166245e"
+          TARGET: "166245e8a0e5ee533e1d4bef58bf708661e8e9cb"
+          TITLE: "Test build 166245e, HF test 166245e: SDK 74 + rotor strike hold (run 47539120159)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
