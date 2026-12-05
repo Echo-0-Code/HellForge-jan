@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 69
+#define HF_MOD_SDK_VERSION 70
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -79,6 +79,9 @@ typedef void (*HfTickCallback)(HfMod* mod, float dt, void* user);
 /* SDK 6, load_package's states. */
 #define HF_PACKAGE_LOADING 1
 #define HF_PACKAGE_RESIDENT 2
+
+/* A part of an entity (SDK 17, HfEntity.parts): a component's name ("#52": its number) and the entity whose record it takes. */
+typedef struct HfEntityPart { const char* component; uint64_t from; } HfEntityPart;
 
 /* A new arsenal weapon (SDK 2, add_weapon): a copy of an existing one with a model, a name and, optionally, stats of
  * its own. Zero-initialize it and set `size`, so fields added later read as unset:
@@ -140,10 +143,13 @@ typedef struct HfWeapon
     /* SDK 40: 1 gives a grenade copy the game's paints, the patterns and CUSTOMIZE; the mod paints its units from the
      * pick (docs/modding/patterns.md). Ignored where the base has a customization record. Test HF_WEAPON_PAINTS. */
     uint32_t paints;
+    /* SDK 70: NULL, or components it takes from other entities, {NULL}-ended, as HfEntity.parts: each part's record (a
+     * component its base may lack, such as the P-92 Warrant's GuidanceTargetComponentData lock) joins the base's list.
+     * Its networked components must then be exactly those of one game entity, whose network type it takes (a primary
+     * with the Warrant's Faction, GuidanceTarget and SensorEye parts has the Warrant's set). Name a part in
+     * own_components too for a record of its own. Not while the game runs (a live mod's weapon with parts is refused). */
+    const HfEntityPart* parts;
 } HfWeapon;
-
-/* A part of an entity (SDK 17, HfEntity.parts): a component's name ("#52": its number) and the entity whose record it takes. */
-typedef struct HfEntityPart { const char* component; uint64_t from; } HfEntityPart;
 
 /* A new entity of any kind (SDK 4, add_entity): a copy of a vanilla entity (a Pelican, a turret...) under a resource
  * name of its own, sharing every component record of its base except the ones it owns. No loadout, armory or catalogue

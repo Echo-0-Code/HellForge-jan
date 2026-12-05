@@ -658,6 +658,8 @@ static void LogWeaponAdded(HfMod* mod, const HfWeapon* def, const Weapon* w)
         (unsigned long long)w->entity, w->id, def->base, own);
 }
 
+static int WeaponParts(HfMod* mod, const char* unit, const HfWeapon* def, Weapon* w, int live); /* below */
+
 static uint32_t ApiAddWeapon(HfMod* mod, const HfWeapon* def)
 {
     if (mod == NULL || def == NULL || def->size < offsetof(HfWeapon, own_components) + sizeof def->own_components)
@@ -684,7 +686,7 @@ static uint32_t ApiAddWeapon(HfMod* mod, const HfWeapon* def)
     w.entity = entity;
     snprintf(w.name, sizeof w.name, "%s", unit);
     if (OwnComponents(mod, "add_weapon", unit, def->own_components, &w) || WeaponProjectile(mod, unit, def, &w) || WeaponBeamArc(mod, unit, def, &w) ||
-        WeaponSpray(mod, unit, def, &w)) return 0;
+        WeaponSpray(mod, unit, def, &w) || WeaponParts(mod, unit, def, &w, live)) return 0;
     WeaponOptions(def, &w);
     WeaponText(def, unit, &w);
     w.state = live ? 2 : 0;
@@ -725,25 +727,41 @@ static const char* PartRefused(const char* name, uint32_t c, uint64_t from)
     return from == 0 && name[0] != '#' ? "it names no entity to take the record from" : NULL;
 }
 
-/* The mod's parts into w: 1 if refused (logged). A part of a component twice counts once, the later one. */
-static int EntityParts(HfMod* mod, const char* name, const HfEntity* def, Weapon* w)
+/* The mod's parts into w: 1 if refused (logged). A part of a component twice counts once, the later one. `api` names the
+ * call in the log (add_entity, add_weapon). */
+static int PartsInto(HfMod* mod, const char* api, const char* name, const HfEntityPart* p, Weapon* w)
 {
-    const HfEntityPart* p = def->size >= offsetof(HfEntity, parts) + sizeof def->parts ? def->parts : NULL;
     int count = 0;
     while (p != NULL && p[count].component != NULL) count++;
     if (count == 0) return 0;
     if (count > REG_MAX_PARTS || (w->parts = calloc((size_t)count, sizeof w->parts[0])) == NULL)
-    { ApiLog(mod, "add_entity(%s): too many parts (%d, at most %d)", name, count, REG_MAX_PARTS); return 1; }
+    { ApiLog(mod, "%s(%s): too many parts (%d, at most %d)", api, name, count, REG_MAX_PARTS); return 1; }
     for (int i = 0; i < count; i++)
     {
         uint32_t c = PartComponent(p[i].component);
         const char* why = PartRefused(p[i].component, c, p[i].from);
-        if (why != NULL) { ApiLog(mod, "add_entity(%s): part %s: %s", name, p[i].component, why); return 1; }
+        if (why != NULL) { ApiLog(mod, "%s(%s): part %s: %s", api, name, p[i].component, why); return 1; }
         int at = 0;
         while (at < w->partCount && w->parts[at].component != c) at++;
         w->parts[at] = (EntityPart){p[i].from, c, 0};
         w->partCount += at == w->partCount;
     }
+    return 0;
+}
+
+static int EntityParts(HfMod* mod, const char* name, const HfEntity* def, Weapon* w)
+{
+    return PartsInto(mod, "add_entity", name, def->size >= offsetof(HfEntity, parts) + sizeof def->parts ? def->parts : NULL, w);
+}
+
+/* A weapon's parts (SDK 70, HfWeapon.parts): 1 if refused (logged). Parts are composed when the game starts only. */
+static int WeaponParts(HfMod* mod, const char* unit, const HfWeapon* def, Weapon* w, int live)
+{
+    const HfEntityPart* p = def->size >= offsetof(HfWeapon, parts) + sizeof def->parts ? def->parts : NULL;
+    if (p == NULL || p[0].component == NULL) return 0;
+    if (live) { ApiLog(mod, "add_weapon(%s): a weapon with parts is added when the game starts, not while it runs", unit); return 1; }
+    if (PartsInto(mod, "add_weapon", unit, p, w)) return 1;
+    ApiLog(mod, "add_weapon(%s): %d part(s) beside its base's components", unit, w->partCount);
     return 0;
 }
 
