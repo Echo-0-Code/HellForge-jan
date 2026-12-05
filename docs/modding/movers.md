@@ -732,6 +732,7 @@ SDK 54: call `add_mover` again for the same entity, on the game thread, to repla
 2. It turns by the steer: at `turn.rate`, or no tighter than `turn.radius` when it has one.
 3. It casts rays for the ground ahead. Helldivers, enemies and other units nearby are passed; rocks and walls are solid.
 4. A step within `step_up` and `step_down`, and water its `water` setting allows, is taken. A walker tries 35, 70 and 105 degrees to either side first.
+   Code that drives it (`ai_drive`, `mover_input`) never takes it off an edge deeper than `step_down`. A driver in its seat can.
 5. When no step works, `status` is `HF_MOVER_BLOCKED` and the speed drops to 0.
 6. It writes the root's new position and heading, only when it moved or turned. Standing still, its parent (a hellpod) holds it.
 7. When the game moves it between its own moves, such as a Pelican drop or a push, it goes on from where the game shows it.

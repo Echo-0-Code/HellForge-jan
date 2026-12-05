@@ -185,7 +185,16 @@ static int MvGround(const MvUnit* m, const MvConf* d, float x, float y, float z,
         return 1;
     }
     const float below[3] = {x, y, z - 1.0f}, deep[3] = {x, y, z - 80.0f}, sky[3] = {x, y, z + 80.0f}, here[3] = {x, y, z};
-    if (MvRay(m, below, deep, &g)) { *out = g; return 1; }
+    if (MvRay(m, below, deep, &g))
+    {
+        /* Code that drives it (ai_drive, mover_input) stops at an edge deeper than step_down, so the side tries and
+         * the detours go round it; a seat's driver may still drive off, and a unit with no ground under it falls. */
+        const float at[3] = {m->pos[0], m->pos[1], z + 0.3f}, foot[3] = {m->pos[0], m->pos[1], z - d->step_down - 0.3f};
+        float f;
+        if (z - g > d->step_down && (m->driver == HF_DRIVER_AI || m->driver == HF_DRIVER_MOD) && MvRay(m, at, foot, &f)) return 0;
+        *out = g;
+        return 1;
+    }
     if (MvRay(m, sky, here, &g) && g > z + 0.5f) { *out = g; return 1; }
     *out = z;
     return 1;
