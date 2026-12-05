@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47539120159"
-          TAG: "test-166245e"
-          TARGET: "166245e8a0e5ee533e1d4bef58bf708661e8e9cb"
-          TITLE: "Test build 166245e, HF test 166245e: SDK 74 + rotor strike hold (run 47539120159)"
+          RUN_ID: "47540451770"
+          TAG: "test-6d38434"
+          TARGET: "6d384343c76243839b93e67b2a0001edcc9af504"
+          TITLE: "Test build 6d38434, HF test 6d38434: SDK 75 entity remove (run 47540451770)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
