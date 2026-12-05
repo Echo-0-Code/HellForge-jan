@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 70
+#define HF_MOD_SDK_VERSION 71
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1229,7 +1229,9 @@ typedef struct HfApi
 
     /* The address of an entity's record of a component ("DepositComponentData") after HF_EVENT_ENTITIES_READY, or 0
      * when the entity owns no such record, owns several, or shares it with another entity. *stride receives the
-     * record size. Resource ids are the 64-bit entity resource hashes HD2Runtime's catalogs list. */
+     * record size. Resource ids are the 64-bit entity resource hashes HD2Runtime's catalogs list. SDK 71: "#219" names a
+     * component by index (as HfEntityPart does), for a component HellForge has no name for; it finds only a mod weapon's
+     * own record (own_all). */
     uintptr_t (*component_record)(const char* component, uint64_t resource, uint32_t* stride);
 
     /* ---- SDK 2 ---------------------------------------------------------------------------------------------------- */
