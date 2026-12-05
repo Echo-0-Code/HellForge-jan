@@ -165,6 +165,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A mod's sound bank plays.** A data spec's `sounds` bank was never loaded into Wwise, so its events were silent.
+  The mod loader now loads each bank through the game's Wwise plugin once its package is resident.
 - **A dropped tank lands instead of falling through the ground.** A walker or tracked mover starts only once its root
   holds still between two samples half a second apart. Before, it started at `start_delay` while its drop still fell.
 - **A hover reads the ground ahead.** On land it holds its height over the ground 0.4 s ahead too, so a fast hover

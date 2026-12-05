@@ -219,7 +219,8 @@ its sounds, and name a mixer of a game bank whose routing, 3D placement and dist
 | `mixer_bank`, `mixer` | a game bank and one of its root actor-mixers: no parent, its own output bus |
 
 - The bank and its `wwise_dep` take `name`. Put them in the package or bundle that loads with what plays them, such as
-  the weapon's package.
+  the weapon's package. The mod loader loads the bank into Wwise once that package is resident; `modloader.log` says
+  `sound bank <id> (<mod>) loaded`.
 - A record field that names a sound event takes the id: `hf_set(mod, rifle, ProjectileWeapon, fire_single_audio_event,
   HF_U32(hf_wwise_id("yourname_rifle_fire")))`.
 - Every sound also gets a stop event, its name plus `_stop`: `hf_wwise_id("yourname_rifle_charge_stop")` stops
