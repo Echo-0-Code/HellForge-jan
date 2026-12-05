@@ -315,3 +315,5 @@ static void RenderGuardsWatch(void)
 }
 
 #include "customize_guards.c" /* the customize screen's cards with no item or type */
+
+#include "game_unload.c" /* the quit's other crash: game.dll's log sink in the exe, cleared as it unloads */
