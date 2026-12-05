@@ -26,6 +26,7 @@ static void MvFlierDefaults(MvHover* h, int plane)
     MvOr(&h->height, plane ? 40.0f : 10.0f);
     MvOr(&h->height_min, 1.0f);
     MvOr(&h->height_max, 4.0f * h->height);
+    if (h->height > h->height_max) h->height = h->height_max; /* a low ceiling (a damaged craft's) also caps its cruise height */
     MvOr(&h->climb_rate, plane ? 8.0f : 5.0f);
     MvOr(&h->mass, plane ? 1100.0f : 2500.0f);
     MvOr(&h->side_drag, plane ? 3.0f : 0.8f);
