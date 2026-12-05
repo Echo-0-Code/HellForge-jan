@@ -527,6 +527,18 @@ static int ViewSeat(MvUnit* m, const float in[3], float dt); /* movers_view.c (S
 static int ViewLocalDriver(const MvUnit* m);                  /* movers_view.c */
 static void ViewGearHud(void);                                /* movers_view.c */
 static void WhSeat(MvUnit* m, uintptr_t input, const float raw[3]); /* movers_wheels.c (SDK 60) */
+/* Held keys, not the game's lever: W forward, S back (a lever left in R once made W reverse too). */
+static void HvSeatKeys(MvUnit* m, const float in[3])
+{
+    const float throttle = in[1] - in[2];
+    m->seatThrottle = MvClamp(throttle, -1, 1);
+    m->seatSteer = MvClamp(-in[0], -1, 1);
+    /* On foot, Space is a jump: the lift keys count only for a craft just driven here whose seat this Helldiver still
+     * sits in, else a held key would keep its seat young after the driver left. */
+    m->seatLift = m->seatAge < HV_LIFT_HOLD_S && ViewLocalDriver(m) ? HvLiftKeys() : 0;
+    if (fabsf(throttle) > 0.02f || fabsf(in[0]) > 0.02f || m->seatLift != 0) m->seatAge = 0;
+}
+
 static void HvSeat(uintptr_t record, uintptr_t input, uintptr_t leverAt, float dt)
 {
     uintptr_t r;
@@ -542,15 +554,7 @@ static void HvSeat(uintptr_t record, uintptr_t input, uintptr_t leverAt, float d
     if (!AiIn(in[0], -1.01f, 1.01f) || !AiIn(in[1], -0.01f, 1.01f) || !AiIn(in[2], -0.01f, 1.01f)) return;
     if (mode == HF_MOVE_WHEELS) { WhSeat(m, input, in); return; } /* SDK 60: the game reads them right after */
     HvNoGears(input, leverAt, 1);
-    if (ViewSeat(m, in, dt)) return; /* mouse_steer: its throttle lever and A/D, while this machine's Helldiver drives */
-    /* held keys, not the game's lever: W forward, S back (a lever left in R once made W reverse too) */
-    const float throttle = in[1] - in[2];
-    m->seatThrottle = MvClamp(throttle, -1, 1);
-    m->seatSteer = MvClamp(-in[0], -1, 1);
-    /* On foot, Space is a jump: the lift keys count only for a craft just driven here whose seat this Helldiver still
-     * sits in, else a held key would keep its seat young after the driver left. */
-    m->seatLift = m->seatAge < HV_LIFT_HOLD_S && ViewLocalDriver(m) ? HvLiftKeys() : 0;
-    if (fabsf(throttle) > 0.02f || fabsf(in[0]) > 0.02f || m->seatLift != 0) m->seatAge = 0;
+    if (!ViewSeat(m, in, dt)) HvSeatKeys(m, in); /* mouse_steer: its throttle lever and A/D, while this machine's Helldiver drives */
 }
 
 static void HvSeats(uintptr_t manager, float dt)
