@@ -120,6 +120,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A mod's sound bank plays.** A data spec's `sounds` bank was never loaded into Wwise, so its events were silent.
+  The mod loader now loads each bank through the game's Wwise plugin once its package is resident.
 - **Mouse-flown planes and helicopters follow the view.** A plane no longer keeps `hover.height` over the ground while
   flown, which lifted it over hills and stopped every dive. A view's pitch past 3° is followed in full. A helicopter
   with its lever closed no longer sets down by itself, and it turns onto the view without swinging past. A

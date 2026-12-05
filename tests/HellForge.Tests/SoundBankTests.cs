@@ -95,6 +95,24 @@ static class SoundBankTests
             check(built.TryGetValue(new(ResourceTypes.WwiseBank, name), out var bank) && SoundBank.Objects(bank.Main).Count(o => o.Type == 4) == 2 &&
                 built.ContainsKey(new(ResourceTypes.WwiseDependency, name)), "The patch lacks the bank or its dependency.");
         });
+
+        test("The loader plan names each sound bank with the package or game archive that holds it", () =>
+        {
+            var mods = Path.Combine(root, "sound-plan-mods");
+            var mod = Directory.CreateDirectory(Path.Combine(mods, "bank-mod", "sounds")).Parent!.FullName;
+            File.WriteAllBytes(Path.Combine(mod, "sounds", "fire.wav"), Wav(1, 48000, 16));
+            File.WriteAllText(Path.Combine(mod, ModCatalog.ManifestName), """{"format":1,"id":"test.banks","name":"Banks","version":"1"}""");
+            const string sounds = """{"sounds":[{"event":"test_fire","wav":"sounds/fire.wav"}],"name":"test/mod/own_sounds","mixer_bank":"x/y","mixer":"0x1"}""";
+            File.WriteAllText(Path.Combine(mod, DataSpecs.FileName), $$"""{"format":1,"patches":[{"package":"test/mod/pkg","resources":[{{sounds}}]},{"archives":["1111111111111111"],"resources":[{{sounds.Replace("own_sounds", "game_sounds")}}]}]}""");
+            var loaded = ModCatalog.Load(mods).Mods.Single();
+            var own = EngineHash.Murmur64A("test/mod/own_sounds"u8);
+            var inGame = EngineHash.Murmur64A("test/mod/game_sounds"u8);
+            check(loaded.SoundBanks.SequenceEqual([(EngineHash.Murmur64A("test/mod/pkg"u8), own), (0x1111111111111111ul, inGame)]) && loaded.NeedsLoader,
+                "The banks are not read with their packages.");
+            var plan = ModLoaderPlan.Text([loaded], Path.Combine(root, "sound-plan"), EntityProfile.Current, "25480438");
+            check(plan.Contains($"bank\ttest.banks\t{EngineHash.Murmur64A("test/mod/pkg"u8):x16}\t{own:x16}\n") &&
+                plan.Contains($"bank\ttest.banks\t1111111111111111\t{inGame:x16}\n"), "The plan does not name the banks: " + plan);
+        });
     }
 
     // A 16-bit or 8-bit PCM WAV of a decaying tone.

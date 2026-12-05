@@ -229,9 +229,11 @@ static int ArchivePlanLine(char** f, int n)
 
 /* package <mod id> <id hex> <session|request>: a mod's own package. 1 when it is a package line; a malformed one is
  * skipped, as the other modules' plan lines are. */
+static int BankPlanLine(char** f, int n); /* sound_banks.c */
 static int PackagePlanLine(char** f, int n)
 {
     if (n >= 1 && !strcmp(f[0], "archive")) return ArchivePlanLine(f, n);
+    if (n >= 1 && !strcmp(f[0], "bank")) return BankPlanLine(f, n);
     if (n < 1 || strcmp(f[0], "package")) return 0;
     char* end = NULL;
     uint64_t id = n == 4 && strlen(f[2]) == 16 ? strtoull(f[2], &end, 16) : 0;
@@ -422,6 +424,7 @@ static void PackagesRequest(void)
     if (changed) LivePackagesChanged();
 }
 
+#include "sound_banks.c" /* mods' sound banks, loaded on this file's game-thread update */
 #include "attachments.c" /* mods' weapon attachments, made on this file's game-thread update */
 #include "ui.c"          /* mods' screens in the game's own UI, run on this file's game-thread update */
 
@@ -445,6 +448,7 @@ static void TickDetour(void* manager, float dt)
     EventsTick();
     ModPackagesTick();
     PackagesRequest();
+    SoundBanksTick();
     AttachmentsTick();
     /* After the attachments, on the same thread: both replace the entity delta table's arrays, and neither may read
      * the table while the other writes it. */
