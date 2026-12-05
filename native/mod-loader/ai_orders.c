@@ -533,11 +533,14 @@ static uint32_t AiLocalAvatar(uint64_t* peer, uint32_t* network)
     return 0;
 }
 
+#include "ai_comms.c" /* the other wheel items' ids */
+
 static uint64_t AiWheelDetour(void* state, uint32_t item, uint64_t r8, uint64_t r9)
 {
     uint32_t id = 0;
     if (item < 4096) SafeRead(g_aiGame + AI_COMMS + (uintptr_t)item * 0x20, &id, 4);
     uint32_t order = AiOrderOf(id);
+    if (!order && id) AiCommsNote(item, id);
     if (order)
     {
         uint64_t peer = 0;
