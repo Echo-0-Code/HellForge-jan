@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47481033425"
-          TAG: "test-98e16b4"
-          TARGET: "98e16b48302e93f1da65d6ab44d26f7157b8f493"
-          TITLE: "Test build 98e16b4, HF test 98e16b4: 96831e8 + SDK 71 component record by index (run 47481033425)"
+          RUN_ID: "47491135422"
+          TAG: "test-2b48949"
+          TARGET: "2b4894976542d4145989c342265cbc31e42d9784"
+          TITLE: "Test build 2b48949, HF test 2b48949: 98e16b4 + game.dll unload log sink fix + drop logs (run 47491135422)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
