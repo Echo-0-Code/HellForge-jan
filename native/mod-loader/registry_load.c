@@ -1027,6 +1027,8 @@ static int ArsenalLine(const uint8_t* entry, int type, char* line, size_t size)
     return snprintf(line, size, "%08x\t%d\t%016llx\t%s\t%s\n", id, type, (unsigned long long)entity, d ? d : "", m ? m : "");
 }
 
+#include "entity_list.c" /* <session>/entities.tsv */
+
 /* <session>/arsenal.tsv: every armory item with its loadout id, armory type, entity and text, as the game names it (for
  * mod authors choosing a base). */
 static void WriteArsenal(void)
@@ -1057,7 +1059,7 @@ static void ArmoryBuilderDetour(void* list)
     RegisterNetworkTypes();
     BuildArmory();
     static int checked;
-    if (!checked++) { SelfCheck("armory built"); WriteArsenal(); }
+    if (!checked++) { SelfCheck("armory built"); WriteArsenal(); WriteEntityList(); }
 }
 
 /* A 14-byte absolute jump (jmp [rip+0]; dq target). */
