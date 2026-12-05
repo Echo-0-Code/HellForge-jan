@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47544846769"
-          TAG: "test-001c0f7"
-          TARGET: "001c0f70e4abd90f63677a637978a12276d814f2"
-          TITLE: "Test build 001c0f7, HF test 001c0f7: SDK 76 damage penetration (run 47544846769)"
+          RUN_ID: "47549740712"
+          TAG: "test-d5f0ea8"
+          TARGET: "d5f0ea8694fef084105cdf9323e4e76305f14848"
+          TITLE: "Test build d5f0ea8, HF test d5f0ea8: SDK 76 + rotor spool strikes (run 47549740712)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
