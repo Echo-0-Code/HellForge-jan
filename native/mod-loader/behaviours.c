@@ -422,10 +422,17 @@ static void CargoNotObstacle(BehaviourCtx* ctx, const Behaviour* b)
     }
     uint32_t* list = (uint32_t*)(*(uint8_t**)(*(uintptr_t*)(g_bhvGame + BHV_BOIDS) + 0x58) + (size_t)boid * 0x184);
     const uint32_t count = list[0x60];
-    for (uint32_t i = 0; i < count && i < 0x60; i++) if (list[i] == unit) return;
-    if (count >= 0x60) return;
+    const char* skip = count >= 0x60 ? "its ignore list is full" : NULL;
+    for (uint32_t i = 0; i < count && i < 0x60; i++) if (list[i] == unit) skip = "its cargo is on its ignore list already";
+    if (skip != NULL)
+    {
+        if (s_reported != self) ApiLog(b->mod, "behaviour %u: transport %u: %s (cargo %u, unit %08x, %u entries)", b->id, self, skip, cargo, unit, count);
+        s_reported = self;
+        return;
+    }
     list[count] = unit;
     list[0x60] = count + 1;
+    s_reported = self;
     ApiLog(b->mod, "behaviour %u: transport %u: its cargo %u (unit %08x) no longer counts as an obstacle for its flight (boid ignore list, %u entries)",
         b->id, self, cargo, unit, count + 1);
 }
