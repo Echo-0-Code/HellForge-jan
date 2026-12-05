@@ -3177,6 +3177,18 @@ static inline int hf_hook_Wield(HfMod* mod, HfFn_Wield detour, HfFn_Wield* origi
     return hf_hook_function_(mod, "Wield", (void*)detour, (void**)original, priority);
 }
 
+/* InteractZoneSet (game.dll+0x978610; call only). Turns one interact zone of an entity on or off, as a resupply pod's
+ * zone is turned on once it lands. The change is sent to the other players. Turning on does nothing while the entity's
+ * zones are locked. Call it on the game thread, on the host.
+ *   manager  the interactable manager: hf_global_InteractableManager
+ *   entity   the entity whose zone changes
+ *   zone     the zone, 0 to 7 (InteractableComponentData zone0 to zone7)
+ *   on       1 shows the zone's prompt and lets players use it; 0 hides it
+ * From Ghidra: 28 callers (interactable_update, seat updates, objective carry); mask at InteractableManager +0x14078,
+ * network state 0x788b9753. */
+typedef void (*HfFn_InteractZoneSet)(void* manager, uint32_t entity, uint32_t zone, uint8_t on);
+static inline HfFn_InteractZoneSet hf_fn_InteractZoneSet(HfMod* mod) { return (HfFn_InteractZoneSet)hf_function_(mod, "InteractZoneSet"); }
+
 /* SupplyWeapons (game.dll+0x9AD3B0; hook or call). Refills a Helldiver's weapons (inventory slots 0, 1 and 2 through
  * WeaponRefill) and an ammo backpack from one supply box. The interaction's completion (0x97C2D0) calls it with 0.5 and
  * NULL for a Supply Pack box and with 1.0 and {1, 1, the source's kind-9 scale} for a resupply box or rack.

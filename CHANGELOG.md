@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Interact zones on and off (SDK 74).** `Interactable` `zone<N>_enabled` turns a zone on at spawn, and
+  `InteractZoneSet` with `hf_global_InteractableManager` turns it on or off live, for a rack copied from a resupply pod
+  ([world](docs/modding/world.md#supply-racks)).
 - **Need supplies reaches mods (SDK 73).** The comms wheel's Need supplies raises `hf_on_order` with
   `HF_ORDER_SUPPLY` on every machine ([AI](docs/modding/ai.md#hear-the-wheels-orders)). The first pick of each other
   wheel line is logged with its id.

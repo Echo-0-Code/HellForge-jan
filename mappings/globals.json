@@ -70,6 +70,15 @@
         "short_ids": {"offset": "0xF12EA8", "type": "ptr", "meaning": "the short ids: sorted {u32 short id, u32 map row}; an entity's index here is its type in the engine"}
       }
     },
+    "InteractableManager": {
+      "rva": "0x3326D68",
+      "witnesses": [
+        {"rva": "0x978AD4", "code": "48 8B 1D 8D E2 9A 02 45 8B E0 0F 84"},
+        {"rva": "0x97B7F8", "code": "4C 8B 1D 69 B5 9A 02 4D 63 F1 75 07"}
+      ],
+      "meaning": "Every entity's interact zones (InteractableComponentData). At +0x14078 a 0x10-byte instance per entity: +0 the zones that show a prompt (bit N for zone N), +0xC a lock byte that keeps zones off. InteractZoneSet changes the mask",
+      "source": "Ghidra: InteractZoneSet (0x978610) and the interactable spawn init (0x97FDC0) take it as their first argument"
+    },
     "HealthManager": {
       "rva": "0x3326688",
       "witnesses": [

@@ -3650,6 +3650,20 @@
       "meaning": "Puts an item in a wielder's slot (slot record +0 holds the entity) and wields it. The weapon switch calls it",
       "source": "HD2Runtime 0.40.1 research event-wielder"
     },
+    "InteractZoneSet": {
+      "rva": "0x978610",
+      "code": "41 56 41 57 48 83 EC 28 3B 15 02 B6 B0 02 45 0F B6 F1 45 8B F8 4C 8B D1 0F 84 FD 00 00 00 44 8B",
+      "returns": "void",
+      "params": [
+        {"name": "manager", "type": "void*", "meaning": "the interactable manager: hf_global_InteractableManager"},
+        {"name": "entity", "type": "uint32_t", "meaning": "the entity whose zone changes"},
+        {"name": "zone", "type": "uint32_t", "meaning": "the zone, 0 to 7 (InteractableComponentData zone0 to zone7)"},
+        {"name": "on", "type": "uint8_t", "meaning": "1 shows the zone's prompt and lets players use it; 0 hides it"}
+      ],
+      "hook": false,
+      "meaning": "Turns one interact zone of an entity on or off, as a resupply pod's zone is turned on once it lands. The change is sent to the other players. Turning on does nothing while the entity's zones are locked. Call it on the game thread, on the host",
+      "source": "Ghidra: 28 callers (interactable_update, seat updates, objective carry); mask at InteractableManager +0x14078, network state 0x788b9753"
+    },
     "SupplyWeapons": {
       "rva": "0x9AD3B0",
       "code": "48 83 EC 48 3B 15 66 68 AD 02 4C 8B 15 77 93 97 02 0F 29 74 24 20 0F 28 F3 0F 84 A3 02 00 00 45",

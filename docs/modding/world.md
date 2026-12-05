@@ -292,6 +292,15 @@ HF_API(mod)->supply_rack(mod, myRack, &half); /* in hellforge_mod_init */
 - The host decides, as the game does. A box from any other entity is unchanged.
 - At most 16 racks across all mods, added at init.
 
+A resupply pod's zone starts off and turns on once the pod lands, so a copy shows no Press E prompt. Two fixes (SDK 74):
+
+- Set `Interactable` `zone<N>_enabled` to 1 in the copy's block: the zone is on when it spawns.
+- Turn a zone on or off while the game runs, such as when the rack is empty. Call it on the game thread, on the host:
+
+```c
+hf_fn_InteractZoneSet(mod)(hf_global_InteractableManager(mod), entity, 2, 0); /* zone 2 off */
+```
+
 ## Limits
 
 - 256 effects at once across all mods and players. An effect counts until you stop it or the game's state changes,
