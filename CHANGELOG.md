@@ -184,6 +184,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Rotors no longer strike while spooling up.** A helicopter's discs sweep nothing until its blade pitch reaches
+  90 %, so a craft perched on a ledge keeps its rotors as it starts.
 - **AI-driven movers no longer walk off ledges.** A unit that `ai_drive` or `mover_input` moves stops at a drop deeper
   than `step_down` and goes round it; before, only drops of up to 3 m stopped it.
 - **Quitting no longer crashes in a module that is gone.** The game unloads `game.dll` while its web thread can still

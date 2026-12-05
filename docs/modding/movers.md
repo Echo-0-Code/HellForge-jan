@@ -533,6 +533,8 @@ A zone with `strike_damage` is a spinning disc, such as an open rotor, swept aga
   disc's plane, so a big rotor doesn't take the hits on the cabin under it.
 - A flier's discs sweep nothing while a Pelican carries it, nor for 4 s after it first stands over ground. The
   Pelican that released it may still be in its discs.
+- A helicopter's discs sweep nothing while its rotors spool up, until its blade pitch reaches 90 %. A craft perched on
+  a ledge may start with its discs over the ground.
 
 ## Boats
 

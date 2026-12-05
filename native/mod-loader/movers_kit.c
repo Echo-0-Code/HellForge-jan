@@ -478,10 +478,14 @@ static void ZnRiders(const float w[16], uint32_t riders[3])
 }
 
 #define ZN_RELEASE_QUIET 4.0f /* s: release to stage-8 removal is 0.6 s; the Pelican climbs ~6 m/s out of the discs */
-/* 0 while a flier is carried and ZN_RELEASE_QUIET after its release. */
+#define ZN_SPOOLED 0.9f       /* a helicopter's blade pitch (flPitch) from which its rotors strike */
+/* 0 while a flier is carried, ZN_RELEASE_QUIET after its release, and while a helicopter's rotors spool up: a craft
+ * perched on a ledge starts with its discs over the ground (run 66), and they only cut at speed. */
 static int ZnArmed(MvUnit* m, float dt)
 {
-    if (MvFlier(g_mvDefs[m->def - 1].def.mode) && !m->engaged) { m->znQuiet = ZN_RELEASE_QUIET; return 0; }
+    const uint32_t mode = g_mvDefs[m->def - 1].def.mode;
+    if (MvFlier(mode) && !m->engaged) { m->znQuiet = ZN_RELEASE_QUIET; return 0; }
+    if (mode == HF_MOVE_HELI && m->flPitch < ZN_SPOOLED) return 0;
     if (m->znQuiet > 0) { m->znQuiet -= dt; return 0; }
     return 1;
 }
