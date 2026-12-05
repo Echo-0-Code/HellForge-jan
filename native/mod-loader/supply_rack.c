@@ -45,3 +45,20 @@ static int ApiSupplyRack(HfMod* mod, uint64_t resource, const HfSupplyRack* box)
         (double)box->primary, (double)box->secondary, (double)box->support);
     return 0;
 }
+
+/* SDK 75, entity_remove: ends a spawned entity now, as a transport's HF_DEPART_REMOVE does. The game removes it later in
+ * the frame (RemoveEntity queues it) and tells the other machines, so only the host may ask. */
+static int ApiEntityRemove(HfMod* mod, uint32_t entity)
+{
+    uint32_t role;
+    AcquireSRWLockShared(&g_sessionLock);
+    role = g_session.role;
+    ReleaseSRWLockShared(&g_sessionLock);
+    if (!WcGameThread(mod, "entity_remove")) return 1;
+    if (role == HF_SESSION_JOINER) { ApiLog(mod, "entity_remove(%u): refused: only the host removes entities", entity); return 1; }
+    if (!g_bhvGame) g_bhvGame = ApiModuleBase("game.dll", NULL);
+    void* entities = g_bhvGame ? *(void**)(g_bhvGame + BHV_ENTITIES) : NULL;
+    if (entities == NULL || !EvpAlive(entity)) { ApiLog(mod, "entity_remove(%u): refused: no such entity now", entity); return 1; }
+    ((BhvRemoveFn)BhvFn(F_REMOVE))(entities, entity);
+    return 0;
+}

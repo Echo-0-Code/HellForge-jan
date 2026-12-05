@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **End an entity (SDK 75).** `entity_remove` ends a spawned entity now, on the host
+  ([world](docs/modding/world.md#end-an-entity)).
 - **Interact zones on and off (SDK 74).** `Interactable` `zone<N>_enabled` turns a zone on at spawn, and
   `InteractZoneSet` with `hf_global_InteractableManager` turns it on or off live, for a rack copied from a resupply pod
   ([world](docs/modding/world.md#supply-racks)).

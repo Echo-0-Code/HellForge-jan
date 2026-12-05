@@ -301,6 +301,18 @@ A resupply pod's zone starts off and turns on once the pod lands, so a copy show
 hf_fn_InteractZoneSet(mod)(hf_global_InteractableManager(mod), entity, 2, 0); /* zone 2 off */
 ```
 
+## End an entity
+
+`entity_remove` (SDK 75) ends a spawned entity now, such as the old drone when a new one is called. The game removes it
+later in the same frame and tells the other machines.
+
+```c
+if (HF_API(mod)->entity_remove(mod, oldDrone) != 0) { /* refused: the log says why */ }
+```
+
+- Call it on the game thread, on the host or in a solo game. A joiner is refused.
+- It ends the entity without its death: no death effect, no wreck.
+
 ## Limits
 
 - 256 effects at once across all mods and players. An effect counts until you stop it or the game's state changes,
