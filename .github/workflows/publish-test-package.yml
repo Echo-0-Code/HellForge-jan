@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47442212858"
-          TAG: "test-f9e0ef6"
-          TARGET: "f9e0ef67fd18045c981660c81dc22022b972559f"
-          TITLE: "Test build f9e0ef6, SDK 69 + legs find their unit (run 47442212858)"
+          RUN_ID: "47452283140"
+          TAG: "test-0361d2b"
+          TARGET: "0361d2be17992fb6e6e4114ab68247b0eb740c09"
+          TITLE: "Test build 0361d2b, SDK 70: weapon guidance-lock parts (run 47452283140)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
