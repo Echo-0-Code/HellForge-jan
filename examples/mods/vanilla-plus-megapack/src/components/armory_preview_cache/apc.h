@@ -55,6 +55,7 @@
 #define APC_MANAGER_SIZE 12176u
 #define APC_AT_ATLAS 11112u              /* the thumbnail manager's working atlas pointer */
 #define APC_AT_REGISTRY 11136u           /* its registered image consumers: count, then pointers from +11144 */
+#define APC_AT_ELEMENT_GUI 248u          /* an image element's GUI: game.dll 0x1449400 reads [gui + 8] unchecked */
 
 /* ---- small helpers --------------------------------------------------------------------------------------------- */
 
@@ -359,6 +360,7 @@ int apc_present_restore(int return_working);
 int apc_present_capture(const ApcImageSnap* s, ApcCandidate* p);
 /* The handoff: 1 with *texture (>= 0) or -1 when the engine made no texture; 0 on error. */
 int apc_present_freeze(const ApcImageSnap* s, const ApcCandidate* p, int* texture);
+unsigned apc_present_detached_waits(void); /* handoffs and restores put off while a consumer had no GUI */
 int apc_present_apply(const ApcImageSnap* s, ApcApplied* r);
 int apc_present_check_textures(void);
 int apc_present_destroy(int texture);

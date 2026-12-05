@@ -136,6 +136,7 @@ static struct
     uint32_t skipped_weapons, skipped_configurations; /* the last counts logged */
     uint32_t steps_full, steps_reused;   /* the 50 ms steps that read a snapshot, and those that reused one */
     ApcDetail detail;                    /* Detailed mode: what its lines last said */
+    unsigned logged_detached_waits;      /* the last count logged */
 } s;
 
 static ApcAssetSnap g_last;
@@ -287,6 +288,12 @@ static void VisitOver(void)
     const ApcImageStats* st = apc_images_stats();
     vpm_log(s.self, "menu closed: leases %u taken, %u released, %u reused; images %u retained, %u shown from the cache, %u held",
         p->acquires, p->releases, p->hits, st->retained, st->hits, st->textures);
+    unsigned waits = apc_present_detached_waits();
+    if (waits != s.logged_detached_waits)
+    {
+        vpm_log(s.self, "images: %u handoff(s) put off so far while a registered tile had lost its GUI (a screen torn down)", waits);
+        s.logged_detached_waits = waits;
+    }
 }
 
 static void NoteStatus(const char* status)
