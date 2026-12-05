@@ -39,7 +39,8 @@ static DWORD WINAPI RgFillLater(void* parameter)
 }
 
 static volatile LONG g_rgTestQuitEnds;
-static void RgTestQuitEnd(void) { InterlockedIncrement(&g_rgTestQuitEnds); }
+static UINT g_rgTestQuitCode;
+static void RgTestQuitEnd(UINT code) { InterlockedIncrement(&g_rgTestQuitEnds); g_rgTestQuitCode = code; }
 
 /* Workers finishing jobs that other threads take at once: give-backs, never a free slot. */
 static DWORD WINAPI RgFinishing(void* parameter)
@@ -164,8 +165,9 @@ static void RenderGuardsFixture(void)
     CloseHandle(finishing);
     assert(g_rgPoolGaveUp == gaveUp + 1 && g_rgPoolStalled == stalled + 1);
 
-    /* the engine told to quit (#332): a stall ends the game with exit code 0, only for a quit with exit code 0. The
-     * fixture's EngineCore pointer stands where exe + RG_ENGINE_CORE reads it. */
+    /* the engine told to quit (#332): a stall ends the game with the engine's exit code; the session runner's stop
+     * ends it too, with the engine's code once its flag is set and 0 before. The fixture's EngineCore pointer stands
+     * where exe + RG_ENGINE_CORE reads it. */
     RgPinQuit(exe);
     assert(g_rgQuitExe == exe); /* the quit's pin, written with the image */
     image[RG_QUIT_SET + 3] ^= 1;
@@ -176,23 +178,29 @@ static void RenderGuardsFixture(void)
     static uintptr_t core;
     static uint8_t engine[0x470];
     core = (uintptr_t)engine;
-    void (*end)(void) = g_rgQuitEnd;
+    void (*end)(UINT) = g_rgQuitEnd;
     g_rgQuitExe = (uintptr_t)&core - RG_ENGINE_CORE;
     g_rgQuitEnd = RgTestQuitEnd;
-    const struct { uint8_t quit; int32_t code; int ends; } quits[] = {{0, 0, 0}, {1, 3, 0}, {1, 0, 1}};
+    const struct { uint8_t quit; int32_t code; LONG stopping; int ends; UINT exit; } quits[] = {
+        {0, 0, 0, 0, 0}, {1, 3, 0, 1, 3}, {1, 0, 0, 1, 0}, {0, 7, 1, 1, 0}, {1, 5, 1, 1, 5}};
     for (size_t i = 0; i < sizeof quits / sizeof quits[0]; i++)
     {
         engine[0x460] = quits[i].quit;
         memcpy(engine + 0x464, &quits[i].code, sizeof quits[i].code);
+        g_sessionStopping = quits[i].stopping;
         LONG ends = g_rgTestQuitEnds;
+        g_rgTestQuitCode = 0xFFFF;
         assert(take(pool, 0) == 2); /* the end returns here: the game's own failure after it */
         assert(g_rgTestQuitEnds == ends + quits[i].ends);
+        assert(!quits[i].ends || g_rgTestQuitCode == quits[i].exit);
     }
+    g_sessionStopping = 0;
+    LONG ended = g_rgTestQuitEnds;
     core = 0;
-    assert(take(pool, 0) == 2 && g_rgTestQuitEnds == 1); /* EngineCore gone: no end */
+    assert(take(pool, 0) == 2 && g_rgTestQuitEnds == ended); /* EngineCore gone: no end */
     g_rgQuitExe = exe;
     g_rgQuitEnd = end;
     g_rgPoolWaitMs = budget;
     g_rgPoolStallMs = stall;
-    puts("PASS render guards: pins, a freed slot on its null path at all eight sites and live ones unchanged, the job pool waited out with r10 kept, ended early when no job finishes, by the budget when jobs finish but none is free, the last error kept, a stall at a quit for exit code 0 ends the game");
+    puts("PASS render guards: pins, a freed slot on its null path at all eight sites and live ones unchanged, the job pool waited out with r10 kept, ended early when no job finishes, by the budget when jobs finish but none is free, the last error kept, a stall at a quit or the runner's stop ends the game with the game's code");
 }

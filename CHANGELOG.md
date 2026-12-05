@@ -165,6 +165,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Closing the game from HellForge no longer crashes at `helldivers2.exe+0x626296`.** When the session runner stopped
+  the game, or the game quit with an exit code other than 0, a full job pool still crashed it. HellForge now ends the
+  game there with the game's own exit code ([crash guards](docs/crash-guards.md)).
 - **No gears on HellForge-moved vehicles.** Helicopters, planes, hovers and boats no longer show the game's gear row,
   and Shift, Ctrl, W and S no longer change a gear: S once left a hover in reverse, so W reversed too.
 
