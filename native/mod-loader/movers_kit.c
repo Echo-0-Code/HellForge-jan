@@ -477,6 +477,15 @@ static void ZnRiders(const float w[16], uint32_t riders[3])
     }
 }
 
+#define ZN_RELEASE_QUIET 4.0f /* s: release to stage-8 removal is 0.6 s; the Pelican climbs ~6 m/s out of the discs */
+/* 0 while a flier is carried and ZN_RELEASE_QUIET after its release. */
+static int ZnArmed(MvUnit* m, float dt)
+{
+    if (MvFlier(g_mvDefs[m->def - 1].def.mode) && !m->engaged) { m->znQuiet = ZN_RELEASE_QUIET; return 0; }
+    if (m->znQuiet > 0) { m->znQuiet -= dt; return 0; }
+    return 1;
+}
+
 /* Open rotors' strikes, every ZN_STRIKE_EVERY: a new contact, and each ZN_STRIKE_AGAIN it lasts. */
 static void ZnStrikes(MvUnit* m, const float w[16], float dt)
 {
@@ -501,9 +510,8 @@ static void KitTick(MvUnit* m, float dt)
     float w[16];
     if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) return;
     /* A flier still hanging under the craft that brings it has that craft inside its rotors' reach: no strikes until
-     * it first stands over ground. */
-    const int carried = MvFlier(g_mvDefs[m->def - 1].def.mode) && !m->engaged;
-    if (g_kitZoneCount > 0 && !carried && !m->remote && ApiIsAuthority(&g_mvMod, m->entity) != 0) ZnStrikes(m, w, dt);
+     * it first stands over ground, and ZN_RELEASE_QUIET after, while a low release's Pelican is still overhead. */
+    if (g_kitZoneCount > 0 && ZnArmed(m, dt) && !m->remote && ApiIsAuthority(&g_mvMod, m->entity) != 0) ZnStrikes(m, w, dt);
     if (g_kitGunCount == 0) return;
     const int joiner = MvRole() == HF_SESSION_JOINER;
     if (m->remote && !joiner) return; /* a host's copy of a joiner's walker: its guns are asked for, never this machine's */
