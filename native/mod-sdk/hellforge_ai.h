@@ -14,6 +14,7 @@
 #define HF_ORDER_FOLLOW 1u /* keep near an entity (the comms wheel's Follow me) */
 #define HF_ORDER_HOLD 2u   /* stay at a point (Hold position): walk back to it when pushed off */
 #define HF_ORDER_GOTO 3u   /* walk to a point, then hold there */
+#define HF_ORDER_SUPPLY 4u /* SDK 73: Need supplies. Only in HfOrderEvent: no unit takes it, ai_order refuses it */
 
 /* HfAiState.status */
 #define HF_AI_IDLE 0u        /* no order */
@@ -25,11 +26,11 @@
 
 /* HF_ON_ORDER (SDK 31): a player gave an order on the comms wheel, on every machine of the lobby. HellForge raises it
  * once an order, however it arrives (this machine's wheel, the game's own message, HellForge's). */
-#define HF_ON_ORDER 19 /* HfOrderEvent: a player gave Follow me or Hold position on the comms wheel (every machine) */
+#define HF_ON_ORDER 19 /* HfOrderEvent: a player gave Follow me, Hold position or Need supplies (every machine) */
 typedef struct HfOrderEvent
 {
     HfEventInfo info;
-    uint32_t order;       /* HF_ORDER_FOLLOW or HF_ORDER_HOLD */
+    uint32_t order;       /* HF_ORDER_FOLLOW, HF_ORDER_HOLD or HF_ORDER_SUPPLY */
     uint32_t speaker;     /* the speaking player's Helldiver, 0 when it does not resolve here */
     uint64_t peer;        /* the speaking player's peer, 0 when unknown */
     float position[3];    /* the Helldiver's position (zero when speaker is 0) */
