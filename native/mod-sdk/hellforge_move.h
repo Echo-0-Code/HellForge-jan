@@ -93,7 +93,7 @@ typedef struct HfMoverGround
 {
     float step_up;        /* the highest step it climbs, metres (default 0.5) */
     float step_down;      /* the deepest drop it steps down, metres (default 1) */
-    float reach;          /* how far ahead of its root its body reaches, metres: walls closer block it (default 0.6) */
+    float reach;          /* how far ahead of its root its body reaches, metres: walls closer block it (default 0.6); a hover's hull reach ahead and to each side for its path plan */
     float max_slope;      /* the steepest incline it climbs, degrees (default: step_up risen over 1 m, 27 for 0.5 m) */
     uint32_t water;       /* HF_WATER_WADE (default), _DRY, _FLOAT or _SINK */
     float wade_depth;     /* the deepest water it wades, or its depth afloat, metres (default walk 0.8, drive 0.5,

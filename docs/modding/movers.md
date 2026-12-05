@@ -91,7 +91,7 @@ field is 0 by default, which takes the default below. The blocks every vehicle h
 | `ground.` field | Default | What it does |
 |---|---|---|
 | `step_up`, `step_down` | 0.5 m, 1 m | The highest step it climbs and the deepest drop it steps down |
-| `reach` | 0.6 m | How far its body reaches ahead of its root: a wall this close blocks it |
+| `reach` | 0.6 m | How far its body reaches ahead of its root: a wall this close blocks it. A hover also takes it as how far its hull reaches ahead and to each side, for its path plan |
 | `max_slope` | from `step_up` | [Slopes, tilt, boost and sounds](#slopes-tilt-boost-and-sounds) |
 | `water`, `wade_depth` | wade, 0.8 m (drive 0.5, tracks 1.2) | [Water](#water) |
 | `grip`, `drivetrain` | 0.7 (tracks 1), none | [Drivetrains](#drivetrains-and-your-own-drive-code) |
@@ -233,7 +233,7 @@ replicates and seats players as before. HellForge pushes its chassis on the mach
 
 | `hover.` field | Default | What it does |
 |---|---|---|
-| `height` | 1.5 m | Its root over the ground or water. On land it holds that over the higher of the ground under it and the ground 0.4 s ahead (at most 4 m), so it climbs a rise before its nose meets it |
+| `height` | 1.5 m | Its root over the ground or water. On land it plans its climb over the ground on its path for the next 2 s (at most 70 m, three lanes across its `reach`): it starts up early enough to clear a rise or rock with about half a g of push, and over a drop it sinks only as fast as it can stop again |
 | `height_min`, `height_max` | `height` | The heights the `lift` input moves it between, up to 25 m |
 | `climb_rate` | 2 m/s | How fast full `lift` raises or lowers it |
 | `climb_max`, `sink_max` | 2 m/s, 4 m/s | It never pushes up climbing faster than `climb_max`, and sinks to a surface far below (off a ledge) no faster than `sink_max` |
