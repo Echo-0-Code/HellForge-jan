@@ -966,6 +966,39 @@ static class DataBuilderTests
             reject(() => UnitWriter.Write(model with { Meshes = [model.Meshes[0] with { Parts = [model.Meshes[0].Parts[0] with { Vertices = [.. v.Select(x => x with { Weights = [(1, 0.5), (2, 0.4)] })] }] }] }));
         });
 
+        test("A glTF light (KHR_lights_punctual) rides its node's joint in the unit's light list, as the FRV's headlights", () =>
+        {
+            var json = """
+                {"asset":{"version":"2.0"},"extensionsUsed":["KHR_lights_punctual"],
+                 "extensions":{"KHR_lights_punctual":{"lights":[{"type":"spot","color":[0.5,0.5,1],"intensity":1000,"range":60,"spot":{"innerConeAngle":0.1,"outerConeAngle":0.35}}]}},
+                 "scenes":[{"nodes":[0]}],
+                 "nodes":[{"name":"lamp","children":[1]},{"name":"lamp_light","rotation":[0.7071068,0,0,0.7071068],"extensions":{"KHR_lights_punctual":{"light":0}}}]}
+                """u8.ToArray();
+            var nodes = Gltf.Read(json, _ => []);
+            check(nodes[1].Light is { Type: "spot", Intensity: 1000, Range: 60 } l && Math.Abs(l.Outer - 0.35) < 1e-9, "The node's light is not read.");
+            var body = Gltf.Read(Glb([new("body", -1, [0, 0, 0], [("Body", [-0.02, -0.2, 0], [0.02, 0.3, 0.1])])]), _ => [])[0];
+            var lights = ModelUnit.Build([body, nodes[0], nodes[1] with { Parent = 1 }], new Dictionary<string, ulong> { ["Body"] = 1 }, null).Lights!;
+            check(lights.Count == 1 && lights[0].Joint == 3 && lights[0].Name == EngineHash.Id32("lamp_light") && lights[0].Type == UnitWriter.LightSpot,
+                "The light is not on its node's joint.");
+            var lumens = 1000 * 2 * Math.PI * (1 - Math.Cos(0.35));
+            check(Math.Abs(lights[0].Color[2] - lumens) < 1e-6 && Math.Abs(lights[0].Color[0] - lumens / 2) < 1e-6 && lights[0].FalloffEnd == 60, "Candela are not turned into the cone's lumens.");
+            reject(() => Gltf.Read("""{"extensions":{"KHR_lights_punctual":{"lights":[{"type":"area"}]}},"nodes":[{"extensions":{"KHR_lights_punctual":{"light":0}}}]}"""u8.ToArray(), _ => []));
+            var unit = Gltf.Read(Glb([new("body", -1, [0, 0, 0], [("Body", [-0.02, -0.2, 0], [0.02, 0.3, 0.1])])]), _ => []);
+            var model = ModelUnit.Build(unit, new Dictionary<string, ulong> { ["Body"] = 1 }, null) with
+            {
+                Lights = [new(EngineHash.Id32("spot"), 1, [1, 2, 3], 1, 0, 50, 1, 0, 0.5, UnitWriter.LightSpot)],
+            };
+            var main = UnitWriter.Write(model).Main;
+            uint U(int at) => BinaryPrimitives.ReadUInt32LittleEndian(main.AsSpan(at));
+            float F(int at) => BinaryPrimitives.ReadSingleLittleEndian(main.AsSpan(at));
+            var list = (int)U(0x38);
+            check(U(list) == 1 && U(list + 16) == EngineHash.Id32("spot") && U(list + 20) == 1 && F(list + 24 + 8) == 3 && F(list + 48) == 50 && F(list + 56) == 0.5f
+                && U(list + 16 + 76) == 0x60 && U(list + 16 + 80) == 1 && F(list + 16 + 92) == 25, "The light record is not the FRV's layout.");
+            var none = UnitWriter.Write(model with { Lights = null }).Main;
+            check(BinaryPrimitives.ReadUInt32LittleEndian(none.AsSpan((int)BinaryPrimitives.ReadUInt32LittleEndian(none.AsSpan(0x38)))) == 0, "A unit without lights lists one.");
+            reject(() => UnitWriter.Write(model with { Lights = [model.Lights![0] with { Joint = 9 }] }));
+        });
+
         test("A data spec's model builds a unit of the mod's own, with the physics of the game unit it names", () =>
         {
             var game = Path.Combine(root, "model-game");

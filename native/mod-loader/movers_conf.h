@@ -47,6 +47,8 @@ typedef struct MvConf
     float takeoff_run, landing_run; /* plane: only for the defaults above */
     /* SDK 63: tracks (HfMoverTracks) */
     float tread, contact, side_mu, power, crr;
+    /* SDK 72: ride (HfMoverRide), a root-writing mover's height over its ground */
+    float ride_height, ride_climb, ride_sink;
 } MvConf;
 
 #endif

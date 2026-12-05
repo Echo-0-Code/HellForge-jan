@@ -33,6 +33,7 @@ against SDK 62's header. Submarines, rails (`add_rail`) and the `_FWD`/`_RWD`/`_
 - [Damage zones](#damage-zones)
 - [Boats](#boats)
 - [Legs (SDK 68)](#legs-sdk-68)
+- [Ride height (SDK 72)](#ride-height-sdk-72)
 - [Slopes, tilt, boost and sounds](#slopes-tilt-boost-and-sounds)
 - [Drive it from code](#drive-it-from-code)
 - [Let the custom AI drive it](#let-the-custom-ai-drive-it)
@@ -566,6 +567,22 @@ with an `HfLegsDef` for the same entity resource (its `entity` is the resource's
 
 Every machine poses its own copy from that copy's movement, so nothing is sent. Call `legs_pose` and `legs_disable`
 on every machine.
+
+## Ride height (SDK 72)
+
+`ride` holds a walker's, driver's or tracks' root over the ground it travels on, for a drone that flies low along a
+walker's path. Its root, and so its position, collision and line of sight, is up there. Steps, walls and routes stay
+the ground's, so give it a `ground.step_up` near its height to fly over rocks.
+
+| `ride.` field | Default | What it does |
+|---|---|---|
+| `height` | 0: on the ground | Metres over the ground, up to 25 |
+| `climb_rate` | 3 m/s | How fast it climbs to higher ground or a greater height |
+| `sink_rate` | `climb_rate` | How fast it sinks. It never goes under the ground |
+
+It starts on the ground at its start delay and climbs to `height`. `mover_height(entity, metres)` sets one spawned
+unit's height (negative: its def's), on the host. It sets a hover's height too. `mover_state` gives the height in
+`height`, and other machines follow it.
 
 ## Slopes, tilt, boost and sounds
 

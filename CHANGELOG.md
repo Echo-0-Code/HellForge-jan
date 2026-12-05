@@ -12,6 +12,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Models carry lights; walkers fly low (SDK 72).** A glTF node's `KHR_lights_punctual` light becomes a unit light on
+  its joint ([models](docs/modding/models.md#lights-sdk-72)). `HfMoverDef.ride` and `mover_height` hold a walker's root
+  over its ground, for drones ([movers](docs/modding/movers.md#ride-height-sdk-72)).
+
 - **Walkers' legs walk (SDK 68).** `add_legs` poses a mover's leg joints from its movement: a gait of any leg
   count, a two-bone knee, the body's bob, a brace pose and lost legs ([movers](docs/modding/movers.md#legs-sdk-68)).
 

@@ -261,6 +261,18 @@ typedef struct HfMoverWheels
     float governor_fade;  /* m/s under a governor's speed over which the throttle fades out (default 1) */
 } HfMoverWheels;
 
+/* SDK 72: a walker's, driver's or tracks' root held over the ground it travels on: a drone that flies low over its path
+ * (an ornithopter, a quadcopter) with a walker's moves (its steps, routes and walls stay the ground's). Its root, and so
+ * its position, collision and line of sight, is `height` up; it climbs to a new height at climb_rate and sinks at
+ * sink_rate, never under its path's ground, so it eases over rises instead of stepping. mover_height sets one unit's. */
+typedef struct HfMoverRide
+{
+    float height;         /* metres over the ground (0: on it, the default), at most 25 */
+    float climb_rate;     /* m/s it climbs to a higher ground or height (default 3) */
+    float sink_rate;      /* m/s it sinks (default climb_rate) */
+    float reserved;       /* 0 */
+} HfMoverRide;
+
 /* One entity's way of moving (add_mover). Zero-initialize it, set size, mode and entity, and the fields you need. */
 typedef struct HfMoverDef
 {
@@ -284,7 +296,7 @@ typedef struct HfMoverDef
         float type_reserved[32]; /* 0: room for later fields */
     };
     HfMoverCamera camera; /* SDK 64: in what was reserved room */
-    uint32_t reserved[4]; /* 0 */
+    HfMoverRide ride;     /* SDK 72, WALK / DRIVE / TRACKS: in what was reserved room (0: on the ground) */
 } HfMoverDef;
 
 /* SDK 68, add_legs (docs/modding/movers.md "Legs"): a mover's leg joints posed from its own movement. Each leg is a

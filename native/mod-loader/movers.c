@@ -109,6 +109,9 @@ typedef struct MvUnit
     double whTyreAge;
     float landAt[3], landAge, landWait; /* where its root was at the last landing sample, and since when (MvLanded) */
     uint32_t landOk, landTold;
+    /* SDK 72 ride (MvRide): its root's height over pos (the ground it travels on), and the height mover_height asked
+     * (negative: its def's) */
+    float rideOff, rideWant;
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -392,6 +395,7 @@ static int MvParent(MvUnit* m)
     float w[16];
     if (!MvFrame(m, w)) return 0;
     memcpy(m->pos, w + 12, 12);
+    m->pos[2] -= m->rideOff; /* SDK 72: a ride mover's root is rideOff over the ground it travels on */
     m->yaw = atan2f(-w[4], w[5]);
     m->written = 0;
     return 1;
@@ -440,9 +444,9 @@ static int MvKeepFrame(MvUnit* m, const MvDef* def)
 static void MvSetRoot(MvUnit* m)
 {
     const float tilt = m->pitch * 3.0f + m->roll; /* any change of either */
-    if (m->written && m->put[0] == m->pos[0] && m->put[1] == m->pos[1] && m->put[2] == m->pos[2] && m->put[3] == m->yaw + tilt) return;
-    memcpy(m->put, m->pos, 12); m->put[3] = m->yaw + tilt; m->written = 1;
-    const float d[3] = {m->pos[0] - m->par[3][0], m->pos[1] - m->par[3][1], m->pos[2] - m->par[3][2]};
+    if (m->written && m->put[0] == m->pos[0] && m->put[1] == m->pos[1] && m->put[2] == m->pos[2] + m->rideOff && m->put[3] == m->yaw + tilt) return;
+    memcpy(m->put, m->pos, 12); m->put[2] += m->rideOff; m->put[3] = m->yaw + tilt; m->written = 1;
+    const float d[3] = {m->put[0] - m->par[3][0], m->put[1] - m->par[3][1], m->put[2] - m->par[3][2]};
     float local[3];
     for (int i = 0; i < 3; i++) local[i] = d[0] * m->par[i][0] + d[1] * m->par[i][1] + d[2] * m->par[i][2];
     /* heading, then pitch about its right axis, then roll about its forward axis (x, y, z, w) */
@@ -838,6 +842,8 @@ static void MvInside(MvUnit* m, const MvDef* def)
     }
 }
 
+#include "movers_ride.c" /* SDK 72: ride heights (MvRide, ApiMoverHeight) */
+
 static void MvUnitTick(MvUnit* m, float dt)
 {
     const MvDef* def = &g_mvDefs[m->def - 1];
@@ -867,6 +873,7 @@ static void MvUnitTick(MvUnit* m, float dt)
     if (!m->written && !MvParent(m)) { m->status = HF_MOVER_WAITING; return; } /* still the game's: where it shows it now */
     MvDriver(m, def, dt);
     MvDrive(m, def, dt);
+    MvRide(m, def, dt);
     MvSounds(m, &def->def.sounds);
     MvSetRoot(m);
     MvTrace(m, def, dt);
@@ -932,6 +939,7 @@ static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
                 m->entity = e->entity; m->def = (uint32_t)d + 1;
                 m->boostLeft = g_mvDefs[d].def.boost_time; m->targetHeight = g_mvDefs[d].def.hover.height;
                 m->seatAge = 1e9; /* no seat has driven it: the lift keys wait for one */
+                m->rideWant = -1.0f; /* its def's ride height */
                 m->inputAge = 1e9; /* nor a mod: a zero age would read as a mod driving it for MV_INPUT_S */
                 m->remote = !e->authority && !MvPhysical(g_mvDefs[d].def.mode);
                 break;

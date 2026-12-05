@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 71
+#define HF_MOD_SDK_VERSION 72
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1862,6 +1862,11 @@ typedef struct HfApi
      * field holding a sound key, such as Vehicle engine_start_sound and engine_stop_sound, can name them. Main thread,
      * at init. 0 done, 1 refused (logged). SDK 69 also sets hf_engine_power and hf_engine_speed on a mover's engine. */
     int (*sound_keys)(HfMod* mod, const uint32_t* events, uint32_t count);
+    /* ---- SDK 72: ride heights and model lights (docs/modding/movers.md "Ride height", models.md "Lights") ---------- */
+    /* mover_height: one spawned unit's (entity: its HfSpawnEvent.entity) height over the ground, 0 .. 25 m: a ride
+     * mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's.
+     * Host (the machine that moves it). 0 done, 1 not a ride mover's or hover's unit here. */
+    int (*mover_height)(HfMod* mod, uint32_t entity, float metres);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

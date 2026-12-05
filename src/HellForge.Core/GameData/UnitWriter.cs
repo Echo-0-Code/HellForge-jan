@@ -24,7 +24,18 @@ public static class UnitWriter
     // LodSizes: where each LOD gives way to the next, as the share of the screen the unit covers (1 > a > b > ...).
     // CullMargin: metres every cull box grows by each way, for geometry a ragdoll or clip moves far from its rest pose.
     public sealed record Model(IReadOnlyList<Joint> Joints, IReadOnlyList<Mesh> Meshes, IReadOnlyDictionary<string, ulong> Materials,
-        IReadOnlyList<double> LodSizes, ulong Bones = 0, ulong StateMachine = 0, double CullMargin = 0);
+        IReadOnlyList<double> LodSizes, ulong Bones = 0, ulong StateMachine = 0, double CullMargin = 0, IReadOnlyList<Light>? Lights = null);
+    // A light the unit carries on one of its joints, shining along the joint's +Y (header +0x38's list, 112 bytes a light;
+    // fields as Filediver reads them, stingray/unit/unit.go). Name: its thin name hash (Unit.find_light). Color: linear RGB
+    // with its strength in it, the M-102 FRV's headlights ~2048 at the brightest; Intensity multiplies it (the FRV's 1).
+    // Falloff from FalloffStart to FalloffEnd metres; Inner and Outer: a spot's cone half-angles, radians. Type: 0 omni,
+    // 1 spot, 3 directional.
+    public sealed record Light(uint Name, int Joint, double[] Color, double Intensity, double FalloffStart, double FalloffEnd, double Exponent,
+        double Inner, double Outer, uint Type);
+    public const uint LightOmni = 0, LightSpot = 1, LightDirectional = 3;
+    // Every light of the M-102 FRV's unit has these flags (enabled: bit 1, Unit.set_enabled's, clear), shadow bias and tail
+    // words (helldivers2.exe 25480438: Light.set_enabled 0x50BE10 clears bit 1 to enable; is_enabled 0x204DD0).
+    const uint LightFlags = 0x60;
 
     // The LOD sizes most of the game's weapons use.
     public static readonly double[] WeaponLodSizes = [1.0, 0.486, 0.243, 0.097, 0.049];
@@ -51,7 +62,7 @@ public static class UnitWriter
         var main = new Writer();
         main.Bytes(new byte[0x80]);
         main.Section(0x3C, w => w.Bytes(new byte[16]));
-        main.Section(0x38, w => w.Bytes(new byte[16]));
+        main.Section(0x38, w => WriteLights(w, model.Lights ?? []));
         main.Section(0x30, w => WriteLods(w, model, meshes));
         main.Section(0x34, w => WriteJoints(w, model.Joints, world));
         main.Section(0x58, w => WriteSkeletonMaps(w, maps));
@@ -64,6 +75,27 @@ public static class UnitWriter
         main.Patch(0x28, 2);
         main.Patch(0x2C, 0xA4CD36);
         return (main.Done(), gpu.Bytes());
+    }
+
+    // The light list: a count, 12 bytes of zeros, then each light (the layout every FRV light has).
+    static void WriteLights(Writer w, IReadOnlyList<Light> lights)
+    {
+        w.U32((uint)lights.Count);
+        w.Bytes(new byte[12]);
+        foreach (var l in lights)
+        {
+            w.U32(l.Name);
+            w.U32((uint)l.Joint);
+            foreach (var c in l.Color) w.F32(c);
+            w.F32(l.Intensity);
+            w.F32(l.FalloffStart); w.F32(l.FalloffEnd); w.F32(l.Exponent);
+            w.F32(l.Inner); w.F32(l.Outer);
+            w.F32(0); w.F32(0.4);                          /* Unknown0, ShadowBias */
+            w.F32(0); w.F32(0); w.F32(0.1); w.F32(0.1); w.F32(0); /* Unknown1-5 */
+            w.U32(LightFlags);
+            w.U32(l.Type);
+            foreach (var v in new double[] { 0, 0, 25, 200, 0, 0, 0, 0 }) w.F32(v);
+        }
     }
 
     static void Check(Model model)
@@ -80,7 +112,23 @@ public static class UnitWriter
         if (model.LodSizes.Count < lods || model.LodSizes.Zip(model.LodSizes.Skip(1)).Any(p => p.Second >= p.First) || model.LodSizes.Any(s => s <= 0))
             throw new InvalidDataException($"the LOD sizes are {lods} positive numbers, each smaller than the one before.");
         foreach (var mesh in model.Meshes) CheckMesh(mesh, model);
+        CheckLights(model.Lights ?? [], joints.Count);
     }
+
+    static void CheckLights(IReadOnlyList<Light> lights, int joints)
+    {
+        if (lights.Count > 64) throw new InvalidDataException("a unit carries at most 64 lights.");
+        foreach (var l in lights)
+        {
+            if (l.Joint < 0 || l.Joint >= joints) throw new InvalidDataException("a light is on a joint the unit lacks.");
+            if (!GoodLight(l))
+                throw new InvalidDataException("a light needs a colour from 0 up, a falloff end past its start, and spot half-angles 0 <= inner < outer <= pi/2.");
+        }
+    }
+
+    static bool GoodLight(Light l) =>
+        l.Color.Length == 3 && l.Color.All(c => c >= 0 && double.IsFinite(c)) && l.FalloffEnd > l.FalloffStart && l.FalloffStart >= 0
+        && l.Type is LightOmni or LightSpot or LightDirectional && l.Outer > l.Inner && l.Inner >= 0 && l.Outer <= Math.PI / 2;
 
     static void CheckMesh(Mesh mesh, Model model)
     {
