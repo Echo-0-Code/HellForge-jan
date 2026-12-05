@@ -992,8 +992,8 @@ static class DataBuilderTests
             uint U(int at) => BinaryPrimitives.ReadUInt32LittleEndian(main.AsSpan(at));
             float F(int at) => BinaryPrimitives.ReadSingleLittleEndian(main.AsSpan(at));
             var list = (int)U(0x38);
-            check(U(list) == 1 && U(list + 16) == EngineHash.Id32("spot") && U(list + 20) == 1 && F(list + 24 + 8) == 3 && F(list + 48) == 50 && F(list + 56) == 0.5f
-                && U(list + 16 + 76) == 0x60 && U(list + 16 + 80) == 1 && F(list + 16 + 92) == 25, "The light record is not the FRV's layout.");
+            check(U(list) == 1 && U(list + 16) == EngineHash.Id32("spot") && U(list + 20) == 1 && F(list + 16 + 16) == 3 && F(list + 16 + 28) == 50 && F(list + 16 + 40) == 0.5f
+                && U(list + 16 + 72) == 0x60 && U(list + 16 + 76) == 1 && F(list + 16 + 88) == 25, "The light record is not the FRV's layout.");
             var none = UnitWriter.Write(model with { Lights = null }).Main;
             check(BinaryPrimitives.ReadUInt32LittleEndian(none.AsSpan((int)BinaryPrimitives.ReadUInt32LittleEndian(none.AsSpan(0x38)))) == 0, "A unit without lights lists one.");
             reject(() => UnitWriter.Write(model with { Lights = [model.Lights![0] with { Joint = 9 }] }));
