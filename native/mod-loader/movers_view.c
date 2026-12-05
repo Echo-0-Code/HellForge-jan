@@ -343,7 +343,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     if (fabsf(m->seatKeys) < 0.1f) m->steer = m->viewSteer;
     ViewNose(m, d, atan2f(to[2], h));
     if (d->mode != HF_MOVE_PLANE && d->mode != HF_MOVE_HELI) return;
-    if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) return; /* SDK 56: the view's pitch aims its chin gun */
+    if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) { ViewLogLine(m, def, e, to, h, dt); return; } /* SDK 56: the view's pitch aims its chin gun */
     if (d->mode == HF_MOVE_HELI && d->heli_pitch == HF_HELI_PITCH_NOSE) { ViewCyclic(m, d, atan2f(to[2], h), dt); ViewLogLine(m, def, e, to, h, dt); return; }
     m->viewLift = ViewEase(m->viewLift, m->seatLift == 0 ? ViewLift(m, d, pitch) : m->lift, VW_LIFT_RATE, dt);
     if (m->seatLift == 0) m->lift = m->viewLift;
