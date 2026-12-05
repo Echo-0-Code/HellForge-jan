@@ -365,6 +365,7 @@ static int HvRead(MvUnit* m, float w[16], float v[3], float om[3])
     if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) return 0;
     g_hvVelocity(m->body, v, om);
     memcpy(m->pos, w + 12, 12);
+    m->vz = v[2]; /* every body mode's mover_state vertical_speed, not a flier's only */
     m->yaw = atan2f(-w[4], w[5]);
     return 1;
 }
@@ -454,9 +455,10 @@ static void HvLog(MvUnit* m, const MvDef* def, float dt)
     if (m->logUntil <= 0 || m->driver != m->loggedDriver) { m->logUntil = (m->logUntil <= 0 ? def->def.start_delay : m->age) + 60; m->loggedDriver = m->driver; m->sinceLog = 2.0; }
     if ((m->sinceLog += dt) < 2.0 || (m->age > m->logUntil && m->lost <= 0 && m->waterDepth <= 0)) return;
     m->sinceLog = 0;
-    ApiLog(def->mod, "mover: unit %u %s %s, %.2f m over %s (target %.2f, water query %.2f), speed %.1f, throttle %.2f, steer %.2f, driver %u", m->entity, MvFlier(def->def.mode) ? "flight" : MvVessel(def->def.mode) ? "sail" : "hover",
+    /* where it is and how fast it climbs: a craft the game still carries (a Pelican's cargo) shows its path only here */
+    ApiLog(def->mod, "mover: unit %u %s %s, %.2f m over %s (target %.2f, water query %.2f), speed %.1f, throttle %.2f, steer %.2f, driver %u, at %.1f %.1f %.1f, vz %.1f", m->entity, MvFlier(def->def.mode) ? "flight" : MvVessel(def->def.mode) ? "sail" : "hover",
         m->engaged ? "on" : "off", (double)m->height, m->waterDepth > 0 ? "water" : "ground", (double)m->targetHeight, (double)MvWaterAt(m->pos[0], m->pos[1], m->pos[2]),
-        (double)m->speed, (double)m->throttle, (double)m->steer, m->driver);
+        (double)m->speed, (double)m->throttle, (double)m->steer, m->driver, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2], (double)m->vz);
 }
 
 /* Another machine moves it: the engine's copy here, whose flier thrust (SDK 56) is read from how it climbs. */
