@@ -20,6 +20,7 @@ includes.
 - [Posing joints](#posing-joints)
 - [The camera](#the-camera)
 - [How far enemies see an entity](#how-far-enemies-see-an-entity)
+- [Supply racks](#supply-racks)
 - [Limits](#limits)
 
 ## Before you call
@@ -275,6 +276,30 @@ if (HAS(hf, set_visibility)) hf->set_visibility(mod, frv, 0.33f);
 - A rider is an entity of its own: scale each seated Helldiver too, and pass 0 when one gets out.
 - When the mod is taken out, HellForge puts 1 back on every entity it scaled.
 - Firing still reveals: the game's floor while a unit fires is not scaled.
+
+## Supply racks
+
+`supply_rack` (SDK 72) sets what one box from your supply rack gives. The rack is an `add_entity` copy of a resupply
+entity, so Press E, the box count, the network and the HUD stay the game's.
+
+```c
+HfSupplyRack half = {sizeof half, .primary = 0.5f, .secondary = 0.5f, .support = 0.5f};
+HF_API(mod)->supply_rack(mod, myRack, &half); /* in hellforge_mod_init */
+```
+
+- Each share is part of a resupply pod box: 1 a full box, 0.5 half, up to 4.
+- `support` also fills an ammo backpack. Stims and grenades stay a full box.
+- The host decides, as the game does. A box from any other entity is unchanged.
+- At most 16 racks across all mods, added at init.
+
+A resupply pod's zone starts off and turns on once the pod lands, so a copy shows no Press E prompt. Two fixes (SDK 74):
+
+- Set `Interactable` `zone<N>_enabled` to 1 in the copy's block: the zone is on when it spawns.
+- Turn a zone on or off while the game runs, such as when the rack is empty. Call it on the game thread, on the host:
+
+```c
+hf_fn_InteractZoneSet(mod)(hf_global_InteractableManager(mod), entity, 2, 0); /* zone 2 off */
+```
 
 ## Limits
 

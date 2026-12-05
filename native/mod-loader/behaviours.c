@@ -64,6 +64,8 @@
 #define BHV_ENGINE_API 0x3326308u     /* the engine API: [+0x18] the scene graph, its +0x88 a node's world position */
 #define BHV_TARGETING 0x3326D30u      /* weapon targeting: map +0x150, records +0x178 stride 0xD0, network +0x180 stride 0x18 */
 #define BHV_MAGAZINES 0x3326648u      /* the magazines 0x76E080 refills: map +0x20 */
+#define BHV_TRANSPORTS 0x3326518u     /* TransportComponent: map +0x20, records +0x40 stride 0x40, +8 the cargo entity */
+#define BHV_BOIDS 0x3326460u          /* BoidsComponent: map +0x30, ignore lists +0x58 stride 0x184 (96 units, count +0x180) */
 
 typedef struct BehaviourCtx { uint8_t* entity; uint8_t* p; } BehaviourCtx;
 typedef void (*BhvCtxFn)(BehaviourCtx* ctx);
@@ -364,13 +366,13 @@ static void HoldTick(BehaviourCtx* ctx, const Behaviour* b)
     }
 }
 
-/* Once, as it lets go: where it is, the point it flew to (P+0x1BC) and its anchor, so a drop that lands off its beacon
+/* Once, as it lets go: where it is, the point it flew to (P+0x1BC before the update: the switch to 8 writes its way
+ * out there) and its anchor, so a drop that lands off its beacon
  * shows which of them is off. */
-static void TransportReleaseLog(BehaviourCtx* ctx, const Behaviour* b)
+static void TransportReleaseLog(BehaviourCtx* ctx, const Behaviour* b, const float point[3])
 {
     float self[3], anchor[3] = {0, 0, 0};
     ((BhvPositionFn)BhvFn(F_POSITION))(self, ctx);
-    const float* point = (const float*)(ctx->p + 0x1BC);
     const int anchored = Anchor(ctx, anchor);
     const float dx = self[0] - anchor[0], dy = self[1] - anchor[1];
     ApiLog(b->mod, "behaviour %u: transport %u lets its cargo go at %.1f %.1f %.1f; its point %.1f %.1f %.1f; anchor %s%.1f %.1f %.1f (%.1f m off it across)",
@@ -378,17 +380,77 @@ static void TransportReleaseLog(BehaviourCtx* ctx, const Behaviour* b)
         anchored ? "" : "unknown ", (double)anchor[0], (double)anchor[1], (double)anchor[2], (double)sqrtf(dx * dx + dy * dy));
 }
 
+/* A Pelican flies as a boid (BoidsComponent, boids_update 0x84B0F0). 0x849980 casts its rays (one down, from +0x4C4,
+ * and side rays) with one filter for all boids; boids_update pushes it up by (1 - distance / +0x514) of a step when the
+ * down ray hits closer than +0x514, and away from side hits. A hit counts unless its unit is on the boid's ignore list
+ * (0x849800; filled by 0x84F800 from SquadTransport 0x686730 and wielders 0xB53530, never by TransportComponent). So
+ * cargo with actors in that filter (the Eagle's player_blocker hold pieces) is hit under the Pelican, which climbs away
+ * from its own cargo at a steady rate and never reaches its point (Eagle run 51, vehicles/arca/DROP-TRACE.md). The cargo
+ * goes on the list here, as 0x84F800 would (that one writes out of bounds for an entity that is not a boid). With a
+ * non-empty list, hits without a valid unit are skipped too (0x849800), as for the game's own squad transports. */
+/* event_polls.c: the entity records move with the entity table, so a unit is read through HellForge's place for them. */
+static uint64_t EvpEntityResource(uintptr_t game, uint32_t entity, uint32_t* unit);
+
+/* What the transport carries, its unit and its boid record; NULL, or what could not be found. */
+static const char* CargoLookup(uint32_t self, uint32_t* cargo, uint32_t* unit, int64_t* boid)
+{
+    uintptr_t transports = *(uintptr_t*)(g_bhvGame + BHV_TRANSPORTS), boids = *(uintptr_t*)(g_bhvGame + BHV_BOIDS);
+    uintptr_t entities = *(uintptr_t*)(g_bhvGame + BHV_ENTITIES);
+    if (transports == 0 || boids == 0 || entities == 0) return "a manager";
+    const int64_t transport = BhvMapFind(transports, 0x20, self);
+    if (transport < 0) return "its transport record";
+    *cargo = *(uint32_t*)(*(uint8_t**)(transports + 0x40) + (size_t)transport * 0x40 + 8);
+    if (*cargo == 0 || *cargo == *(uint32_t*)(g_bhvGame + BHV_INVALID_ENTITY)) return "";
+    if (EvpEntityResource(g_bhvGame, *cargo, unit) == 0 || *unit == 0) return "its cargo's unit";
+    *boid = BhvMapFind(boids, 0x30, self);
+    return *boid < 0 ? "its boid record" : NULL;
+}
+
+static void CargoNotObstacle(BehaviourCtx* ctx, const Behaviour* b)
+{
+    static uint32_t s_reported; /* one failure line per transport */
+    const uint32_t self = EntityOf(ctx);
+    uint32_t cargo = 0, unit = 0;
+    int64_t boid = -1;
+    const char* missing = CargoLookup(self, &cargo, &unit, &boid);
+    if (missing != NULL)
+    {
+        if (missing[0] != 0 && s_reported != self)
+            ApiLog(b->mod, "behaviour %u: transport %u: no %s, so its cargo %u stays an obstacle for its flight", b->id, self, missing, cargo);
+        if (missing[0] != 0) s_reported = self;
+        return;
+    }
+    uint32_t* list = (uint32_t*)(*(uint8_t**)(*(uintptr_t*)(g_bhvGame + BHV_BOIDS) + 0x58) + (size_t)boid * 0x184);
+    const uint32_t count = list[0x60];
+    const char* skip = count >= 0x60 ? "its ignore list is full" : NULL;
+    for (uint32_t i = 0; i < count && i < 0x60; i++) if (list[i] == unit) skip = "its cargo is on its ignore list already";
+    if (skip != NULL)
+    {
+        if (s_reported != self) ApiLog(b->mod, "behaviour %u: transport %u: %s (cargo %u, unit %08x, %u entries)", b->id, self, skip, cargo, unit, count);
+        s_reported = self;
+        return;
+    }
+    list[count] = unit;
+    list[0x60] = count + 1;
+    s_reported = self;
+    ApiLog(b->mod, "behaviour %u: transport %u: its cargo %u (unit %08x) no longer counts as an obstacle for its flight (boid ignore list, %u entries)",
+        b->id, self, cargo, unit, count + 1);
+}
+
 static void TransportUpdate(BehaviourCtx* ctx, const Behaviour* b)
 {
     int32_t stage = *(int32_t*)ctx->p;
+    if (stage >= 1 && stage <= 7) CargoNotObstacle(ctx, b);
     if (stage == 3 && b->radius > 0.0f) { Approach(ctx, b); return; }
     uint64_t hover = *(uint64_t*)(ctx->p + 0x180);
     if (stage == 6 && b->holdMicroseconds != 0 && BhvNow() < hover + b->holdMicroseconds) { HoldTick(ctx, b); return; }
+    float point[3];
+    memcpy(point, ctx->p + 0x1BC, sizeof point);
     ((BhvCtxFn)BhvFn(F_667_UPDATE))(ctx); /* 667: approach, hover, release (at once after the hold), depart, removal */
     /* Leaving stage 7 lets the cargo go (0x9D0260 clears its slot); a Pelican inside a larger cargo would then climb out
      * through it, so it goes the way 667's stage 10 removes it, at once. A release right after the hold can pass 7
      * within one update (6 to 8), so both count. */
-    if ((stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8) TransportReleaseLog(ctx, b);
+    if ((stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8) TransportReleaseLog(ctx, b, point);
     if (b->depart == HF_DEPART_REMOVE && (stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8)
     {
         void* entities = *(void**)(g_bhvGame + BHV_ENTITIES);

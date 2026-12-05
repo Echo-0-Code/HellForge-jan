@@ -10174,6 +10174,13 @@
           "verified": false,
           "source": "game DL type library InteractZoneInfo +0x28; FileDiver generated_entities (M-102 zones 0-4 are 19, M-103 zone 2 is 9)"
         },
+        "zone0_enabled": {
+          "offset": 53,
+          "type": "u8",
+          "meaning": "interact zone 0: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet)",
+          "verified": false,
+          "source": "Ghidra: interactable spawn init 0x97FDC0 sets the instance mask bit N when zone +0x2D is non-zero"
+        },
         "zone1_radius": {
           "offset": 148,
           "type": "f32",
@@ -10215,6 +10222,13 @@
           "meaning": "interact zone 1: what using it does (19 enters a seat, 9 a supply rack, 0 none)",
           "verified": false,
           "source": "game DL type library InteractZoneInfo +0x28; FileDiver generated_entities (M-102 zones 0-4 are 19, M-103 zone 2 is 9)"
+        },
+        "zone1_enabled": {
+          "offset": 189,
+          "type": "u8",
+          "meaning": "interact zone 1: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet)",
+          "verified": false,
+          "source": "Ghidra: interactable spawn init 0x97FDC0 sets the instance mask bit N when zone +0x2D is non-zero"
         },
         "zone2_radius": {
           "offset": 284,
@@ -10258,6 +10272,13 @@
           "verified": false,
           "source": "game DL type library InteractZoneInfo +0x28; FileDiver generated_entities (M-102 zones 0-4 are 19, M-103 zone 2 is 9)"
         },
+        "zone2_enabled": {
+          "offset": 325,
+          "type": "u8",
+          "meaning": "interact zone 2: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet)",
+          "verified": false,
+          "source": "Ghidra: interactable spawn init 0x97FDC0 sets the instance mask bit N when zone +0x2D is non-zero"
+        },
         "zone3_radius": {
           "offset": 420,
           "type": "f32",
@@ -10299,6 +10320,13 @@
           "meaning": "interact zone 3: what using it does (19 enters a seat, 9 a supply rack, 0 none)",
           "verified": false,
           "source": "game DL type library InteractZoneInfo +0x28; FileDiver generated_entities (M-102 zones 0-4 are 19, M-103 zone 2 is 9)"
+        },
+        "zone3_enabled": {
+          "offset": 461,
+          "type": "u8",
+          "meaning": "interact zone 3: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet)",
+          "verified": false,
+          "source": "Ghidra: interactable spawn init 0x97FDC0 sets the instance mask bit N when zone +0x2D is non-zero"
         },
         "zone4_radius": {
           "offset": 556,
@@ -10342,6 +10370,13 @@
           "verified": false,
           "source": "game DL type library InteractZoneInfo +0x28; FileDiver generated_entities (M-102 zones 0-4 are 19, M-103 zone 2 is 9)"
         },
+        "zone4_enabled": {
+          "offset": 597,
+          "type": "u8",
+          "meaning": "interact zone 4: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet)",
+          "verified": false,
+          "source": "Ghidra: interactable spawn init 0x97FDC0 sets the instance mask bit N when zone +0x2D is non-zero"
+        },
         "zone5_radius": {
           "offset": 692,
           "type": "f32",
@@ -10383,6 +10418,13 @@
           "meaning": "interact zone 5: what using it does (19 enters a seat, 9 a supply rack, 0 none)",
           "verified": false,
           "source": "game DL type library InteractZoneInfo +0x28; FileDiver generated_entities (M-102 zones 0-4 are 19, M-103 zone 2 is 9)"
+        },
+        "zone5_enabled": {
+          "offset": 733,
+          "type": "u8",
+          "meaning": "interact zone 5: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet)",
+          "verified": false,
+          "source": "Ghidra: interactable spawn init 0x97FDC0 sets the instance mask bit N when zone +0x2D is non-zero"
         },
         "zone6_radius": {
           "offset": 828,
@@ -10426,6 +10468,13 @@
           "verified": false,
           "source": "game DL type library InteractZoneInfo +0x28; FileDiver generated_entities (M-102 zones 0-4 are 19, M-103 zone 2 is 9)"
         },
+        "zone6_enabled": {
+          "offset": 869,
+          "type": "u8",
+          "meaning": "interact zone 6: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet)",
+          "verified": false,
+          "source": "Ghidra: interactable spawn init 0x97FDC0 sets the instance mask bit N when zone +0x2D is non-zero"
+        },
         "zone7_radius": {
           "offset": 964,
           "type": "f32",
@@ -10467,6 +10516,13 @@
           "meaning": "interact zone 7: what using it does (19 enters a seat, 9 a supply rack, 0 none)",
           "verified": false,
           "source": "game DL type library InteractZoneInfo +0x28; FileDiver generated_entities (M-102 zones 0-4 are 19, M-103 zone 2 is 9)"
+        },
+        "zone7_enabled": {
+          "offset": 1005,
+          "type": "u8",
+          "meaning": "interact zone 7: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet)",
+          "verified": false,
+          "source": "Ghidra: interactable spawn init 0x97FDC0 sets the instance mask bit N when zone +0x2D is non-zero"
         }
       },
       "applies": "respawn",

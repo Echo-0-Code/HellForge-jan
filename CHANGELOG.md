@@ -12,6 +12,21 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Interact zones on and off (SDK 74).** `Interactable` `zone<N>_enabled` turns a zone on at spawn, and
+  `InteractZoneSet` with `hf_global_InteractableManager` turns it on or off live, for a rack copied from a resupply pod
+  ([world](docs/modding/world.md#supply-racks)).
+- **Need supplies reaches mods (SDK 73).** The comms wheel's Need supplies raises `hf_on_order` with
+  `HF_ORDER_SUPPLY` on every machine ([AI](docs/modding/ai.md#hear-the-wheels-orders)). The first pick of each other
+  wheel line is logged with its id.
+- **Transport Pelicans fly over their own cargo.** A behaviour based on the transport Pelican puts its cargo on its
+  flight's ignore list, so cargo with solid walls (`player_blocker` actors) no longer pushes it up and away from the
+  beacon. The log says so once per drop.
+- **Guard Dog drones in the content header.** `HF_ENTITY_AXAR23_GUARD_DOG_DRONE` and the Rover, Hot Dog and Dog Breath
+  drones name the flying entities, which carry the Health records; the plain names stay the backpacks.
+- **Models carry lights; walkers fly low (SDK 72).** A glTF node's `KHR_lights_punctual` light becomes a unit light on
+  its joint ([models](docs/modding/models.md#lights-sdk-72)). `HfMoverDef.ride` and `mover_height` hold a walker's root
+  over its ground, for drones ([movers](docs/modding/movers.md#ride-height-sdk-72)).
+
 - **Walkers' legs walk (SDK 68).** `add_legs` poses a mover's leg joints from its movement: a gait of any leg
   count, a two-bone knee, the body's bob, a brace pose and lost legs ([movers](docs/modding/movers.md#legs-sdk-68)).
 
@@ -165,6 +180,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **AI-driven movers no longer walk off ledges.** A unit that `ai_drive` or `mover_input` moves stops at a drop deeper
+  than `step_down` and goes round it; before, only drops of up to 3 m stopped it.
 - **Quitting no longer crashes in a module that is gone.** The game unloads `game.dll` while its web thread can still
   log through it. HellForge now clears that log sink as `game.dll` unloads ([crash guards](docs/crash-guards.md)).
 - **Closing the game from HellForge no longer crashes at `helldivers2.exe+0x626296`.** When the session runner stopped
@@ -304,6 +321,8 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **Supply racks (SDK 72).** `supply_rack` sets what one box from a mod's supply rack gives, such as half a box of
+  ammo ([world](docs/modding/world.md#supply-racks)).
 - **`HF_ON_ORDER` is event kind 19 (was 18).** Upstream's `HF_ON_ANIMATION` (#573) took 18. A mod built with an older
   header that listens for orders needs a rebuild; until then it would get animation events instead.
 - **`load_package` takes Orbital Laser's package.** A mod that calls in or copies the Orbital Laser can load its assets

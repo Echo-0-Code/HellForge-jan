@@ -8,7 +8,11 @@ namespace HellForge.Core.GameData;
 // read; sparse accessors, morph targets and non-triangle primitives are refused.
 public static class Gltf
 {
-    public sealed record Node(string Name, int Parent, double[] Translation, double[] Rotation, double[] Scale, Primitive[] Primitives, Skin? Skin);
+    public sealed record Node(string Name, int Parent, double[] Translation, double[] Rotation, double[] Scale, Primitive[] Primitives, Skin? Skin, Light? Light = null);
+    // A KHR_lights_punctual light on a node: type point, spot or directional; linear colour; intensity in candela (point,
+    // spot) or lux (directional), as glTF gives it; range in metres (0: none given); a spot's cone half-angles in radians.
+    // It shines along the node's -Z.
+    public sealed record Light(string Type, double[] Color, double Intensity, double Range, double Inner, double Outer);
     // A primitive's vertices (positions, normals, up to three UV sets; joints/weights when skinned), triangles and material.
     public sealed record Primitive(string Material, double[][] Positions, double[][] Normals, double[][][] Uvs, int[][]? Joints, double[][]? Weights, int[] Triangles);
     // A skin: its joints as node indices, and each joint's inverse bind matrix (16 values, column-major as glTF stores them).
@@ -85,8 +89,38 @@ public static class Gltf
             var (t, r, s) = Transform(n, name);
             var primitives = n.TryGetProperty("mesh", out var m) ? Mesh(Array(root, "meshes")[m.GetInt32()], name) : [];
             Skin? skin = n.TryGetProperty("skin", out var sk) ? ReadSkin(Array(root, "skins")[sk.GetInt32()], position) : null;
-            return new(name, parent, t, r, s, primitives, skin);
+            return new(name, parent, t, r, s, primitives, skin, ReadLight(n, name));
         }
+
+        // The node's KHR_lights_punctual light, if it has one (defaults as the extension gives them).
+        Light? ReadLight(JsonElement n, string node)
+        {
+            if (!n.TryGetProperty("extensions", out var ext) || ext.ValueKind != JsonValueKind.Object || !ext.TryGetProperty("KHR_lights_punctual", out var k)
+                || !k.TryGetProperty("light", out var index)) return null;
+            var lights = root.TryGetProperty("extensions", out var re) && re.ValueKind == JsonValueKind.Object && re.TryGetProperty("KHR_lights_punctual", out var rk)
+                ? Array(rk, "lights") : [];
+            var i = index.GetInt32();
+            if (i < 0 || i >= lights.Count) throw new InvalidDataException($"node {node}: its light {i} is not one of the model's {lights.Count}.");
+            return LightOf(lights[i], node);
+        }
+
+        static Light LightOf(JsonElement l, string node)
+        {
+            var type = l.TryGetProperty("type", out var ty) ? ty.GetString() ?? "" : "";
+            if (type is not ("point" or "spot" or "directional")) throw new InvalidDataException($"node {node}: light type '{type}' is not point, spot or directional.");
+            var color = Numbers(l, "color", [1, 1, 1]);
+            var intensity = l.TryGetProperty("intensity", out var it) ? it.GetDouble() : 1;
+            var range = l.TryGetProperty("range", out var rg) ? rg.GetDouble() : 0;
+            var spot = type == "spot" && l.TryGetProperty("spot", out var sp) ? sp : default;
+            var inner = spot.ValueKind == JsonValueKind.Object && spot.TryGetProperty("innerConeAngle", out var a) ? a.GetDouble() : 0;
+            var outer = spot.ValueKind == JsonValueKind.Object && spot.TryGetProperty("outerConeAngle", out var b) ? b.GetDouble() : Math.PI / 4;
+            var light = new Light(type, color, intensity, range, inner, outer);
+            return Sound(light) ? light : throw new InvalidDataException($"node {node}: a light needs a colour, intensity and range from 0 up and spot angles 0 <= inner < outer <= pi/2.");
+        }
+
+        static bool Sound(Light l) =>
+            l.Color.Length == 3 && l.Color.All(c => c >= 0 && double.IsFinite(c)) && l.Intensity >= 0 && double.IsFinite(l.Intensity)
+            && l.Range >= 0 && double.IsFinite(l.Range) && l.Inner >= 0 && l.Outer > l.Inner && l.Outer <= Math.PI / 2;
 
         static (double[] T, double[] R, double[] S) Transform(JsonElement n, string name)
         {

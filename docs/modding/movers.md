@@ -33,6 +33,7 @@ against SDK 62's header. Submarines, rails (`add_rail`) and the `_FWD`/`_RWD`/`_
 - [Damage zones](#damage-zones)
 - [Boats](#boats)
 - [Legs (SDK 68)](#legs-sdk-68)
+- [Ride height (SDK 72)](#ride-height-sdk-72)
 - [Slopes, tilt, boost and sounds](#slopes-tilt-boost-and-sounds)
 - [Drive it from code](#drive-it-from-code)
 - [Let the custom AI drive it](#let-the-custom-ai-drive-it)
@@ -571,6 +572,22 @@ with an `HfLegsDef` for the same entity resource (its `entity` is the resource's
 Every machine poses its own copy from that copy's movement, so nothing is sent. Call `legs_pose` and `legs_disable`
 on every machine.
 
+## Ride height (SDK 72)
+
+`ride` holds a walker's, driver's or tracks' root over the ground it travels on, for a drone that flies low along a
+walker's path. Its root, and so its position, collision and line of sight, is up there. Steps, walls and routes stay
+the ground's, so give it a `ground.step_up` near its height to fly over rocks.
+
+| `ride.` field | Default | What it does |
+|---|---|---|
+| `height` | 0: on the ground | Metres over the ground, up to 25 |
+| `climb_rate` | 3 m/s | How fast it climbs to higher ground or a greater height |
+| `sink_rate` | `climb_rate` | How fast it sinks. It never goes under the ground |
+
+It starts on the ground at its start delay and climbs to `height`. `mover_height(entity, metres)` sets one spawned
+unit's height (negative: its def's), on the host. It sets a hover's height too. `mover_state` gives the height in
+`height`, and other machines follow it.
+
 ## Slopes, tilt, boost and sounds
 
 - `ground.max_slope` is the steepest incline a walker or driver climbs. A step is a sudden rise and a slope a long one, so the
@@ -715,6 +732,7 @@ SDK 54: call `add_mover` again for the same entity, on the game thread, to repla
 2. It turns by the steer: at `turn.rate`, or no tighter than `turn.radius` when it has one.
 3. It casts rays for the ground ahead. Helldivers, enemies and other units nearby are passed; rocks and walls are solid.
 4. A step within `step_up` and `step_down`, and water its `water` setting allows, is taken. A walker tries 35, 70 and 105 degrees to either side first.
+   Code that drives it (`ai_drive`, `mover_input`) never takes it off an edge deeper than `step_down`. A driver in its seat can.
 5. When no step works, `status` is `HF_MOVER_BLOCKED` and the speed drops to 0.
 6. It writes the root's new position and heading, only when it moved or turned. Standing still, its parent (a hellpod) holds it.
 7. When the game moves it between its own moves, such as a Pelican drop or a push, it goes on from where the game shows it.

@@ -18,6 +18,7 @@
 #define AI_COMMS 0x3317C30u        /* the comms items, 0x20 bytes each, +0 the id */
 #define AI_COMMS_FOLLOW 0xD6208139u
 #define AI_COMMS_HOLD 0x0DAE042Eu
+#define AI_COMMS_SUPPLY 0x10C91C8Fu /* Need supplies; the game sends no event for it, only HellForge's wire */
 #define AI_EVENT_FOLLOW 0xE5764925u /* what the game sends for them */
 #define AI_EVENT_HOLD 0x71382183u
 #define AI_RPC_COMMS 0xD48CEDB2u    /* rpc_trigger_avatar_comms_notify */
@@ -474,6 +475,7 @@ static uint32_t AiOrderOf(uint32_t id)
 {
     if (id == AI_COMMS_FOLLOW || id == AI_EVENT_FOLLOW) return HF_ORDER_FOLLOW;
     if (id == AI_COMMS_HOLD || id == AI_EVENT_HOLD) return HF_ORDER_HOLD;
+    if (id == AI_COMMS_SUPPLY) return HF_ORDER_SUPPLY;
     return HF_ORDER_NONE;
 }
 
@@ -501,9 +503,10 @@ static void AiHeardOrder(uint32_t order, uint32_t speaker, uint64_t peer, int lo
     if (!order || !speaker || AiHeardBefore(speaker, order)) return;
     HfOrderEvent e = {{sizeof e, HF_ON_ORDER, 0}, order, speaker, peer, {0, 0, 0}, (uint32_t)local};
     int placed = AiWhere(speaker, e.position);
-    Note("ai: %s from Helldiver %u (%s)", order == HF_ORDER_FOLLOW ? "Follow me" : "Hold position", speaker, route);
+    const char* line = order == HF_ORDER_FOLLOW ? "Follow me" : order == HF_ORDER_HOLD ? "Hold position" : "Need supplies";
+    Note("ai: %s from Helldiver %u (%s)", line, speaker, route);
     if (AnyListener(HF_ON_ORDER)) Raise(&e.info);
-    if (!placed) return;
+    if (!placed || order == HF_ORDER_SUPPLY) return; /* a call for the mods' code: no unit walks to it by itself */
     AcquireSRWLockExclusive(&g_aiLock);
     for (int i = 0; i < AI_UNITS; i++)
     {
@@ -517,27 +520,14 @@ static void AiHeardOrder(uint32_t order, uint32_t speaker, uint64_t peer, int lo
     ReleaseSRWLockExclusive(&g_aiLock);
 }
 
-/* This machine's player, 0 when it has no Helldiver. */
-static uint32_t AiLocalAvatar(uint64_t* peer, uint32_t* network)
-{
-    EvpPlayer players[EVT_MAX_PLAYERS];
-    int n = EvpPlayers(g_aiGame, players);
-    for (int i = 0; i < n; i++)
-        if (players[i].local && players[i].avatar)
-        {
-            uint32_t unit = 0;
-            *peer = players[i].peer;
-            if (!WcEntity(players[i].avatar, &unit, network)) *network = WC_NO_NETWORK;
-            return players[i].avatar;
-        }
-    return 0;
-}
+#include "ai_comms.c" /* the other wheel items' ids */
 
 static uint64_t AiWheelDetour(void* state, uint32_t item, uint64_t r8, uint64_t r9)
 {
     uint32_t id = 0;
     if (item < 4096) SafeRead(g_aiGame + AI_COMMS + (uintptr_t)item * 0x20, &id, 4);
     uint32_t order = AiOrderOf(id);
+    if (!order && id) AiCommsNote(item, id);
     if (order)
     {
         uint64_t peer = 0;
@@ -578,7 +568,7 @@ static void AiReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
     AiWire wire;
     if (bytes != sizeof wire) return;
     memcpy(&wire, data, sizeof wire);
-    if (wire.version != AI_WIRE_VERSION || (wire.order != HF_ORDER_FOLLOW && wire.order != HF_ORDER_HOLD)) return;
+    if (wire.version != AI_WIRE_VERSION || (wire.order < HF_ORDER_FOLLOW || wire.order > HF_ORDER_SUPPLY || wire.order == HF_ORDER_GOTO)) return;
     AcquireSRWLockExclusive(&g_aiInboxLock);
     if (g_aiInboxCount < 32) { g_aiInboxFrom[g_aiInboxCount] = from; g_aiInbox[g_aiInboxCount++] = wire; }
     ReleaseSRWLockExclusive(&g_aiInboxLock);

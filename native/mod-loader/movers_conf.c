@@ -80,6 +80,8 @@ static void MvDefaults(MvConf* d)
     MvOr(&d->grip, d->mode == HF_MOVE_TRACKS ? 1.0f : 0.7f); /* steel or rubber tracks on dirt */
     MvOr(&d->turn_rate, k[2]);
     MvOr(&d->turn_radius, k[5]);
+    MvOr(&d->ride_climb, 3.0f);          /* SDK 72: a small drone's climb */
+    MvOr(&d->ride_sink, d->ride_climb);
     MvOr(&d->step_up, 0.5f);
     MvOr(&d->step_down, 1.0f);
     MvOr(&d->reach, 0.6f);
@@ -174,6 +176,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
         d->nose_follow = h->nose_follow * 0.0174533f;
     }
     else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
+    if (!MvPhysical(d->mode)) { d->ride_height = in->ride.height; d->ride_climb = in->ride.climb_rate; d->ride_sink = in->ride.sink_rate; }
     else if (d->mode == HF_MOVE_TRACKS)
     {
         const HfMoverTracks* t = &in->tracks;
@@ -275,5 +278,6 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
     if (!MvSpeedsIn(d)) return "drive.speed 0.1 .. 40 (a flier 120), plane.stall_speed 1 .. speed, plane.bank_max 5 .. 80";
     if ((why = MvPlaneRefusal(d)) != NULL) return why;
     if ((why = MvRangeRefusal(d)) != NULL) return why;
+    if (!AiIn(d->ride_height, 0, 25) || !AiIn(d->ride_climb, 0.1f, 50) || !AiIn(d->ride_sink, 0.1f, 50)) return "ride: height 0 .. 25, climb_rate and sink_rate 0.1 .. 50";
     return MvHoverRefusal(&d->hover, MvFlier(d->mode));
 }

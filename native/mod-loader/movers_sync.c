@@ -58,7 +58,7 @@ static void MvSyncSend(double dt)
         WcEntity(m->entity, &unit, &network);
         rec[head->count++] = (MvWire){g_mvDefs[m->def - 1].def.entity, m->entity, network, (uint8_t)m->status, (uint8_t)m->driver,
             (uint8_t)m->driven, (uint8_t)m->boosting, {m->pos[0], m->pos[1], m->pos[2]}, {m->start[0], m->start[1], m->start[2]}, m->yaw,
-            m->pitch, m->roll, m->speed, m->turning, m->grade, 0};
+            m->pitch, m->roll, m->speed, m->turning, m->grade, m->rideOff};
     }
     next = (next + k) % MV_UNITS;
     if (head->count) MvSyncFlush((const uint8_t*)buf, (uint32_t)(sizeof *head + head->count * sizeof(MvWire)));
@@ -162,6 +162,7 @@ static void MvSyncTick(MvUnit* m, float dt)
     for (int i = 0; i < 3; i++) m->pos[i] += d[i] * k;
     m->yaw = MvWrap(m->yaw + MvWrap(s->yaw + s->turning * (float)fmin(m->syncAge, MV_SYNC_AHEAD) - m->yaw) * k);
     m->pitch += (s->pitch - m->pitch) * k; m->roll += (s->roll - m->roll) * k;
+    if (isfinite(s->pad) && s->pad >= 0 && s->pad <= 30) m->rideOff += (s->pad - m->rideOff) * k; /* SDK 72: the host's ride height */
     m->speed = s->speed; m->turning = s->turning; m->grade = s->grade;
     m->driver = s->driver; m->driven = s->driven; m->boosting = s->boosting;
     MvEngine(m);
