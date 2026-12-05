@@ -975,6 +975,21 @@ static inline HfFn_SetElementAnchor hf_fn_SetElementAnchor(HfMod* mod) { return 
 typedef void (*HfFn_SetElementAlpha)(void* element, float alpha);
 static inline HfFn_SetElementAlpha hf_fn_SetElementAlpha(HfMod* mod) { return (HfFn_SetElementAlpha)hf_function_(mod, "SetElementAlpha"); }
 
+/* FadeElement (game.dll+0x1451100; call only). Fades a UI element's opacity from where it is now toward to (or from),
+ * cancelling a fade already running; returns the seconds it takes. With from equal to to it sets the opacity at once
+ * (SetElementAlpha).
+ *   element     the UI element
+ *   from        one end of the fade's opacity, 0 to 1
+ *   to          its other end
+ *   towards_to  1 fades toward to, 0 toward from
+ *   seconds     the fade's length; 0 or less sets the opacity at once
+ *   delay       seconds before it starts
+ *   curve       4 floats (zeros: linear)
+ * From game.dll: the vehicle HUD's show and hide (VehicleHudUpdate, 0x18232A0: 1, 0, 1, 0.1, 0, zeros hides it); traced
+ * in Ghidra (build 25480438). */
+typedef float (*HfFn_FadeElement)(void* element, float from, float to, uint8_t towards_to, float seconds, float delay, const float* curve);
+static inline HfFn_FadeElement hf_fn_FadeElement(HfMod* mod) { return (HfFn_FadeElement)hf_function_(mod, "FadeElement"); }
+
 /* SetElementLayer (game.dll+0x14491F0; call only). Sets the layer a UI element is drawn in. Returns 1 if the layer
  * changed, 0 if it already had it.
  *   element  the UI element
@@ -5119,6 +5134,21 @@ static inline HfFn_VehicleMotionUpdate hf_fn_VehicleMotionUpdate(HfMod* mod) { r
 static inline int hf_hook_VehicleMotionUpdate(HfMod* mod, HfFn_VehicleMotionUpdate detour, HfFn_VehicleMotionUpdate* original, int32_t priority)
 {
     return hf_hook_function_(mod, "VehicleMotionUpdate", (void*)detour, (void**)original, priority);
+}
+
+/* VehicleHudUpdate (game.dll+0x18232A0; hook or call). The driver's vehicle HUD (speed, RPM and the gear row R N D 1
+ * 2), every frame: shown while the local Helldiver sits in a driver's seat (the mount record's role 1) of a vehicle
+ * with a VehicleMotion component, else faded out with FadeElement. Its draw (0x1823640) reads the drive state's gear
+ * lever (+0x618) and gear (+0x61C).
+ *   hud  the driver's vehicle HUD element (+0x48A4, a byte: 1 hidden)
+ *   dt   the frame time, s
+ * From game.dll: traced in Ghidra (build 25480438): its only caller is the HUD's update (0x12EBC50); movss [rsp+0x10],
+ * xmm1 at entry. */
+typedef void (*HfFn_VehicleHudUpdate)(void* hud, float dt);
+static inline HfFn_VehicleHudUpdate hf_fn_VehicleHudUpdate(HfMod* mod) { return (HfFn_VehicleHudUpdate)hf_function_(mod, "VehicleHudUpdate"); }
+static inline int hf_hook_VehicleHudUpdate(HfMod* mod, HfFn_VehicleHudUpdate detour, HfFn_VehicleHudUpdate* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "VehicleHudUpdate", (void*)detour, (void**)original, priority);
 }
 
 /* WaterHeight (game.dll+0x13D46E0; call only). The water surface's height at a point: the map's water heightmap inside
