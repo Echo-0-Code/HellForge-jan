@@ -36,6 +36,7 @@ static float FlGap(MvUnit* m, const MvDef* def, const float p[3], float dt)
         m->engaged = 1;
         m->targetHeight = m->flWant = h->height_min;
         m->flDatum = surface;
+        m->flParked = 1;
         if (def->def.mode == HF_MOVE_HELI) m->flWant = -2.0f; /* collective down: it sits */
         ApiLog(def->mod, "mover: unit %u is on the ground (%.2f m): it flies when driven", m->entity, (double)gap);
     }
@@ -100,8 +101,12 @@ static float FlHeliHeave(MvUnit* m, const MvConf* d, const float p[3], float gap
     /* A heavy craft bounces on its gear springs carrying only a few % of its weight, so vz never settles: after
      * FL_SETTLE_S down and low it flattens anyway. Once begun, a gear bounce can't stop it. */
     m->flLow = down && low ? m->flLow + dt : 0;
-    const int flatten = down && low && (fabsf(vz) < 0.25f || m->flLow > FL_SETTLE_S || m->flPitch < 1.0f);
+    /* Parked (set down by a Pelican, or flattened on its gear) and nobody has driven it since: nobody raises the
+     * collective, so a bounce off its gear (a heavy drop) doesn't spool its blades and float it (Garuda run 70). */
+    if (m->driver != HF_DRIVER_NONE) m->flParked = 0;
+    const int flatten = m->flParked || (down && low && (fabsf(vz) < 0.25f || m->flLow > FL_SETTLE_S || m->flPitch < 1.0f));
     m->flPitch = MvClamp(m->flPitch + (flatten ? -dt : dt) / d->spool_time, 0, 1);
+    if (m->flPitch <= 0 && down && low && m->driver == HF_DRIVER_NONE) m->flParked = 1;
     const float thrust = m->flPitch * fminf(expf((m->flWant - alt) / scale), d->thrust_max); /* times its weight */
     m->flThrust = thrust * (1.0f - h->carried); /* SDK 56: mover_state's thrust, the share its rotor carries */
     float az = (1.0f - h->carried) * MV_G * thrust - 2 * h->damping * wn * vz;

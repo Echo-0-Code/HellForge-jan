@@ -55,7 +55,7 @@ typedef struct MvUnit
     uint32_t driven, boosting, wasMoving, wasBlocked, sounded;
     float engPower; uint64_t engAt; /* SDK 69: hf_engine_power as last set, and when (sound_keys.c) */
     /* hover (movers_hover.c) */
-    uint32_t body, engaged, told;
+    uint32_t body, engaged, told, flParked; /* flParked: a heli on its gear, not driven since: blades stay flat */
     float lost, lastSurface, seatThrottle, seatSteer, seatLift;
     float climbWant;      /* a hover on land: the vertical speed its path ahead asks for now, m/s (HvPlan; -1e9 none) */
     float climbPush;      /* and the up push, m/s2, it counts on to keep to that path (0: none needed) */
