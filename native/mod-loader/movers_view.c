@@ -74,6 +74,41 @@ static int ViewLocalDriver(const MvUnit* m)
     return dx * dx + dy * dy + dz * dz < VW_SEAT_R * VW_SEAT_R;
 }
 
+#define MV_ENGINE_EMPTY_S 3.0f /* the seat empty this long: the engine HellForge started stops */
+/* A mover's driver doesn't always reach the game's engine start (its seat's keys go to HellForge), and without it the
+ * engine sound, its start key on the engine source, doesn't play. While a driver sits in it, HellForge turns the game's
+ * own engine on, and off again once the seat has been empty MV_ENGINE_EMPTY_S if it was HellForge that started it. */
+static void MvEngineOn(MvUnit* m, float dt)
+{
+    const int seated = ViewLocalDriver(m) || m->driver == HF_DRIVER_SEAT;
+    m->engEmpty = seated ? 0 : m->engEmpty + dt;
+    const int on = SkEngine(m->entity, -1);
+    if (on < 0) return;
+    if (seated && !on)
+    {
+        const int now = SkEngine(m->entity, 1);
+        m->engOurs = now == 1;
+        if (!(m->engTold & 1)) ApiLog(&g_mvMod, "mover: unit %u has a driver and its engine was off: HellForge starts it (%s)", m->entity, now == 1 ? "running" : "refused");
+        m->engTold |= 1;
+    }
+    else if (seated && on && !m->engOurs && !(m->engTold & 2)) { m->engTold |= 2; ApiLog(&g_mvMod, "mover: unit %u has a driver; the game runs its engine", m->entity); }
+    else if (!seated && on && m->engOurs && m->engEmpty > MV_ENGINE_EMPTY_S) { SkEngine(m->entity, 0); m->engOurs = 0; }
+}
+
+/* SDK 69: hf_engine_power and hf_engine_speed on its engine sound. The machine that moves it knows the throttle; a copy
+ * has only its speed and a flier's thrust, so its power follows those (15 m/s reads as full). Spools over ~0.6 s. */
+static void MvEngine(MvUnit* m)
+{
+    const uint64_t now = GetTickCount64();
+    const float dt = m->engAt ? fminf((float)(now - m->engAt) / 1000.0f, 0.25f) : 0.0f;
+    m->engAt = now;
+    const float lift = m->flThrust > 0 ? MvClamp(m->flThrust / 1.5f, 0, 1) : 0;
+    const float own = m->remote ? fminf(fabsf(m->speed) / 15.0f, 1.0f) : fmaxf(fabsf(m->throttle), fabsf(m->lift));
+    m->engPower += (fmaxf(own, lift) - m->engPower) * (1.0f - expf(-dt / 0.6f));
+    MvEngineOn(m, dt);
+    SkEngineParameters(m->entity, MvClamp(m->engPower, 0, 1), fabsf(m->speed));
+}
+
 /* SDK 64: control's camera (HfMoverCamera). While this machine's Helldiver sits in the driver's seat of a mover with
  * camera.back or camera.up, the camera unit (terminal_camera.c: the main world's unit whose pose the frame renders
  * with) is moved back along its view and up, just before each frame renders (joint_poses.c's render step), after the

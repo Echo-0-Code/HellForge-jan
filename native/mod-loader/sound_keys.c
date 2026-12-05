@@ -6,11 +6,15 @@
 #define SK_MAP_LOOKUP 0x12556E0u   /* (key) -> Wwise event, 0 none */
 #define SK_ENGINE_SOURCE 0x6FEA30u /* (vehicle manager, entity) -> the engine source, the API's invalid one when none */
 #define SK_VEHICLES 0x3326668u     /* the vehicle manager */
+#define SK_ENGINE_SET 0x6FE480u    /* (vehicle manager, entity, on): the game's engine on or off: start or stop key, exhaust */
+#define SK_RUNTIME_SIZE 0xD28u     /* the manager's runtime records (+0x68), found through its map at +0x38 */
+#define SK_RUNTIME_ON 0xD18u       /* u8: the engine runs */
 #define SK_API_SET_PARAMETER 0x378u /* the Wwise plugin's API: (world, source, name, value), a game parameter on a source */
 #define SK_MAX 512u
 
 typedef uint32_t (*SkLookupFn)(int32_t key);
 typedef uint64_t (*SkEngineSourceFn)(uintptr_t vehicles, uint32_t entity);
+typedef void (*SkEngineSetFn)(uintptr_t vehicles, uint32_t entity, uint8_t on);
 typedef void (*SkSetParameterFn)(void* world, uint64_t source, const char* name, float value);
 
 static SkLookupFn g_skLookup;
@@ -108,4 +112,49 @@ static void SkEngineParameters(uint32_t entity, float power, float speed)
     if (source == invalid) return;
     ((SkSetParameterFn)setFn)((void*)world, source, "hf_engine_power", power);
     ((SkSetParameterFn)setFn)((void*)world, source, "hf_engine_speed", speed);
+}
+
+/* The vehicle's runtime record, found as 0x6FE480 finds it (open addressing: key, index); 0 when it has none. */
+static uintptr_t SkRuntime(uintptr_t vehicles, uint32_t entity)
+{
+    uint32_t cap = 0, empty = 0, mul = 0;
+    uintptr_t table = 0, base = 0;
+    if (SafeRead(vehicles + 0x40, &cap, 4) || SafeRead(vehicles + 0x44, &empty, 4) || SafeRead(vehicles + 0x48, &mul, 4) ||
+        SafeRead(vehicles + 0x38, &table, 8) || SafeRead(vehicles + 0x68, &base, 8) || cap == 0 || (cap & (cap - 1)) || table == 0 || base == 0)
+        return 0;
+    for (uint32_t i = 0; i < cap; i++)
+    {
+        uint32_t slot[2];
+        if (SafeRead(table + 8ull * ((mul * entity + i) & (cap - 1)), slot, 8) || slot[0] == empty) return 0;
+        if (slot[0] == entity) return base + (uintptr_t)SK_RUNTIME_SIZE * slot[1];
+    }
+    return 0;
+}
+
+/* The engine as reviewed (build 25480438): its saves, and its compare of the on byte. */
+static int SkEngineCodeOk(uintptr_t game)
+{
+    static const uint8_t kHead[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x20, 0x44, 0x88, 0x44, 0x24, 0x18};
+    static const uint8_t kOn[] = {0x45, 0x38, 0x85, 0x18, 0x0D, 0x00, 0x00};
+    uint8_t head[sizeof kHead], on[sizeof kOn];
+    return !HookedCode(game + SK_ENGINE_SET, head, sizeof head) && memcmp(head, kHead, sizeof kHead) == 0 &&
+        !SafeRead(game + 0x6FE548u, on, sizeof on) && memcmp(on, kOn, sizeof kOn) == 0;
+}
+
+/* The game's engine of a vehicle: want 0 or 1 turns it so (the game posts its start or stop key on its engine source),
+ * -1 only reads it. Its state after, or -1 when it isn't a vehicle or the code isn't the reviewed code. Game thread. */
+static int SkEngine(uint32_t entity, int want)
+{
+    static int s_ok = -1;
+    const uintptr_t game = ApiModuleBase("game.dll", NULL);
+    uintptr_t vehicles = 0, rec;
+    uint8_t on;
+    if (game == 0) return -1;
+    if (s_ok < 0 && !(s_ok = SkEngineCodeOk(game))) Note("sound keys: the engine code (0x6FE480) is not the reviewed code; HellForge doesn't start engines");
+    if (!s_ok || SafeRead(game + SK_VEHICLES, &vehicles, 8) || vehicles == 0 || (rec = SkRuntime(vehicles, entity)) == 0 ||
+        SafeRead(rec + SK_RUNTIME_ON, &on, 1))
+        return -1;
+    if (want < 0 || (want != 0) == (on != 0)) return on != 0;
+    ((SkEngineSetFn)(game + SK_ENGINE_SET))(vehicles, entity, (uint8_t)(want != 0));
+    return SafeRead(rec + SK_RUNTIME_ON, &on, 1) ? -1 : on != 0;
 }

@@ -379,15 +379,17 @@ static void HvVent(MvUnit* m, const MvDef* def, const float up[3], const float n
     m->vented = vent;
 }
 
-/* The cushion's push, m/s2 (az: up, the weight its data leaves plus the height spring). A skirt pushes square to its
- * hull, the share its data carries too, so on a slope it drifts downhill unless its brake, the skirt set down, holds it. */
+/* The cushion's push, m/s2 (az: up, the weight its data leaves plus the height spring). A skirt carries the weight
+ * square to its hull, so on a slope it drifts downhill unless its brake, the skirt set down, holds it. The spring's push
+ * past the weight is straight up: tilted with the hull, the extra push a climb asks for would push it back down the
+ * slope harder than its fans push it up (a 10 deg rise held it at full throttle). */
 static void HvCushion(const MvUnit* m, const MvConf* d, const float up[3], float az, float c[3])
 {
     c[0] = c[1] = 0; c[2] = m->vented ? 0.0f : az;
     if (d->vent_tilt <= 0 || m->vented) return;
-    const float g = d->hover.carried * MV_G;
-    for (int k = 0; k < 3; k++) c[k] = (az + g) * up[k];
-    c[2] -= g;
+    const float g = d->hover.carried * MV_G, weight = fminf(az + g, MV_G);
+    for (int k = 0; k < 3; k++) c[k] = weight * up[k];
+    c[2] += az + g - weight - g;
     const float h = sqrtf(c[0] * c[0] + c[1] * c[1]), keep = m->holding && h > 1e-4f ? fmaxf(h - d->brake, 0) / h : 1.0f;
     c[0] *= keep; c[1] *= keep;
 }
