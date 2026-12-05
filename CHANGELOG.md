@@ -15,6 +15,8 @@ On `dev`, since 0.5.0-beta.
 - **Need supplies reaches mods (SDK 73).** The comms wheel's Need supplies raises `hf_on_order` with
   `HF_ORDER_SUPPLY` on every machine ([AI](docs/modding/ai.md#hear-the-wheels-orders)). The first pick of each other
   wheel line is logged with its id.
+- **Guard Dog drones in the content header.** `HF_ENTITY_AXAR23_GUARD_DOG_DRONE` and the Rover, Hot Dog and Dog Breath
+  drones name the flying entities, which carry the Health records; the plain names stay the backpacks.
 - **Models carry lights; walkers fly low (SDK 72).** A glTF node's `KHR_lights_punctual` light becomes a unit light on
   its joint ([models](docs/modding/models.md#lights-sdk-72)). `HfMoverDef.ride` and `mover_height` hold a walker's root
   over its ground, for drones ([movers](docs/modding/movers.md#ride-height-sdk-72)).
