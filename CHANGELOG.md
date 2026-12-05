@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Spawn an entity (SDK 77).** `entity_spawn` spawns one entity of a loaded resource at a point, on the host
+  ([world](docs/modding/world.md#spawn-an-entity)).
 - **A hit's armour penetration (SDK 76).** `damage_penetration` in a damage callback
   ([runtime](docs/modding/runtime.md)).
 - **End an entity (SDK 75).** `entity_remove` ends a spawned entity now, on the host

@@ -21,6 +21,8 @@ includes.
 - [The camera](#the-camera)
 - [How far enemies see an entity](#how-far-enemies-see-an-entity)
 - [Supply racks](#supply-racks)
+- [End an entity](#end-an-entity)
+- [Spawn an entity](#spawn-an-entity)
 - [Limits](#limits)
 
 ## Before you call
@@ -313,6 +315,22 @@ if (HF_API(mod)->entity_remove(mod, oldDrone) != 0) { /* refused: the log says w
 - Call it on the game thread, on the host or in a solo game. A joiner is refused.
 - It ends the entity without its death: no death effect, no wreck.
 - With no Health record, a mod can keep its own hit pool from `hf_on_damage` and `damage_penetration`, then remove it.
+
+## Spawn an entity
+
+`entity_spawn` (SDK 77) spawns one entity of a resource at a point, such as supply boxes left behind by a destroyed
+carrier. It returns the new entity's id, or 0 when refused.
+
+```c
+const float at[3] = {x, y, z + 0.3f}, facing[2] = {0, 0};
+uint32_t box = HF_API(mod)->entity_spawn(mod, HF_ENTITY_SUPPLIES, at, facing);
+```
+
+- Call it on the game thread, on the host or in a solo game, in a mission.
+- The entity's unit must be loaded in this mission, as it is when a loaded stratagem or enemy uses it. Otherwise
+  the call is refused and the log says why.
+- A resource with a network type is seen by every player. The log says when one exists on this machine only.
+- At most 32 spawns a second across all mods.
 
 ## Limits
 

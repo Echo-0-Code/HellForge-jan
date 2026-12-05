@@ -381,6 +381,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `supply_rack`: `int (HfMod* mod, uint64_t entity_resource, const HfSupplyRack* per_box)`. supply_rack (docs/modding/world.md "Supply racks"): each box from a supply rack of this entity resource (an add_entity copy of a resupply entity) gives `per_box` instead of a full box. Main thread, at init; the host decides, as the game does. 0 done, 1 refused (logged).
 - `entity_remove`: `int (HfMod* mod, uint32_t entity)`. SDK 75 entity_remove (world.md): ends a spawned entity now (game thread, host; 0 asked, 1 refused). SDK 76 damage_penetration: in an hf_on_damage(_pre) callback, the hit's armour penetration, or HF_PENETRATION_UNKNOWN.
 - `damage_penetration`: `uint32_t (HfMod* mod)`
+- `entity_spawn`: `uint32_t (HfMod* mod, uint64_t entity_resource, const float position[3], const float facing[2])`. SDK 77 entity_spawn (world.md): one entity of a loaded resource at a point, facing (x, y) (0, 0: north). Game thread, host, in a mission. The new entity's id, or 0 refused (logged).
 
 ## Functions
 

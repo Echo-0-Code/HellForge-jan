@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 76
+#define HF_MOD_SDK_VERSION 77
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -917,17 +917,6 @@ typedef struct HfLimbState { int32_t health, max_health; uint32_t injured; } HfL
 #define HF_STATUS_GAS_CONFUSION 44u
 #define HF_STATUS_GAS_CONFUSION_2 45u
 #define HF_STATUS_FLAMER_SLOWED 67u
-/* A transport Pelican called in (spawn_pelican): it flies in from the approach point, hovers over the position and
- * leaves after hover_seconds once released (0: at once). Host; solo for the hover. */
-typedef struct HfPelicanCall
-{
-    uint32_t size;          /* sizeof(HfPelicanCall) */
-    float position[3];      /* where it hovers */
-    float hover_seconds;    /* 0 .. 120 */
-    float approach_distance, approach_height; /* where it starts: this far back and this high (0: 250 m, 80 m) */
-    float facing[2];        /* its heading (x, y); 0, 0: from the local Helldiver towards the position */
-} HfPelicanCall;
-
 /* A mod of the session (SDK 10, mods): what get_live names as a holder is its id. Set size before the call. */
 #define HF_MOD_CODE 1u   /* a code mod (a DLL) */
 #define HF_MOD_STATS 2u  /* a stats mod (stats files, no DLL) */
@@ -1876,6 +1865,9 @@ typedef struct HfApi
      * damage_penetration: in an hf_on_damage(_pre) callback, the hit's armour penetration, or HF_PENETRATION_UNKNOWN. */
     int (*entity_remove)(HfMod* mod, uint32_t entity);
     uint32_t (*damage_penetration)(HfMod* mod);
+    /* SDK 77 entity_spawn (world.md): one entity of a loaded resource at a point, facing (x, y) (0, 0: north). Game
+     * thread, host, in a mission. The new entity's id, or 0 refused (logged). */
+    uint32_t (*entity_spawn)(HfMod* mod, uint64_t entity_resource, const float position[3], const float facing[2]);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
