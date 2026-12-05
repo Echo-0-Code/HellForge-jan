@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47464204093"
-          TAG: "test-20b1fde"
-          TARGET: "20b1fde0e7784f6e83eef02692b7ad54fdaed655"
-          TITLE: "Test build 20b1fde, SDK 70 + stratagem picker crash fix (Megapack APC) (run 47464204093)"
+          RUN_ID: "47475612110"
+          TAG: "test-96831e8"
+          TARGET: "96831e80614926141e15097bbc1f440372d6eaac"
+          TITLE: "Test build 96831e8, HF test 96831e8: 20b1fde + job pool guard ends a stalled quit or runner stop (run 47475612110)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
