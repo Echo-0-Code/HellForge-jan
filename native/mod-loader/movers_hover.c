@@ -490,8 +490,14 @@ static void HvUnitTick(MvUnit* m, const MvDef* def, float dt)
     HvLog(m, def, dt);
 }
 
-/* The seated drivers' inputs, read where the game reads them (VehicleMotionManager +0x60 steer, throttle, brake; the
- * drive state's +0x618 lever: 0 reverse, 1 neutral). The game's steer is positive to the right. Under g_mvLock. */
+/* The seated drivers' inputs, read where the game reads them (VehicleMotionManager +0x60, 16 B each: steer, throttle,
+ * brake, then bytes +0xC shift up (Shift), +0xD shift down (Control), +0xE handbrake). The game's steer is positive to
+ * the right. Under g_mvLock.
+ * Gears (traced 5 Dec, game-code/VEHICLE-GEARS-TRACE.md): VehicleMotionUpdate moves the drive state's +0x618 lever
+ * (0 R, 1 N, 2 D, 3 first, 4 second) one step per shift byte, and with the automatic gearbox setting on puts it in R for
+ * a brake held at a stop and in D for a throttle held with no brake; in R it swaps throttle and brake. The driver's HUD
+ * shows the lever (VehicleHudUpdate). A vehicle HellForge moves has no gearbox: HvNoGears keeps its lever in N and its
+ * HUD hidden, and HellForge reads the held keys, so W is always forward and S always back. */
 #define HV_LIFT_HOLD_S 30.0 /* the lift keys count for a craft whose seat drove it this recently: its driver is here */
 
 /* Space up, Control down (Jan's keys), while the game's window has the keyboard. */
@@ -503,24 +509,42 @@ static float HvLiftKeys(void)
     return ((GetAsyncKeyState(VK_SPACE) & 0x8000) ? 1.0f : 0.0f) - ((GetAsyncKeyState(VK_CONTROL) & 0x8000) ? 1.0f : 0.0f);
 }
 
+/* A HellForge-moved vehicle: no gear changes, lever in N (no drive through the game's wheels, no engine braking), and
+ * on the machine that moves it (authority) the game's engine gets no throttle, brake or steer either, so it neither
+ * revs, shifts nor steers its wheels: HellForge has read them already. A client keeps its input, which the game sends
+ * on to the host. Under g_mvLock. */
+static void HvNoGears(uintptr_t input, uintptr_t leverAt, int moved)
+{
+    static const uint8_t kNone[4];
+    const uint32_t neutral = 1;
+    if (moved) memcpy((void*)input, kNone, 4), memcpy((void*)(input + 4), kNone, 4), memcpy((void*)(input + 8), kNone, 4);
+    memcpy((void*)(input + 0xC), kNone, 3);
+    memcpy((void*)leverAt, &neutral, 4);
+}
+
 /* One vehicle's record, input and lever. */
-static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt); /* movers_view.c (SDK 48) */
-static int ViewLocalDriver(const MvUnit* m);                                  /* movers_view.c */
-static void WhSeat(MvUnit* m, uintptr_t input, const float raw[3]);           /* movers_wheels.c (SDK 60) */
+static int ViewSeat(MvUnit* m, const float in[3], float dt); /* movers_view.c (SDK 48) */
+static int ViewLocalDriver(const MvUnit* m);                  /* movers_view.c */
+static void ViewGearHud(void);                                /* movers_view.c */
+static void WhSeat(MvUnit* m, uintptr_t input, const float raw[3]); /* movers_wheels.c (SDK 60) */
 static void HvSeat(uintptr_t record, uintptr_t input, uintptr_t leverAt, float dt)
 {
     uintptr_t r;
-    uint32_t entity, lever;
+    uint32_t entity;
     float in[3];
     if (!EvpPtr(record, &r) || SafeRead(r + 8, &entity, 4)) return;
     MvUnit* m = MvUnitOf(entity);
-    if (m == NULL || m->remote || SafeRead(input, in, 12) || SafeRead(leverAt, &lever, 4) ||
-        !AiIn(in[0], -1.01f, 1.01f) || !AiIn(in[1], -0.01f, 1.01f) || !AiIn(in[2], -0.01f, 1.01f))
-        return;
-    if (g_mvDefs[m->def - 1].def.mode == HF_MOVE_GAME) return; /* SDK 64: the game drives it */
-    if (g_mvDefs[m->def - 1].def.mode == HF_MOVE_WHEELS) { WhSeat(m, input, in); return; } /* SDK 60: the game reads them right after */
-    if (ViewSeat(m, in, lever, dt)) return; /* mouse_steer: its throttle lever and A/D, while this machine's Helldiver drives */
-    const float throttle = lever == 0 ? -fmaxf(in[1], in[2]) : lever == 1 ? 0.0f : in[1] - in[2];
+    if (m == NULL || SafeRead(input, in, 12)) return;
+    const uint32_t mode = g_mvDefs[m->def - 1].def.mode;
+    if (mode == HF_MOVE_GAME) return; /* SDK 64: the game drives it */
+    if (mode != HF_MOVE_WHEELS && ViewLocalDriver(m)) ViewGearHud(); /* its driver here sees no gear row */
+    if (m->remote) { if (mode != HF_MOVE_WHEELS) HvNoGears(input, leverAt, 0); return; }
+    if (!AiIn(in[0], -1.01f, 1.01f) || !AiIn(in[1], -0.01f, 1.01f) || !AiIn(in[2], -0.01f, 1.01f)) return;
+    if (mode == HF_MOVE_WHEELS) { WhSeat(m, input, in); return; } /* SDK 60: the game reads them right after */
+    HvNoGears(input, leverAt, 1);
+    if (ViewSeat(m, in, dt)) return; /* mouse_steer: its throttle lever and A/D, while this machine's Helldiver drives */
+    /* held keys, not the game's lever: W forward, S back (a lever left in R once made W reverse too) */
+    const float throttle = in[1] - in[2];
     m->seatThrottle = MvClamp(throttle, -1, 1);
     m->seatSteer = MvClamp(-in[0], -1, 1);
     /* On foot, Space is a jump: the lift keys count only for a craft just driven here whose seat this Helldiver still

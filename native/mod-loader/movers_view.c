@@ -137,20 +137,57 @@ static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
     g_vwCamSeen = GetTickCount64();
 }
 
-/* SDK 67, mouse_steer KEYS: W/S as a car's, held (the game's lever reverses); A/D strafe, so the mouse always steers. */
-static void ViewSeatKeys(MvUnit* m, const float in[3], uint32_t lever)
+/* No gear row for a HellForge-moved vehicle (traced 5 Dec, game-code/VEHICLE-GEARS-TRACE.md). The game's driver HUD
+ * (VehicleHudUpdate, game.dll 0x18232A0) shows speed, RPM and the gear row R N D 1 2 for any driver's seat of a vehicle
+ * with a VehicleMotion component; its byte +0x48A4 is 1 while hidden. HvSeat calls ViewGearHud every update in which
+ * this machine's Helldiver sits in a mover's driver seat (WHEELS and GAME movers keep their gears); for VW_GEAR_HOLD_MS
+ * after, the HUD takes the game's own hide path (FadeElement 1 -> 0 over 0.1 s) instead of showing. */
+#define VW_GEAR_HOLD_MS 300
+typedef void (*VwHudFn)(void* hud, float dt);
+typedef float (*VwFadeFn)(void* element, float from, float to, uint8_t towards_to, float seconds, float delay, const float* curve);
+static volatile LONG g_vwHudHooked; /* 0 not yet, 1 hooked, -1 refused */
+static VwHudFn g_vwHudNext;
+static VwFadeFn g_vwFade;
+static volatile ULONGLONG g_vwGearSeen;
+
+static void ViewHudDetour(void* hud, float dt)
 {
-    /* held keys, not the game's lever: its lever sat in neutral at a stop (its own speed is not the mover's), so S never reversed */
-    (void)lever;
+    if (hud != NULL && g_vwFade != NULL && GetTickCount64() - g_vwGearSeen < VW_GEAR_HOLD_MS)
+    {
+        uint8_t* hidden = (uint8_t*)hud + 0x48A4;
+        if (*hidden != 1)
+        {
+            static const float kLinear[4];
+            *hidden = 1;
+            g_vwFade(hud, 1.0f, 0.0f, 1, 0.1f, 0.0f, kLinear);
+        }
+        return;
+    }
+    g_vwHudNext(hud, dt);
+}
+
+static void ViewGearHud(void)
+{
+    g_vwGearSeen = GetTickCount64();
+    if (g_vwHudHooked != 0) return;
+    g_vwFade = (VwFadeFn)ApiFunction(&g_mvMod, "FadeElement");
+    const LONG ok = g_vwFade != NULL && !ApiHookFunction(&g_mvMod, "VehicleHudUpdate", (void*)ViewHudDetour, (void**)&g_vwHudNext, 0) ? 1 : -1;
+    InterlockedExchange(&g_vwHudHooked, ok);
+    Note(ok > 0 ? "movers: a mover's driver sees no gear row (VehicleHudUpdate hooked)" : "movers: the gear row still shows in movers (VehicleHudUpdate or FadeElement missing)");
+}
+
+/* SDK 67, mouse_steer KEYS: W/S as a car's, held; A/D strafe, so the mouse always steers. */
+static void ViewSeatKeys(MvUnit* m, const float in[3])
+{
     m->seatThrottle = MvClamp(in[1] - in[2], -1, 1);
     m->seatKeys = m->seatSteer = 0;
     m->seatStrafe = MvClamp(-in[0], -1, 1);
 }
 
 /* mouse_steer 1: W/S move a lever that stays where it is left; S with it closed brakes or reverses. A/D steer. */
-static void ViewLever(MvUnit* m, const float in[3], uint32_t lever, float dt)
+static void ViewLever(MvUnit* m, const float in[3], float dt)
 {
-    const float keys = lever == 0 ? -fmaxf(in[1], in[2]) : in[1] - in[2];
+    const float keys = in[1] - in[2]; /* held keys: the game's gear lever stays in N (HvNoGears) */
     if (keys > 0.02f) m->seatLever = fminf(1.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
     else if (keys < -0.02f && m->seatLever > 0) m->seatLever = fmaxf(0.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
     m->seatThrottle = MvClamp(keys < -0.02f && m->seatLever <= 0 ? keys : m->seatLever, -1, 1);
@@ -160,10 +197,10 @@ static void ViewLever(MvUnit* m, const float in[3], uint32_t lever, float dt)
 }
 
 /* HvSeat's input, for a mouse_steer mover this machine's Helldiver drives: W/S move the throttle lever (S with the
- * lever closed brakes, and reverses on the ground as the game's lever does), A/D are kept apart for ViewSteer (KEYS:
+ * lever closed brakes, and reverses on the ground), A/D are kept apart for ViewSteer (KEYS:
  * W/S held, A/D strafe). Returns 0
  * when the seat drives as before. Under g_mvLock. */
-static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
+static int ViewSeat(MvUnit* m, const float in[3], float dt)
 {
     const MvDef* def = m->def ? &g_mvDefs[m->def - 1] : NULL;
     m->seatLocal = def != NULL && def->def.mouse_steer && ViewLocalDriver(m);
@@ -174,8 +211,8 @@ static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
     /* this machine's pilot sits in it: it is flown, lever closed and hands off included, so a hovering helicopter
      * neither lands by itself after control.auto_land_s nor stops following the view */
     m->seatAge = 0;
-    if (def->def.mouse_steer == HF_MOUSE_STEER_KEYS) { ViewSeatKeys(m, in, lever); return 1; }
-    ViewLever(m, in, lever, dt);
+    if (def->def.mouse_steer == HF_MOUSE_STEER_KEYS) { ViewSeatKeys(m, in); return 1; }
+    ViewLever(m, in, dt);
     /* SDK 64: a helicopter whose nose follows the view: W/S move its height too (its speed is the nose's) */
     if (m->seatLift == 0 && def->def.mode == HF_MOVE_HELI && def->def.heli_pitch == HF_HELI_PITCH_NOSE) m->seatLift = MvClamp(in[1] - in[2], -1, 1);
     return 1;

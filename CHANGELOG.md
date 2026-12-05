@@ -165,6 +165,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **No gears on HellForge-moved vehicles.** Helicopters, planes, hovers and boats no longer show the game's gear row,
+  and Shift, Ctrl, W and S no longer change a gear: S once left a hover in reverse, so W reversed too.
+
 - **Walkers' legs move (SDK 68).** `add_legs` matched its entity against each spawned unit's id instead of the
   resource given to `add_mover`, so no unit's legs were ever posed; it now looks the legs up through the unit's mover.
 
