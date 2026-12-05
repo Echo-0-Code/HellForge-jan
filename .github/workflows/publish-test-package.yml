@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47496340952"
-          TAG: "test-cad2de1"
-          TARGET: "cad2de10c4a1e2e11232151819e1fefbe60e236d"
-          TITLE: "Test build cad2de1, HF test cad2de1: SDK 72 + release log point + comms id log (run 47496340952)"
+          RUN_ID: "47502626714"
+          TAG: "test-9325653"
+          TARGET: "93256534419869f9f4280df36860aac2bad90895"
+          TITLE: "Test build 9325653, HF test 9325653: SDK 73 need supplies order (run 47502626714)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
