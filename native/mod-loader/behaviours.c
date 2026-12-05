@@ -389,28 +389,45 @@ static void TransportReleaseLog(BehaviourCtx* ctx, const Behaviour* b, const flo
  * from its own cargo at a steady rate and never reaches its point (Eagle run 51, vehicles/arca/DROP-TRACE.md). The cargo
  * goes on the list here, as 0x84F800 would (that one writes out of bounds for an entity that is not a boid). With a
  * non-empty list, hits without a valid unit are skipped too (0x849800), as for the game's own squad transports. */
-static void CargoNotObstacle(BehaviourCtx* ctx, const Behaviour* b)
+/* What the transport carries, its unit and its boid record; NULL, or what could not be found. */
+static const char* CargoLookup(uint32_t self, uint32_t* cargo, uint32_t* unit, int64_t* boid)
 {
     uintptr_t transports = *(uintptr_t*)(g_bhvGame + BHV_TRANSPORTS), boids = *(uintptr_t*)(g_bhvGame + BHV_BOIDS);
     uintptr_t entities = *(uintptr_t*)(g_bhvGame + BHV_ENTITIES);
-    if (transports == 0 || boids == 0 || entities == 0) return;
-    const uint32_t self = EntityOf(ctx), invalid = *(uint32_t*)(g_bhvGame + BHV_INVALID_ENTITY);
+    if (transports == 0 || boids == 0 || entities == 0) return "a manager";
     const int64_t transport = BhvMapFind(transports, 0x20, self);
-    if (transport < 0) return;
-    const uint32_t cargo = *(uint32_t*)(*(uint8_t**)(transports + 0x40) + (size_t)transport * 0x40 + 8);
-    if (cargo == 0 || cargo == invalid) return;
-    const int64_t boid = BhvMapFind(boids, 0x30, self), slot = BhvMapFind(entities, BHV_UNITS, cargo);
-    if (boid < 0 || slot < 0) return;
-    const uint32_t unit = *(uint32_t*)(entities + 0xF32F24u + (size_t)slot * 0x18);
-    if (unit == 0) return;
-    uint32_t* list = (uint32_t*)(*(uint8_t**)(boids + 0x58) + (size_t)boid * 0x184);
+    if (transport < 0) return "its transport record";
+    *cargo = *(uint32_t*)(*(uint8_t**)(transports + 0x40) + (size_t)transport * 0x40 + 8);
+    if (*cargo == 0 || *cargo == *(uint32_t*)(g_bhvGame + BHV_INVALID_ENTITY)) return "";
+    const int64_t slot = BhvMapFind(entities, BHV_UNITS, *cargo);
+    if (slot >= 0) *unit = *(uint32_t*)(entities + 0xF32F24u + (size_t)slot * 0x18);
+    if (*unit == 0) return "its cargo's unit";
+    *boid = BhvMapFind(boids, 0x30, self);
+    return *boid < 0 ? "its boid record" : NULL;
+}
+
+static void CargoNotObstacle(BehaviourCtx* ctx, const Behaviour* b)
+{
+    static uint32_t s_reported; /* one failure line per transport */
+    const uint32_t self = EntityOf(ctx);
+    uint32_t cargo = 0, unit = 0;
+    int64_t boid = -1;
+    const char* missing = CargoLookup(self, &cargo, &unit, &boid);
+    if (missing != NULL)
+    {
+        if (missing[0] != 0 && s_reported != self)
+            ApiLog(b->mod, "behaviour %u: transport %u: no %s, so its cargo %u stays an obstacle for its flight", b->id, self, missing, cargo);
+        if (missing[0] != 0) s_reported = self;
+        return;
+    }
+    uint32_t* list = (uint32_t*)(*(uint8_t**)(*(uintptr_t*)(g_bhvGame + BHV_BOIDS) + 0x58) + (size_t)boid * 0x184);
     const uint32_t count = list[0x60];
     for (uint32_t i = 0; i < count && i < 0x60; i++) if (list[i] == unit) return;
     if (count >= 0x60) return;
     list[count] = unit;
     list[0x60] = count + 1;
-    ApiLog(b->mod, "behaviour %u: transport %u: its cargo %u no longer counts as an obstacle for its flight (boid ignore list, %u entries)",
-        b->id, self, cargo, count + 1);
+    ApiLog(b->mod, "behaviour %u: transport %u: its cargo %u (unit %08x) no longer counts as an obstacle for its flight (boid ignore list, %u entries)",
+        b->id, self, cargo, unit, count + 1);
 }
 
 static void TransportUpdate(BehaviourCtx* ctx, const Behaviour* b)
