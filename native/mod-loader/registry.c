@@ -879,6 +879,17 @@ static uintptr_t OwnLoadoutRecordOf(uint8_t* table, uint32_t slots, uint64_t res
     return (uintptr_t)(table + (size_t)slots * 16 + (size_t)record * REG_LOADOUT_STRIDE);
 }
 
+/* component_record("#219"): a component the entity profile has no name for. Only a mod weapon's own record (own_all)
+ * is reachable so: without the profile's header there is no vanilla table to check. */
+static uintptr_t IndexedRecord(const char* name, uint64_t resource, uint32_t* stride)
+{
+    char* end;
+    unsigned long index = strtoul(name + 1, &end, 10);
+    Component byIndex = {0};
+    byIndex.index = (uint32_t)index;
+    return end != name + 1 && *end == 0 && index < REG_COMPONENT_SLOTS ? RegisteredRecord(&byIndex, resource, stride) : 0;
+}
+
 /* component_record for a registered weapon: its own record of the component, or 0 when it shares the base's. */
 static uintptr_t RegisteredRecord(const Component* c, uint64_t resource, uint32_t* stride)
 {

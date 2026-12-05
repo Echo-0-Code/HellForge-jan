@@ -409,7 +409,7 @@ static uintptr_t FindEntityRegion(void)
     return found;
 }
 
-static uintptr_t RegisteredRecord(const Component* c, uint64_t resource, uint32_t* stride); /* registry.c */
+static uintptr_t RegisteredRecord(const Component* c, uint64_t resource, uint32_t* stride), IndexedRecord(const char* name, uint64_t resource, uint32_t* stride); /* registry.c */
 static uintptr_t CurrentTableRecord(const Component* c, uint64_t resource, uint32_t* stride, int shared, int* used); /* registry.c */
 static int CopiesBase(uint64_t entity); /* registry.c */
 
@@ -485,7 +485,7 @@ static uintptr_t ComponentRecordOf(const char* name, uint64_t resource, uint32_t
 
 static uintptr_t ApiComponentRecord(const char* name, uint64_t resource, uint32_t* stride)
 {
-    return ComponentRecordOf(name, resource, stride, 0);
+    return name != NULL && name[0] == '#' ? IndexedRecord(name, resource, stride) : ComponentRecordOf(name, resource, stride, 0);
 }
 
 /* A content name's identity (SDK 6): a short name ("pelican_gatling", no '/' or ':') becomes "<mod id>:<name>"; a full
