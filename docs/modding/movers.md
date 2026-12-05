@@ -470,6 +470,10 @@ gun.pivot[1] = 2.75f; gun.pivot[2] = 1.45f;    /* the turret's pivot; the muzzle
 - A `mouse_steer` helicopter with a turret like this turns toward the view, but the view's pitch aims the gun.
   Space and Control move its collective.
 
+SDK 72: `aim_center` turns the arc off the nose: degrees right of the nose it centres on (a left broadside gun -90, a
+tail gun 180), with `aim_yaw` either side of it. The gun rests at its centre until a seat turns it, and turns the short
+way round inside its arc. A NOSE gun and SDK 71 mods keep the nose (0).
+
 `fixed_gun_state` gives `spin` (0 still, 1 at `fire_rate`) and `aim_yaw`, `aim_pitch` (degrees right and up of the
 nose). Pose the turret's joints and turn its barrels with them in an `on_render` callback ([world.md](world.md)). The
 host sees each seat's aim; another joiner's machine sees only its own.
