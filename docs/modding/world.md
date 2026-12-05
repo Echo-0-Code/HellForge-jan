@@ -312,6 +312,7 @@ if (HF_API(mod)->entity_remove(mod, oldDrone) != 0) { /* refused: the log says w
 
 - Call it on the game thread, on the host or in a solo game. A joiner is refused.
 - It ends the entity without its death: no death effect, no wreck.
+- With no Health record, a mod can keep its own hit pool from `hf_on_damage` and `damage_penetration`, then remove it.
 
 ## Limits
 

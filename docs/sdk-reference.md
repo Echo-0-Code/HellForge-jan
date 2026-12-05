@@ -379,7 +379,8 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 - `mover_height`: `int (HfMod* mod, uint32_t entity, float metres)`. mover_height: one spawned unit's (entity: its HfSpawnEvent.entity) height over the ground, 0 .. 25 m: a ride mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's. Host (the machine that moves it). 0 done, 1 not a ride mover's or hover's unit here.
 - `supply_rack`: `int (HfMod* mod, uint64_t entity_resource, const HfSupplyRack* per_box)`. supply_rack (docs/modding/world.md "Supply racks"): each box from a supply rack of this entity resource (an add_entity copy of a resupply entity) gives `per_box` instead of a full box. Main thread, at init; the host decides, as the game does. 0 done, 1 refused (logged).
-- `entity_remove`: `int (HfMod* mod, uint32_t entity)`. SDK 75, entity_remove: ends a spawned entity now (docs/modding/world.md "End an entity"). Game thread, host. 0 asked, 1 refused (logged).
+- `entity_remove`: `int (HfMod* mod, uint32_t entity)`. SDK 75 entity_remove (world.md): ends a spawned entity now (game thread, host; 0 asked, 1 refused). SDK 76 damage_penetration: in an hf_on_damage(_pre) callback, the hit's armour penetration, or HF_PENETRATION_UNKNOWN.
+- `damage_penetration`: `uint32_t (HfMod* mod)`
 
 ## Functions
 

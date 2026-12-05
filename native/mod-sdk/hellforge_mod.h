@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 75
+#define HF_MOD_SDK_VERSION 76
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1872,8 +1872,10 @@ typedef struct HfApi
      * add_entity copy of a resupply entity) gives `per_box` instead of a full box. Main thread, at init; the host
      * decides, as the game does. 0 done, 1 refused (logged). */
     int (*supply_rack)(HfMod* mod, uint64_t entity_resource, const HfSupplyRack* per_box);
-    /* SDK 75, entity_remove: ends a spawned entity now (docs/modding/world.md "End an entity"). Game thread, host. 0 asked, 1 refused (logged). */
+    /* SDK 75 entity_remove (world.md): ends a spawned entity now (game thread, host; 0 asked, 1 refused). SDK 76
+     * damage_penetration: in an hf_on_damage(_pre) callback, the hit's armour penetration, or HF_PENETRATION_UNKNOWN. */
     int (*entity_remove)(HfMod* mod, uint32_t entity);
+    uint32_t (*damage_penetration)(HfMod* mod);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

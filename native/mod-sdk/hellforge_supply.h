@@ -12,4 +12,7 @@ typedef struct HfSupplyRack
     float primary, secondary, support; /* 0 .. 4 */
 } HfSupplyRack;
 
+/* damage_penetration (SDK 76): a hit made on another machine, or before any mod listened for damage. */
+#define HF_PENETRATION_UNKNOWN 0xFFFFFFFFu
+
 #endif

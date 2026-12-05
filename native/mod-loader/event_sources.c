@@ -75,13 +75,24 @@ static void AiDamage(uint8_t* event);
 static int ZnWantsDamage(void);       /* movers_kit.c: movers' damage zones */
 static void ZnDamage(uint8_t* event);
 static void AiExplosion(uint32_t type, uint32_t source, uint32_t owner, const float* position);
+static void DapStart(void);           /* damage_ap.c: the hits' armour penetration */
+static const uint8_t* g_dapEvent;     /* the DamageEvent the damage listeners are told about now */
+
+/* HellForge's own uses of a damage before the mods' listeners: status effects, units that spare their side, and
+ * movers' zones scale the amount first, so the mods see what the hit deals. */
+static void OwnDamage(uint8_t* event)
+{
+    SeDamage(event);
+    AiDamage(event);
+    ZnDamage(event);
+    if (AnyListener(HF_ON_DAMAGE_PRE) || AnyListener(HF_ON_DAMAGE)) DapStart();
+}
 
 static uint64_t ConsumeDamageDetour(void* system, uint8_t* event, uint64_t r8, uint64_t r9, uint64_t s5, uint64_t s6)
 {
     /* before it applies: listeners may change the amount (on the game thread, in priority order) */
-    if (event != NULL) SeDamage(event); /* before the mods' listeners, so they see the amount the hit deals */
-    if (event != NULL) AiDamage(event);
-    if (event != NULL) ZnDamage(event); /* a zone's scale sets what the vehicle takes, before the mods see it */
+    if (event != NULL) OwnDamage(event);
+    g_dapEvent = event;
     if (AnyListener(HF_ON_DAMAGE_PRE) && event != NULL)
     {
         HfDamagePreEvent e = {{{sizeof e, HF_ON_DAMAGE_PRE, 0}}, 0};
@@ -98,6 +109,7 @@ static uint64_t ConsumeDamageDetour(void* system, uint8_t* event, uint64_t r8, u
         DamageEventOf(event, &e);
         Raise(&e.info);
     }
+    g_dapEvent = NULL;
     return g_consumeDamage(system, event, r8, r9, s5, s6);
 }
 

@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A hit's armour penetration (SDK 76).** `damage_penetration` in a damage callback
+  ([runtime](docs/modding/runtime.md)).
 - **End an entity (SDK 75).** `entity_remove` ends a spawned entity now, on the host
   ([world](docs/modding/world.md#end-an-entity)).
 - **Interact zones on and off (SDK 74).** `Interactable` `zone<N>_enabled` turns a zone on at spawn, and
