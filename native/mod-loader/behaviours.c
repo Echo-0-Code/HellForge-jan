@@ -69,7 +69,6 @@
 
 typedef struct BehaviourCtx { uint8_t* entity; uint8_t* p; } BehaviourCtx;
 typedef void (*BhvCtxFn)(BehaviourCtx* ctx);
-typedef void (*BhvRemoveFn)(void* entities, uint32_t entity);
 typedef void (*BhvCtxIntFn)(BehaviourCtx* ctx, int value);
 typedef void (*BhvCtxHashFn)(BehaviourCtx* ctx, uint32_t hash);
 typedef void (*BhvCtxTimeFn)(BehaviourCtx* ctx, float dt);
@@ -84,7 +83,7 @@ enum
 {
     F_667_UPDATE, F_667_STAGE, F_667_EVENT, F_POSITION, F_ORBIT, F_MOVE, F_FACE, F_TARGET,
     F_645_IDLE, F_645_AIM, F_645_ACTIVE, F_645_AMMO, F_645_STAGE, F_SET_TARGET, F_DEGREES, F_VALID, F_FIND_ENTRY,
-    F_NEAR_PLAYER, F_ROUNDS, F_REFILL, F_CAPACITY, F_FIRE_GATE, F_DESCRIPTOR, F_MARK, F_REMOVE, F_COUNT
+    F_NEAR_PLAYER, F_ROUNDS, F_REFILL, F_CAPACITY, F_FIRE_GATE, F_DESCRIPTOR, F_MARK, F_COUNT
 };
 static const GameFunction kBhvFunctions[F_COUNT] = {
     {0x45C760u, {0x48, 0x89, 0x5c, 0x24, 0x18, 0x55, 0x48, 0x8b, 0xec, 0x48, 0x83, 0xec, 0x60, 0x48, 0x8b, 0x05, 0x9c, 0xf8, 0x1d, 0x02, 0x48, 0x33, 0xc4, 0x48, 0x89, 0x45, 0xf0, 0x48, 0x8b, 0x51, 0x08, 0x48}}, /* 667 update */
@@ -111,7 +110,6 @@ static const GameFunction kBhvFunctions[F_COUNT] = {
     {0x4B54D0u, {0x48, 0x89, 0x6c, 0x24, 0x18, 0x56, 0x48, 0x83, 0xec, 0x40, 0x48, 0x8b, 0x31, 0x48, 0x8b, 0xea, 0x0f, 0x29, 0x74, 0x24, 0x30, 0x0f, 0x28, 0xf2, 0x8b, 0x46, 0x08, 0x3b, 0x05, 0x2f, 0xe7, 0xfc}}, /* the weapon within maxDeg of a point (645's fire gate) */
     {0xFD9D40u, {0x48, 0x83, 0xec, 0x08, 0x3b, 0x0d, 0x02, 0x9f, 0x4a, 0x02, 0x0f, 0x84, 0x9b, 0x00, 0x00, 0x00, 0x4c, 0x8b, 0x15, 0x41, 0x22, 0x49, 0x02, 0x45, 0x33, 0xc0, 0x48, 0x89, 0x5c, 0x24, 0x10, 0x48}}, /* an entity's descriptor (+0 its type) */
     {0x8449B0u, {0x41, 0x56, 0x3b, 0x15, 0x68, 0xf2, 0xc3, 0x02, 0x45, 0x8b, 0xf0, 0x4c, 0x8b, 0x0d, 0x7e, 0x1d, 0xae, 0x02, 0x0f, 0x84, 0xd3, 0x00, 0x00, 0x00, 0x45, 0x8b, 0x51, 0x48, 0x45, 0x33, 0xc0, 0x48}}, /* mark a record's fields replicated (no-op without authority) */
-    {0xFDC310u, {0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83, 0xec, 0x30, 0x3b, 0x15, 0x4c, 0x82, 0x4a, 0x02, 0x8b, 0xda, 0x48, 0x8b, 0xf9, 0x0f, 0x84, 0xd4, 0x00, 0x00, 0x00, 0x8b, 0xca, 0xe8, 0xbe, 0xd7}}, /* remove an entity (deferred; 667's own end at stage 10) */
 };
 
 /* The six branches HellForge retargets: {rva of the `ja` (0F 87 rel32), its original target}. */
@@ -447,20 +445,14 @@ static void TransportUpdate(BehaviourCtx* ctx, const Behaviour* b)
     float point[3];
     memcpy(point, ctx->p + 0x1BC, sizeof point);
     ((BhvCtxFn)BhvFn(F_667_UPDATE))(ctx); /* 667: approach, hover, release (at once after the hold), depart, removal */
-    /* Leaving stage 7 lets the cargo go (0x9D0260 clears its slot); a Pelican inside a larger cargo would then climb out
-     * through it, so it goes the way 667's stage 10 removes it, at once. A release right after the hold can pass 7
-     * within one update (6 to 8), so both count. */
+    /* A Pelican inside a larger cargo would climb out through it after the release, so it goes at once, through 667's
+     * own destroy stage 12: that stops its downwash (0x9D0260, LoopingSurfaceEffects) before removing it, which a bare
+     * removal leaves running at the drop point. A release right after the hold can pass 7 within one update (6 to 8). */
     if ((stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8) TransportReleaseLog(ctx, b, point);
     if (b->depart == HF_DEPART_REMOVE && (stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8)
     {
-        void* entities = *(void**)(g_bhvGame + BHV_ENTITIES);
-        if (entities == NULL)
-        {
-            ApiLog(b->mod, "behaviour %u: transport %u let its cargo go but could not be removed (no entity manager); it flies off", b->id, EntityOf(ctx));
-            return;
-        }
-        ((BhvRemoveFn)BhvFn(F_REMOVE))(entities, EntityOf(ctx));
-        ApiLog(b->mod, "behaviour %u: transport %u let its cargo go and was removed (depart HF_DEPART_REMOVE)", b->id, EntityOf(ctx));
+        ((BhvCtxIntFn)BhvFn(F_667_STAGE))(ctx, 12);
+        ApiLog(b->mod, "behaviour %u: transport %u let its cargo go and was removed, downwash stopped (depart HF_DEPART_REMOVE, stage 12)", b->id, EntityOf(ctx));
     }
 }
 
