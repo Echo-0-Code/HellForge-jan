@@ -364,13 +364,13 @@ static void HoldTick(BehaviourCtx* ctx, const Behaviour* b)
     }
 }
 
-/* Once, as it lets go: where it is, the point it flew to (P+0x1BC) and its anchor, so a drop that lands off its beacon
+/* Once, as it lets go: where it is, the point it flew to (P+0x1BC before the update: the switch to 8 writes its way
+ * out there) and its anchor, so a drop that lands off its beacon
  * shows which of them is off. */
-static void TransportReleaseLog(BehaviourCtx* ctx, const Behaviour* b)
+static void TransportReleaseLog(BehaviourCtx* ctx, const Behaviour* b, const float point[3])
 {
     float self[3], anchor[3] = {0, 0, 0};
     ((BhvPositionFn)BhvFn(F_POSITION))(self, ctx);
-    const float* point = (const float*)(ctx->p + 0x1BC);
     const int anchored = Anchor(ctx, anchor);
     const float dx = self[0] - anchor[0], dy = self[1] - anchor[1];
     ApiLog(b->mod, "behaviour %u: transport %u lets its cargo go at %.1f %.1f %.1f; its point %.1f %.1f %.1f; anchor %s%.1f %.1f %.1f (%.1f m off it across)",
@@ -384,11 +384,13 @@ static void TransportUpdate(BehaviourCtx* ctx, const Behaviour* b)
     if (stage == 3 && b->radius > 0.0f) { Approach(ctx, b); return; }
     uint64_t hover = *(uint64_t*)(ctx->p + 0x180);
     if (stage == 6 && b->holdMicroseconds != 0 && BhvNow() < hover + b->holdMicroseconds) { HoldTick(ctx, b); return; }
+    float point[3];
+    memcpy(point, ctx->p + 0x1BC, sizeof point);
     ((BhvCtxFn)BhvFn(F_667_UPDATE))(ctx); /* 667: approach, hover, release (at once after the hold), depart, removal */
     /* Leaving stage 7 lets the cargo go (0x9D0260 clears its slot); a Pelican inside a larger cargo would then climb out
      * through it, so it goes the way 667's stage 10 removes it, at once. A release right after the hold can pass 7
      * within one update (6 to 8), so both count. */
-    if ((stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8) TransportReleaseLog(ctx, b);
+    if ((stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8) TransportReleaseLog(ctx, b, point);
     if (b->depart == HF_DEPART_REMOVE && (stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8)
     {
         void* entities = *(void**)(g_bhvGame + BHV_ENTITIES);
