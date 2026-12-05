@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47518050159"
-          TAG: "test-30b8da4"
-          TARGET: "30b8da4812d0eab20e56e37a7106f78dcc6f149d"
-          TITLE: "Test build 30b8da4, HF test 30b8da4: SDK 74 interact zones (run 47518050159)"
+          RUN_ID: "47519642836"
+          TAG: "test-fcd1002"
+          TARGET: "fcd10026305b99096893f0818ea8effe1a922701"
+          TITLE: "Test build fcd1002, HF test fcd1002: SDK 74 + Pelican cargo diagnostic (run 47519642836)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
