@@ -66,7 +66,6 @@
 #define BHV_MAGAZINES 0x3326648u      /* the magazines 0x76E080 refills: map +0x20 */
 #define BHV_TRANSPORTS 0x3326518u     /* TransportComponent: map +0x20, records +0x40 stride 0x40, +8 the cargo entity */
 #define BHV_BOIDS 0x3326460u          /* BoidsComponent: map +0x30, ignore lists +0x58 stride 0x184 (96 units, count +0x180) */
-#define BHV_UNITS 0xF1AEB0u           /* entity manager (BHV_ENTITIES) + this: entity -> unit map; units +0xF32F24 stride 0x18 */
 
 typedef struct BehaviourCtx { uint8_t* entity; uint8_t* p; } BehaviourCtx;
 typedef void (*BhvCtxFn)(BehaviourCtx* ctx);
@@ -389,6 +388,9 @@ static void TransportReleaseLog(BehaviourCtx* ctx, const Behaviour* b, const flo
  * from its own cargo at a steady rate and never reaches its point (Eagle run 51, vehicles/arca/DROP-TRACE.md). The cargo
  * goes on the list here, as 0x84F800 would (that one writes out of bounds for an entity that is not a boid). With a
  * non-empty list, hits without a valid unit are skipped too (0x849800), as for the game's own squad transports. */
+/* event_polls.c: the entity records move with the entity table, so a unit is read through HellForge's place for them. */
+static uint64_t EvpEntityResource(uintptr_t game, uint32_t entity, uint32_t* unit);
+
 /* What the transport carries, its unit and its boid record; NULL, or what could not be found. */
 static const char* CargoLookup(uint32_t self, uint32_t* cargo, uint32_t* unit, int64_t* boid)
 {
@@ -399,9 +401,7 @@ static const char* CargoLookup(uint32_t self, uint32_t* cargo, uint32_t* unit, i
     if (transport < 0) return "its transport record";
     *cargo = *(uint32_t*)(*(uint8_t**)(transports + 0x40) + (size_t)transport * 0x40 + 8);
     if (*cargo == 0 || *cargo == *(uint32_t*)(g_bhvGame + BHV_INVALID_ENTITY)) return "";
-    const int64_t slot = BhvMapFind(entities, BHV_UNITS, *cargo);
-    if (slot >= 0) *unit = *(uint32_t*)(entities + 0xF32F24u + (size_t)slot * 0x18);
-    if (*unit == 0) return "its cargo's unit";
+    if (EvpEntityResource(g_bhvGame, *cargo, unit) == 0 || *unit == 0) return "its cargo's unit";
     *boid = BhvMapFind(boids, 0x30, self);
     return *boid < 0 ? "its boid record" : NULL;
 }
