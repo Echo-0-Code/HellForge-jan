@@ -57,6 +57,10 @@ typedef struct MvUnit
     /* hover (movers_hover.c) */
     uint32_t body, engaged, told;
     float lost, lastSurface, seatThrottle, seatSteer, seatLift;
+    float climbWant;      /* a hover on land: the vertical speed its path ahead asks for now, m/s (HvPlan; -1e9 none) */
+    float climbPush;      /* and the up push, m/s2, it counts on to keep to that path (0: none needed) */
+    float planSeen[24][4]; /* raised ground HvPlan saw on its path (x, y, z, 1 while kept), until it is behind it */
+    uint32_t planNext;
     float flWant, flIdle; /* a flier: the height it climbs toward, and how long nobody has flown it (movers_fly.c) */
     float flDatum;        /* a flier: the ground under it when it first sat down, where its altitude is 0 */
     float flAoa;          /* a plane: its wing's angle of attack, radians: the nose over the flight path (movers_fly.c) */
