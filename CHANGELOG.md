@@ -18,6 +18,8 @@ On `dev`, since 0.5.0-beta.
 - **Transport Pelicans fly over their own cargo.** A behaviour based on the transport Pelican puts its cargo on its
   flight's ignore list, so cargo with solid walls (`player_blocker` actors) no longer pushes it up and away from the
   beacon. The log says so once per drop.
+- **A removed transport Pelican leaves no downwash behind.** `HF_DEPART_REMOVE` takes the Pelican away through its own
+  destroy stage, which stops its downwash effect first.
 - **Guard Dog drones in the content header.** `HF_ENTITY_AXAR23_GUARD_DOG_DRONE` and the Rover, Hot Dog and Dog Breath
   drones name the flying entities, which carry the Health records; the plain names stay the backpacks.
 - **Models carry lights; walkers fly low (SDK 72).** A glTF node's `KHR_lights_punctual` light becomes a unit light on
