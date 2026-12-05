@@ -64,6 +64,9 @@
 #define BHV_ENGINE_API 0x3326308u     /* the engine API: [+0x18] the scene graph, its +0x88 a node's world position */
 #define BHV_TARGETING 0x3326D30u      /* weapon targeting: map +0x150, records +0x178 stride 0xD0, network +0x180 stride 0x18 */
 #define BHV_MAGAZINES 0x3326648u      /* the magazines 0x76E080 refills: map +0x20 */
+#define BHV_TRANSPORTS 0x3326518u     /* TransportComponent: map +0x20, records +0x40 stride 0x40, +8 the cargo entity */
+#define BHV_BOIDS 0x3326460u          /* BoidsComponent: map +0x30, ignore lists +0x58 stride 0x184 (96 units, count +0x180) */
+#define BHV_UNITS 0xF1AEB0u           /* entity manager (BHV_ENTITIES) + this: entity -> unit map; units +0xF32F24 stride 0x18 */
 
 typedef struct BehaviourCtx { uint8_t* entity; uint8_t* p; } BehaviourCtx;
 typedef void (*BhvCtxFn)(BehaviourCtx* ctx);
@@ -378,9 +381,42 @@ static void TransportReleaseLog(BehaviourCtx* ctx, const Behaviour* b, const flo
         anchored ? "" : "unknown ", (double)anchor[0], (double)anchor[1], (double)anchor[2], (double)sqrtf(dx * dx + dy * dy));
 }
 
+/* A Pelican flies as a boid (BoidsComponent, boids_update 0x84B0F0). 0x849980 casts its rays (one down, from +0x4C4,
+ * and side rays) with one filter for all boids; boids_update pushes it up by (1 - distance / +0x514) of a step when the
+ * down ray hits closer than +0x514, and away from side hits. A hit counts unless its unit is on the boid's ignore list
+ * (0x849800; filled by 0x84F800 from SquadTransport 0x686730 and wielders 0xB53530, never by TransportComponent). So
+ * cargo with actors in that filter (the Eagle's player_blocker hold pieces) is hit under the Pelican, which climbs away
+ * from its own cargo at a steady rate and never reaches its point (Eagle run 51, vehicles/arca/DROP-TRACE.md). The cargo
+ * goes on the list here, as 0x84F800 would (that one writes out of bounds for an entity that is not a boid). With a
+ * non-empty list, hits without a valid unit are skipped too (0x849800), as for the game's own squad transports. */
+static void CargoNotObstacle(BehaviourCtx* ctx, const Behaviour* b)
+{
+    uintptr_t transports = *(uintptr_t*)(g_bhvGame + BHV_TRANSPORTS), boids = *(uintptr_t*)(g_bhvGame + BHV_BOIDS);
+    uintptr_t entities = *(uintptr_t*)(g_bhvGame + BHV_ENTITIES);
+    if (transports == 0 || boids == 0 || entities == 0) return;
+    const uint32_t self = EntityOf(ctx), invalid = *(uint32_t*)(g_bhvGame + BHV_INVALID_ENTITY);
+    const int64_t transport = BhvMapFind(transports, 0x20, self);
+    if (transport < 0) return;
+    const uint32_t cargo = *(uint32_t*)(*(uint8_t**)(transports + 0x40) + (size_t)transport * 0x40 + 8);
+    if (cargo == 0 || cargo == invalid) return;
+    const int64_t boid = BhvMapFind(boids, 0x30, self), slot = BhvMapFind(entities, BHV_UNITS, cargo);
+    if (boid < 0 || slot < 0) return;
+    const uint32_t unit = *(uint32_t*)(entities + 0xF32F24u + (size_t)slot * 0x18);
+    if (unit == 0) return;
+    uint32_t* list = (uint32_t*)(*(uint8_t**)(boids + 0x58) + (size_t)boid * 0x184);
+    const uint32_t count = list[0x60];
+    for (uint32_t i = 0; i < count && i < 0x60; i++) if (list[i] == unit) return;
+    if (count >= 0x60) return;
+    list[count] = unit;
+    list[0x60] = count + 1;
+    ApiLog(b->mod, "behaviour %u: transport %u: its cargo %u no longer counts as an obstacle for its flight (boid ignore list, %u entries)",
+        b->id, self, cargo, count + 1);
+}
+
 static void TransportUpdate(BehaviourCtx* ctx, const Behaviour* b)
 {
     int32_t stage = *(int32_t*)ctx->p;
+    if (stage >= 1 && stage <= 7) CargoNotObstacle(ctx, b);
     if (stage == 3 && b->radius > 0.0f) { Approach(ctx, b); return; }
     uint64_t hover = *(uint64_t*)(ctx->p + 0x180);
     if (stage == 6 && b->holdMicroseconds != 0 && BhvNow() < hover + b->holdMicroseconds) { HoldTick(ctx, b); return; }
