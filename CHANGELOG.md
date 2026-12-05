@@ -188,6 +188,11 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A HellForge-driven vehicle's engine sound plays.** Its driver's keys go to HellForge, so the game's engine often
+  never started and its start sound never played. While a driver sits in a mover, HellForge now turns the game's own
+  engine on, and off 3 s after the seat empties.
+- **A hover climbs slopes its thrust can climb.** The cushion's push past the craft's weight leaned back with the hull,
+  so the extra push a climb needs pushed it down the slope. That part now pushes straight up; a 0.27 g craft climbs about 15°.
 - **Rotors no longer strike while spooling up.** A helicopter's discs sweep nothing until its blade pitch reaches
   90 %, so a craft perched on a ledge keeps its rotors as it starts.
 - **AI-driven movers no longer walk off ledges.** A unit that `ai_drive` or `mover_input` moves stops at a drop deeper
