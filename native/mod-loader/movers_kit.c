@@ -56,13 +56,27 @@ static uint32_t KitDefOf(uint64_t entity)
     return 0;
 }
 
-/* The first update of a unit with a kit: its guns full and its zones whole. */
+/* SDK 72: a VIEW gun's yaw held to its arc, aim_center +- aim_yaw, the shorter way round from the centre. */
+static float KitArcYaw(const HfFixedGunDef* d, float yaw)
+{
+    float off = fmodf(yaw - d->aim_center, 360.0f);
+    if (off > 180.0f) off -= 360.0f;
+    else if (off < -180.0f) off += 360.0f;
+    return d->aim_center + MvClamp(off, -d->aim_yaw, d->aim_yaw);
+}
+
+/* The first update of a unit with a kit: its guns full, VIEW guns at their arc's centre, and its zones whole. */
 static void KitInit(MvUnit* m)
 {
     if (m->kitInit) return;
     m->kitInit = 1;
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
-    for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource) m->gunRounds[g_kitGuns[i].slot] = g_kitGuns[i].def.rounds;
+    for (LONG i = 0; i < g_kitGunCount; i++)
+        if (g_kitGuns[i].def.entity == resource)
+        {
+            m->gunRounds[g_kitGuns[i].slot] = g_kitGuns[i].def.rounds;
+            if (g_kitGuns[i].def.aim == HF_GUN_AIM_VIEW) m->gunYaw[g_kitGuns[i].slot] = g_kitGuns[i].def.aim_center;
+        }
     for (LONG i = 0; i < g_kitZoneCount; i++) if (g_kitZones[i].def.entity == resource) m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health;
 }
 
@@ -290,7 +304,7 @@ static int KitViewAim(const MvUnit* m, const HfFixedGunDef* d, const float w[16]
     KitToLocal(w, dir, local);
     const float h = sqrtf(local[0] * local[0] + local[1] * local[1]);
     if (h < 1e-4f && fabsf(local[2]) < 1e-4f) return 0;
-    aim[0] = MvClamp(atan2f(local[0], local[1]) * 57.29578f, -d->aim_yaw, d->aim_yaw);
+    aim[0] = KitArcYaw(d, atan2f(local[0], local[1]) * 57.29578f);
     aim[1] = MvClamp(atan2f(local[2], h) * 57.29578f, d->aim_pitch_min, d->aim_pitch_max);
     return 1;
 }
@@ -327,7 +341,7 @@ static void KitSlew(MvUnit* m, const HfFixedGunDef* d, uint32_t s, const float w
     if (d->aim == HF_GUN_AIM_VIEW)
     {
         const float step = (d->aim_speed > 0 ? d->aim_speed : 120.0f) * dt;
-        m->gunYaw[s] = MvToward(m->gunYaw[s], MvClamp(want[0], -d->aim_yaw, d->aim_yaw), step);
+        m->gunYaw[s] = MvToward(m->gunYaw[s], KitArcYaw(d, want[0]), step);
         m->gunPitch[s] = MvToward(m->gunPitch[s], MvClamp(want[1], d->aim_pitch_min, d->aim_pitch_max), step);
     }
     const int turning = held && m->gunBurst[s] > 0 && m->gunRounds[s] > 0;
@@ -625,6 +639,7 @@ static const char* KitAimRefusal(const HfFixedGunDef* d)
     if (d->aim != HF_GUN_AIM_VIEW) return NULL;
     if (!AiIn(d->aim_yaw, 0, 180) || !AiIn(d->aim_pitch_min, -90, 90) || !AiIn(d->aim_pitch_max, -90, 90) || d->aim_pitch_min > d->aim_pitch_max)
         return "aim VIEW: aim_yaw 0 .. 180, aim_pitch_min <= aim_pitch_max within -90 .. 90";
+    if (!AiIn(d->aim_center, -180, 180)) return "aim VIEW: aim_center -180 .. 180";
     for (int k = 0; k < 3; k++) if (!AiIn(d->pivot[k], -50, 50)) return "aim VIEW: pivot within 50 m of its root";
     return NULL;
 }

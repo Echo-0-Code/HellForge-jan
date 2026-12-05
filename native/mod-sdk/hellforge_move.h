@@ -377,12 +377,16 @@ typedef struct HfFixedGunDef
      * gunner is node 4, so 5). The game's own seater record decides who sits there, so two seats a few cm apart don't
      * mix. 0: `seat` and fallback_seats, by distance, as before. */
     uint32_t game_seat;
+    /* SDK 72, HF_GUN_AIM_VIEW: degrees right of the nose that its arc centres on, -180 .. 180 (a left broadside gun -90,
+     * a tail gun 180); aim_yaw is then either side of this. It rests here until a seat turns it. 0: the nose */
+    float aim_center;
 } HfFixedGunDef;
 
 #define HF_GUN_AIM_NOSE 0u /* SDK 56: HfFixedGunDef.aim: along the nose (converge, as before) */
 #define HF_GUN_AIM_VIEW 1u /* SDK 56: toward the firing seat's camera, within aim_yaw and aim_pitch_min .. max */
 #define HF_FIXED_GUN_DEF_SIZE_53 ((uint32_t)offsetof(HfFixedGunDef, spool))
 #define HF_FIXED_GUN_DEF_SIZE_56 ((uint32_t)offsetof(HfFixedGunDef, game_seat))
+#define HF_FIXED_GUN_DEF_SIZE_64 ((uint32_t)offsetof(HfFixedGunDef, aim_center))
 
 /* fixed_gun_state's answer: one gun on one unit */
 typedef struct HfFixedGunState
