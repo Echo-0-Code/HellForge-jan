@@ -195,6 +195,8 @@ On `dev`, since 0.5.0-beta.
   the root. A craft whose root rests lower (the AH-4 Eagle's at 0.46 m) read no ground at rest. It took itself for
   flying and floated about 0.85 m up. The ray now starts 0.5 m higher.
 
+- **A mod's sound bank plays.** A data spec's `sounds` bank was never loaded into Wwise, so its events were silent.
+  The mod loader now loads each bank through the game's Wwise plugin once its package is resident.
 - **Mouse-flown planes and helicopters follow the view.** A plane no longer keeps `hover.height` over the ground while
   flown, which lifted it over hills and stopped every dive. A view's pitch past 3° is followed in full. A helicopter
   with its lever closed no longer sets down by itself, and it turns onto the view without swinging past. A
