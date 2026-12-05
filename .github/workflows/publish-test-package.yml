@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47554971889"
-          TAG: "test-49333f4"
-          TARGET: "49333f4b3af3f914936945a116644c25fe106f4c"
-          TITLE: "Test build 49333f4, SDK 77 entity spawn (Packhound supply boxes) (run 47554971889)"
+          RUN_ID: "47556962862"
+          TAG: "test-6b849db"
+          TARGET: "6b849db3218d7b888b1ffd0097c73117c8f1a877"
+          TITLE: "Test build 6b849db, SDK 77 entity spawn + parked heli blades stay flat (run 47556962862)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
