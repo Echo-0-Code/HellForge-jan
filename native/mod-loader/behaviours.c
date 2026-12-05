@@ -364,6 +364,20 @@ static void HoldTick(BehaviourCtx* ctx, const Behaviour* b)
     }
 }
 
+/* Once, as it lets go: where it is, the point it flew to (P+0x1BC) and its anchor, so a drop that lands off its beacon
+ * shows which of them is off. */
+static void TransportReleaseLog(BehaviourCtx* ctx, const Behaviour* b)
+{
+    float self[3], anchor[3] = {0, 0, 0};
+    ((BhvPositionFn)BhvFn(F_POSITION))(self, ctx);
+    const float* point = (const float*)(ctx->p + 0x1BC);
+    const int anchored = Anchor(ctx, anchor);
+    const float dx = self[0] - anchor[0], dy = self[1] - anchor[1];
+    ApiLog(b->mod, "behaviour %u: transport %u lets its cargo go at %.1f %.1f %.1f; its point %.1f %.1f %.1f; anchor %s%.1f %.1f %.1f (%.1f m off it across)",
+        b->id, EntityOf(ctx), (double)self[0], (double)self[1], (double)self[2], (double)point[0], (double)point[1], (double)point[2],
+        anchored ? "" : "unknown ", (double)anchor[0], (double)anchor[1], (double)anchor[2], (double)sqrtf(dx * dx + dy * dy));
+}
+
 static void TransportUpdate(BehaviourCtx* ctx, const Behaviour* b)
 {
     int32_t stage = *(int32_t*)ctx->p;
@@ -374,6 +388,7 @@ static void TransportUpdate(BehaviourCtx* ctx, const Behaviour* b)
     /* Leaving stage 7 lets the cargo go (0x9D0260 clears its slot); a Pelican inside a larger cargo would then climb out
      * through it, so it goes the way 667's stage 10 removes it, at once. A release right after the hold can pass 7
      * within one update (6 to 8), so both count. */
+    if ((stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8) TransportReleaseLog(ctx, b);
     if (b->depart == HF_DEPART_REMOVE && (stage == 6 || stage == 7) && *(int32_t*)ctx->p == 8)
     {
         void* entities = *(void**)(g_bhvGame + BHV_ENTITIES);
