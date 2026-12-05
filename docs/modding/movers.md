@@ -531,6 +531,8 @@ A zone with `strike_damage` is a spinning disc, such as an open rotor, swept aga
   the mover is pushed back unharmed. Faster, the zone breaks and `strike_explosion` goes off where it touched.
 - `disc` is the disc's axis in the mover's frame, and `radius` its radius. Hits land in it only within 0.2 m of the
   disc's plane, so a big rotor doesn't take the hits on the cabin under it.
+- A flier's discs sweep nothing while a Pelican carries it, nor for 4 s after it first stands over ground. The
+  Pelican that released it may still be in its discs.
 
 ## Boats
 
