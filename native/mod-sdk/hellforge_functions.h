@@ -3177,6 +3177,24 @@ static inline int hf_hook_Wield(HfMod* mod, HfFn_Wield detour, HfFn_Wield* origi
     return hf_hook_function_(mod, "Wield", (void*)detour, (void**)original, priority);
 }
 
+/* SupplyWeapons (game.dll+0x9AD3B0; hook or call). Refills a Helldiver's weapons (inventory slots 0, 1 and 2 through
+ * WeaponRefill) and an ammo backpack from one supply box. The interaction's completion (0x97C2D0) calls it with 0.5 and
+ * NULL for a Supply Pack box and with 1.0 and {1, 1, the source's kind-9 scale} for a resupply box or rack.
+ *   inventory  the inventory manager ([game.dll+0x3326738])
+ *   diver      the Helldiver's entity
+ *   source     the entity whose box it is (low 32 bits; the function itself does not read it)
+ *   scale      the share of a box for every slot when scales is NULL
+ *   scales     3 floats or NULL: the primary, secondary and support slots' shares; the support one also fills an ammo
+ *              backpack
+ * From game.dll: traced in Ghidra (build 25480438), game-code/SUPPLY-INTERACT-TRACE.md; its only caller is 0x97C2D0 (r8
+ * = the used zone's entity); movaps xmm6, xmm3 at entry. */
+typedef void (*HfFn_SupplyWeapons)(void* inventory, uint32_t diver, uint64_t source, float scale, const float* scales);
+static inline HfFn_SupplyWeapons hf_fn_SupplyWeapons(HfMod* mod) { return (HfFn_SupplyWeapons)hf_function_(mod, "SupplyWeapons"); }
+static inline int hf_hook_SupplyWeapons(HfMod* mod, HfFn_SupplyWeapons detour, HfFn_SupplyWeapons* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "SupplyWeapons", (void*)detour, (void**)original, priority);
+}
+
 /* SwitchWeapon (game.dll+0x9AAA50; hook or call). Selects an inventory slot and wields its item (Wield).
  *   inventory  the InventoryManager
  *   entity     the inventory's entity

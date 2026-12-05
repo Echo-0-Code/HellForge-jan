@@ -283,6 +283,7 @@ static const SdkFunction kSdkFunctions[] = {
     {"StatusReceivable", "game.dll", 0x6994F0u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 54 41 56 41 57 48 83 EC 40 48 8B 05 FB 2A FA 01", 1},
     {"FlushNetworkFields", "game.dll", 0xFDC780u, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48 8B D9 0F B6 F2 48 8B 49 08 48 85 C9 74 05 E8 BD 18 00 00", 1},
     {"Wield", "game.dll", 0x785DE0u, "40 53 55 57 41 54 48 83 EC 78 48 8B 05 1F 62 EB 01 48 33 C4 48 89 44 24 50 3B 15 21 DE CF 02 41 8B F9", 1},
+    {"SupplyWeapons", "game.dll", 0x9AD3B0u, "48 83 EC 48 3B 15 66 68 AD 02 4C 8B 15 77 93 97 02 0F 29 74 24 20 0F 28 F3 0F 84 A3 02 00 00 45", 1},
     {"SwitchWeapon", "game.dll", 0x9AAA50u, "48 8B C4 44 89 40 18 53 55 41 55 48 81 EC 80 00 00 00 3B 15 B8 91 AD 02 41 8B E8 8B DA 4C 8B E9", 1},
     {"QueueFieldWrite", "game.dll", 0xFD97E0u, "48 89 6C 24 18 56 41 56 41 57 48 83 EC 30 48 8B 05 A3 27 49 02 4D 8B F0 44 8B FA 8B E9 48 8B 70 08", 1},
     {"BeamTypeOf", "game.dll", 0x83FD50u, "48 83 EC 28 3B 15 DA 3E C4 02 4C 8B D1 75 07 B8 FF FF FF FF EB 73 44 8B 49 48 45 33 C0 48 89 5C 24 30", 1},

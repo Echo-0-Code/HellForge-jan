@@ -308,6 +308,8 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **Supply racks (SDK 72).** `supply_rack` sets what one box from a mod's supply rack gives, such as half a box of
+  ammo ([world](docs/modding/world.md#supply-racks)).
 - **`HF_ON_ORDER` is event kind 19 (was 18).** Upstream's `HF_ON_ANIMATION` (#573) took 18. A mod built with an older
   header that listens for orders needs a rebuild; until then it would get animation events instead.
 - **`load_package` takes Orbital Laser's package.** A mod that calls in or copies the Orbital Laser can load its assets

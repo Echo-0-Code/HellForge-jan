@@ -1179,6 +1179,7 @@ typedef struct HfEditDef
 
 #include "hellforge_generation.h" /* HfGenerationCapacity: room in the map generator's arrays (generation_capacity) */
 
+#include "hellforge_supply.h" /* SDK 72: HfSupplyRack, what one box from a mod's supply rack gives (supply_rack) */
 #include "hellforge_preview.h" /* SDK 46: HfPreviewFit, an item's size and place in the Armory's 3D preview */
 #include "hellforge_tips.h" /* SDK 51: HfTipDef, a loading screen tip (add_tip) */
 
@@ -1867,6 +1868,10 @@ typedef struct HfApi
      * mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's.
      * Host (the machine that moves it). 0 done, 1 not a ride mover's or hover's unit here. */
     int (*mover_height)(HfMod* mod, uint32_t entity, float metres);
+    /* supply_rack (docs/modding/world.md "Supply racks"): each box from a supply rack of this entity resource (an
+     * add_entity copy of a resupply entity) gives `per_box` instead of a full box. Main thread, at init; the host
+     * decides, as the game does. 0 done, 1 refused (logged). */
+    int (*supply_rack)(HfMod* mod, uint64_t entity_resource, const HfSupplyRack* per_box);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

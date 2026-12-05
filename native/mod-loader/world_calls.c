@@ -522,6 +522,7 @@ static void WorldCallsStart(void)
 #include "sound_keys.c"    /* SDK 69: before movers.c (SkEngineParameters); after hooks.c (LoaderHook, HookedCode) */
 #include "movers.c"        /* SDK 35: after ai_orders.c (AiDrivePoint, ApiAiObey) and world_sight.c (ApiLineOfSight) */
 #include "ai_combat.c"     /* SDK 37: after movers.c; ai_orders.c calls it (AcStep) */
+#include "supply_rack.c"   /* SDK 72: after ai_orders.c (AiIn) */
 #include "turrets.c"       /* SDK 37: after movers.c (AiIn via ai_orders.c); fields.c (its edits) comes first */
 #include "turrets_live.c"  /* SDK 41: after turrets.c and movers.c (MvFrame, MvSetRoot) */
 #include "visibility.c"    /* SDK 55: after this file (WcGameThread); behaviours.c (BhvMapFind) comes first */
