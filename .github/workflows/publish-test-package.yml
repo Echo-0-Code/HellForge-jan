@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47462041279"
-          TAG: "test-9684f84"
-          TARGET: "9684f84b869490e55c4f7d216be92db07d01b013"
-          TITLE: "Test build 9684f84, SDK 70 + no gears + mod sound banks load (run 47462041279)"
+          RUN_ID: "47464204093"
+          TAG: "test-20b1fde"
+          TARGET: "20b1fde0e7784f6e83eef02692b7ad54fdaed655"
+          TITLE: "Test build 20b1fde, SDK 70 + stratagem picker crash fix (Megapack APC) (run 47464204093)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
