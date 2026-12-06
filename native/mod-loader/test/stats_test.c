@@ -30,6 +30,7 @@
 #include "mod_status_test.c"
 #include "functions_test.c"
 #include "render_guards_test.c"
+#include "game_unload_test.c"
 #include "customize_guards_test.c"
 #include "overlay_cursor_test.c"
 #include "moved_fields_test.c"
@@ -5641,6 +5642,7 @@ int main(int argc, char** argv)
     LoadoutRecordFixture();
     ShieldBlockFixture();
     RenderGuardsFixture();
+    GameUnloadFixture();
     OverlayCursorFixture();
     NavCarversFixture();
     SafeReadFixture();

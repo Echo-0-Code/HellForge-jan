@@ -68,6 +68,14 @@ public static class ModDataBuilder
             catch (InvalidDataException error) { throw new InvalidDataException($"{key} (Steam): {error.Message}"); }
         }
         bool Has(ResourceKey key, string from) => from switch { "game" => found.ContainsKey(key), "steam" => foundSteam.ContainsKey(key), _ => past.GetValueOrDefault((from, key)) != null };
+        // Has, looking up a game or Steam resource the spec does not name (a unit's animations) on first use.
+        bool Fetch(ResourceKey key, string from)
+        {
+            if (Has(key, from) || from is not ("game" or "steam")) return Has(key, from);
+            var (reader, into) = from == "game" ? (game, found) : (steam!, foundSteam);
+            foreach (var (k, at) in reader.Find([key])) into[k] = at;
+            return Has(key, from);
+        }
 
         // A patch's resources: its includes, icons and copies, each key once.
         Dictionary<ResourceKey, ResourceParts> PatchResources(DataPatch patch, HashSet<ResourceKey> added)
@@ -160,23 +168,11 @@ public static class ModDataBuilder
                 throw new InvalidDataException($"{copy.Where} ({ResourceTypes.Describe(copy.Type)} 0x{copy.From:X16}): {error.Message}");
             }
             added.Add(copied);
+            CarryMovedBones(resources, copy, copied, added);
             var physics = new ResourceKey(ResourceTypes.Physics, copy.From);
             if (copy.Type == ResourceTypes.Unit && copy.Physics is { } own)
             {
-                // The copy's own physics: a file made from its base, or edits on the base's.
-                ResourceParts parts;
-                try
-                {
-                    if (own.File is { } file)
-                        parts = new(PhysicsEdits.Check(File.ReadAllBytes(Path.Combine(modFolder, file)), copy.From, file), [], []);
-                    else
-                    {
-                        if (!Has(physics, From(copy))) throw new InvalidDataException($"unit 0x{copy.From:X16} has no physics to edit.");
-                        var source = Read(physics, From(copy));
-                        parts = source with { Main = PhysicsEdits.Apply(source.Main, own.Bytes) };
-                    }
-                }
-                catch (InvalidDataException error) { throw new InvalidDataException($"{copy.Where}.physics: {error.Message}"); }
+                var parts = OwnPhysics(own, copy.From, physics, From(copy), $"{copy.Where}.physics");
                 var named = new ResourceKey(ResourceTypes.Physics, copied.Name);
                 AddResource(resources, copy.Where, named, RenamePhysics(parts, copy.From, copied.Name));
                 added.Add(named);
@@ -187,6 +183,48 @@ public static class ModDataBuilder
                 AddResource(resources, copy.Where, named, RenamePhysics(Read(physics, From(copy)), copy.From, copied.Name));
                 added.Add(named);
             }
+        }
+
+        // The base's clips hold the rest pose of every joint they animate, so a moved one (a tank gun's elevation) would be
+        // drawn where they put it. The copy gets the base's animations under its own name, those joints' positions shifted.
+        void CarryMovedBones(Dictionary<ResourceKey, ResourceParts> resources, CopyResource copy, ResourceKey copied, HashSet<ResourceKey> added)
+        {
+            if (copy.Type != ResourceTypes.Unit || copy.ClipJoints == null || spec.Patches.SelectMany(p => p.Resources).OfType<AnimationsResource>().Any(a => a.Unit == copy.Name)) return;
+            try { CarryClips(resources, copy, copied, added); }
+            catch (InvalidDataException error) { throw new InvalidDataException($"{copy.Where}.joints: {error.Message}"); }
+        }
+        void CarryClips(Dictionary<ResourceKey, ResourceParts> resources, CopyResource copy, ResourceKey copied, HashSet<ResourceKey> added)
+        {
+            var baseMain = Read(new(ResourceTypes.Unit, copy.From), From(copy)).Main;
+            ulong bonesId = BitConverter.ToUInt64(baseMain, 0x08), machineId = BitConverter.ToUInt64(baseMain, 0x20);
+            var bonesKey = new ResourceKey(ResourceTypes.Bones, bonesId);
+            var machineKey = new ResourceKey(ResourceTypes.StateMachine, machineId);
+            if (bonesId == 0 || machineId == 0 || !Fetch(bonesKey, From(copy)) || !Fetch(machineKey, From(copy)))
+                throw new InvalidDataException("clips: the base unit has no animations.");
+            var bonesData = Read(bonesKey, From(copy)).Main;
+            var names = AnimationBones.Read(bonesData).Names;
+            var main = resources[copied].Main.ToArray();
+            var shifts = ClipShifts(copy.ClipJoints!, names, baseMain, main);
+            if (shifts.Count == 0) return;
+            var name = copied.Name;
+            var machine = AnimationStateMachine.Read(Read(machineKey, From(copy)).Main);
+            var renamed = machine.Layers.SelectMany(l => l.States).SelectMany(s => s.Clips).Distinct()
+                .ToDictionary(c => c, c => Hash(AnimationSet.ClipName(copy.Name, $"{c:x16}")));
+            void Add(ResourceKey key, byte[] data)
+            {
+                AddResource(resources, copy.Where, key, new(data, [], []));
+                added.Add(key);
+            }
+            foreach (var (from, to) in renamed)
+                if (!Fetch(new(ResourceTypes.Animation, from), From(copy))) throw new InvalidDataException($"the base's clip 0x{from:X16} was not found.");
+            foreach (var (from, to) in renamed)
+                Add(new(ResourceTypes.Animation, to), AnimationClip.Write(AnimationClip.Shift(AnimationClip.Read(Read(new(ResourceTypes.Animation, from), From(copy)).Main), shifts)));
+            machine = machine with { Layers = [.. machine.Layers.Select(l => l with { States = [.. l.States.Select(s => s with { Clips = [.. s.Clips.Select(c => renamed[c])] })] })] };
+            Add(new(ResourceTypes.Bones, name), bonesData);
+            Add(new(ResourceTypes.StateMachine, name), AnimationStateMachine.Write(machine));
+            BitConverter.TryWriteBytes(main.AsSpan(0x08), name);
+            BitConverter.TryWriteBytes(main.AsSpan(0x20), name);
+            resources[copied] = resources[copied] with { Main = main };
         }
 
         void AddTexture(Dictionary<ResourceKey, ResourceParts> resources, TextureResource texture, HashSet<ResourceKey> added)
@@ -204,7 +242,7 @@ public static class ModDataBuilder
         {
             var mixerBank = Read(new(ResourceTypes.WwiseBank, sounds.MixerBank), "game").Main;
             (byte[] Bank, byte[] Dependency) built;
-            try { built = SoundBank.Build(sounds.Name, [.. sounds.Sounds.Select(s => new SoundBank.Sound(s.Event, File.ReadAllBytes(Path.Combine(modFolder, s.Wav)), s.Gain, s.Stops))], mixerBank, sounds.Mixer); }
+            try { built = SoundBank.Build(sounds.Name, [.. sounds.Sounds.Select(s => new SoundBank.Sound(s.Event, File.ReadAllBytes(Path.Combine(modFolder, s.Wav)), s.Gain, s.Stops, s.Loop, s.Plays, s.Curves))], mixerBank, sounds.Mixer); }
             catch (InvalidDataException error) { throw new InvalidDataException($"{sounds.Where}: {error.Message}"); }
             foreach (var (type, data) in new[] { (ResourceTypes.WwiseBank, built.Bank), (ResourceTypes.WwiseDependency, built.Dependency) })
             {
@@ -228,10 +266,24 @@ public static class ModDataBuilder
             }
             if (model.Physics is not { } from) return;
             var physics = new ResourceKey(ResourceTypes.Physics, from);
-            if (!Has(physics, "game")) throw new InvalidDataException($"{model.Where}: unit 0x{from:X16} has no physics in the game data.");
+            if (model.OwnPhysics == null && !Has(physics, "game")) throw new InvalidDataException($"{model.Where}: unit 0x{from:X16} has no physics in the game data.");
+            var parts = model.OwnPhysics is { } own ? OwnPhysics(own, from, physics, "game", $"{model.Where}.physics") : Read(physics, "game");
             var named = new ResourceKey(ResourceTypes.Physics, key.Name);
-            AddResource(resources, model.Where, named, RenamePhysics(Read(physics, "game"), from, key.Name));
+            AddResource(resources, model.Where, named, RenamePhysics(parts, from, key.Name));
             added.Add(named);
+        }
+
+        // Physics of a unit's own (a copy's or a model's): a file made from `from`'s physics, or edits on that physics.
+        ResourceParts OwnPhysics(PhysicsSpec own, ulong from, ResourceKey physics, string source, string where)
+        {
+            try
+            {
+                if (own.File is { } file) return new(PhysicsEdits.Check(File.ReadAllBytes(Path.Combine(modFolder, file)), from, file), [], []);
+                if (!Has(physics, source)) throw new InvalidDataException($"unit 0x{from:X16} has no physics to edit.");
+                var read = Read(physics, source);
+                return read with { Main = PhysicsEdits.Apply(read.Main, own.Bytes) };
+            }
+            catch (InvalidDataException error) { throw new InvalidDataException($"{where}: {error.Message}"); }
         }
 
         // A patch of another mod's resources, one archive for each bundle that mod ships any of them in; each resource only
@@ -392,6 +444,24 @@ public static class ModDataBuilder
         var shadowed = game.Find(includes).Keys.Select(k => k.ToString()).Order(StringComparer.Ordinal).ToList();
         if (shadowed.Count > 0) throw new InvalidDataException("the game copy has these already; include them from the game, not a past build: " + string.Join(", ", shadowed) + ".");
         return past;
+    }
+
+    // Each followed bone's move in its parent's space, by its index in the clips.
+    static Dictionary<int, double[]> ClipShifts(IReadOnlySet<string> follow, IReadOnlyList<string> names, byte[] baseMain, byte[] main)
+    {
+        if (follow.FirstOrDefault(j => !names.Any(n => AnimationBones.Thin(n) == UnitJoints.Hash(j))) is { } loose)
+            throw new InvalidDataException($"{loose}.clips: the base's clips do not move {loose}.");
+        var hashes = follow.Select(UnitJoints.Hash).ToHashSet();
+        var (before, after) = (UnitJoints.LocalTranslations(baseMain), UnitJoints.LocalTranslations(main));
+        var shifts = new Dictionary<int, double[]>();
+        for (var b = 0; b < names.Count; b++)
+        {
+            var hash = AnimationBones.Thin(names[b]);
+            if (!hashes.Contains(hash) || !before.TryGetValue(hash, out var was) || !after.TryGetValue(hash, out var now)) continue;
+            double[] d = [now[0] - was[0], now[1] - was[1], now[2] - was[2]];
+            if (d.Any(x => Math.Abs(x) > 1e-5)) shifts[b] = d;
+        }
+        return shifts;
     }
 
     // A resource into a patch; a key it has already must come with the same bytes.

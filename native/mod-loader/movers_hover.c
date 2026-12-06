@@ -8,6 +8,14 @@
 #define HV_REACH 30.0f      /* metres: the ray down, and the gap beyond which a reading is no good */
 #define HV_LOST_S 30.0f     /* no good reading this long and it lets go; until then it holds over the last surface it saw */
 /* SDK 62: the fastest climb and sink it pushes for are HfMoverHover.climb_max and sink_max (were 2 and 4 m/s) */
+#define HV_LOOK_MAX 4.0f    /* metres over its root the ground ahead may rise and still be read (HvGroundAt from there) */
+#define HV_PLAN_S 2.0f      /* seconds of travel ahead its path is read (HvPlan): 0.95 g takes ~1.8 s to 17 m/s up */
+#define HV_PLAN_MAX 70.0f   /* metres, at most */
+#define HV_NEAR_S 0.6f      /* the first stretch, read densely (rocks) */
+#define HV_NEAR_N 16        /* rays over the near stretch */
+#define HV_FAR_N 8          /* rays over the rest */
+#define HV_PLAN_PAD 0.05f   /* metres over its hover height it plans to clear a rise by (it leans and rolls a little) */
+#define HV_PLAN_ACC 0.55f   /* the share of its 0.95 g climb push the plan counts on: the rest is margin */
 #define HV_SKIP 0.5f        /* metres: ray hits nearer its root are its own parts or crew */
 #define HV_EXE_ACTORS 0x27CD910u /* helldivers2.exe: the actor table, whose +0xC0 must hold ActorAddImpulse */
 #define HV_EXE_WORLDS 0x27BA8A8u /* the physics worlds, 0xB0 apart: a world's vtable +0x70 gives a body by its id */
@@ -199,16 +207,85 @@ static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float 
     a[1] += push * fl[1] + sidePush * fl[0] - cd * vh * v[1] - grip * fl[0];
 }
 
+static float HvGroundAt(const MvUnit* m, float x, float y, float z, float fallback);
+/* A hover on land plans its climb over the path ahead. Its spring holds only the gap under its root and pushes at most
+ * 0.95 g, so a 3 m bank at speed needs its climb begun about 2 s out. It reads the ground under its body, near rays in
+ * three lanes across its reach (rocks), far rays to HV_PLAN_S, and rises it saw earlier that are not yet behind it.
+ * Each asks for a vertical speed, counting on HV_PLAN_ACC of its push: ground dz higher, met by its front in t s, asks
+ * (dz - a t^2 / 2) / t; ground lower asks the sink it can still stop from, -sqrt(2 a |dz|). The fastest is climbWant;
+ * on that limit climbPush = a, so HvControl follows the planned curve instead of lagging behind it. */
+typedef struct HvPath { MvUnit* m; const MvConf* d; const float* p; float ux, uy, vh, acc, best, bestDz; } HvPath;
+
+/* Ground (gx, gy, gz) on its path: its vertical speed ask, kept when it is the fastest so far. */
+static void HvPlanVz(HvPath* h, float gx, float gy, float gz)
+{
+    const float rx = gx - h->p[0], ry = gy - h->p[1], x = rx * h->ux + ry * h->uy, side = fabsf(rx * h->uy - ry * h->ux);
+    if (x < -h->d->reach - 0.1f || side > h->d->reach + 0.1f) return;
+    const float dz = gz + h->m->targetHeight - h->p[2], t = fmaxf(x - h->d->reach, 0.0f) / h->vh, fall = 0.5f * h->acc * t * t;
+    const float vz = dz > 0.02f ? (dz + HV_PLAN_PAD - fall) / fmaxf(t, 0.05f)   /* a rise: a little over it */
+                   : dz > 0 ? (dz - fall) / fmaxf(t, 0.05f) : -sqrtf(2.0f * h->acc * -dz);
+    if (vz > h->best) { h->best = vz; h->bestDz = dz; }
+}
+
+/* The path's rays: k -2 .. 0 under its body back to reach behind its root, then near (three lanes in turn) and far. */
+static void HvPlanRays(HvPath* h, float surface)
+{
+    const MvConf* d = h->d;
+    const float nearEnd = d->reach + h->vh * HV_NEAR_S, end = fminf(d->reach + h->vh * HV_PLAN_S, HV_PLAN_MAX);
+    for (int k = -2; k <= HV_NEAR_N + HV_FAR_N; k++)
+    {
+        if (k > HV_NEAR_N && end <= nearEnd) break;
+        const float x = k <= 0 ? 0.5f * k * d->reach : k <= HV_NEAR_N ? nearEnd * k / HV_NEAR_N : nearEnd + (end - nearEnd) * (k - HV_NEAR_N) / HV_FAR_N;
+        const float side = k <= HV_NEAR_N ? (float)((k + 3) % 3 - 1) * 0.9f * d->reach : 0.0f;
+        const float gx = h->p[0] + h->ux * x + h->uy * side, gy = h->p[1] + h->uy * x - h->ux * side;
+        const float g = HvGroundAt(h->m, gx, gy, h->p[2] + HV_LOOK_MAX, -1e9f);
+        if (g < -1e8f) continue;
+        HvPlanVz(h, gx, gy, g);
+        if (x <= 0 || g <= surface + 0.05f) continue;
+        float* s = h->m->planSeen[h->m->planNext++ % 24];   /* a rise: kept, so a rock between later rays still counts */
+        s[0] = gx; s[1] = gy; s[2] = g; s[3] = 1;
+    }
+}
+
+/* Rises seen on earlier updates, until they are behind it. */
+static void HvPlanSeen(HvPath* h)
+{
+    for (int i = 0; i < 24; i++)
+    {
+        float* s = h->m->planSeen[i];
+        if (s[3] == 0) continue;
+        if ((s[0] - h->p[0]) * h->ux + (s[1] - h->p[1]) * h->uy < -h->d->reach - 0.1f) s[3] = 0;
+        else HvPlanVz(h, s[0], s[1], s[2]);
+    }
+}
+
+static void HvPlan(MvUnit* m, const MvDef* def, const float p[3], const float v[3], float surface)
+{
+    const MvConf* d = &def->def;
+    m->climbWant = -1e9f; m->climbPush = 0;
+    const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
+    if (!m->engaged || m->lost > 0 || m->waterDepth > 0 || MvFlier(d->mode) || vh < 1.0f) { memset(m->planSeen, 0, sizeof m->planSeen); return; }
+    HvPath h = {m, d, p, v[0] / vh, v[1] / vh, vh, HV_PLAN_ACC * 0.95f * MV_G, -1e9f, 0};
+    const float under = surface + m->targetHeight - p[2];   /* the ground under it now: only how fast it may sink */
+    if (under <= 0) { h.best = -sqrtf(2.0f * h.acc * -under); h.bestDz = under; }
+    HvPlanRays(&h, surface);
+    HvPlanSeen(&h);
+    m->climbWant = h.best;
+    /* on that limit (a climb, or a sink it must stop) it needs the push the plan counted on, not only the speed */
+    if (fabsf(h.bestDz) > 0.05f && h.best > v[2] - 0.3f) m->climbPush = h.acc;
+}
+
 /* Its gap over the surface, and whether it hovers: it takes hold once the surface is close, lets go when it is lost. */
-static float HvGap(MvUnit* m, const MvDef* def, const float p[3], float dt)
+static float HvGap(MvUnit* m, const MvDef* def, const float p[3], const float v[3], float dt)
 {
     const float surface = HvSurface(m, p, HV_REACH);
     const int good = surface > -1e8f && p[2] - surface > -3.0f && p[2] - surface < HV_REACH;
     if (good) m->lastSurface = surface;
     /* deep water it can't read, or a drop: it holds over the last surface it saw rather than falling in */
-    const float gap = p[2] - (good || !m->engaged ? surface : m->lastSurface);
+    float gap = p[2] - (good || !m->engaged ? surface : m->lastSurface);
     m->height = good ? gap : 0;
     m->lost = good ? 0 : m->lost + dt;
+    HvPlan(m, def, p, v, good ? surface : m->lastSurface);
     if (!m->engaged && good && gap < HV_ENGAGE * def->def.hover.height)
     {
         m->targetHeight = def->def.hover.height;
@@ -288,6 +365,7 @@ static int HvRead(MvUnit* m, float w[16], float v[3], float om[3])
     if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) return 0;
     g_hvVelocity(m->body, v, om);
     memcpy(m->pos, w + 12, 12);
+    m->vz = v[2]; /* every body mode's mover_state vertical_speed, not a flier's only */
     m->yaw = atan2f(-w[4], w[5]);
     return 1;
 }
@@ -301,17 +379,31 @@ static void HvVent(MvUnit* m, const MvDef* def, const float up[3], const float n
     m->vented = vent;
 }
 
-/* The cushion's push, m/s2 (az: up, the weight its data leaves plus the height spring). A skirt pushes square to its
- * hull, the share its data carries too, so on a slope it drifts downhill unless its brake, the skirt set down, holds it. */
+/* The cushion's push, m/s2 (az: up, the weight its data leaves plus the height spring). A skirt carries the weight
+ * square to its hull, so on a slope it drifts downhill unless its brake, the skirt set down, holds it. The spring's push
+ * past the weight is straight up: tilted with the hull, the extra push a climb asks for would push it back down the
+ * slope harder than its fans push it up (a 10 deg rise held it at full throttle). */
 static void HvCushion(const MvUnit* m, const MvConf* d, const float up[3], float az, float c[3])
 {
     c[0] = c[1] = 0; c[2] = m->vented ? 0.0f : az;
     if (d->vent_tilt <= 0 || m->vented) return;
-    const float g = d->hover.carried * MV_G;
-    for (int k = 0; k < 3; k++) c[k] = (az + g) * up[k];
-    c[2] -= g;
+    const float g = d->hover.carried * MV_G, weight = fminf(az + g, MV_G);
+    for (int k = 0; k < 3; k++) c[k] = weight * up[k];
+    c[2] += az + g - weight - g;
     const float h = sqrtf(c[0] * c[0] + c[1] * c[1]), keep = m->holding && h > 1e-4f ? fmaxf(h - d->brake, 0) / h : 1.0f;
     c[0] *= keep; c[1] *= keep;
+}
+
+/* SDK 67, hover.nose_follow: the up it rights toward tips back by the view's pitch, about its level right axis, so the
+ * nose and a gun fixed to it come up toward the crosshair's point. Its lift stays straight up: it doesn't climb. */
+static void HvNoseFollow(const MvUnit* m, const float f[3], float n[3])
+{
+    const float l = sqrtf(f[0] * f[0] + f[1] * f[1]);
+    if (m->viewPitch == 0 || l < 1e-3f) return;
+    const float c = cosf(m->viewPitch), s = sinf(m->viewPitch);
+    n[0] = c * n[0] - s * f[0] / l; n[1] = c * n[1] - s * f[1] / l; n[2] *= c;
+    const float k = 1.0f / sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    n[0] *= k; n[1] *= k; n[2] *= k;
 }
 
 /* One update of a hover on the machine that simulates it. */
@@ -321,7 +413,7 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     float w[16], v[3] = {0}, om[3] = {0};
     if (!HvRead(m, w, v, om)) return;
     const float* f = w + 4, * p = w + 12;
-    const float gap = HvGap(m, def, p, dt), mass = d->hover.mass;
+    const float gap = HvGap(m, def, p, v, dt), mass = d->hover.mass;
     if (!m->engaged)
     {
         m->status = HF_MOVER_WAITING;
@@ -331,12 +423,15 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     m->status = HF_MOVER_MOVING;
     float n[3];
     HvTargetUp(m, d, w, n);
+    HvNoseFollow(m, w + 4, n);
     HvVent(m, def, w + 8, n);
     /* heave: the weight its data leaves, plus a spring-damper toward its height (hover.height, moved by lift) */
     const float wn = 6.2831853f * d->hover.stiffness;
     const float low = gap > m->targetHeight + 1.0f ? -0.15f * MV_G : -0.55f * MV_G; /* far above: it sinks, it doesn't dive */
     float lift = MvClamp(wn * wn * (m->targetHeight - gap) - 2 * d->hover.damping * wn * v[2], low, 0.95f * MV_G);
     const float up = d->hover.climb_max, down = d->hover.sink_max;
+    if (m->climbWant > v[2] - 0.3f && (m->climbPush > 0 || m->climbWant > v[2])) /* HvPlan */
+        lift = fmaxf(lift, MvClamp(m->climbPush + 2 * d->hover.damping * wn * (m->climbWant - v[2]), low, 0.95f * MV_G));
     if (v[2] > up) lift = fminf(lift, fmaxf(-2.0f * (v[2] - up), low));
     if (v[2] < -down) lift = fmaxf(lift, fminf(2.0f * (-down - v[2]), 0.95f * MV_G));
     const float az = (1.0f - d->hover.carried) * MV_G + lift;
@@ -362,9 +457,10 @@ static void HvLog(MvUnit* m, const MvDef* def, float dt)
     if (m->logUntil <= 0 || m->driver != m->loggedDriver) { m->logUntil = (m->logUntil <= 0 ? def->def.start_delay : m->age) + 60; m->loggedDriver = m->driver; m->sinceLog = 2.0; }
     if ((m->sinceLog += dt) < 2.0 || (m->age > m->logUntil && m->lost <= 0 && m->waterDepth <= 0)) return;
     m->sinceLog = 0;
-    ApiLog(def->mod, "mover: unit %u %s %s, %.2f m over %s (target %.2f, water query %.2f), speed %.1f, throttle %.2f, steer %.2f, driver %u", m->entity, MvFlier(def->def.mode) ? "flight" : MvVessel(def->def.mode) ? "sail" : "hover",
+    /* where it is and how fast it climbs: a craft the game still carries (a Pelican's cargo) shows its path only here */
+    ApiLog(def->mod, "mover: unit %u %s %s, %.2f m over %s (target %.2f, water query %.2f), speed %.1f, throttle %.2f, steer %.2f, driver %u, at %.1f %.1f %.1f, vz %.1f", m->entity, MvFlier(def->def.mode) ? "flight" : MvVessel(def->def.mode) ? "sail" : "hover",
         m->engaged ? "on" : "off", (double)m->height, m->waterDepth > 0 ? "water" : "ground", (double)m->targetHeight, (double)MvWaterAt(m->pos[0], m->pos[1], m->pos[2]),
-        (double)m->speed, (double)m->throttle, (double)m->steer, m->driver);
+        (double)m->speed, (double)m->throttle, (double)m->steer, m->driver, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2], (double)m->vz);
 }
 
 /* Another machine moves it: the engine's copy here, whose flier thrust (SDK 56) is read from how it climbs. */
@@ -398,8 +494,14 @@ static void HvUnitTick(MvUnit* m, const MvDef* def, float dt)
     HvLog(m, def, dt);
 }
 
-/* The seated drivers' inputs, read where the game reads them (VehicleMotionManager +0x60 steer, throttle, brake; the
- * drive state's +0x618 lever: 0 reverse, 1 neutral). The game's steer is positive to the right. Under g_mvLock. */
+/* The seated drivers' inputs, read where the game reads them (VehicleMotionManager +0x60, 16 B each: steer, throttle,
+ * brake, then bytes +0xC shift up (Shift), +0xD shift down (Control), +0xE handbrake). The game's steer is positive to
+ * the right. Under g_mvLock.
+ * Gears (traced 5 Dec, game-code/VEHICLE-GEARS-TRACE.md): VehicleMotionUpdate moves the drive state's +0x618 lever
+ * (0 R, 1 N, 2 D, 3 first, 4 second) one step per shift byte, and with the automatic gearbox setting on puts it in R for
+ * a brake held at a stop and in D for a throttle held with no brake; in R it swaps throttle and brake. The driver's HUD
+ * shows the lever (VehicleHudUpdate). A vehicle HellForge moves has no gearbox: HvNoGears keeps its lever in N and its
+ * HUD hidden, and HellForge reads the held keys, so W is always forward and S always back. */
 #define HV_LIFT_HOLD_S 30.0 /* the lift keys count for a craft whose seat drove it this recently: its driver is here */
 
 /* Space up, Control down (Jan's keys), while the game's window has the keyboard. */
@@ -411,30 +513,52 @@ static float HvLiftKeys(void)
     return ((GetAsyncKeyState(VK_SPACE) & 0x8000) ? 1.0f : 0.0f) - ((GetAsyncKeyState(VK_CONTROL) & 0x8000) ? 1.0f : 0.0f);
 }
 
-/* One vehicle's record, input and lever. */
-static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt); /* movers_view.c (SDK 48) */
-static int ViewLocalDriver(const MvUnit* m);                                  /* movers_view.c */
-static void WhSeat(MvUnit* m, uintptr_t input, const float raw[3]);           /* movers_wheels.c (SDK 60) */
-static void HvSeat(uintptr_t record, uintptr_t input, uintptr_t leverAt, float dt)
+/* A HellForge-moved vehicle: no gear changes, lever in N (no drive through the game's wheels, no engine braking), and
+ * on the machine that moves it (authority) the game's engine gets no throttle, brake or steer either, so it neither
+ * revs, shifts nor steers its wheels: HellForge has read them already. A client keeps its input, which the game sends
+ * on to the host. Under g_mvLock. */
+static void HvNoGears(uintptr_t input, uintptr_t leverAt, int moved)
 {
-    uintptr_t r;
-    uint32_t entity, lever;
-    float in[3];
-    if (!EvpPtr(record, &r) || SafeRead(r + 8, &entity, 4)) return;
-    MvUnit* m = MvUnitOf(entity);
-    if (m == NULL || m->remote || SafeRead(input, in, 12) || SafeRead(leverAt, &lever, 4) ||
-        !AiIn(in[0], -1.01f, 1.01f) || !AiIn(in[1], -0.01f, 1.01f) || !AiIn(in[2], -0.01f, 1.01f))
-        return;
-    if (g_mvDefs[m->def - 1].def.mode == HF_MOVE_GAME) return; /* SDK 64: the game drives it */
-    if (g_mvDefs[m->def - 1].def.mode == HF_MOVE_WHEELS) { WhSeat(m, input, in); return; } /* SDK 60: the game reads them right after */
-    if (ViewSeat(m, in, lever, dt)) return; /* mouse_steer: its throttle lever and A/D, while this machine's Helldiver drives */
-    const float throttle = lever == 0 ? -fmaxf(in[1], in[2]) : lever == 1 ? 0.0f : in[1] - in[2];
+    static const uint8_t kNone[4];
+    const uint32_t neutral = 1;
+    if (moved) memcpy((void*)input, kNone, 4), memcpy((void*)(input + 4), kNone, 4), memcpy((void*)(input + 8), kNone, 4);
+    memcpy((void*)(input + 0xC), kNone, 3);
+    memcpy((void*)leverAt, &neutral, 4);
+}
+
+/* One vehicle's record, input and lever. */
+static int ViewSeat(MvUnit* m, const float in[3], float dt); /* movers_view.c (SDK 48) */
+static int ViewLocalDriver(const MvUnit* m);                  /* movers_view.c */
+static void ViewGearHud(void);                                /* movers_view.c */
+static void WhSeat(MvUnit* m, uintptr_t input, const float raw[3]); /* movers_wheels.c (SDK 60) */
+/* Held keys, not the game's lever: W forward, S back (a lever left in R once made W reverse too). */
+static void HvSeatKeys(MvUnit* m, const float in[3])
+{
+    const float throttle = in[1] - in[2];
     m->seatThrottle = MvClamp(throttle, -1, 1);
     m->seatSteer = MvClamp(-in[0], -1, 1);
     /* On foot, Space is a jump: the lift keys count only for a craft just driven here whose seat this Helldiver still
      * sits in, else a held key would keep its seat young after the driver left. */
     m->seatLift = m->seatAge < HV_LIFT_HOLD_S && ViewLocalDriver(m) ? HvLiftKeys() : 0;
     if (fabsf(throttle) > 0.02f || fabsf(in[0]) > 0.02f || m->seatLift != 0) m->seatAge = 0;
+}
+
+static void HvSeat(uintptr_t record, uintptr_t input, uintptr_t leverAt, float dt)
+{
+    uintptr_t r;
+    uint32_t entity;
+    float in[3];
+    if (!EvpPtr(record, &r) || SafeRead(r + 8, &entity, 4)) return;
+    MvUnit* m = MvUnitOf(entity);
+    if (m == NULL || SafeRead(input, in, 12)) return;
+    const uint32_t mode = g_mvDefs[m->def - 1].def.mode;
+    if (mode == HF_MOVE_GAME) return; /* SDK 64: the game drives it */
+    if (mode != HF_MOVE_WHEELS && ViewLocalDriver(m)) ViewGearHud(); /* its driver here sees no gear row */
+    if (m->remote) { if (mode != HF_MOVE_WHEELS) HvNoGears(input, leverAt, 0); return; }
+    if (!AiIn(in[0], -1.01f, 1.01f) || !AiIn(in[1], -0.01f, 1.01f) || !AiIn(in[2], -0.01f, 1.01f)) return;
+    if (mode == HF_MOVE_WHEELS) { WhSeat(m, input, in); return; } /* SDK 60: the game reads them right after */
+    HvNoGears(input, leverAt, 1);
+    if (!ViewSeat(m, in, dt)) HvSeatKeys(m, in); /* mouse_steer: its throttle lever and A/D, while this machine's Helldiver drives */
 }
 
 static void HvSeats(uintptr_t manager, float dt)

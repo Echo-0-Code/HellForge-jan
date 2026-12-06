@@ -163,6 +163,10 @@ The kinds:
 
 `hellforge_mod.h` documents every field of every struct.
 
+Inside a damage callback, `damage_penetration` (SDK 76) gives the hit's armour penetration, the DamageInfo row's
+direct-angle value. A mod can then weigh it against an armour of its own. It is `HF_PENETRATION_UNKNOWN` for a hit
+made on another machine.
+
 ### Rules for events
 
 - Events observe. Changing an event's data changes nothing, except `HF_ON_DAMAGE_PRE`'s `amount` and `cancel`.

@@ -104,6 +104,14 @@ HF_ASSERT_OFFSET(HfEntityManager, entity_map, 0xF12EA0);
 HF_ASSERT_OFFSET(HfEntityManager, short_ids, 0xF12EA8);
 static inline HfEntityManager* hf_global_EntityManager(HfMod* mod) { return (HfEntityManager*)hf_global_object_(mod, "EntityManager"); }
 
+/* InteractableManager (game.dll+0x3326D68, a pointer to it). Every entity's interact zones (InteractableComponentData).
+ * At +0x14078 a 0x10-byte instance per entity: +0 the zones that show a prompt (bit N for zone N), +0xC a lock byte
+ * that keeps zones off. InteractZoneSet changes the mask.
+ * From Ghidra: InteractZoneSet (0x978610) and the interactable spawn init (0x97FDC0) take it as their first argument.
+ * */
+typedef struct HfInteractableManager HfInteractableManager;
+static inline HfInteractableManager* hf_global_InteractableManager(HfMod* mod) { return (HfInteractableManager*)hf_global_object_(mod, "InteractableManager"); }
+
 /* HealthManager (game.dll+0x3326688, a pointer to it). Every entity's health. At +0x1030 a hash map of entity ids to
  * indexes (8-byte keys, 4-byte values); an index's descriptor names its entity (+0 resource u64, +8 entity u32, +12
  * unit, +16 network id, +20 bit 0 owned here); its record holds health (i32) at +0x14 and its life (u32: 0 alive, 1

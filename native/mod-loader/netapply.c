@@ -90,9 +90,11 @@ static const char* NetSwitchRefused(uintptr_t game, uint32_t* vanilla, int* wait
     return NULL;
 }
 
+#include "netapply_own.c" /* NetOwnCase: the cases of own network types */
+
 /* Each added type's entry: its base's case when it has its base's component list, else the exit (logged). *highest:
  * the highest type in the table, *mapped how many were mapped; how many keep the exit. */
-static uint32_t NetMapTypes(uint32_t* table, uint32_t* highest, uint32_t* mapped)
+static uint32_t NetMapTypes(uintptr_t game, uint32_t* table, uint32_t* highest, uint32_t* mapped)
 {
     uint8_t* map = StatePointer(EntityState(), REG_MAP);
     uint32_t kept = 0;
@@ -107,6 +109,8 @@ static uint32_t NetMapTypes(uint32_t* table, uint32_t* highest, uint32_t* mapped
         }
         if (t->index > *highest) *highest = t->index;
         uint64_t own[2], copied[2];
+        if (t->extras != 0 && (table[t->index] = NetOwnCase(game, table[t->base], t)) != 0) { (*mapped)++; continue; }
+        if (t->extras != 0) { table[t->index] = NET_SWITCH_EXIT; kept++; continue; }
         if (!NetComponents(map, t->entity, own) || !NetComponents(map, t->baseEntity, copied) || !SameNetworked(EntityState(), own, copied))
         {
             Note("network: type %u (%s) has not its base's networked components; it keeps the exit (its copies get no state)", t->index, t->name);
@@ -171,7 +175,7 @@ static int InstallNetSwitch(uintptr_t game, int pinsReady)
     if (table == NULL) return RefuseNetSwitch("no memory within 2 GB of game.dll for the table");
     memcpy(table, vanilla, sizeof vanilla);
     for (uint32_t i = NET_VANILLA_TYPES; i < NET_TABLE_SLOTS; i++) table[i] = NET_SWITCH_EXIT;
-    uint32_t highest = NET_VANILLA_TYPES - 1, mapped = 0, kept = NetMapTypes(table, &highest, &mapped);
+    uint32_t highest = NET_VANILLA_TYPES - 1, mapped = 0, kept = NetMapTypes(game, table, &highest, &mapped);
     uint32_t newBound = highest;
     AcquireSRWLockShared(&g_sessionLock);
     int started = g_session.role != HF_SESSION_SOLO;

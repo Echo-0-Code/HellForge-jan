@@ -56,13 +56,27 @@ static uint32_t KitDefOf(uint64_t entity)
     return 0;
 }
 
-/* The first update of a unit with a kit: its guns full and its zones whole. */
+/* SDK 72: a VIEW gun's yaw held to its arc, aim_center +- aim_yaw, the shorter way round from the centre. */
+static float KitArcYaw(const HfFixedGunDef* d, float yaw)
+{
+    float off = fmodf(yaw - d->aim_center, 360.0f);
+    if (off > 180.0f) off -= 360.0f;
+    else if (off < -180.0f) off += 360.0f;
+    return d->aim_center + MvClamp(off, -d->aim_yaw, d->aim_yaw);
+}
+
+/* The first update of a unit with a kit: its guns full, VIEW guns at their arc's centre, and its zones whole. */
 static void KitInit(MvUnit* m)
 {
     if (m->kitInit) return;
     m->kitInit = 1;
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
-    for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource) m->gunRounds[g_kitGuns[i].slot] = g_kitGuns[i].def.rounds;
+    for (LONG i = 0; i < g_kitGunCount; i++)
+        if (g_kitGuns[i].def.entity == resource)
+        {
+            m->gunRounds[g_kitGuns[i].slot] = g_kitGuns[i].def.rounds;
+            if (g_kitGuns[i].def.aim == HF_GUN_AIM_VIEW) m->gunYaw[g_kitGuns[i].slot] = g_kitGuns[i].def.aim_center;
+        }
     for (LONG i = 0; i < g_kitZoneCount; i++) if (g_kitZones[i].def.entity == resource) m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health;
 }
 
@@ -290,7 +304,7 @@ static int KitViewAim(const MvUnit* m, const HfFixedGunDef* d, const float w[16]
     KitToLocal(w, dir, local);
     const float h = sqrtf(local[0] * local[0] + local[1] * local[1]);
     if (h < 1e-4f && fabsf(local[2]) < 1e-4f) return 0;
-    aim[0] = MvClamp(atan2f(local[0], local[1]) * 57.29578f, -d->aim_yaw, d->aim_yaw);
+    aim[0] = KitArcYaw(d, atan2f(local[0], local[1]) * 57.29578f);
     aim[1] = MvClamp(atan2f(local[2], h) * 57.29578f, d->aim_pitch_min, d->aim_pitch_max);
     return 1;
 }
@@ -327,7 +341,7 @@ static void KitSlew(MvUnit* m, const HfFixedGunDef* d, uint32_t s, const float w
     if (d->aim == HF_GUN_AIM_VIEW)
     {
         const float step = (d->aim_speed > 0 ? d->aim_speed : 120.0f) * dt;
-        m->gunYaw[s] = MvToward(m->gunYaw[s], MvClamp(want[0], -d->aim_yaw, d->aim_yaw), step);
+        m->gunYaw[s] = MvToward(m->gunYaw[s], KitArcYaw(d, want[0]), step);
         m->gunPitch[s] = MvToward(m->gunPitch[s], MvClamp(want[1], d->aim_pitch_min, d->aim_pitch_max), step);
     }
     const int turning = held && m->gunBurst[s] > 0 && m->gunRounds[s] > 0;
@@ -337,18 +351,12 @@ static void KitSlew(MvUnit* m, const HfFixedGunDef* d, uint32_t s, const float w
 
 #define KIT_SPIN_FIRES 0.05f /* the barrels' share of full speed from which a spooling gun fires */
 
-static void KitFire(MvUnit* m, const KitGun* g, const float w[16], float dt, int joiner)
+/* The shots due this tick (rate: SDK 66 fixed_gun_rate, else the gun's own). */
+static void KitShots(MvUnit* m, const KitGun* g, const float w[16], int joiner)
 {
-    const HfFixedGunDef* d = &g->def;
     const uint32_t s = g->slot;
-    float want[2];
-    m->gunWait[s] = fmaxf(m->gunWait[s] - dt, -dt);
-    const int held = KitHeld(m, g, w, dt, joiner, want);
-    if (held && !m->gunHeld[s]) m->gunBurst[s] = d->burst ? d->burst : 0xFFFFFFFFu; /* a new press */
-    m->gunHeld[s] = (uint8_t)held;
-    KitSlew(m, d, s, want, held, dt);
-    m->gunFiring[s] = held && m->gunBurst[s] > 0 && m->gunRounds[s] > 0 && m->gunSpin[s] >= KIT_SPIN_FIRES;
-    const float period = 60.0f / (d->fire_rate * fmaxf(m->gunSpin[s], KIT_SPIN_FIRES));
+    const float rate = m->gunRate[s] > 0 ? m->gunRate[s] : g->def.fire_rate;
+    const float period = 60.0f / (rate * fmaxf(m->gunSpin[s], KIT_SPIN_FIRES));
     for (int shots = 0; m->gunFiring[s] && shots < KIT_MAX_SHOTS && m->gunWait[s] <= 0 && m->gunRounds[s] > 0 && m->gunBurst[s] > 0; shots++)
     {
         if (!joiner && !KitShot(m, g, w, period)) { m->gunWait[s] = 1.0f; return; }
@@ -357,6 +365,20 @@ static void KitFire(MvUnit* m, const KitGun* g, const float w[16], float dt, int
         m->gunWait[s] += period;
         if (m->gunRounds[s] == 0) ApiLog(g->mod, "fixed gun %u on unit %u: empty", s + 1, m->entity);
     }
+}
+
+static void KitFire(MvUnit* m, const KitGun* g, const float w[16], float dt, int joiner)
+{
+    const HfFixedGunDef* d = &g->def;
+    const uint32_t s = g->slot;
+    float want[2];
+    m->gunWait[s] = fmaxf(m->gunWait[s] - dt, -dt);
+    const int held = KitHeld(m, g, w, dt, joiner, want) && !m->gunLock[s]; /* SDK 66: fixed_gun_lock */
+    if (held && !m->gunHeld[s]) m->gunBurst[s] = d->burst ? d->burst : 0xFFFFFFFFu; /* a new press */
+    m->gunHeld[s] = (uint8_t)held;
+    KitSlew(m, d, s, want, held, dt);
+    m->gunFiring[s] = held && m->gunBurst[s] > 0 && m->gunRounds[s] > 0 && m->gunSpin[s] >= KIT_SPIN_FIRES;
+    KitShots(m, g, w, joiner);
 }
 
 static void ZnBreak(MvUnit* m, const struct KitZone* z);
@@ -455,6 +477,19 @@ static void ZnRiders(const float w[16], uint32_t riders[3])
     }
 }
 
+#define ZN_RELEASE_QUIET 4.0f /* s: release to stage-8 removal is 0.6 s; the Pelican climbs ~6 m/s out of the discs */
+#define ZN_SPOOLED 0.9f       /* a helicopter's blade pitch (flPitch) from which its rotors strike */
+/* 0 while a flier is carried, ZN_RELEASE_QUIET after its release, and while a helicopter's rotors spool up: a craft
+ * perched on a ledge starts with its discs over the ground (run 66), and they only cut at speed. */
+static int ZnArmed(MvUnit* m, float dt)
+{
+    const uint32_t mode = g_mvDefs[m->def - 1].def.mode;
+    if (MvFlier(mode) && !m->engaged) { m->znQuiet = ZN_RELEASE_QUIET; return 0; }
+    if (mode == HF_MOVE_HELI && m->flPitch < ZN_SPOOLED) return 0;
+    if (m->znQuiet > 0) { m->znQuiet -= dt; return 0; }
+    return 1;
+}
+
 /* Open rotors' strikes, every ZN_STRIKE_EVERY: a new contact, and each ZN_STRIKE_AGAIN it lasts. */
 static void ZnStrikes(MvUnit* m, const float w[16], float dt)
 {
@@ -479,9 +514,8 @@ static void KitTick(MvUnit* m, float dt)
     float w[16];
     if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) return;
     /* A flier still hanging under the craft that brings it has that craft inside its rotors' reach: no strikes until
-     * it first stands over ground. */
-    const int carried = MvFlier(g_mvDefs[m->def - 1].def.mode) && !m->engaged;
-    if (g_kitZoneCount > 0 && !carried && !m->remote && ApiIsAuthority(&g_mvMod, m->entity) != 0) ZnStrikes(m, w, dt);
+     * it first stands over ground, and ZN_RELEASE_QUIET after, while a low release's Pelican is still overhead. */
+    if (g_kitZoneCount > 0 && ZnArmed(m, dt) && !m->remote && ApiIsAuthority(&g_mvMod, m->entity) != 0) ZnStrikes(m, w, dt);
     if (g_kitGunCount == 0) return;
     const int joiner = MvRole() == HF_SESSION_JOINER;
     if (m->remote && !joiner) return; /* a host's copy of a joiner's walker: its guns are asked for, never this machine's */
@@ -617,6 +651,7 @@ static const char* KitAimRefusal(const HfFixedGunDef* d)
     if (d->aim != HF_GUN_AIM_VIEW) return NULL;
     if (!AiIn(d->aim_yaw, 0, 180) || !AiIn(d->aim_pitch_min, -90, 90) || !AiIn(d->aim_pitch_max, -90, 90) || d->aim_pitch_min > d->aim_pitch_max)
         return "aim VIEW: aim_yaw 0 .. 180, aim_pitch_min <= aim_pitch_max within -90 .. 90";
+    if (!AiIn(d->aim_center, -180, 180)) return "aim VIEW: aim_center -180 .. 180";
     for (int k = 0; k < 3; k++) if (!AiIn(d->pivot[k], -50, 50)) return "aim VIEW: pivot within 50 m of its root";
     return NULL;
 }
@@ -733,6 +768,61 @@ static int ApiFixedGunRefill(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t
     }
     ReleaseSRWLockExclusive(&g_mvLock);
     if (done) ApiLog(mod, "fixed_gun_refill: unit %u has no such gun", entity);
+    return done;
+}
+
+/* SDK 66: set one gun's lock or rate; true when the gun is the unit's (gun 0: every gun of it). */
+static int KitGunApply(const MvUnit* m, MvUnit* mm, const KitGun* g, uint32_t gun, uint32_t locked, float rate, int isLock)
+{
+    if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) return 0;
+    if (isLock) mm->gunLock[g->slot] = locked ? 1 : 0; else mm->gunRate[g->slot] = rate;
+    return 1;
+}
+
+/* SDK 66: one setting on a unit's gun. Host, game thread. 0 done. */
+static int KitGunSet(HfMod* mod, uint32_t entity, uint32_t gun, const char* what, uint32_t locked, float rate, int isLock)
+{
+    int done = 1;
+    if (!WcGameThread(mod, what) || g_mvPushThread == GetCurrentThreadId()) return 1;
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    for (LONG i = 0; m != NULL && !m->remote && i < g_kitGunCount; i++)
+        if (KitGunApply(m, m, &g_kitGuns[i], gun, locked, rate, isLock)) done = 0;
+    ReleaseSRWLockExclusive(&g_mvLock);
+    if (done) ApiLog(mod, "%s: unit %u has no such gun", what, entity);
+    return done;
+}
+
+static int ApiFixedGunLock(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t locked) { return KitGunSet(mod, entity, gun, "fixed_gun_lock", locked, 0, 1); }
+
+static int ApiFixedGunRate(HfMod* mod, uint32_t entity, uint32_t gun, float rate)
+{
+    if (!(rate == 0 || AiIn(rate, 1, 6000))) { ApiLog(mod, "fixed_gun_rate: refused: rounds a minute 1 .. 6000, or 0 for the gun's own"); return 1; }
+    return KitGunSet(mod, entity, gun, "fixed_gun_rate", 0, rate, 0);
+}
+
+#define MV_HOLD_API ApiFixedGunLock, ApiFixedGunRate, ApiMoverHold /* SDK 66, at the end of the table */
+
+/* SDK 67: the mod's store (a battery, a magazine of its own) sets what is left; firing still counts it down. */
+static int ApiFixedGunSetRounds(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds)
+{
+    int done = 1;
+    if (MvInDrive(mod, "fixed_gun_set_rounds")) return 1;
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    if (m != NULL)
+    {
+        KitInit(m);
+        for (LONG i = 0; i < g_kitGunCount; i++)
+        {
+            const KitGun* g = &g_kitGuns[i];
+            if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) continue;
+            m->gunRounds[g->slot] = rounds < g->def.rounds ? rounds : g->def.rounds;
+            done = 0;
+        }
+    }
+    ReleaseSRWLockExclusive(&g_mvLock);
+    if (done) ApiLog(mod, "fixed_gun_set_rounds: unit %u has no such gun", entity);
     return done;
 }
 

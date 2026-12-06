@@ -975,6 +975,21 @@ static inline HfFn_SetElementAnchor hf_fn_SetElementAnchor(HfMod* mod) { return 
 typedef void (*HfFn_SetElementAlpha)(void* element, float alpha);
 static inline HfFn_SetElementAlpha hf_fn_SetElementAlpha(HfMod* mod) { return (HfFn_SetElementAlpha)hf_function_(mod, "SetElementAlpha"); }
 
+/* FadeElement (game.dll+0x1451100; call only). Fades a UI element's opacity from where it is now toward to (or from),
+ * cancelling a fade already running; returns the seconds it takes. With from equal to to it sets the opacity at once
+ * (SetElementAlpha).
+ *   element     the UI element
+ *   from        one end of the fade's opacity, 0 to 1
+ *   to          its other end
+ *   towards_to  1 fades toward to, 0 toward from
+ *   seconds     the fade's length; 0 or less sets the opacity at once
+ *   delay       seconds before it starts
+ *   curve       4 floats (zeros: linear)
+ * From game.dll: the vehicle HUD's show and hide (VehicleHudUpdate, 0x18232A0: 1, 0, 1, 0.1, 0, zeros hides it); traced
+ * in Ghidra (build 25480438). */
+typedef float (*HfFn_FadeElement)(void* element, float from, float to, uint8_t towards_to, float seconds, float delay, const float* curve);
+static inline HfFn_FadeElement hf_fn_FadeElement(HfMod* mod) { return (HfFn_FadeElement)hf_function_(mod, "FadeElement"); }
+
 /* SetElementLayer (game.dll+0x14491F0; call only). Sets the layer a UI element is drawn in. Returns 1 if the layer
  * changed, 0 if it already had it.
  *   element  the UI element
@@ -3162,6 +3177,36 @@ static inline int hf_hook_Wield(HfMod* mod, HfFn_Wield detour, HfFn_Wield* origi
     return hf_hook_function_(mod, "Wield", (void*)detour, (void**)original, priority);
 }
 
+/* InteractZoneSet (game.dll+0x978610; call only). Turns one interact zone of an entity on or off, as a resupply pod's
+ * zone is turned on once it lands. The change is sent to the other players. Turning on does nothing while the entity's
+ * zones are locked. Call it on the game thread, on the host.
+ *   manager  the interactable manager: hf_global_InteractableManager
+ *   entity   the entity whose zone changes
+ *   zone     the zone, 0 to 7 (InteractableComponentData zone0 to zone7)
+ *   on       1 shows the zone's prompt and lets players use it; 0 hides it
+ * From Ghidra: 28 callers (interactable_update, seat updates, objective carry); mask at InteractableManager +0x14078,
+ * network state 0x788b9753. */
+typedef void (*HfFn_InteractZoneSet)(void* manager, uint32_t entity, uint32_t zone, uint8_t on);
+static inline HfFn_InteractZoneSet hf_fn_InteractZoneSet(HfMod* mod) { return (HfFn_InteractZoneSet)hf_function_(mod, "InteractZoneSet"); }
+
+/* SupplyWeapons (game.dll+0x9AD3B0; hook or call). Refills a Helldiver's weapons (inventory slots 0, 1 and 2 through
+ * WeaponRefill) and an ammo backpack from one supply box. The interaction's completion (0x97C2D0) calls it with 0.5 and
+ * NULL for a Supply Pack box and with 1.0 and {1, 1, the source's kind-9 scale} for a resupply box or rack.
+ *   inventory  the inventory manager ([game.dll+0x3326738])
+ *   diver      the Helldiver's entity
+ *   source     the entity whose box it is (low 32 bits; the function itself does not read it)
+ *   scale      the share of a box for every slot when scales is NULL
+ *   scales     3 floats or NULL: the primary, secondary and support slots' shares; the support one also fills an ammo
+ *              backpack
+ * From game.dll: traced in Ghidra (build 25480438), game-code/SUPPLY-INTERACT-TRACE.md; its only caller is 0x97C2D0 (r8
+ * = the used zone's entity); movaps xmm6, xmm3 at entry. */
+typedef void (*HfFn_SupplyWeapons)(void* inventory, uint32_t diver, uint64_t source, float scale, const float* scales);
+static inline HfFn_SupplyWeapons hf_fn_SupplyWeapons(HfMod* mod) { return (HfFn_SupplyWeapons)hf_function_(mod, "SupplyWeapons"); }
+static inline int hf_hook_SupplyWeapons(HfMod* mod, HfFn_SupplyWeapons detour, HfFn_SupplyWeapons* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "SupplyWeapons", (void*)detour, (void**)original, priority);
+}
+
 /* SwitchWeapon (game.dll+0x9AAA50; hook or call). Selects an inventory slot and wields its item (Wield).
  *   inventory  the InventoryManager
  *   entity     the inventory's entity
@@ -5119,6 +5164,21 @@ static inline HfFn_VehicleMotionUpdate hf_fn_VehicleMotionUpdate(HfMod* mod) { r
 static inline int hf_hook_VehicleMotionUpdate(HfMod* mod, HfFn_VehicleMotionUpdate detour, HfFn_VehicleMotionUpdate* original, int32_t priority)
 {
     return hf_hook_function_(mod, "VehicleMotionUpdate", (void*)detour, (void**)original, priority);
+}
+
+/* VehicleHudUpdate (game.dll+0x18232A0; hook or call). The driver's vehicle HUD (speed, RPM and the gear row R N D 1
+ * 2), every frame: shown while the local Helldiver sits in a driver's seat (the mount record's role 1) of a vehicle
+ * with a VehicleMotion component, else faded out with FadeElement. Its draw (0x1823640) reads the drive state's gear
+ * lever (+0x618) and gear (+0x61C).
+ *   hud  the driver's vehicle HUD element (+0x48A4, a byte: 1 hidden)
+ *   dt   the frame time, s
+ * From game.dll: traced in Ghidra (build 25480438): its only caller is the HUD's update (0x12EBC50); movss [rsp+0x10],
+ * xmm1 at entry. */
+typedef void (*HfFn_VehicleHudUpdate)(void* hud, float dt);
+static inline HfFn_VehicleHudUpdate hf_fn_VehicleHudUpdate(HfMod* mod) { return (HfFn_VehicleHudUpdate)hf_function_(mod, "VehicleHudUpdate"); }
+static inline int hf_hook_VehicleHudUpdate(HfMod* mod, HfFn_VehicleHudUpdate detour, HfFn_VehicleHudUpdate* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "VehicleHudUpdate", (void*)detour, (void**)original, priority);
 }
 
 /* WaterHeight (game.dll+0x13D46E0; call only). The water surface's height at a point: the map's water heightmap inside

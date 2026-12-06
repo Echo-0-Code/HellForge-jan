@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 65
+#define HF_MOD_SDK_VERSION 79
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -79,6 +79,9 @@ typedef void (*HfTickCallback)(HfMod* mod, float dt, void* user);
 /* SDK 6, load_package's states. */
 #define HF_PACKAGE_LOADING 1
 #define HF_PACKAGE_RESIDENT 2
+
+/* A part of an entity (SDK 17, HfEntity.parts): a component's name ("#52": its number) and the entity whose record it takes. */
+typedef struct HfEntityPart { const char* component; uint64_t from; } HfEntityPart;
 
 /* A new arsenal weapon (SDK 2, add_weapon): a copy of an existing one with a model, a name and, optionally, stats of
  * its own. Zero-initialize it and set `size`, so fields added later read as unset:
@@ -140,10 +143,13 @@ typedef struct HfWeapon
     /* SDK 40: 1 gives a grenade copy the game's paints, the patterns and CUSTOMIZE; the mod paints its units from the
      * pick (docs/modding/patterns.md). Ignored where the base has a customization record. Test HF_WEAPON_PAINTS. */
     uint32_t paints;
+    /* SDK 70: NULL, or components it takes from other entities, {NULL}-ended, as HfEntity.parts: each part's record (a
+     * component its base may lack, such as the P-92 Warrant's GuidanceTargetComponentData lock) joins the base's list.
+     * Its networked components must then be exactly those of one game entity, whose network type it takes (a primary
+     * with the Warrant's Faction, GuidanceTarget and SensorEye parts has the Warrant's set). Name a part in
+     * own_components too for a record of its own. Not while the game runs (a live mod's weapon with parts is refused). */
+    const HfEntityPart* parts;
 } HfWeapon;
-
-/* A part of an entity (SDK 17, HfEntity.parts): a component's name ("#52": its number) and the entity whose record it takes. */
-typedef struct HfEntityPart { const char* component; uint64_t from; } HfEntityPart;
 
 /* A new entity of any kind (SDK 4, add_entity): a copy of a vanilla entity (a Pelican, a turret...) under a resource
  * name of its own, sharing every component record of its base except the ones it owns. No loadout, armory or catalogue
@@ -911,17 +917,6 @@ typedef struct HfLimbState { int32_t health, max_health; uint32_t injured; } HfL
 #define HF_STATUS_GAS_CONFUSION 44u
 #define HF_STATUS_GAS_CONFUSION_2 45u
 #define HF_STATUS_FLAMER_SLOWED 67u
-/* A transport Pelican called in (spawn_pelican): it flies in from the approach point, hovers over the position and
- * leaves after hover_seconds once released (0: at once). Host; solo for the hover. */
-typedef struct HfPelicanCall
-{
-    uint32_t size;          /* sizeof(HfPelicanCall) */
-    float position[3];      /* where it hovers */
-    float hover_seconds;    /* 0 .. 120 */
-    float approach_distance, approach_height; /* where it starts: this far back and this high (0: 250 m, 80 m) */
-    float facing[2];        /* its heading (x, y); 0, 0: from the local Helldiver towards the position */
-} HfPelicanCall;
-
 /* A mod of the session (SDK 10, mods): what get_live names as a holder is its id. Set size before the call. */
 #define HF_MOD_CODE 1u   /* a code mod (a DLL) */
 #define HF_MOD_STATS 2u  /* a stats mod (stats files, no DLL) */
@@ -1173,6 +1168,7 @@ typedef struct HfEditDef
 
 #include "hellforge_generation.h" /* HfGenerationCapacity: room in the map generator's arrays (generation_capacity) */
 
+#include "hellforge_supply.h" /* SDK 72: HfSupplyRack, what one box from a mod's supply rack gives (supply_rack) */
 #include "hellforge_preview.h" /* SDK 46: HfPreviewFit, an item's size and place in the Armory's 3D preview */
 #include "hellforge_tips.h" /* SDK 51: HfTipDef, a loading screen tip (add_tip) */
 
@@ -1223,7 +1219,9 @@ typedef struct HfApi
 
     /* The address of an entity's record of a component ("DepositComponentData") after HF_EVENT_ENTITIES_READY, or 0
      * when the entity owns no such record, owns several, or shares it with another entity. *stride receives the
-     * record size. Resource ids are the 64-bit entity resource hashes HD2Runtime's catalogs list. */
+     * record size. Resource ids are the 64-bit entity resource hashes HD2Runtime's catalogs list. SDK 71: "#219" names a
+     * component by index (as HfEntityPart does), for a component HellForge has no name for; it finds only a mod weapon's
+     * own record (own_all). */
     uintptr_t (*component_record)(const char* component, uint64_t resource, uint32_t* stride);
 
     /* ---- SDK 2 ---------------------------------------------------------------------------------------------------- */
@@ -1625,7 +1623,8 @@ typedef struct HfApi
     int (*stop_effect)(HfMod* mod, uint32_t handle, uint32_t how);
     /* The living enemies within radius metres of centre, nearest first: up to capacity of them in out, and how many
      * were written. An enemy is on a faction that is not the Helldivers' side, or of an enemy type when it has no
-     * faction. Any thread, in a mission; it reads every health record, so ask a few times a second at most. */
+     * faction. Any thread, in a mission or on the ship; it reads every health record, so ask a few times a second at
+     * most. */
     uint32_t (*find_enemies)(HfMod* mod, const float centre[3], float radius, HfFoundEnemy* out, uint32_t capacity);
     /* The loadout id of the weapon the armory's customize screen shows, or of the item selected in the Armory's grid
      * (HF_MENU_ARMORY; on its armour tabs, the armour piece's id); 0 on any other menu or with nothing selected. menu
@@ -1698,7 +1697,8 @@ typedef struct HfApi
      * an enemy type with no mask is hostile, as find_enemies counts it. Any thread. */
     uint32_t (*side_of)(HfMod* mod, uint32_t entity, uint32_t toward);
     /* The living entities of the sides a query asks for (HfFind), nearest first, as find_enemies lists enemies: up to
-     * capacity of them in out, and how many were written. Any thread, in a mission; a few times a second at most. */
+     * capacity of them in out, and how many were written. Any thread, in a mission or on the ship; a few times a
+     * second at most. */
     uint32_t (*find_entities)(HfMod* mod, const HfFind* query, HfFoundEnemy* out, uint32_t capacity);
     /* Calls back once a frame after the game has animated every unit and just before the frame renders: the place to
      * pose joints that follow other joints. On the game's main thread. 1 added, 0 refused (the mod's log says why). */
@@ -1821,6 +1821,56 @@ typedef struct HfApi
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
     /* SDK 64 adds no call: HF_MOVE_GAME (fixed guns on a vehicle the game moves) and HfFixedGunDef.game_seat (the game
      * seat that fires it) in hellforge_move.h (docs/modding/movers.md). Check hf->version >= 64 before using them. */
+    /* ---- SDK 66: lock a fixed gun, change its rate, hold a mover still (docs/modding/movers.md; check hf->size) -- */
+    /* fixed_gun_lock: locked 1 makes the gun ignore its trigger (rounds kept, spool and aim go on), 0 frees it. gun 0: every
+     * gun of the unit. Host, game thread. 0 done, 1 not a mover's unit or no such gun. Not saved: a gun is free at a
+     * mission's start. For a gun that may fire only braced, overheated or stowed. */
+    int (*fixed_gun_lock)(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t locked);
+    /* fixed_gun_rate: rounds a minute from now on (1 .. 6000); 0 back to the gun's own fire_rate. gun 0: every gun. Host.
+     * 0 done, 1 refused. For a gun whose rate follows its power or its crew. */
+    int (*fixed_gun_rate)(HfMod* mod, uint32_t entity, uint32_t gun, float rounds_a_minute);
+    /* mover_hold: hold 1 keeps the mover where it is: every input (a driver's, a mod's, the AI's) reads as none, so it
+     * brakes at its own rate and stays; its gun seats and its guns are not touched. 0 frees it. Host. 0 done, 1 not a
+     * mover's unit. For a walker that is anchored (braced) or a vehicle that is stowed. */
+    int (*mover_hold)(HfMod* mod, uint32_t entity, uint32_t hold);
+    /* ---- SDK 67: a fixed gun fed from the mod's own store, such as a battery (docs/modding/movers.md; check hf->size) */
+    /* Sets a gun's (0: every gun's) rounds on one unit, at most its def's: host, 0 done, 1 not a mover's unit or gun.
+     * SDK 67 also adds HfMoverHover.nose_follow and HF_MOUSE_STEER_KEYS (hellforge_move.h). */
+    int (*fixed_gun_set_rounds)(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds);
+    /* ---- SDK 68: legs (HfLegsDef in hellforge_move.h; docs/modding/movers.md; check hf->size) ----------------------- */
+    /* add_legs: a mover's leg joints walk with it, posed after the animation update and again at render, on every
+     * machine from its own copy's movement. Main thread, after add_mover. 0 added, 1 refused (logged). */
+    int (*add_legs)(HfMod* mod, const HfLegsDef* def);
+    /* legs_pose: HF_LEGS_WALK or HF_LEGS_BRACE, blended over blend_s (0 .. 30), for one spawned unit (entity: its
+     * HfSpawnEvent.entity, not the resource). Call it on every machine (it is not sent), with mover_hold for a braced
+     * walker. 0 done, 1 refused or no legged unit of entity here. */
+    int (*legs_pose)(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s);
+    /* legs_disable: disabled 1 holds leg (0 .. 7) of a spawned unit (as legs_pose) up off the ground, a lost leg; 0 gives it back. Every machine. */
+    int (*legs_disable)(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled);
+    /* ---- SDK 69: own sounds where a record names a sound key (docs/modding/data.md "sounds"; check hf->size) ------- */
+    /* sound_keys: these Wwise events (hf_wwise_id of a "sounds" event) pass the game's sound key map as they are, so a
+     * field holding a sound key, such as Vehicle engine_start_sound and engine_stop_sound, can name them. Main thread,
+     * at init. 0 done, 1 refused (logged). SDK 69 also sets hf_engine_power and hf_engine_speed on a mover's engine. */
+    int (*sound_keys)(HfMod* mod, const uint32_t* events, uint32_t count);
+    /* ---- SDK 72: ride heights and model lights (docs/modding/movers.md "Ride height", models.md "Lights") ---------- */
+    /* mover_height: one spawned unit's (entity: its HfSpawnEvent.entity) height over the ground, 0 .. 25 m: a ride
+     * mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's.
+     * Host (the machine that moves it). 0 done, 1 not a ride mover's or hover's unit here. */
+    int (*mover_height)(HfMod* mod, uint32_t entity, float metres);
+    /* supply_rack (docs/modding/world.md "Supply racks"): each box from a supply rack of this entity resource (an
+     * add_entity copy of a resupply entity) gives `per_box` instead of a full box. Main thread, at init; the host
+     * decides, as the game does. 0 done, 1 refused (logged). */
+    int (*supply_rack)(HfMod* mod, uint64_t entity_resource, const HfSupplyRack* per_box);
+    /* SDK 75 entity_remove (world.md): ends a spawned entity now (game thread, host; 0 asked, 1 refused). SDK 76
+     * damage_penetration: in an hf_on_damage(_pre) callback, the hit's armour penetration, or HF_PENETRATION_UNKNOWN. */
+    int (*entity_remove)(HfMod* mod, uint32_t entity);
+    uint32_t (*damage_penetration)(HfMod* mod);
+    /* SDK 77 entity_spawn (world.md): one entity of a loaded resource at a point, facing (x, y) (0, 0: north). Game
+     * thread, host, in a mission. The new entity's id, or 0 refused (logged). */
+    uint32_t (*entity_spawn)(HfMod* mod, uint64_t entity_resource, const float position[3], const float facing[2]);
+    /* SDK 79 shield_set (world.md): a spawned entity's Shield on (1) or off (0), as the SH-51's own wall. Game thread,
+     * any machine (call it on each). 0 done, 1 refused (logged). */
+    int (*shield_set)(HfMod* mod, uint32_t entity, uint32_t on);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

@@ -325,6 +325,7 @@ static void PutWidget(uint8_t* widget, const uint8_t* record)
     PutF(widget + 32, 1);
     PutF(widget + 340, 1);
     Put32(widget + 272, 0xC0000);
+    Put64(widget + 272 + APC_AT_ELEMENT_GUI, 0x400000000000ull); /* the element's GUI */
     Put64(widget + 600, 0x500000000000ull + P(widget) % 0x1000000); /* a private material instance */
     Put64(widget + 608, 0);
     Put64(widget + 1984, P(record));
@@ -920,6 +921,25 @@ static void NoTextureNoHandoff(void)
     CHECK_EQ(e.textures, 0);
 }
 
+/* A registered tile whose GUI is gone (a screen torn down) puts the handoff off: set_texture on it would fault. */
+static void DetachedTileNoHandoff(void)
+{
+    BuildWorld();
+    ForgetProfile();
+    Boot();
+    Put64(Element(1) + APC_AT_ELEMENT_GUI, 0);
+    Frames(12);
+    Top(5, 1);
+    Frames(10);
+    CHECK_EQ(e.creates, 0);
+    CHECK(Atlas() == w.atlas);
+    CHECK_EQ(apc_images_texture_count(), 0);
+    Put64(Element(1) + APC_AT_ELEMENT_GUI, 0x400000000000ull);
+    Frames(3);
+    CHECK_EQ(e.creates, 1);
+    CHECK_EQ(apc_images_texture_count(), 1);
+}
+
 /* Nine categories through the eight-atlas budget: the least recently used goes. */
 static void EightAtlases(void)
 {
@@ -1456,9 +1476,9 @@ static void OnceOnlyCosts(void)
     Frames(9);
     Top(5, 1);
     /* The first Armory frame (no binding to check yet): the refresh (8), the decode's grid reads (3 column counts, 12
-     * widgets), the handoff's checks (the working atlas, its descriptor, the fresh atlas's id), the rebind (one ownership
-     * read, 2 material reads per tile, the working atlas) and the first apply's working atlas. */
-    CHECK_EQ(Frame().read, 8 + 15 + 3 + 26 + 1);
+     * widgets), the handoff's checks (the working atlas, its descriptor, each consumer's GUI, the fresh atlas's id), the
+     * rebind (one ownership read, 2 material reads per tile, the working atlas) and the first apply's working atlas. */
+    CHECK_EQ(Frame().read, 8 + 15 + 3 + VISIBLE + 26 + 1);
     /* The next: the first binding check after a full snapshot (the controller 3, the UI world, the working atlas, 7 per
      * binding: 89), the refresh and a full tick again (the handoff's writes changed what it decodes: 15 + 26), then the
      * first step: the lease owner (2), the snapshot with the first catalogue build (36) and 4 leases (6 each). */
@@ -1894,6 +1914,7 @@ int main(void)
     RUN(NewManagerClears);
     RUN(StopHandsEverythingBack);
     RUN(NoTextureNoHandoff);
+    RUN(DetachedTileNoHandoff);
     RUN(EightAtlases);
     RUN(LateSwitchIsNotRetained);
     RUN(VisibleThenRebind);

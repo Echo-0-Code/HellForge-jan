@@ -32,7 +32,32 @@ public static partial class ModelUnit
         if (missing.Count > 0) throw new InvalidDataException($"materials names no resource for the model's {string.Join(", ", missing)}.");
         var lods = meshes.Max(m => m.Lod) + 1;
         var sizes = lodSizes ?? (lods <= UnitWriter.WeaponLodSizes.Length ? UnitWriter.WeaponLodSizes[..lods] : throw new InvalidDataException($"the model has {lods} LODs; give their sizes."));
-        return new(joints, meshes, used.ToDictionary(m => m, m => materials[m]), sizes, bones, stateMachine);
+        return new(joints, meshes, used.ToDictionary(m => m, m => materials[m]), sizes, bones, stateMachine, Lights: Lights(nodes));
+    }
+
+    // Each node's KHR_lights_punctual light, on that node's own joint (glTF's -Z there is the game's +Y, which a unit light
+    // shines along). The unit's light strength is taken as lumens, anchored on the game's own: the M-102 FRV's headlights
+    // carry 2048 in a 30 degree half-angle cone, a modern LED headlamp's ~2,000 lm. glTF gives candela (point, spot), so a
+    // spot's lumens are cd x 2 pi (1 - cos outer), a point's cd x 4 pi; a directional light keeps its lux. With no range the
+    // falloff ends where the beam is down to 0.25 lux (moonlight), 1 to 200 m.
+    static List<UnitWriter.Light> Lights(IReadOnlyList<Gltf.Node> nodes)
+    {
+        var lights = new List<UnitWriter.Light>();
+        for (var i = 0; i < nodes.Count; i++)
+        {
+            if (nodes[i].Light is not { } l) continue;
+            var (type, lumens) = l.Type switch
+            {
+                "spot" => (UnitWriter.LightSpot, l.Intensity * 2 * Math.PI * (1 - Math.Cos(l.Outer))),
+                "point" => (UnitWriter.LightOmni, l.Intensity * 4 * Math.PI),
+                _ => (UnitWriter.LightDirectional, l.Intensity),
+            };
+            var top = Math.Max(l.Color.Max(), 1e-9);
+            var end = l.Range > 0 ? l.Range : Math.Clamp(Math.Sqrt(l.Intensity / 0.25), 1, 200);
+            lights.Add(new(EngineHash.Id32(nodes[i].Name), i + 1, l.Color.Select(c => c / top * lumens).ToArray(), 1, 0, end, 1,
+                l.Type == "spot" ? l.Inner : 0, l.Type == "spot" ? l.Outer : Math.PI / 4, type));
+        }
+        return lights;
     }
 
     static double[] Turn(double[] v) => [v[0], -v[2], v[1]];

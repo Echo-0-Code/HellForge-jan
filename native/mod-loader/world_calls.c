@@ -425,7 +425,9 @@ static uint32_t WcFindLiving(HfMod* mod, const char* what, const HfFind* q, HfFo
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     WcScan s;
     if (q->sides == 0 || (capacity > 0 && out == NULL) || !(q->radius > 0.0f)) { ApiLog(mod, "%s: refused: no sides, no room or no radius", what); return 0; }
-    if (!game || ReadState(game) != HF_STATE_MISSION || !WcScanOf(game, &s)) return 0;
+    /* The health manager is built once at game start (0x551b60), so the ship reads it as safely as a mission. */
+    const uint32_t state = game ? ReadState(game) : 0;
+    if ((state != HF_STATE_MISSION && state != HF_STATE_SHIP) || !WcScanOf(game, &s)) return 0;
     AcquireSRWLockExclusive(&g_wcFoundLock);
     uint32_t found = 0;
     for (uint32_t i = 0; i < s.live && found < WC_FOUND_MAX; i++) found += (uint32_t)WcFoundAt(&s, i, q, &g_wcFound[found]);
@@ -517,8 +519,13 @@ static void WorldCallsStart(void)
 #include "status_effects.c" /* SDK 29: after this file (WcEntity and the channel's lines) */
 #include "nav_routes.c"    /* SDK 32: after world_sight.c (ApiLineOfSight), before ai_orders.c (its routes for units with no agent) */
 #include "ai_orders.c"     /* SDK 31: after this file (WcEntity, EvpUnitPosition and the channel's lines) */
+#include "sound_keys.c"    /* SDK 69: before movers.c (SkEngineParameters); after hooks.c (LoaderHook, HookedCode) */
 #include "movers.c"        /* SDK 35: after ai_orders.c (AiDrivePoint, ApiAiObey) and world_sight.c (ApiLineOfSight) */
 #include "ai_combat.c"     /* SDK 37: after movers.c; ai_orders.c calls it (AcStep) */
+#include "supply_rack.c"   /* SDK 72: after ai_orders.c (AiIn) */
+#include "entity_spawn.c"  /* SDK 77: after supply_rack.c; live_data.c (HotProve) and actions.c come first */
+#include "shield_set.c"    /* SDK 79: after entity_spawn.c */
+#include "damage_ap.c"     /* SDK 75: after this file (g_wcMod) */
 #include "turrets.c"       /* SDK 37: after movers.c (AiIn via ai_orders.c); fields.c (its edits) comes first */
 #include "turrets_live.c"  /* SDK 41: after turrets.c and movers.c (MvFrame, MvSetRoot) */
 #include "visibility.c"    /* SDK 55: after this file (WcGameThread); behaviours.c (BhvMapFind) comes first */

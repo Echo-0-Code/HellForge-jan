@@ -585,6 +585,9 @@ static class DataBuilderTests
             reject(() => Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"wheel":{"parent":"boss"}}}""")); // no position
             reject(() => Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"wheel":{"at":[1,0,0],"parent":3}}}"""));
             reject(() => Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"wheel":{"at":[1,0,0],"turn":1}}}"""));
+            var follow = Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"seat":[0,0,1],"elevation":{"at":[0,5,1],"clips":true}}}""").Patches[0].Resources.OfType<CopyResource>().Single();
+            check(follow.ClipJoints!.SetEquals(["elevation"]) && hung.ClipJoints == null, "A joint the clips follow was not kept.");
+            reject(() => Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","joints":{"elevation":{"at":[0,5,1],"clips":1}}}"""));
             reject(() => ModDataBuilder.Build(Spec("""{"type":"unit","copy":"0x3333","name":"test/mod/port","source":"steam","joints":{"seat":[0,0,1]}}"""), mod, gameReader, output + "j", steamReader)); // no scene graph
             var material = built[new(ResourceTypes.Material, 0x7777)].Main;
             check(BinaryPrimitives.ReadInt32LittleEndian(material.AsSpan(0x40)) == 1 && Value(material, 0x50) == 42 &&
@@ -695,6 +698,11 @@ static class DataBuilderTests
                 "A clip does not read back.");
             check(BinaryPrimitives.ReadInt32LittleEndian(clipBytes.AsSpan(0x0C)) == clipBytes.Length, "A clip's first copy does not hold the file size at +0x0C.");
             check(read.Keys.Count(k => k.Bone == 3 && k.Channel == AnimationClip.Channel.Position) == 2, "The keys of a curve do not read back.");
+            var shifted = AnimationClip.Shift(read, new Dictionary<int, double[]> { [3] = [0, 1, 0] });
+            check(Math.Abs(AnimationClip.Dequantize(shifted.Rest[3].Position[1]) - 1) < 1e-3 && shifted.Rest[2].Position.SequenceEqual(read.Rest[2].Position)
+                && shifted.Keys.Where(k => k.Channel == AnimationClip.Channel.Position).All(k => Math.Abs(AnimationClip.Dequantize(k.Vector![1]) - 0.85) < 0.06)
+                && shifted.Keys.Single(k => k.Channel == AnimationClip.Channel.Rotation) == read.Keys.Single(k => k.Channel == AnimationClip.Channel.Rotation), "A shifted clip did not move only that bone's positions.");
+            reject(() => AnimationClip.Shift(read, new Dictionary<int, double[]> { [3] = [0, 11, 0] }));
             reject(() => AnimationClip.Write(clip with { Rest = [Rest()] }));
             reject(() => AnimationClip.Read(clipBytes[..(clipBytes.Length / 2 - 4)]));
 
@@ -958,6 +966,39 @@ static class DataBuilderTests
             reject(() => UnitWriter.Write(model with { Meshes = [model.Meshes[0] with { Parts = [model.Meshes[0].Parts[0] with { Vertices = [.. v.Select(x => x with { Weights = [(1, 0.5), (2, 0.4)] })] }] }] }));
         });
 
+        test("A glTF light (KHR_lights_punctual) rides its node's joint in the unit's light list, as the FRV's headlights", () =>
+        {
+            var json = """
+                {"asset":{"version":"2.0"},"extensionsUsed":["KHR_lights_punctual"],
+                 "extensions":{"KHR_lights_punctual":{"lights":[{"type":"spot","color":[0.5,0.5,1],"intensity":1000,"range":60,"spot":{"innerConeAngle":0.1,"outerConeAngle":0.35}}]}},
+                 "scenes":[{"nodes":[0]}],
+                 "nodes":[{"name":"lamp","children":[1]},{"name":"lamp_light","rotation":[0.7071068,0,0,0.7071068],"extensions":{"KHR_lights_punctual":{"light":0}}}]}
+                """u8.ToArray();
+            var nodes = Gltf.Read(json, _ => []);
+            check(nodes[1].Light is { Type: "spot", Intensity: 1000, Range: 60 } l && Math.Abs(l.Outer - 0.35) < 1e-9, "The node's light is not read.");
+            var body = Gltf.Read(Glb([new("body", -1, [0, 0, 0], [("Body", [-0.02, -0.2, 0], [0.02, 0.3, 0.1])])]), _ => [])[0];
+            var lights = ModelUnit.Build([body, nodes[0], nodes[1] with { Parent = 1 }], new Dictionary<string, ulong> { ["Body"] = 1 }, null).Lights!;
+            check(lights.Count == 1 && lights[0].Joint == 3 && lights[0].Name == EngineHash.Id32("lamp_light") && lights[0].Type == UnitWriter.LightSpot,
+                "The light is not on its node's joint.");
+            var lumens = 1000 * 2 * Math.PI * (1 - Math.Cos(0.35));
+            check(Math.Abs(lights[0].Color[2] - lumens) < 1e-6 && Math.Abs(lights[0].Color[0] - lumens / 2) < 1e-6 && lights[0].FalloffEnd == 60, "Candela are not turned into the cone's lumens.");
+            reject(() => Gltf.Read("""{"extensions":{"KHR_lights_punctual":{"lights":[{"type":"area"}]}},"nodes":[{"extensions":{"KHR_lights_punctual":{"light":0}}}]}"""u8.ToArray(), _ => []));
+            var unit = Gltf.Read(Glb([new("body", -1, [0, 0, 0], [("Body", [-0.02, -0.2, 0], [0.02, 0.3, 0.1])])]), _ => []);
+            var model = ModelUnit.Build(unit, new Dictionary<string, ulong> { ["Body"] = 1 }, null) with
+            {
+                Lights = [new(EngineHash.Id32("spot"), 1, [1, 2, 3], 1, 0, 50, 1, 0, 0.5, UnitWriter.LightSpot)],
+            };
+            var main = UnitWriter.Write(model).Main;
+            uint U(int at) => BinaryPrimitives.ReadUInt32LittleEndian(main.AsSpan(at));
+            float F(int at) => BinaryPrimitives.ReadSingleLittleEndian(main.AsSpan(at));
+            var list = (int)U(0x38);
+            check(U(list) == 1 && U(list + 16) == EngineHash.Id32("spot") && U(list + 20) == 1 && F(list + 16 + 16) == 3 && F(list + 16 + 28) == 50 && F(list + 16 + 40) == 0.5f
+                && U(list + 16 + 72) == 0x60 && U(list + 16 + 76) == 1 && F(list + 16 + 88) == 25, "The light record is not the FRV's layout.");
+            var none = UnitWriter.Write(model with { Lights = null }).Main;
+            check(BinaryPrimitives.ReadUInt32LittleEndian(none.AsSpan((int)BinaryPrimitives.ReadUInt32LittleEndian(none.AsSpan(0x38)))) == 0, "A unit without lights lists one.");
+            reject(() => UnitWriter.Write(model with { Lights = [model.Lights![0] with { Joint = 9 }] }));
+        });
+
         test("A data spec's model builds a unit of the mod's own, with the physics of the game unit it names", () =>
         {
             var game = Path.Combine(root, "model-game");
@@ -1004,6 +1045,21 @@ static class DataBuilderTests
             catch (InvalidDataException error) { check(error.Message.Contains("models/gun.glb") && error.Message.Contains("Body"), "The mistake is not named: " + error.Message); }
             try { ModDataBuilder.Build(Spec(model.Replace("0x3333", "0x4444")), mod, gameReader, output + "3"); throw new Exception("Built without physics."); }
             catch (InvalidDataException error) { check(error.Message.Contains("has no physics"), "Refused for another reason: " + error.Message); }
+            // physics of its own: a file made from the named unit's, renamed to the model's unit
+            var hull = Physics(0x3333);
+            BinaryPrimitives.WriteSingleLittleEndian(hull.AsSpan(0x58), 1f);
+            Directory.CreateDirectory(Path.Combine(mod, "physics"));
+            File.WriteAllBytes(Path.Combine(mod, "physics", "hull.physics"), hull);
+            var ownSpec = Spec(model.Replace("\"physics\":\"0x3333\"", "\"physics\":{\"from\":\"0x3333\",\"file\":\"physics/hull.physics\"}"));
+            check(ownSpec.Patches[0].Resources[0] is ModelResource { Physics: 0x3333, OwnPhysics.File: "physics/hull.physics" } && DataSpecs.Unchecked(ownSpec) is { } ownWhy && ownWhy.Contains("physics"),
+                "The model's own physics is not read or not marked for mod sync.");
+            ModDataBuilder.Build(ownSpec, mod, gameReader, output + "6");
+            var ownPhysics = ResourceArchive.Read(File.ReadAllBytes(Path.Combine(output + "6", "1111111111111111.patch_0")),
+                File.ReadAllBytes(Path.Combine(output + "6", "1111111111111111.patch_0.gpu_resources")), [])[new(ResourceTypes.Physics, name)].Main;
+            check(BinaryPrimitives.ReadSingleLittleEndian(ownPhysics.AsSpan(0x58)) == 1f && BinaryPrimitives.ReadUInt64LittleEndian(ownPhysics.AsSpan(0x08)) == name,
+                "The model's own physics file is not used or not renamed.");
+            try { Spec(model.Replace("\"physics\":\"0x3333\"", "\"physics\":{\"file\":\"physics/hull.physics\"}")); throw new Exception("Accepted physics with no from."); }
+            catch (InvalidDataException error) { check(error.Message.Contains("from"), "Refused for another reason: " + error.Message); }
 
             var withRagdoll = Spec(model.Replace("\"physics\":\"0x3333\"", "\"ragdoll\":\"0x3333\""));
             check(withRagdoll.Patches[0].Resources[0] is ModelResource { Ragdoll: 0x3333, Physics: null }, "The model's ragdoll is not read.");

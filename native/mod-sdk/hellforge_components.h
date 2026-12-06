@@ -4971,7 +4971,9 @@ typedef struct HfInteractable
     float zone0_offset_z;                        /* +0x20 interact zone 0: its offset from its joint, z (metres) (unverified) [respawn?] */
     uint8_t _unknown_24[12];
     uint32_t zone0_type;                         /* +0x30 interact zone 0: what using it does (19 enters a seat, 9 a supply rack, 0 none) (unverified) [respawn?] */
-    uint8_t _unknown_34[96];
+    uint8_t _unknown_34[1];
+    uint8_t zone0_enabled;                       /* +0x35 interact zone 0: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet) (unverified) [respawn?] */
+    uint8_t _unknown_36[94];
     float zone1_radius;                          /* +0x94 interact zone 1: its size (0.6 to 0.8 on seats; 0 on unused zones, which show no prompt) (unverified) [respawn?] */
     uint8_t _unknown_98[4];
     uint32_t zone1_joint;                        /* +0x9C interact zone 1: the joint it sits on (thin hash; the M-102 driver zone 3 uses interact_driver); a moved joint (a unit copy's "joints") moves the zone (unverified) [respawn?] */
@@ -4980,7 +4982,9 @@ typedef struct HfInteractable
     float zone1_offset_z;                        /* +0xA8 interact zone 1: its offset from its joint, z (metres) (unverified) [respawn?] */
     uint8_t _unknown_AC[12];
     uint32_t zone1_type;                         /* +0xB8 interact zone 1: what using it does (19 enters a seat, 9 a supply rack, 0 none) (unverified) [respawn?] */
-    uint8_t _unknown_BC[96];
+    uint8_t _unknown_BC[1];
+    uint8_t zone1_enabled;                       /* +0xBD interact zone 1: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet) (unverified) [respawn?] */
+    uint8_t _unknown_BE[94];
     float zone2_radius;                          /* +0x11C interact zone 2: its size (0.6 to 0.8 on seats; 0 on unused zones, which show no prompt) (unverified) [respawn?] */
     uint8_t _unknown_120[4];
     uint32_t zone2_joint;                        /* +0x124 interact zone 2: the joint it sits on (thin hash; the M-102 driver zone 3 uses interact_driver); a moved joint (a unit copy's "joints") moves the zone (unverified) [respawn?] */
@@ -4989,7 +4993,9 @@ typedef struct HfInteractable
     float zone2_offset_z;                        /* +0x130 interact zone 2: its offset from its joint, z (metres) (unverified) [respawn?] */
     uint8_t _unknown_134[12];
     uint32_t zone2_type;                         /* +0x140 interact zone 2: what using it does (19 enters a seat, 9 a supply rack, 0 none) (unverified) [respawn?] */
-    uint8_t _unknown_144[96];
+    uint8_t _unknown_144[1];
+    uint8_t zone2_enabled;                       /* +0x145 interact zone 2: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet) (unverified) [respawn?] */
+    uint8_t _unknown_146[94];
     float zone3_radius;                          /* +0x1A4 interact zone 3: its size (0.6 to 0.8 on seats; 0 on unused zones, which show no prompt) (unverified) [respawn?] */
     uint8_t _unknown_1A8[4];
     uint32_t zone3_joint;                        /* +0x1AC interact zone 3: the joint it sits on (thin hash; the M-102 driver zone 3 uses interact_driver); a moved joint (a unit copy's "joints") moves the zone (unverified) [respawn?] */
@@ -4998,7 +5004,9 @@ typedef struct HfInteractable
     float zone3_offset_z;                        /* +0x1B8 interact zone 3: its offset from its joint, z (metres) (unverified) [respawn?] */
     uint8_t _unknown_1BC[12];
     uint32_t zone3_type;                         /* +0x1C8 interact zone 3: what using it does (19 enters a seat, 9 a supply rack, 0 none) (unverified) [respawn?] */
-    uint8_t _unknown_1CC[96];
+    uint8_t _unknown_1CC[1];
+    uint8_t zone3_enabled;                       /* +0x1CD interact zone 3: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet) (unverified) [respawn?] */
+    uint8_t _unknown_1CE[94];
     float zone4_radius;                          /* +0x22C interact zone 4: its size (0.6 to 0.8 on seats; 0 on unused zones, which show no prompt) (unverified) [respawn?] */
     uint8_t _unknown_230[4];
     uint32_t zone4_joint;                        /* +0x234 interact zone 4: the joint it sits on (thin hash; the M-102 driver zone 3 uses interact_driver); a moved joint (a unit copy's "joints") moves the zone (unverified) [respawn?] */
@@ -5007,7 +5015,9 @@ typedef struct HfInteractable
     float zone4_offset_z;                        /* +0x240 interact zone 4: its offset from its joint, z (metres) (unverified) [respawn?] */
     uint8_t _unknown_244[12];
     uint32_t zone4_type;                         /* +0x250 interact zone 4: what using it does (19 enters a seat, 9 a supply rack, 0 none) (unverified) [respawn?] */
-    uint8_t _unknown_254[96];
+    uint8_t _unknown_254[1];
+    uint8_t zone4_enabled;                       /* +0x255 interact zone 4: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet) (unverified) [respawn?] */
+    uint8_t _unknown_256[94];
     float zone5_radius;                          /* +0x2B4 interact zone 5: its size (0.6 to 0.8 on seats; 0 on unused zones, which show no prompt) (unverified) [respawn?] */
     uint8_t _unknown_2B8[4];
     uint32_t zone5_joint;                        /* +0x2BC interact zone 5: the joint it sits on (thin hash; the M-102 driver zone 3 uses interact_driver); a moved joint (a unit copy's "joints") moves the zone (unverified) [respawn?] */
@@ -5016,7 +5026,9 @@ typedef struct HfInteractable
     float zone5_offset_z;                        /* +0x2C8 interact zone 5: its offset from its joint, z (metres) (unverified) [respawn?] */
     uint8_t _unknown_2CC[12];
     uint32_t zone5_type;                         /* +0x2D8 interact zone 5: what using it does (19 enters a seat, 9 a supply rack, 0 none) (unverified) [respawn?] */
-    uint8_t _unknown_2DC[96];
+    uint8_t _unknown_2DC[1];
+    uint8_t zone5_enabled;                       /* +0x2DD interact zone 5: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet) (unverified) [respawn?] */
+    uint8_t _unknown_2DE[94];
     float zone6_radius;                          /* +0x33C interact zone 6: its size (0.6 to 0.8 on seats; 0 on unused zones, which show no prompt) (unverified) [respawn?] */
     uint8_t _unknown_340[4];
     uint32_t zone6_joint;                        /* +0x344 interact zone 6: the joint it sits on (thin hash; the M-102 driver zone 3 uses interact_driver); a moved joint (a unit copy's "joints") moves the zone (unverified) [respawn?] */
@@ -5025,7 +5037,9 @@ typedef struct HfInteractable
     float zone6_offset_z;                        /* +0x350 interact zone 6: its offset from its joint, z (metres) (unverified) [respawn?] */
     uint8_t _unknown_354[12];
     uint32_t zone6_type;                         /* +0x360 interact zone 6: what using it does (19 enters a seat, 9 a supply rack, 0 none) (unverified) [respawn?] */
-    uint8_t _unknown_364[96];
+    uint8_t _unknown_364[1];
+    uint8_t zone6_enabled;                       /* +0x365 interact zone 6: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet) (unverified) [respawn?] */
+    uint8_t _unknown_366[94];
     float zone7_radius;                          /* +0x3C4 interact zone 7: its size (0.6 to 0.8 on seats; 0 on unused zones, which show no prompt) (unverified) [respawn?] */
     uint8_t _unknown_3C8[4];
     uint32_t zone7_joint;                        /* +0x3CC interact zone 7: the joint it sits on (thin hash; the M-102 driver zone 3 uses interact_driver); a moved joint (a unit copy's "joints") moves the zone (unverified) [respawn?] */
@@ -5034,7 +5048,9 @@ typedef struct HfInteractable
     float zone7_offset_z;                        /* +0x3D8 interact zone 7: its offset from its joint, z (metres) (unverified) [respawn?] */
     uint8_t _unknown_3DC[12];
     uint32_t zone7_type;                         /* +0x3E8 interact zone 7: what using it does (19 enters a seat, 9 a supply rack, 0 none) (unverified) [respawn?] */
-    uint8_t _unknown_3EC[100];
+    uint8_t _unknown_3EC[1];
+    uint8_t zone7_enabled;                       /* +0x3ED interact zone 7: 1 on when the entity spawns (its prompt shows); 0 off until the game turns it on, as a resupply pod does once it lands (InteractZoneSet) (unverified) [respawn?] */
+    uint8_t _unknown_3EE[98];
 } HfInteractable;
 HF_ASSERT_SIZE(HfInteractable, 1104);
 HF_ASSERT_OFFSET(HfInteractable, zone0_radius, 12);
@@ -5049,6 +5065,8 @@ HF_ASSERT_OFFSET(HfInteractable, zone0_offset_z, 32);
 #define HF_TYPE_Interactable_zone0_offset_z HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone0_type, 48);
 #define HF_TYPE_Interactable_zone0_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfInteractable, zone0_enabled, 53);
+#define HF_TYPE_Interactable_zone0_enabled HF_TYPE_U8
 HF_ASSERT_OFFSET(HfInteractable, zone1_radius, 148);
 #define HF_TYPE_Interactable_zone1_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone1_joint, 156);
@@ -5061,6 +5079,8 @@ HF_ASSERT_OFFSET(HfInteractable, zone1_offset_z, 168);
 #define HF_TYPE_Interactable_zone1_offset_z HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone1_type, 184);
 #define HF_TYPE_Interactable_zone1_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfInteractable, zone1_enabled, 189);
+#define HF_TYPE_Interactable_zone1_enabled HF_TYPE_U8
 HF_ASSERT_OFFSET(HfInteractable, zone2_radius, 284);
 #define HF_TYPE_Interactable_zone2_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone2_joint, 292);
@@ -5073,6 +5093,8 @@ HF_ASSERT_OFFSET(HfInteractable, zone2_offset_z, 304);
 #define HF_TYPE_Interactable_zone2_offset_z HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone2_type, 320);
 #define HF_TYPE_Interactable_zone2_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfInteractable, zone2_enabled, 325);
+#define HF_TYPE_Interactable_zone2_enabled HF_TYPE_U8
 HF_ASSERT_OFFSET(HfInteractable, zone3_radius, 420);
 #define HF_TYPE_Interactable_zone3_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone3_joint, 428);
@@ -5085,6 +5107,8 @@ HF_ASSERT_OFFSET(HfInteractable, zone3_offset_z, 440);
 #define HF_TYPE_Interactable_zone3_offset_z HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone3_type, 456);
 #define HF_TYPE_Interactable_zone3_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfInteractable, zone3_enabled, 461);
+#define HF_TYPE_Interactable_zone3_enabled HF_TYPE_U8
 HF_ASSERT_OFFSET(HfInteractable, zone4_radius, 556);
 #define HF_TYPE_Interactable_zone4_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone4_joint, 564);
@@ -5097,6 +5121,8 @@ HF_ASSERT_OFFSET(HfInteractable, zone4_offset_z, 576);
 #define HF_TYPE_Interactable_zone4_offset_z HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone4_type, 592);
 #define HF_TYPE_Interactable_zone4_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfInteractable, zone4_enabled, 597);
+#define HF_TYPE_Interactable_zone4_enabled HF_TYPE_U8
 HF_ASSERT_OFFSET(HfInteractable, zone5_radius, 692);
 #define HF_TYPE_Interactable_zone5_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone5_joint, 700);
@@ -5109,6 +5135,8 @@ HF_ASSERT_OFFSET(HfInteractable, zone5_offset_z, 712);
 #define HF_TYPE_Interactable_zone5_offset_z HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone5_type, 728);
 #define HF_TYPE_Interactable_zone5_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfInteractable, zone5_enabled, 733);
+#define HF_TYPE_Interactable_zone5_enabled HF_TYPE_U8
 HF_ASSERT_OFFSET(HfInteractable, zone6_radius, 828);
 #define HF_TYPE_Interactable_zone6_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone6_joint, 836);
@@ -5121,6 +5149,8 @@ HF_ASSERT_OFFSET(HfInteractable, zone6_offset_z, 848);
 #define HF_TYPE_Interactable_zone6_offset_z HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone6_type, 864);
 #define HF_TYPE_Interactable_zone6_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfInteractable, zone6_enabled, 869);
+#define HF_TYPE_Interactable_zone6_enabled HF_TYPE_U8
 HF_ASSERT_OFFSET(HfInteractable, zone7_radius, 964);
 #define HF_TYPE_Interactable_zone7_radius HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone7_joint, 972);
@@ -5133,6 +5163,8 @@ HF_ASSERT_OFFSET(HfInteractable, zone7_offset_z, 984);
 #define HF_TYPE_Interactable_zone7_offset_z HF_TYPE_F32
 HF_ASSERT_OFFSET(HfInteractable, zone7_type, 1000);
 #define HF_TYPE_Interactable_zone7_type HF_TYPE_U32
+HF_ASSERT_OFFSET(HfInteractable, zone7_enabled, 1005);
+#define HF_TYPE_Interactable_zone7_enabled HF_TYPE_U8
 
 /* VehicleComponentData (component 91, 3704-byte records): a vehicle: its states, 32 WheelInfo records of 0x40 from +0x8 (which joints each physics wheel drives), effects and HUD */
 #define HfVehicle_INFO "VehicleComponentData", 25480438u
@@ -5178,7 +5210,14 @@ typedef struct HfVehicle
     uint32_t wheel7_steering_joint;              /* +0x1DC physics wheel 7: the joint the wheel steers (FRV front wheels: l_front_steering, r_front_steering; 0 on the rear) (unverified) [respawn?] */
     uint32_t wheel7_rotation_joint;              /* +0x1E0 physics wheel 7: the joint the wheel spins (FRV: l_rear_rotation ...) (unverified) [respawn?] */
     uint32_t wheel7_joint_d;                     /* +0x1E4 physics wheel 7: a fourth joint hash per wheel (meaning unproven) (unverified) [respawn?] */
-    uint8_t _unknown_1E8[3216];
+    uint8_t _unknown_1E8[1572];
+    uint32_t engine_sound_node;                  /* +0x80C the node its engine sound plays at (a thin joint hash); the engine source the game sets vehicle_rpm on [respawn?] */
+    uint8_t _unknown_810[32];
+    uint32_t engine_start_sound;                 /* +0x830 sound key posted on the engine source when a driver starts it (a key of the game's sound map; a mod's own event once passed with sound_keys); 0 none [respawn?] */
+    uint32_t engine_stop_sound;                  /* +0x834 sound key posted on the engine source when it stops (no driver) [respawn?] */
+    uint8_t _unknown_838[72];
+    float engine_start_delay;                    /* +0x880 seconds from a driver's start until the engine runs [respawn?] */
+    uint8_t _unknown_884[1524];
 } HfVehicle;
 HF_ASSERT_SIZE(HfVehicle, 3704);
 HF_ASSERT_OFFSET(HfVehicle, wheel0_joint_a, 24);
@@ -5245,6 +5284,14 @@ HF_ASSERT_OFFSET(HfVehicle, wheel7_rotation_joint, 480);
 #define HF_TYPE_Vehicle_wheel7_rotation_joint HF_TYPE_U32
 HF_ASSERT_OFFSET(HfVehicle, wheel7_joint_d, 484);
 #define HF_TYPE_Vehicle_wheel7_joint_d HF_TYPE_U32
+HF_ASSERT_OFFSET(HfVehicle, engine_sound_node, 2060);
+#define HF_TYPE_Vehicle_engine_sound_node HF_TYPE_U32
+HF_ASSERT_OFFSET(HfVehicle, engine_start_sound, 2096);
+#define HF_TYPE_Vehicle_engine_start_sound HF_TYPE_U32
+HF_ASSERT_OFFSET(HfVehicle, engine_stop_sound, 2100);
+#define HF_TYPE_Vehicle_engine_stop_sound HF_TYPE_U32
+HF_ASSERT_OFFSET(HfVehicle, engine_start_delay, 2176);
+#define HF_TYPE_Vehicle_engine_start_delay HF_TYPE_F32
 
 /* FactionComponentData (component 90, 152-byte records): the side an entity is on: its factions, and how others aim at it */
 #define HfFaction_INFO "FactionComponentData", 25480438u

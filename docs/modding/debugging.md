@@ -19,6 +19,7 @@ The newest ten are kept, and of the older ones the five newest that ended in a c
 | `cli-output.txt` | building source mods and data specs, staging |
 | `result.json` | the session's outcome: `mods.loaded` lists the mods in load order, `mods.problems` the mods left out and why |
 | `arsenal.tsv` | every armory item: loadout id, type, entity, name (for choosing a weapon's base); written when a mod adds a weapon or changes component stats |
+| `entities.tsv` | every entity of the game's entity map: id, short id (-1: no network type) and component indices, named in its `#component` lines (for choosing an entity's base); written with `arsenal.tsv` |
 | `stats-values.tsv` | every stats field's raw value from before the stats pass, by its place (kind, component, resource, record, offset) |
 | `hooks.tsv` | every hooked function, with its hooks in the order they run (owner, priority) |
 | `mod-status.tsv` | each code mod's status (`set_status`, SDK 16) as the Mods page shows it: id, tab, text |

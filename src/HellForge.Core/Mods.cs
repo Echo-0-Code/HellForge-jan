@@ -46,7 +46,7 @@ public sealed record ModManifest(string Id, string Name, string Version, string 
     public bool Live { get; init; }
     public IReadOnlyList<StatsEdit> Stats { get; init; } = [];
     // The in-game loader applies its code, stats and component writes, and its network field types (its nettype lines).
-    public bool NeedsLoader => HasCode || Stats.Count > 0 || ComponentWrites.Count > 0 || NetworkFieldTypes.Count > 0 || Packages.Count > 0;
+    public bool NeedsLoader => HasCode || Stats.Count > 0 || ComponentWrites.Count > 0 || NetworkFieldTypes.Count > 0 || Packages.Count > 0 || SoundBanks.Count > 0;
     // Off in the installation's hellforge-mods.json (the launcher's Mods page): listed, but not loaded.
     public bool Enabled { get; init; } = true;
     // The zip in the mods folder this mod was unpacked from (its Folder is then under mods/.unpacked), or null.
@@ -58,6 +58,9 @@ public sealed record ModManifest(string Id, string Name, string Version, string 
     // The game packages its data spec patches ("archives"): real packages its code may need resident, so load_package
     // takes them too (the plan's archive lines), not only the catalogue's.
     public IReadOnlyList<ulong> PatchedArchives { get; init; } = [];
+    // Its data spec's sound banks, by the package or game archive that holds each: the loader loads a bank into Wwise
+    // once that package is resident (the plan's bank lines).
+    public IReadOnlyList<(ulong Package, ulong Bank)> SoundBanks { get; init; } = [];
     // The icons its data spec builds (texture and GUI material, by name hash): the only icons the loader lets its code name.
     public IReadOnlyList<ulong> Icons { get; init; } = [];
     // Its data spec's weapon paints (DataPaint), which the loader adds for it.
@@ -110,7 +113,7 @@ public static partial class ModCatalog
         File.Exists(Path.Combine(folder, ManifestName)) ? Path.Combine(folder, ManifestName)
         : File.Exists(Path.Combine(folder, LegacyManifestName)) ? Path.Combine(folder, LegacyManifestName) : null;
     // The mod SDK version this HellForge provides (native/mod-sdk/hellforge_mod.h).
-    public const int SdkVersion = 65;
+    public const int SdkVersion = 79;
 
     [GeneratedRegex("^[A-Za-z0-9_.-]{1,64}\\.dll$")]
     private static partial Regex DllName();
@@ -300,7 +303,7 @@ public static partial class ModCatalog
         // "url": where players get the mod; one that is not an https:// address (WebAddress) is left out
         var url = root.TryGetProperty("url", out var urlElement) && urlElement.ValueKind == JsonValueKind.String ? WebAddress(urlElement.GetString()) : null;
         var manifest = new ModManifest(id, name, version, description, gameplay, Path.GetFullPath(folder), types, writes, data)
-            { CodeDll = code, HasSource = source, Live = live, HasDataSpec = spec, Packages = dataSpec?.Patches.Select(p => p.Package).OfType<ModDataPackage>().ToList() ?? [], Paints = dataSpec?.Paints ?? [], PatchedArchives = dataSpec?.Patches.SelectMany(p => p.Archives).Distinct().Select(a => Convert.ToUInt64(a, 16)).ToList() ?? [], Icons = dataSpec?.Patches.SelectMany(p => p.Resources).OfType<IconResource>().Select(i => EngineHash.Murmur64A(Encoding.UTF8.GetBytes(i.Name))).Distinct().ToList() ?? [], UncheckedSpec = dataSpec == null ? null : DataSpecs.Unchecked(dataSpec), Stats = stats, Icon = icon, Lua = lua, Url = url,
+            { CodeDll = code, HasSource = source, Live = live, HasDataSpec = spec, Packages = dataSpec?.Patches.Select(p => p.Package).OfType<ModDataPackage>().ToList() ?? [], Paints = dataSpec?.Paints ?? [], PatchedArchives = dataSpec?.Patches.SelectMany(p => p.Archives).Distinct().Select(a => Convert.ToUInt64(a, 16)).ToList() ?? [], SoundBanks = dataSpec == null ? [] : SoundBanksOf(dataSpec), Icons = dataSpec?.Patches.SelectMany(p => p.Resources).OfType<IconResource>().Select(i => EngineHash.Murmur64A(Encoding.UTF8.GetBytes(i.Name))).Distinct().ToList() ?? [], UncheckedSpec = dataSpec == null ? null : DataSpecs.Unchecked(dataSpec), Stats = stats, Icon = icon, Lua = lua, Url = url,
               CoopLevel = ReadCoopLevel(root), Premium = PremiumList(root), AssetOutputs = assets.Outputs, AssetsPending = assets.Pending ?? PastBuildsPending(folder, dataSpec) };
         return manifest with { Coop = DecideTier(root, manifest, new(code, source, data, lua, spec, stats, types, writes)) };
     }
@@ -330,6 +333,12 @@ public static partial class ModCatalog
             throw new InvalidDataException("coop is per-player, but its data spec (hellforge-data.json) adds resources every machine numbers alike.");
         return tier;
     }
+
+    // Each sound bank of a data spec with the package that holds it: the patch's own package, else each game archive
+    // it patches.
+    static List<(ulong Package, ulong Bank)> SoundBanksOf(DataSpec spec) => [.. spec.Patches.SelectMany(p =>
+        p.Resources.OfType<SoundsResource>().SelectMany(s => (p.Package is { } own ? [own.Id] : p.Archives.Select(a => Convert.ToUInt64(a, 16)))
+            .Select(package => (package, EngineHash.Murmur64A(Encoding.UTF8.GetBytes(s.Name)))))).Distinct()];
 
     // The resource types a client may see differently without splitting the players: pictures, sounds, fonts and text.
     static readonly HashSet<ulong> ClientOnlyTypes = [ResourceTypes.Texture, ResourceTypes.Material, ResourceTypes.Hash("wwise_bank"),
@@ -1020,6 +1029,7 @@ public static class ModLoaderPlan
         foreach (var t in mod.NetworkFieldTypes) yield return "nettype\t" + string.Join('\t', NetFields(mod, t));
         foreach (var p in mod.Packages) yield return $"package\t{mod.Id}\t{p.Id:x16}\t{(p.Session ? "session" : "request")}";
         foreach (var a in mod.PatchedArchives) yield return $"archive\t{mod.Id}\t{a:x16}";
+        foreach (var (package, bank) in mod.SoundBanks) yield return $"bank\t{mod.Id}\t{package:x16}\t{bank:x16}";
         foreach (var i in mod.Icons) yield return $"icon\t{mod.Id}\t{i:x16}";
         foreach (var paint in mod.Paints) yield return paint.PlanLine(mod.Id);
     }

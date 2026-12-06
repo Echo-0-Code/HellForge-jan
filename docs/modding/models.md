@@ -14,6 +14,7 @@ No game model is copied. This page lists what HellForge reads from the file and 
 - [Meshes, LODs and shadows](#meshes-lods-and-shadows)
 - [Materials](#materials)
 - [Physics and animations](#physics-and-animations)
+- [Lights (SDK 72)](#lights-sdk-72)
 - [Limits](#limits)
 
 ## In the data spec
@@ -97,6 +98,13 @@ textures.
 `physics` gives the unit a game unit's collision under its own name. Without it the engine gives the unit a default
 body. For a weapon, name its base weapon's unit.
 
+For a hull of your own, give an object instead (SDK 78). `from` names the game unit, and `file` or `bytes` changes its
+physics as for a [vehicle](vehicles.md#physics-of-its-own). A `file` must have been made from `from`:
+
+```json
+"physics": { "from": "0x968211C0033DCE64", "file": "physics/hull.physics" }
+```
+
 `animationsFrom` makes the unit play a game unit's animations, its bones and state machine. Their clips hold each joint's
 whole local transform, not an offset from rest. So every joint those animations move must be a joint of your model,
 with the same name and the same rest transform, or the build is refused with the joint named. Joints they do not move
@@ -110,6 +118,22 @@ follow joints by name, so the model needs the same joints, at the same rest pose
 A belt is culled by its rest pose's box, at the pack. Stretched to a weapon, it vanishes once the pack is out of view.
 Give it a `"cullMargin"` of its reach, such as `1.5`.
 
+## Lights (SDK 72)
+
+A node with a `KHR_lights_punctual` light, which Blender exports from its light objects, gives the unit a light on
+that node's joint. It is on from the spawn and moves with the joint, so `pose_joint` aims it.
+
+| glTF | In the unit |
+|---|---|
+| `type` | `point` an omni light, `spot` a spot, `directional` a directional light |
+| `intensity` | Candela, turned into lumens over the cone: `cd x 2 pi (1 - cos outer)` for a spot, `cd x 4 pi` for a point |
+| `color` | Linear RGB, scaled so its brightest channel carries the lumens |
+| `range` | Where its light ends, metres. None: where it is down to 0.25 lux, 1 to 200 m |
+| `spot.innerConeAngle`, `outerConeAngle` | The spot's half-angles, radians, up to pi/2 |
+
+The game's lights carry their strength in lumens. The M-102 FRV's headlights hold about 2,048 in a 30 degree half-angle,
+an LED headlamp's output. The light shines along its node's -Z, which is the joint's +Y in the game.
+
 ## Limits
 
 - Each vertex is rigid on one joint or weighted on up to four. A model with weighted vertices is written in the game's
@@ -117,7 +141,7 @@ Give it a `"cullMargin"` of its reach, such as `1.5`.
   sets (the first repeated when the file has fewer), as most of the game's weapons have them.
 - Cull boxes are the rest pose's. Geometry that a clip or ragdoll moves far outside them can be culled early; grow
   them with `cullMargin`.
-- The unit has no lights.
+- At most 64 lights. They cast no shadows.
 - A weapon's attachments (magazine, muzzle, optic) are still its base's units, drawn at your `attach_` joints.
 
 Example: `model-carbine`, an original carbine of boxes with its charging handle on the `bolt` joint.

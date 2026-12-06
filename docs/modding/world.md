@@ -20,6 +20,9 @@ includes.
 - [Posing joints](#posing-joints)
 - [The camera](#the-camera)
 - [How far enemies see an entity](#how-far-enemies-see-an-entity)
+- [Supply racks](#supply-racks)
+- [End an entity](#end-an-entity)
+- [Spawn an entity](#spawn-an-entity)
 - [Limits](#limits)
 
 ## Before you call
@@ -251,7 +254,7 @@ const float y = 540.0f - (d[0] * view.up[0] + d[1] * view.up[1] + d[2] * view.up
 
 - Any thread, such as an overlay screen's draw callback. 0 before the first frame, or on another game build.
 - The vectors are unit length, in world space with Z up.
-- `fov` is 0 until HellForge reads it; 0.96 rad is the game's default view.
+- `fov` is the camera's vertical field of view as the last frame rendered it, so it narrows while aiming down sights. It is 0 before the first frame; 0.96 rad is the game's default view.
 
 ## How far enemies see an entity
 
@@ -275,6 +278,71 @@ if (HAS(hf, set_visibility)) hf->set_visibility(mod, frv, 0.33f);
 - A rider is an entity of its own: scale each seated Helldiver too, and pass 0 when one gets out.
 - When the mod is taken out, HellForge puts 1 back on every entity it scaled.
 - Firing still reveals: the game's floor while a unit fires is not scaled.
+
+## Supply racks
+
+`supply_rack` (SDK 72) sets what one box from your supply rack gives. The rack is an `add_entity` copy of a resupply
+entity, so Press E, the box count, the network and the HUD stay the game's.
+
+```c
+HfSupplyRack half = {sizeof half, .primary = 0.5f, .secondary = 0.5f, .support = 0.5f};
+HF_API(mod)->supply_rack(mod, myRack, &half); /* in hellforge_mod_init */
+```
+
+- Each share is part of a resupply pod box: 1 a full box, 0.5 half, up to 4.
+- `support` also fills an ammo backpack. Stims and grenades stay a full box.
+- The host decides, as the game does. A box from any other entity is unchanged.
+- At most 16 racks across all mods, added at init.
+
+A resupply pod's zone starts off and turns on once the pod lands, so a copy shows no Press E prompt. Two fixes (SDK 74):
+
+- Set `Interactable` `zone<N>_enabled` to 1 in the copy's block: the zone is on when it spawns.
+- Turn a zone on or off while the game runs, such as when the rack is empty. Call it on the game thread, on the host:
+
+```c
+hf_fn_InteractZoneSet(mod)(hf_global_InteractableManager(mod), entity, 2, 0); /* zone 2 off */
+```
+
+## End an entity
+
+`entity_remove` (SDK 75) ends a spawned entity now, such as the old drone when a new one is called. The game removes it
+later in the same frame and tells the other machines.
+
+```c
+if (HF_API(mod)->entity_remove(mod, oldDrone) != 0) { /* refused: the log says why */ }
+```
+
+- Call it on the game thread, on the host or in a solo game. A joiner is refused.
+- It ends the entity without its death: no death effect, no wreck.
+- With no Health record, a mod can keep its own hit pool from `hf_on_damage` and `damage_penetration`, then remove it.
+
+## Spawn an entity
+
+`entity_spawn` (SDK 77) spawns one entity of a resource at a point, such as supply boxes left behind by a destroyed
+carrier. It returns the new entity's id, or 0 when refused.
+
+```c
+const float at[3] = {x, y, z + 0.3f}, facing[2] = {0, 0};
+uint32_t box = HF_API(mod)->entity_spawn(mod, HF_ENTITY_SUPPLIES, at, facing);
+```
+
+- Call it on the game thread, on the host or in a solo game, in a mission.
+- The entity's unit must be loaded in this mission, as it is when a loaded stratagem or enemy uses it. Otherwise
+  the call is refused and the log says why.
+- A resource with a network type is seen by every player. The log says when one exists on this machine only.
+- At most 32 spawns a second across all mods.
+
+## Shields on and off
+
+`shield_set` (SDK 79) turns a spawned entity's Shield on (1) or off (0), as the SH-51 turns its wall. The vanilla
+wall controller serves only a player's backpack, so a mod's own wall uses this.
+
+```c
+HF_API(mod)->shield_set(mod, wall, enemyNear);
+```
+
+- Call it on the game thread, on every machine, from the same test on each.
+- The entity must have a Shield record; otherwise the call is refused and logged.
 
 ## Limits
 

@@ -12,6 +12,44 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Movers on AI bodies, walk.lateral, shield_set (SDK 79).** A mover owns an AI body's motion and drives its walk
+  animation ([movers](docs/modding/movers.md#an-ai-body-sdk-79)); `shield_set` turns a wall on or off
+  ([world](docs/modding/world.md#shields-on-and-off)).
+- **entities.tsv.** Every entity's component list in the session's log folder, beside `arsenal.tsv`
+  ([debugging](docs/modding/debugging.md)).
+- **Spawn an entity (SDK 77).** `entity_spawn` spawns one entity of a loaded resource at a point, on the host
+  ([world](docs/modding/world.md#spawn-an-entity)).
+- **A hit's armour penetration (SDK 76).** `damage_penetration` in a damage callback
+  ([runtime](docs/modding/runtime.md)).
+- **End an entity (SDK 75).** `entity_remove` ends a spawned entity now, on the host
+  ([world](docs/modding/world.md#end-an-entity)).
+- **Interact zones on and off (SDK 74).** `Interactable` `zone<N>_enabled` turns a zone on at spawn, and
+  `InteractZoneSet` with `hf_global_InteractableManager` turns it on or off live, for a rack copied from a resupply pod
+  ([world](docs/modding/world.md#supply-racks)).
+- **Need supplies reaches mods (SDK 73).** The comms wheel's Need supplies raises `hf_on_order` with
+  `HF_ORDER_SUPPLY` on every machine ([AI](docs/modding/ai.md#hear-the-wheels-orders)). The first pick of each other
+  wheel line is logged with its id.
+- **Transport Pelicans fly over their own cargo.** A behaviour based on the transport Pelican puts its cargo on its
+  flight's ignore list, so cargo with solid walls (`player_blocker` actors) no longer pushes it up and away from the
+  beacon. The log says so once per drop.
+- **A removed transport Pelican leaves no downwash behind.** `HF_DEPART_REMOVE` takes the Pelican away through its own
+  destroy stage, which stops its downwash effect first.
+- **Guard Dog drones in the content header.** `HF_ENTITY_AXAR23_GUARD_DOG_DRONE` and the Rover, Hot Dog and Dog Breath
+  drones name the flying entities, which carry the Health records; the plain names stay the backpacks.
+- **Models carry lights; walkers fly low (SDK 72).** A glTF node's `KHR_lights_punctual` light becomes a unit light on
+  its joint ([models](docs/modding/models.md#lights-sdk-72)). `HfMoverDef.ride` and `mover_height` hold a walker's root
+  over its ground, for drones ([movers](docs/modding/movers.md#ride-height-sdk-72)).
+
+- **Walkers' legs walk (SDK 68).** `add_legs` poses a mover's leg joints from its movement: a gait of any leg
+  count, a two-bone knee, the body's bob, a brace pose and lost legs ([movers](docs/modding/movers.md#legs-sdk-68)).
+
+- **Lock a gun, change its rate, hold a vehicle still (SDK 66).** `fixed_gun_lock`, `fixed_gun_rate` and `mover_hold`:
+  a gun that fires only when braced, a rate that follows power, or a walker that stands still while anchored
+  ([movers](docs/modding/movers.md)).
+
+- **Hover bikes (SDK 67).** `hover.nose_follow` tips a `mouse_steer` hover's nose toward the crosshair, so its fixed
+  gun aims up and down. `mouse_steer` 2 drives with held W/S, A/D strafing, and `fixed_gun_set_rounds` feeds a gun
+  from a battery ([movers](docs/modding/movers.md#mouse-steering)).
 - **Helicopters fly by their nose (SDK 64).** `heli.mouse_pitch` `HF_HELI_PITCH_NOSE` points a `mouse_steer`
   helicopter's nose at the crosshair, and its tilted rotor flies it that way, as a cyclic does. A `level_zone` around
   level hovers ([movers](docs/modding/movers.md#mouse-steering)).
@@ -101,6 +139,13 @@ On `dev`, since 0.5.0-beta.
 
 ### Changed
 
+- **Walkers and drivers turn with their own yaw inertia.** A body-driven walker or driver now turns with
+  `body.unit_inertia`'s yaw, as a hover does, so a heavy walker no longer needs a made-up value to turn at the right
+  speed ([movers](docs/modding/movers.md#helicopters-and-planes)).
+
+- **`find_enemies` and `find_entities` work on the ship.** They listed nothing outside a mission, so a test in the
+  ship's dev room found no targets ([sdk reference](docs/sdk-reference.md)).
+
 - **Submarines, rails and the drivetrain modes are gone (SDK 62).** `HF_MOVE_SUB`, `HF_MOVE_RAIL` and `add_rail` are
   removed (`add_rail` now always answers 0), and `HF_MOVE_DRIVE_FWD`, `_RWD` and `_4WD` are `HF_MOVE_DRIVE` with
   `ground.drivetrain` ([movers](docs/modding/movers.md#drivetrains-and-your-own-drive-code)).
@@ -111,6 +156,14 @@ On `dev`, since 0.5.0-beta.
   `side_friction`, `power`, `rolling`) makes a tracked vehicle's turn cost what slewing its tracks costs, and lets slopes
   and turns slow it down on its engine's power ([movers](docs/modding/movers.md#tracked-vehicles)). Without the block,
   tracks drive as before.
+- **Tank bodies.** A tank copy's unit takes a mod's own model: HellForge now writes the tanks' packed bone weights and
+  replaces their flagged render meshes (it used to refuse them, or change only the shadow).
+- **Turrets in parts.** A part on a gun's `traverse` now turns with the turret only: HellForge points a bone slot the
+  mod's parts leave unused at the joint, where the gun's meshes bound only its elevation and barrels.
+  Only a joint no mesh group reaches is pointed at this way, so a part on a tank's track parent keeps the tread's
+  material. A part may name its joint by hash (`o #9dee49c0`), as `joints` does.
+- **Moved pivots.** A joint given `"clips": true` moves in the base's clips too, so a tank gun can pitch about a
+  trunnion of its own. See [vehicles](docs/modding/vehicles.md#moving-seats-and-joints).
 - **Long movers climb hills.** The wall check ahead of a walker, driver or tracked mover rises at its `ground.max_slope`,
   so a vehicle with a long `ground.reach` no longer takes a gentle hill for a wall.
 - **Faster start: hooks go in together.** HellForge queues the hooks placed after the mods' set-up and puts them in at
@@ -140,11 +193,43 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A HellForge-driven vehicle's engine sound plays.** Its driver's keys go to HellForge, so the game's engine often
+  never started and its start sound never played. While a driver sits in a mover, HellForge now turns the game's own
+  engine on, and off 3 s after the seat empties.
+- **A hover climbs slopes its thrust can climb.** The cushion's push past the craft's weight leaned back with the hull,
+  so the extra push a climb needs pushed it down the slope. That part now pushes straight up; a 0.27 g craft climbs about 15°.
+- **Rotors no longer strike while spooling up.** A helicopter's discs sweep nothing until its blade pitch reaches
+  90 %, so a craft perched on a ledge keeps its rotors as it starts.
+- **AI-driven movers no longer walk off ledges.** A unit that `ai_drive` or `mover_input` moves stops at a drop deeper
+  than `step_down` and goes round it; before, only drops of up to 3 m stopped it.
+- **Quitting no longer crashes in a module that is gone.** The game unloads `game.dll` while its web thread can still
+  log through it. HellForge now clears that log sink as `game.dll` unloads ([crash guards](docs/crash-guards.md)).
+- **Closing the game from HellForge no longer crashes at `helldivers2.exe+0x626296`.** When the session runner stopped
+  the game, or the game quit with an exit code other than 0, a full job pool still crashed it. HellForge now ends the
+  game there with the game's own exit code ([crash guards](docs/crash-guards.md)).
+- **No gears on HellForge-moved vehicles.** Helicopters, planes, hovers and boats no longer show the game's gear row,
+  and Shift, Ctrl, W and S no longer change a gear: S once left a hover in reverse, so W reversed too.
+
+- **Walkers' legs move (SDK 68).** `add_legs` matched its entity against each spawned unit's id instead of the
+  resource given to `add_mover`, so no unit's legs were ever posed; it now looks the legs up through the unit's mover.
+
+- **A dropped tank lands instead of falling through the ground.** A walker or tracked mover starts only once its root
+  holds still between two samples half a second apart. Before, it started at `start_delay` while its drop still fell.
+- **A hover reads the ground ahead.** On land it holds its height over the ground 0.4 s ahead too, so a fast hover
+  bike climbs a rise instead of running into it. With `HF_MOUSE_STEER_KEYS`, S now brakes and reverses.
+
+- **A parked walker on a vehicle's body stands on the ground.** A walker or driver whose unit has a physics body is
+  pushed through that body once nothing carries it, not only after it first moves. Parked after a Pelican drop, it
+  was held at the drop height while the body pushed back.
+
 - **Heavy helicopters settle on their gear.** A landed helicopter that keeps bouncing on its gear springs now
   flattens its blades after 1 s with the collective down, instead of hovering a metre up.
 - **The armour list keeps its search band's height when a mod rebuilds it.** A mod that rebuilt the open armour list
   itself, such as Armor Transmog, got the full column height, so the last rows sat below the edge.
 
+- **A big mouse-steered craft rocked nose up and down.** The crosshair's ray stopped on its own parts 6 to 7 m from its
+  root, past the 4 m it passed, so the nose was asked +26° and then -20° as the ray cleared them. It now passes units
+  within 4 m plus `camera.back` of its root.
 - **A hovering craft or helicopter lands on props.** Its ground ray passed every unit, so on a container's roof it read
   the terrain 3.2 m below, kept its blades pitched and never counted as landed. Rays now pass only characters (a
   faction, or an enemy by type) and stop on the level's units and props.
@@ -152,6 +237,8 @@ On `dev`, since 0.5.0-beta.
   the root. A craft whose root rests lower (the AH-4 Eagle's at 0.46 m) read no ground at rest. It took itself for
   flying and floated about 0.85 m up. The ray now starts 0.5 m higher.
 
+- **A mod's sound bank plays.** A data spec's `sounds` bank was never loaded into Wwise, so its events were silent.
+  The mod loader now loads each bank through the game's Wwise plugin once its package is resident.
 - **Mouse-flown planes and helicopters follow the view.** A plane no longer keeps `hover.height` over the ground while
   flown, which lifted it over hills and stopped every dive. A view's pitch past 3° is followed in full. A helicopter
   with its lever closed no longer sets down by itself, and it turns onto the view without swinging past. A
@@ -254,6 +341,8 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **Supply racks (SDK 72).** `supply_rack` sets what one box from a mod's supply rack gives, such as half a box of
+  ammo ([world](docs/modding/world.md#supply-racks)).
 - **`HF_ON_ORDER` is event kind 19 (was 18).** Upstream's `HF_ON_ANIMATION` (#573) took 18. A mod built with an older
   header that listens for orders needs a rebuild; until then it would get animation events instead.
 - **`load_package` takes Orbital Laser's package.** A mod that calls in or copies the Orbital Laser can load its assets

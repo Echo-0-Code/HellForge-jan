@@ -74,6 +74,46 @@ static int ViewLocalDriver(const MvUnit* m)
     return dx * dx + dy * dy + dz * dz < VW_SEAT_R * VW_SEAT_R;
 }
 
+#define MV_ENGINE_EMPTY_S 3.0f /* the seat empty this long: the engine HellForge started stops */
+/* A mover's driver doesn't always reach the game's engine start (its seat's keys go to HellForge), and without it the
+ * engine sound, its start key on the engine source, doesn't play. While a driver sits in it, HellForge turns the game's
+ * own engine on, and off again once the seat has been empty MV_ENGINE_EMPTY_S if it was HellForge that started it. */
+/* Its engine on, once per seating: a start the game drops is not posted again every frame. */
+static void MvEngineStart(MvUnit* m)
+{
+    m->engAsked = 1;
+    const int now = SkEngine(m->entity, 1);
+    m->engOurs = now == 1;
+    if (!(m->engTold & 1)) ApiLog(&g_mvMod, "mover: unit %u has a driver and its engine was off: HellForge starts it (%s)", m->entity, now == 1 ? "running" : "refused");
+    m->engTold |= 1;
+}
+
+static void MvEngineOn(MvUnit* m, float dt)
+{
+    const int seated = ViewLocalDriver(m) || m->driver == HF_DRIVER_SEAT;
+    m->engEmpty = seated ? 0 : m->engEmpty + dt;
+    if (!seated && m->engEmpty > MV_ENGINE_EMPTY_S) m->engAsked = 0;
+    const int on = SkEngine(m->entity, -1);
+    if (on < 0) return;
+    if (seated && !on && !m->engAsked) MvEngineStart(m);
+    else if (seated && on && !m->engOurs && !(m->engTold & 2)) { m->engTold |= 2; ApiLog(&g_mvMod, "mover: unit %u has a driver; the game runs its engine", m->entity); }
+    else if (!seated && on && m->engOurs && m->engEmpty > MV_ENGINE_EMPTY_S) { SkEngine(m->entity, 0); m->engOurs = 0; }
+}
+
+/* SDK 69: hf_engine_power and hf_engine_speed on its engine sound. The machine that moves it knows the throttle; a copy
+ * has only its speed and a flier's thrust, so its power follows those (15 m/s reads as full). Spools over ~0.6 s. */
+static void MvEngine(MvUnit* m)
+{
+    const uint64_t now = GetTickCount64();
+    const float dt = m->engAt ? fminf((float)(now - m->engAt) / 1000.0f, 0.25f) : 0.0f;
+    m->engAt = now;
+    const float lift = m->flThrust > 0 ? MvClamp(m->flThrust / 1.5f, 0, 1) : 0;
+    const float own = m->remote ? fminf(fabsf(m->speed) / 15.0f, 1.0f) : fmaxf(fabsf(m->throttle), fabsf(m->lift));
+    m->engPower += (fmaxf(own, lift) - m->engPower) * (1.0f - expf(-dt / 0.6f));
+    MvEngineOn(m, dt);
+    SkEngineParameters(m->entity, MvClamp(m->engPower, 0, 1), fabsf(m->speed));
+}
+
 /* SDK 64: control's camera (HfMoverCamera). While this machine's Helldiver sits in the driver's seat of a mover with
  * camera.back or camera.up, the camera unit (terminal_camera.c: the main world's unit whose pose the frame renders
  * with) is moved back along its view and up, just before each frame renders (joint_poses.c's render step), after the
@@ -137,30 +177,84 @@ static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
     g_vwCamSeen = GetTickCount64();
 }
 
+/* No gear row for a HellForge-moved vehicle (traced 5 Dec, game-code/VEHICLE-GEARS-TRACE.md). The game's driver HUD
+ * (VehicleHudUpdate, game.dll 0x18232A0) shows speed, RPM and the gear row R N D 1 2 for any driver's seat of a vehicle
+ * with a VehicleMotion component; its byte +0x48A4 is 1 while hidden. HvSeat calls ViewGearHud every update in which
+ * this machine's Helldiver sits in a mover's driver seat (WHEELS and GAME movers keep their gears); for VW_GEAR_HOLD_MS
+ * after, the HUD takes the game's own hide path (FadeElement 1 -> 0 over 0.1 s) instead of showing. */
+#define VW_GEAR_HOLD_MS 300
+typedef void (*VwHudFn)(void* hud, float dt);
+typedef float (*VwFadeFn)(void* element, float from, float to, uint8_t towards_to, float seconds, float delay, const float* curve);
+static volatile LONG g_vwHudHooked; /* 0 not yet, 1 hooked, -1 refused */
+static VwHudFn g_vwHudNext;
+static VwFadeFn g_vwFade;
+static volatile ULONGLONG g_vwGearSeen;
+
+static void ViewHudDetour(void* hud, float dt)
+{
+    if (hud != NULL && g_vwFade != NULL && GetTickCount64() - g_vwGearSeen < VW_GEAR_HOLD_MS)
+    {
+        uint8_t* hidden = (uint8_t*)hud + 0x48A4;
+        if (*hidden != 1)
+        {
+            static const float kLinear[4];
+            *hidden = 1;
+            g_vwFade(hud, 1.0f, 0.0f, 1, 0.1f, 0.0f, kLinear);
+        }
+        return;
+    }
+    g_vwHudNext(hud, dt);
+}
+
+static void ViewGearHud(void)
+{
+    g_vwGearSeen = GetTickCount64();
+    if (g_vwHudHooked != 0) return;
+    g_vwFade = (VwFadeFn)ApiFunction(&g_mvMod, "FadeElement");
+    const LONG ok = g_vwFade != NULL && !ApiHookFunction(&g_mvMod, "VehicleHudUpdate", (void*)ViewHudDetour, (void**)&g_vwHudNext, 0) ? 1 : -1;
+    InterlockedExchange(&g_vwHudHooked, ok);
+    Note(ok > 0 ? "movers: a mover's driver sees no gear row (VehicleHudUpdate hooked)" : "movers: the gear row still shows in movers (VehicleHudUpdate or FadeElement missing)");
+}
+
+/* SDK 67, mouse_steer KEYS: W/S as a car's, held; A/D strafe, so the mouse always steers. */
+static void ViewSeatKeys(MvUnit* m, const float in[3])
+{
+    m->seatThrottle = MvClamp(in[1] - in[2], -1, 1);
+    m->seatKeys = m->seatSteer = 0;
+    m->seatStrafe = MvClamp(-in[0], -1, 1);
+}
+
+/* mouse_steer 1: W/S move a lever that stays where it is left; S with it closed brakes or reverses. A/D steer. */
+static void ViewLever(MvUnit* m, const float in[3], float dt)
+{
+    const float keys = in[1] - in[2]; /* held keys: the game's gear lever stays in N (HvNoGears) */
+    if (keys > 0.02f) m->seatLever = fminf(1.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
+    else if (keys < -0.02f && m->seatLever > 0) m->seatLever = fmaxf(0.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
+    m->seatThrottle = MvClamp(keys < -0.02f && m->seatLever <= 0 ? keys : m->seatLever, -1, 1);
+    m->seatKeys = MvClamp(-in[0], -1, 1);
+    m->seatSteer = m->seatKeys;
+    m->seatStrafe = 0;
+}
+
 /* HvSeat's input, for a mouse_steer mover this machine's Helldiver drives: W/S move the throttle lever (S with the
- * lever closed brakes, and reverses on the ground as the game's lever does), A/D are kept apart for ViewSteer. Returns 0
+ * lever closed brakes, and reverses on the ground), A/D are kept apart for ViewSteer (KEYS:
+ * W/S held, A/D strafe). Returns 0
  * when the seat drives as before. Under g_mvLock. */
-static int ViewSeat(MvUnit* m, const float in[3], uint32_t lever, float dt)
+static int ViewSeat(MvUnit* m, const float in[3], float dt)
 {
     const MvDef* def = m->def ? &g_mvDefs[m->def - 1] : NULL;
     m->seatLocal = def != NULL && def->def.mouse_steer && ViewLocalDriver(m);
     if (def != NULL && (def->def.cam_back > 0 || def->def.cam_up != 0) && (def->def.mouse_steer ? m->seatLocal : ViewLocalDriver(m)))
         ViewCameraSeen(m, &def->def);
-    if (!m->seatLocal) { m->seatLever = 0; m->viewBearOk = 0; m->viewBearRate = 0; return 0; }
-    const float keys = lever == 0 ? -fmaxf(in[1], in[2]) : in[1] - in[2];
-    float throttle;
-    if (keys > 0.02f) m->seatLever = fminf(1.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
-    else if (keys < -0.02f && m->seatLever > 0) m->seatLever = fmaxf(0.0f, m->seatLever + keys * VW_LEVER_RATE * dt);
-    throttle = keys < -0.02f && m->seatLever <= 0 ? keys : m->seatLever;
-    m->seatThrottle = MvClamp(throttle, -1, 1);
-    m->seatKeys = MvClamp(-in[0], -1, 1);
-    m->seatSteer = m->seatKeys;
+    if (!m->seatLocal) { m->seatLever = 0; m->viewBearOk = 0; m->viewBearRate = 0; m->seatStrafe = 0; return 0; }
     m->seatLift = HvLiftKeys();
-    /* SDK 64: a helicopter whose nose follows the view: W/S move its height too (its speed is the nose's) */
-    if (m->seatLift == 0 && def->def.mode == HF_MOVE_HELI && def->def.heli_pitch == HF_HELI_PITCH_NOSE) m->seatLift = MvClamp(in[1] - in[2], -1, 1);
     /* this machine's pilot sits in it: it is flown, lever closed and hands off included, so a hovering helicopter
      * neither lands by itself after control.auto_land_s nor stops following the view */
     m->seatAge = 0;
+    if (def->def.mouse_steer == HF_MOUSE_STEER_KEYS) { ViewSeatKeys(m, in); return 1; }
+    ViewLever(m, in, dt);
+    /* SDK 64: a helicopter whose nose follows the view: W/S move its height too (its speed is the nose's) */
+    if (m->seatLift == 0 && def->def.mode == HF_MOVE_HELI && def->def.heli_pitch == HF_HELI_PITCH_NOSE) m->seatLift = MvClamp(in[1] - in[2], -1, 1);
     return 1;
 }
 
@@ -193,20 +287,25 @@ static float ViewEase(float now, float want, float rate, float dt) { return now 
  * hits that far off the crosshair, and more where the ground is near. */
 #define VW_AIM_REACH 800.0f
 #define VW_BEAR_S 0.3f /* seconds the aimed point's bearing rate is eased over */
-static void ViewAimPoint(const MvUnit* m, const float v[16], float out[3])
+#define VW_RIDER_R 4.0f /* metres: a unit hit this near its root is a rider or a part of it, passed */
+static void ViewAimPoint(MvUnit* m, const MvConf* d, const float v[16], float out[3])
 {
     const float* f = v + 4;
     float to[3];
     for (int k = 0; k < 3; k++) to[k] = v[12 + k] + f[k] * VW_AIM_REACH;
     HfSight how = {sizeof how, {m->unit, 0, 0, 0}, 0.5f, 0};
+    /* Jan's run 4 Dec (AH-4 Eagle, 24 m hull, camera.back 12): the ray stopped on its own parts 6-7 m from its root, so
+     * the nose was asked +26 deg, then -20 deg once the ray cleared them: it rocked. A big craft's camera.back is sized
+     * to its hull's reach aft, so its pass reach grows by that much. */
+    const float reach = VW_RIDER_R + d->cam_back;
+    m->viewAimUnit = 0;
     for (int k = 1; k <= 3; k++)
     {
         HfSightHit hit;
         memset(&hit, 0, sizeof hit);
         if (ApiLineOfSight(&g_mvMod, v + 12, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) break;
-        /* a rider in it or on it (within 4 m of its root) is passed; anything else is the target */
         const float dx = hit.position[0] - m->pos[0], dy = hit.position[1] - m->pos[1], dz = hit.position[2] - m->pos[2];
-        if (hit.unit == 0 || dx * dx + dy * dy + dz * dz > 16.0f) { memcpy(to, hit.position, sizeof to); break; }
+        if (hit.unit == 0 || dx * dx + dy * dy + dz * dz > reach * reach) { memcpy(to, hit.position, sizeof to); m->viewAimUnit = hit.unit; break; }
         how.ignore[k] = hit.unit;
     }
     memcpy(out, to, sizeof to);
@@ -214,11 +313,11 @@ static void ViewAimPoint(const MvUnit* m, const float v[16], float out[3])
 
 /* From the craft to the point under the crosshair (its guns sit on its root's line), its level length *h, and the
  * point's bearing and how fast it drifts (m->viewBear, m->viewBearRate). 0: no direction this update. */
-static int ViewAimDir(MvUnit* m, const float v[16], float dt, float to[3], float* h)
+static int ViewAimDir(MvUnit* m, const MvConf* d, const float v[16], float dt, float to[3], float* h)
 {
     const float* f = v + 4;
     float aim[3];
-    ViewAimPoint(m, v, aim);
+    ViewAimPoint(m, d, v, aim);
     for (int k = 0; k < 3; k++) to[k] = aim[k] - m->pos[k];
     *h = sqrtf(to[0] * to[0] + to[1] * to[1]);
     if (*h < 3.0f) { memcpy(to, f, 3 * sizeof(float)); *h = sqrtf(f[0] * f[0] + f[1] * f[1]); } /* the point is on top of it: the view's direction */
@@ -254,10 +353,16 @@ static void ViewLogLine(MvUnit* m, const MvDef* def, float e, const float to[3],
 {
     if ((m->viewLogAge += dt) < 2.0f) return;
     m->viewLogAge = 0;
-    ApiLog(def->mod, "mover: unit %u aim %.0f m away, %+.1f deg off its heading (drifting %+.1f deg/s), pitch %+.1f deg (craft %+.1f, wing %+.1f); steer %+.2f, lift %+.2f, keys %+.2f / %+.0f, centering %s",
-        m->entity, (double)sqrtf(h * h + to[2] * to[2]), (double)(e * 57.29578f), (double)(m->viewBearRate * 57.29578f),
+    ApiLog(def->mod, "mover: unit %u aim %.0f m away (unit %u), %+.1f deg off its heading (drifting %+.1f deg/s), pitch %+.1f deg (craft %+.1f, wing %+.1f); steer %+.2f, lift %+.2f, keys %+.2f / %+.0f, centering %s",
+        m->entity, (double)sqrtf(h * h + to[2] * to[2]), m->viewAimUnit, (double)(e * 57.29578f), (double)(m->viewBearRate * 57.29578f),
         (double)(atan2f(to[2], h) * 57.29578f), (double)(m->pitch * 57.29578f), (double)(m->flAoa * 57.29578f), (double)m->steer,
         (double)m->lift, (double)m->seatKeys, (double)m->seatLift, g_vwCenterAt ? "held off" : "the player's");
+}
+
+/* SDK 67, hover.nose_follow: the nose-up the hover rights toward (movers_hover.c HvNoseFollow), radians. */
+static void ViewNose(MvUnit* m, const MvConf* d, float pitch)
+{
+    if (d->mode == HF_MOVE_HOVER) m->viewPitch = MvClamp(pitch, -d->nose_follow, d->nose_follow);
 }
 
 /* MvDriver, a seated mouse_steer driver: steer (and a flier's lift) toward the point under the crosshair, unless A/D
@@ -267,7 +372,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
 {
     const MvConf* d = &def->def;
     float v[16], to[3], h;
-    if (!TcamView(v) || !ViewAimDir(m, v, dt, to, &h)) return;
+    if (!TcamView(v) || !ViewAimDir(m, d, v, dt, to, &h)) return;
     const float e = remainderf(m->viewBear - m->yaw, 6.28318531f);
     /* a plane's nose rides its wing's angle of attack over its flight path (movers_fly.c FlUp): the path is asked that
      * much under the point, so the nose and its guns, not the path, land on it */
@@ -276,8 +381,9 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     const float roll = d->mode == HF_MOVE_PLANE && d->bank_max > 0 ? d->roll_rate / d->bank_max : 1e3f;
     m->viewSteer = ViewEase(m->viewSteer, fabsf(m->seatKeys) < 0.1f ? ViewTurn(m, d, e) : m->steer, roll, dt);
     if (fabsf(m->seatKeys) < 0.1f) m->steer = m->viewSteer;
+    ViewNose(m, d, atan2f(to[2], h));
     if (d->mode != HF_MOVE_PLANE && d->mode != HF_MOVE_HELI) return;
-    if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) return; /* SDK 56: the view's pitch aims its chin gun */
+    if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) { ViewLogLine(m, def, e, to, h, dt); return; } /* SDK 56: the view's pitch aims its chin gun */
     if (d->mode == HF_MOVE_HELI && d->heli_pitch == HF_HELI_PITCH_NOSE) { ViewCyclic(m, d, atan2f(to[2], h), dt); ViewLogLine(m, def, e, to, h, dt); return; }
     m->viewLift = ViewEase(m->viewLift, m->seatLift == 0 ? ViewLift(m, d, pitch) : m->lift, VW_LIFT_RATE, dt);
     if (m->seatLift == 0) m->lift = m->viewLift;

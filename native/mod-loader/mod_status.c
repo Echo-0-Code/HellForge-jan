@@ -125,6 +125,7 @@ static void WatchPause(DWORD milliseconds)
     if (WaitForSingleObject(g_sessionEnd, milliseconds) != WAIT_OBJECT_0) return;
     CloseHandle(g_sessionEnd);
     g_sessionEnd = NULL;
+    InterlockedExchange(&g_sessionStopping, 1); /* render_guards.c: a full job pool from here on is the stop's */
     SessionEnd("the session is stopping");
     if (g_sessionEnded != NULL) SetEvent(g_sessionEnded);
 }

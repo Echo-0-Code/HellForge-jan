@@ -94,6 +94,7 @@ static uint32_t g_sbTicks;
 static ULONGLONG g_sbFirstTry;
 static SbMoveFn g_sbMoveOriginal;
 static SbPlayFn g_sbPlayOriginal;
+static int (*volatile g_sbMoveOwner)(void* motion, uint32_t index, float dt); /* movers_walk.c's MmOwns */
 static int g_sbWallState;            /* 1: the enemy hooks are in */
 static float g_sbDt;
 static SbRing g_sbRings[SB_RINGS];
@@ -215,6 +216,7 @@ static int ShieldBlockClimb(void* motion, uint32_t index, const SbShield* s, con
 static void ShieldBlockMoveDetour(void* motion, uint32_t index, float dt)
 {
     const SbList* list = g_sbActive;
+    if (g_sbMoveOwner != NULL && g_sbMoveOwner(motion, index, dt)) return; /* a mover's AI body (movers_walk.c) */
     if (list == NULL || list->walls == 0) { g_sbMoveOriginal(motion, index, dt); return; }
     float* row = (float*)(*(uint8_t**)((uint8_t*)motion + 0x48D0) + (uintptr_t)index * 0xA4);
     float before[3] = {row[0], row[1], row[2]};

@@ -20,6 +20,8 @@
 #define TCAM_MAIN_WORLD 0x317DE0u
 #define TCAM_WORLD_UNITS 0x2305B8u   /* uint32 count, then (at +8) the Unit* array */
 #define TCAM_WORLD_RENDER_POSE 0x230920u
+#define TCAM_RENDER_WORLD 0x318150u  /* World.render's body (world, Camera*, ...): copies the camera's pose to the world */
+#define TCAM_CAMERA_FOV 0x34u        /* Camera: +0x34 vertical fov, radians (Camera.set_vertical_fov's field) */
 #define TCAM_IN_MS 1100
 #define TCAM_OUT_MS 800
 #define TCAM_GIVE_UP_MS 4000         /* held with no browser to show: the editor never said it opened */
@@ -52,6 +54,8 @@ static const uint8_t kTcamUpdate[] = {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x
     0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8d,0xac,0x24,0x30,0xf8,0xff,0xff};
 static const uint8_t kTcamUnit[] = {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x57,0x48,0x83,0xec,0x20,0x48,
     0x8b,0x35,0x1a,0x28,0x97,0x01,0x8b,0xd9,0x48,0x8d,0x8e,0xd0,0x00,0x00,0x00,0xff};
+static const uint8_t kTcamRenderWorld[] = {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x6c,0x24,0x10,0x48,0x89,0x74,0x24,0x18,0x48,
+    0x89,0x7c,0x24,0x20,0x41,0x56,0x48,0x83,0xec,0x60,0x4c,0x8b,0x9c,0x24,0x98,0x00};
 static const uint8_t kTcamWorld[] = {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x74,0x24,0x10,0x48,0x89,0x7c,0x24,0x18,0x48,
     0x8b,0x05,0x12,0x84,0x6f,0x01,0x33,0xc9,0x0f,0x57,0xc0,0x8b,0xd1,0x8b,0xd9,0x44};
 
@@ -196,10 +200,48 @@ static void TcamApply(void)
 }
 
 /* Before the step: the boot script's render() renders the world, which takes the camera unit's pose then. */
+/* The pose each render step left, for view_pose on any thread: the world's own read gave nothing on the overlay's
+ * render thread, so readers there get this copy. */
+static struct { volatile LONG seq; float pose[16]; ULONGLONG at; } g_tcamCopy;
+typedef void (*TcamRenderWorldFn)(uintptr_t world, uintptr_t camera, void* a3, void* a4, void* s5, uint64_t s6, uint64_t s7, uint64_t s8);
+static TcamRenderWorldFn g_tcamRenderWorld;
+static volatile float g_tcamFov; /* the main world's camera's vertical fov at its last render, radians (0: unread) */
+
+/* The main world's render: its camera's fov, for view_pose. Another world's render (a scope's, the UI's) is not it. */
+static void TcamRenderWorldDetour(uintptr_t world, uintptr_t camera, void* a3, void* a4, void* s5, uint64_t s6, uint64_t s7, uint64_t s8) // lint-ok: R12 mirrors World.render 0x318150
+{
+    float fov = 0;
+    if (camera != 0 && g_tcamWorld != NULL && world == g_tcamWorld() && !SafeRead(camera + TCAM_CAMERA_FOV, &fov, 4) && fov > 0.05f &&
+        fov < 3.1f) g_tcamFov = fov;
+    g_tcamRenderWorld(world, camera, a3, a4, s5, s6, s7, s8);
+}
+
 static void TcamStepDetour(void* app)
 {
     TcamApply();
     g_tcamStep(app);
+    float p[16];
+    if (!TcamView(p)) return;
+    InterlockedIncrement(&g_tcamCopy.seq);
+    memcpy(g_tcamCopy.pose, p, sizeof p);
+    g_tcamCopy.at = GetTickCount64();
+    InterlockedIncrement(&g_tcamCopy.seq);
+}
+
+/* view_pose's read: the last step's copy when under a second old, else the world's pose now. */
+static int TcamViewAnyThread(float out[16])
+{
+    for (int tries = 0; tries < 4; tries++)
+    {
+        const LONG before = g_tcamCopy.seq;
+        memcpy(out, g_tcamCopy.pose, 16 * sizeof(float));
+        const ULONGLONG at = g_tcamCopy.at;
+        MemoryBarrier();
+        if (before != g_tcamCopy.seq || (before & 1)) continue;
+        if (at != 0 && GetTickCount64() - at < 1000) return 1;
+        break;
+    }
+    return TcamView(out);
 }
 
 /* terminal.c: the terminal opened the browser. The camera glides in (from wherever a glide out left it). */
@@ -250,6 +292,9 @@ static void InstallTerminalCamera(void)
     if (LoaderHook("terminal camera", exe + TCAM_RENDER_STEP, (void*)TcamStepDetour, (void**)&g_tcamStep)) { Note("terminal camera: could not hook the render step"); return; }
     g_tcamState = 1;
     Note("terminal camera: the terminal's browser zooms the camera into its screen");
+    if (!PinMatches(exe + TCAM_RENDER_WORLD, kTcamRenderWorld, sizeof kTcamRenderWorld) ||
+        LoaderHook("camera fov", exe + TCAM_RENDER_WORLD, (void*)TcamRenderWorldDetour, (void**)&g_tcamRenderWorld))
+        Note("terminal camera: view_pose gives no fov; the world render is not the reviewed one");
 }
 
 static void JointPosesInstall(void); /* joint_poses.c, which shares these pins; installed with the camera */

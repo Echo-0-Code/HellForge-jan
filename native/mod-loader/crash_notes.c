@@ -58,29 +58,75 @@ static int ModuleAt(uintptr_t at, char* out, size_t size)
     return 1;
 }
 
-/* A thread at a freeze, briefly suspended: logged (1) when it is executing in game code, with the game addresses on its
- * stack. */
-static int FreezeNote(DWORD id, const GameModules* g)
+static DWORD g_gameThread; /* events.c (included later): the game thread's id */
+
+/* The code addresses among a stack's first `count` values (at most `most`) that lie in any loaded module, game or not,
+ * as " module+0x..." each, into trail (`size` bytes, ending in 0): a hang inside a mod or HellForge (a loop, a lock)
+ * shows no game address at its top. Data pointers into a module's sections read the same; read it as a hint. */
+static int ModuleTrail(const uintptr_t* stack, int count, int most, char* trail, int size)
 {
-    HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, id);
-    if (thread == NULL) return 0;
-    CONTEXT context = {0};
-    context.ContextFlags = CONTEXT_CONTROL;
-    uint64_t stack[96] = {0};
-    int got = 0;
-    if (SuspendThread(thread) != (DWORD)-1)
+    int n = 0;
+    for (int k = 0, found = 0; k < count && found < most && n < size - 80; k++)
     {
-        if (GetThreadContext(thread, &context)) { got = 1; SafeRead(context.Rsp, stack, sizeof stack); }
-        ResumeThread(thread);
+        char at[MAX_PATH + 24];
+        if (stack[k] < 0x10000 || !ModuleAt(stack[k], at, sizeof at)) continue;
+        n += snprintf(trail + n, size - n, " %s", at);
+        found++;
     }
-    CloseHandle(thread);
+    trail[n] = 0;
+    return n;
+}
+
+/* A thread's registers and top of stack, the thread suspended only for the copy. 0 when they can't be read. */
+static int FreezeSample(HANDLE thread, CONTEXT* context, uint64_t* stack, size_t size)
+{
+    int got = 0;
+    context->ContextFlags = CONTEXT_CONTROL;
+    if (SuspendThread(thread) == (DWORD)-1) return 0;
+    if (GetThreadContext(thread, context)) { got = 1; SafeRead(context->Rsp, stack, size); }
+    ResumeThread(thread);
+    return got;
+}
+
+/* One sample's line: 1 logged. Other threads only in game code; the game thread anywhere, with every module's trail. */
+static int FreezeLine(DWORD id, int gameThread, const CONTEXT* context, const uint64_t* stack, const GameModules* g)
+{
     const char* module;
     uintptr_t offset;
-    if (!got || !InGame(context.Rip, g->game, g->gameSize, g->exe, g->exeSize, &module, &offset)) return 0;
-    char trail[512];
-    GameTrail(stack, 96, 10, g, trail, (int)sizeof trail);
-    Note("freeze: thread %lu at %s+0x%llx; stack:%s", id, module, (unsigned long long)offset, trail);
+    char trail[1024], at[MAX_PATH + 24];
+    if (InGame(context->Rip, g->game, g->gameSize, g->exe, g->exeSize, &module, &offset))
+    {
+        if (gameThread) ModuleTrail(stack, 96, 12, trail, (int)sizeof trail);
+        else GameTrail(stack, 96, 10, g, trail, (int)sizeof trail);
+        Note("freeze: %sthread %lu at %s+0x%llx; stack:%s", gameThread ? "game " : "", id, module, (unsigned long long)offset, trail);
+        return 1;
+    }
+    if (!gameThread) return 0;
+    if (!ModuleAt(context->Rip, at, sizeof at)) snprintf(at, sizeof at, "%llx (no module)", (unsigned long long)context->Rip);
+    ModuleTrail(stack, 96, 12, trail, (int)sizeof trail);
+    Note("freeze: game thread %lu at %s (outside game code); stack:%s", id, at, trail);
     return 1;
+}
+
+/* A thread at a freeze: logged (1) when it is in game code. The game thread is logged wherever it is, since a hang in a
+ * mod, HellForge or a wait shows no game address, three times 250 ms apart: one place = a wait or a tight loop there,
+ * moving = a long loop. */
+static int FreezeNote(DWORD id, const GameModules* g)
+{
+    const int gameThread = g_gameThread != 0 && id == g_gameThread;
+    HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, id);
+    if (thread == NULL) return 0;
+    int logged = 0;
+    for (int sample = 0; sample < (gameThread ? 3 : 1); sample++)
+    {
+        if (sample) Sleep(250);
+        CONTEXT context = {0};
+        uint64_t stack[96] = {0};
+        if (!FreezeSample(thread, &context, stack, sizeof stack)) break;
+        logged |= FreezeLine(id, gameThread, &context, stack, g);
+    }
+    CloseHandle(thread);
+    return logged;
 }
 
 static void FreezeWatch(void)
@@ -105,9 +151,10 @@ static void FreezeWatch(void)
     THREADENTRY32 entry = {sizeof entry};
     DWORD self = GetCurrentThreadId(), process = GetCurrentProcessId();
     int logged = 0;
+    if (g_gameThread != 0 && g_gameThread != self) FreezeNote(g_gameThread, &g); /* first, wherever it is */
     for (BOOL more = Thread32First(snapshot, &entry); more && logged < 12; more = Thread32Next(snapshot, &entry))
     {
-        if (entry.th32OwnerProcessID != process || entry.th32ThreadID == self) continue;
+        if (entry.th32OwnerProcessID != process || entry.th32ThreadID == self || entry.th32ThreadID == g_gameThread) continue;
         logged += FreezeNote(entry.th32ThreadID, &g);
     }
     CloseHandle(snapshot);

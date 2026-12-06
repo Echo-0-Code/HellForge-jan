@@ -18,6 +18,7 @@
 #define AI_COMMS 0x3317C30u        /* the comms items, 0x20 bytes each, +0 the id */
 #define AI_COMMS_FOLLOW 0xD6208139u
 #define AI_COMMS_HOLD 0x0DAE042Eu
+#define AI_COMMS_SUPPLY 0x10C91C8Fu /* Need supplies; the game sends no event for it, only HellForge's wire */
 #define AI_EVENT_FOLLOW 0xE5764925u /* what the game sends for them */
 #define AI_EVENT_HOLD 0x71382183u
 #define AI_RPC_COMMS 0xD48CEDB2u    /* rpc_trigger_avatar_comms_notify */
@@ -74,7 +75,7 @@ static int AcStep(AiUnit* u, AiCtx* c, const float pos[3]); /* ai_combat.c: SDK 
 static int AcObeys(const AiUnit* u, uint64_t peer);
 static void AcForget(uint32_t entity);
 static int AcReversing(uint32_t entity);
-static const char* AcSet(uint64_t entity, const HfAiDrive* in);
+static const char* AcSet(uint64_t entity, const HfAiDrive* in); static int MvAiDriven(uint64_t resource); /* movers.c */
 static volatile LONG g_aiTicking;
 static int g_aiState;                        /* 0 waiting for the game, 1 ready, -1 off (logged) */
 static int g_aiHooked, g_aiListening;
@@ -258,7 +259,7 @@ static void AiSteer(AiUnit* u, AiCtx* c, const float pos[3], const float want[3]
     float away = AiFlat(pos, aim), slack = away * 0.15f > 2.0f ? away * 0.15f : 2.0f;
     if (!u->issued) { memcpy(u->headwayFrom, pos, 12); u->sinceHeadway = 0; } /* a following point moving on is no headway */
     float goal[3];
-    int replaced = u->sinceSent > (u->onTrail ? 0.5 : 2.0) && AiAgentGoal(u->entity, goal) && AiDist(goal, u->sent) > 1.0f; /* its brain or a stop */
+    int replaced = !u->route && u->sinceSent > (u->onTrail ? 0.5 : 2.0) && AiAgentGoal(u->entity, goal) && AiDist(goal, u->sent) > 1.0f; /* its brain or a stop */
     if (!u->issued || AiDist(aim, u->sent) > slack || replaced) AiSend(u, c, aim);
     u->status = u->detour ? HF_AI_DETOUR : HF_AI_MOVING;
     const int settling = u->route && MvSettling(u->entity); /* a mover starting, or turning on the spot */
@@ -474,6 +475,7 @@ static uint32_t AiOrderOf(uint32_t id)
 {
     if (id == AI_COMMS_FOLLOW || id == AI_EVENT_FOLLOW) return HF_ORDER_FOLLOW;
     if (id == AI_COMMS_HOLD || id == AI_EVENT_HOLD) return HF_ORDER_HOLD;
+    if (id == AI_COMMS_SUPPLY) return HF_ORDER_SUPPLY;
     return HF_ORDER_NONE;
 }
 
@@ -501,9 +503,10 @@ static void AiHeardOrder(uint32_t order, uint32_t speaker, uint64_t peer, int lo
     if (!order || !speaker || AiHeardBefore(speaker, order)) return;
     HfOrderEvent e = {{sizeof e, HF_ON_ORDER, 0}, order, speaker, peer, {0, 0, 0}, (uint32_t)local};
     int placed = AiWhere(speaker, e.position);
-    Note("ai: %s from Helldiver %u (%s)", order == HF_ORDER_FOLLOW ? "Follow me" : "Hold position", speaker, route);
+    const char* line = order == HF_ORDER_FOLLOW ? "Follow me" : order == HF_ORDER_HOLD ? "Hold position" : "Need supplies";
+    Note("ai: %s from Helldiver %u (%s)", line, speaker, route);
     if (AnyListener(HF_ON_ORDER)) Raise(&e.info);
-    if (!placed) return;
+    if (!placed || order == HF_ORDER_SUPPLY) return; /* a call for the mods' code: no unit walks to it by itself */
     AcquireSRWLockExclusive(&g_aiLock);
     for (int i = 0; i < AI_UNITS; i++)
     {
@@ -517,27 +520,14 @@ static void AiHeardOrder(uint32_t order, uint32_t speaker, uint64_t peer, int lo
     ReleaseSRWLockExclusive(&g_aiLock);
 }
 
-/* This machine's player, 0 when it has no Helldiver. */
-static uint32_t AiLocalAvatar(uint64_t* peer, uint32_t* network)
-{
-    EvpPlayer players[EVT_MAX_PLAYERS];
-    int n = EvpPlayers(g_aiGame, players);
-    for (int i = 0; i < n; i++)
-        if (players[i].local && players[i].avatar)
-        {
-            uint32_t unit = 0;
-            *peer = players[i].peer;
-            if (!WcEntity(players[i].avatar, &unit, network)) *network = WC_NO_NETWORK;
-            return players[i].avatar;
-        }
-    return 0;
-}
+#include "ai_comms.c" /* the other wheel items' ids */
 
 static uint64_t AiWheelDetour(void* state, uint32_t item, uint64_t r8, uint64_t r9)
 {
     uint32_t id = 0;
     if (item < 4096) SafeRead(g_aiGame + AI_COMMS + (uintptr_t)item * 0x20, &id, 4);
     uint32_t order = AiOrderOf(id);
+    if (!order && id) AiCommsNote(item, id);
     if (order)
     {
         uint64_t peer = 0;
@@ -578,7 +568,7 @@ static void AiReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
     AiWire wire;
     if (bytes != sizeof wire) return;
     memcpy(&wire, data, sizeof wire);
-    if (wire.version != AI_WIRE_VERSION || (wire.order != HF_ORDER_FOLLOW && wire.order != HF_ORDER_HOLD)) return;
+    if (wire.version != AI_WIRE_VERSION || (wire.order < HF_ORDER_FOLLOW || wire.order > HF_ORDER_SUPPLY || wire.order == HF_ORDER_GOTO)) return;
     AcquireSRWLockExclusive(&g_aiInboxLock);
     if (g_aiInboxCount < 32) { g_aiInboxFrom[g_aiInboxCount] = from; g_aiInbox[g_aiInboxCount++] = wire; }
     ReleaseSRWLockExclusive(&g_aiInboxLock);
@@ -692,9 +682,8 @@ static int AiMoverPlace(const AiRule* rule, uint32_t entity, float pos[3])
 
 static const char* AiHowWalked(const AiUnit* u)
 {
-    if (AiAgentOf(u->entity)) return "its path agent";
-    if (!u->route) return "no path agent and no route";
-    return MvWhere(u->entity, (float[3]){0}) ? "no path agent: routed, its mover drives it" : "no path agent: routed, the mod walks it";
+    if (!u->route) return AiAgentOf(u->entity) ? "its path agent" : "no path agent and no route";
+    return MvWhere(u->entity, (float[3]){0}) ? "routed, its mover drives it" : "no path agent: routed, the mod walks it";
 }
 
 static void AiStartOrder(AiUnit* u, const AiRule* rule, const float pos[3])
@@ -712,7 +701,7 @@ static void AiSettled(uint32_t entity, uint64_t resource)
     float pos[3];
     if (r == g_aiRuleCount) return;
     const AiRule* rule = &g_aiRules[r];
-    const int brain = AiCtxOf(entity, &c) && AiOwnPos(&c, pos);
+    const int brain = !MvAiDriven(resource) && AiCtxOf(entity, &c) && AiOwnPos(&c, pos); /* a driven AI body's brain walks it no more */
     if (!brain && !AiMoverPlace(rule, entity, pos)) return;
     if (brain && AiNativeObeys(AiBehaviour(&c))) { ApiLog(rule->mod, "ai: unit %u runs a S.E.A.F. brain, which obeys the wheel itself", entity); return; }
     AiUnit* u = AiUnitOf(entity, 1);
@@ -720,7 +709,7 @@ static void AiSettled(uint32_t entity, uint64_t resource)
     u->mod = rule->mod; u->rule = (uint32_t)r + 1; u->follow = rule->def.follow_distance; u->hold = rule->def.hold_radius;
     u->rider = AiRiderOf(entity, rule->def.rider, pos);
     memcpy(u->lastPos, pos, 12);
-    if (!AiAgentOf(entity) && !u->route) u->route = AiOpenRoute(rule->def.nav_preset);
+    if ((!brain || !AiAgentOf(entity)) && !u->route) u->route = AiOpenRoute(rule->def.nav_preset);
     AiLog(u, "obeys the comms wheel (behaviour %u, %s, rider %u)", brain ? AiBehaviour(&c) : 0, AiHowWalked(u), u->rider);
     AiStartOrder(u, rule, pos);
 }

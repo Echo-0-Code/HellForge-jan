@@ -1950,6 +1950,18 @@
     "AX/LAS-5 Rover": {
       "id": "0xAF9B683CCB6DDC02"
     },
+    "AX/AR-23 Guard Dog drone": {
+      "id": "0xA0FF2F9A0CA6992A"
+    },
+    "AX/LAS-5 Rover drone": {
+      "id": "0x5BEEC97F4C7F4AE9"
+    },
+    "AX/FLAM-75 Hot Dog drone": {
+      "id": "0x979E9BC6D48D1FC6"
+    },
+    "AX/TX-13 Dog Breath drone": {
+      "id": "0xB9BAF571FC8F9959"
+    },
     "SH-32 Shield Generator Pack": {
       "id": "0x12C8D71AC3897A5C"
     },

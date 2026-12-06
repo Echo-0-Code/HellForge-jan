@@ -1194,6 +1194,23 @@
       "meaning": "Sets a UI element's opacity",
       "source": "a mod's calls by address on the loadout screen and the stratagem list (build 25480438); its arguments read from its code"
     },
+    "FadeElement": {
+      "rva": "0x1451100",
+      "code": "40 56 48 81 EC 90 00 00 00 0F 28 E9 0F 28 DA 0F 2E EA 48 8B F1 7A 16 75 14 0F 28 CA E8 AF 79 FF",
+      "returns": "float",
+      "params": [
+        {"name": "element", "type": "void*", "meaning": "the UI element"},
+        {"name": "from", "type": "float", "meaning": "one end of the fade's opacity, 0 to 1"},
+        {"name": "to", "type": "float", "meaning": "its other end"},
+        {"name": "towards_to", "type": "uint8_t", "meaning": "1 fades toward to, 0 toward from"},
+        {"name": "seconds", "type": "float", "meaning": "the fade's length; 0 or less sets the opacity at once"},
+        {"name": "delay", "type": "float", "meaning": "seconds before it starts"},
+        {"name": "curve", "type": "const float*", "meaning": "4 floats (zeros: linear)"}
+      ],
+      "hook": false,
+      "meaning": "Fades a UI element's opacity from where it is now toward to (or from), cancelling a fade already running; returns the seconds it takes. With from equal to to it sets the opacity at once (SetElementAlpha)",
+      "source": "game.dll: the vehicle HUD's show and hide (VehicleHudUpdate, 0x18232A0: 1, 0, 1, 0.1, 0, zeros hides it); traced in Ghidra (build 25480438)"
+    },
     "SetElementLayer": {
       "rva": "0x14491F0",
       "code": "48 83 EC 28 4C 8B C9 66 39 91 BC 00 00 00 75 07 32 C0 48 83 C4 28 C3 66 89 91 BC 00 00 00 8B 91 B8 00 00 00",
@@ -3633,6 +3650,35 @@
       "meaning": "Puts an item in a wielder's slot (slot record +0 holds the entity) and wields it. The weapon switch calls it",
       "source": "HD2Runtime 0.40.1 research event-wielder"
     },
+    "InteractZoneSet": {
+      "rva": "0x978610",
+      "code": "41 56 41 57 48 83 EC 28 3B 15 02 B6 B0 02 45 0F B6 F1 45 8B F8 4C 8B D1 0F 84 FD 00 00 00 44 8B",
+      "returns": "void",
+      "params": [
+        {"name": "manager", "type": "void*", "meaning": "the interactable manager: hf_global_InteractableManager"},
+        {"name": "entity", "type": "uint32_t", "meaning": "the entity whose zone changes"},
+        {"name": "zone", "type": "uint32_t", "meaning": "the zone, 0 to 7 (InteractableComponentData zone0 to zone7)"},
+        {"name": "on", "type": "uint8_t", "meaning": "1 shows the zone's prompt and lets players use it; 0 hides it"}
+      ],
+      "hook": false,
+      "meaning": "Turns one interact zone of an entity on or off, as a resupply pod's zone is turned on once it lands. The change is sent to the other players. Turning on does nothing while the entity's zones are locked. Call it on the game thread, on the host",
+      "source": "Ghidra: 28 callers (interactable_update, seat updates, objective carry); mask at InteractableManager +0x14078, network state 0x788b9753"
+    },
+    "SupplyWeapons": {
+      "rva": "0x9AD3B0",
+      "code": "48 83 EC 48 3B 15 66 68 AD 02 4C 8B 15 77 93 97 02 0F 29 74 24 20 0F 28 F3 0F 84 A3 02 00 00 45",
+      "returns": "void",
+      "params": [
+        {"name": "inventory", "type": "void*", "meaning": "the inventory manager ([game.dll+0x3326738])"},
+        {"name": "diver", "type": "uint32_t", "meaning": "the Helldiver's entity"},
+        {"name": "source", "type": "uint64_t", "meaning": "the entity whose box it is (low 32 bits; the function itself does not read it)"},
+        {"name": "scale", "type": "float", "meaning": "the share of a box for every slot when scales is NULL"},
+        {"name": "scales", "type": "const float*", "meaning": "3 floats or NULL: the primary, secondary and support slots' shares; the support one also fills an ammo backpack"}
+      ],
+      "hook": true,
+      "meaning": "Refills a Helldiver's weapons (inventory slots 0, 1 and 2 through WeaponRefill) and an ammo backpack from one supply box. The interaction's completion (0x97C2D0) calls it with 0.5 and NULL for a Supply Pack box and with 1.0 and {1, 1, the source's kind-9 scale} for a resupply box or rack",
+      "source": "game.dll: traced in Ghidra (build 25480438), game-code/SUPPLY-INTERACT-TRACE.md; its only caller is 0x97C2D0 (r8 = the used zone's entity); movaps xmm6, xmm3 at entry"
+    },
     "SwitchWeapon": {
       "rva": "0x9AAA50",
       "code": "48 8B C4 44 89 40 18 53 55 41 55 48 81 EC 80 00 00 00 3B 15 B8 91 AD 02 41 8B E8 8B DA 4C 8B E9",
@@ -5600,6 +5646,18 @@
       "hook": true,
       "meaning": "The vehicle motion system's frame: the vehicles' and mechs' driving physics. The world update (0x571250) calls it every frame",
       "source": "game.dll: the world update's call (lea rcx, [world + offset]; movaps xmm1, the frame time); live.py: rcx and xmm1 only"
+    },
+    "VehicleHudUpdate": {
+      "rva": "0x18232A0",
+      "code": "F3 0F 11 4C 24 10 53 55 48 83 EC 68 48 8B 05 B5 31 B0 01 48 8B E9 83 B8 88 00 00 00 00 74 15 8B",
+      "returns": "void",
+      "params": [
+        {"name": "hud", "type": "void*", "meaning": "the driver's vehicle HUD element (+0x48A4, a byte: 1 hidden)"},
+        {"name": "dt", "type": "float", "meaning": "the frame time, s"}
+      ],
+      "hook": true,
+      "meaning": "The driver's vehicle HUD (speed, RPM and the gear row R N D 1 2), every frame: shown while the local Helldiver sits in a driver's seat (the mount record's role 1) of a vehicle with a VehicleMotion component, else faded out with FadeElement. Its draw (0x1823640) reads the drive state's gear lever (+0x618) and gear (+0x61C)",
+      "source": "game.dll: traced in Ghidra (build 25480438): its only caller is the HUD's update (0x12EBC50); movss [rsp+0x10], xmm1 at entry"
     },
     "WaterHeight": {
       "rva": "0x13D46E0",

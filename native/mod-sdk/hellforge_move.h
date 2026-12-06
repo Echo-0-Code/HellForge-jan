@@ -50,7 +50,8 @@ typedef struct HfMoverBody
 {
     float mass;           /* kg (default: walker or driver 3000, hover 3000, heli 2500, plane 1100, boat 4000) */
     float unit_inertia[3]; /* physics data's chassis unit inertia, m2 per kg, yaw / roll / pitch (VRD words 12-14); it
-                            * turns and rights with these times mass. 0: the M-102 FRV's 1 / 0.8 / 1 */
+                            * turns and rights with these times mass. 0: the M-102 FRV's 1 / 0.8 / 1 (a walker's or
+                            * driver's body: yaw 2) */
     float buoyancy;       /* the share of its weight held up by something else, 0 .. 0.99: a lift craft's gas, or a
                            * physics file's extraGravity (VRA). Its rotor, wings or cushion carry the rest (default 0) */
     float stiffness;      /* Hz: how fast it settles to its height and attitude (a hover's cushion, a boat's float, a
@@ -92,7 +93,7 @@ typedef struct HfMoverGround
 {
     float step_up;        /* the highest step it climbs, metres (default 0.5) */
     float step_down;      /* the deepest drop it steps down, metres (default 1) */
-    float reach;          /* how far ahead of its root its body reaches, metres: walls closer block it (default 0.6) */
+    float reach;          /* how far ahead of its root its body reaches, metres: walls closer block it (default 0.6); a hover's hull reach ahead and to each side for its path plan */
     float max_slope;      /* the steepest incline it climbs, degrees (default: step_up risen over 1 m, 27 for 0.5 m) */
     uint32_t water;       /* HF_WATER_WADE (default), _DRY, _FLOAT or _SINK */
     float wade_depth;     /* the deepest water it wades, or its depth afloat, metres (default walk 0.8, drive 0.5,
@@ -119,7 +120,9 @@ typedef struct HfMoverControl
 {
     uint32_t mouse_steer; /* 1: a seated driver flies or steers it with the mouse: it turns (and a flier climbs) toward
                            * where the camera looks, A/D steer by hand while held, W/S move a throttle lever that stays
-                           * where it is left. 0: the keys drive it (default). Not HF_MOVE_WHEELS */
+                           * where it is left. SDK 67, HF_MOUSE_STEER_KEYS (2): the mouse always steers, W/S drive
+                           * while held as a car's do, A/D strafe (a hover or walker). 0: the keys drive it (default).
+                           * Not HF_MOVE_WHEELS */
     float start_delay;    /* seconds after its spawn before HellForge moves it (a hellpod's landing; default 0) */
     float auto_land_s;    /* flier: seconds with nobody flying it (its crew dead or gone) before it comes down
                            * (default 3; negative: never) */
@@ -131,6 +134,8 @@ typedef struct HfMoverControl
     HfMoverDriveFn drive; /* the mod's own push each update instead of HellForge's (NULL: HellForge's; not WHEELS) */
     void* drive_user;     /* passed to drive */
 } HfMoverControl;
+#define HF_MOUSE_STEER_LEVER 1u
+#define HF_MOUSE_STEER_KEYS 2u /* SDK 67 */
 
 /* SDK 64: the seated driver's camera. The game's vehicle camera orbits about 4 m around a fixed point near the
  * vehicle's front seats, sized for the FRV: a big craft's driver looks from inside its hull. HellForge moves that
@@ -213,6 +218,8 @@ typedef struct HfMoverHover
     float sink_max;       /* m/s: the fastest it lets itself sink to a surface far below, off a ledge (default 4) */
     float vent_tilt;      /* a skirted cushion: it lifts square to its hull, so it drifts down slopes, and tilted this
                            * many degrees off the surface it vents (no lift, no righting). 0: straight up, never vents */
+    float nose_follow;    /* SDK 67, with control.mouse_steer: degrees its nose tips up or down toward the crosshair's
+                           * point, so a gun fixed to the nose aims a little up and down (0: it stays level), 0 .. 30 */
 } HfMoverHover;
 
 /* HF_MOVE_BOAT */
@@ -254,6 +261,26 @@ typedef struct HfMoverWheels
     float governor_fade;  /* m/s under a governor's speed over which the throttle fades out (default 1) */
 } HfMoverWheels;
 
+/* SDK 79, WALK (HfMoverDef's union): a walker that must slow for a sharp turn, as a tall narrow stance does. Speed x
+ * turn rate stays at most `lateral`: asked for a tighter turn, it brakes first and turns as tight as its speed allows. */
+typedef struct HfMoverWalk
+{
+    float lateral;        /* m/s2, the sideways acceleration its stance carries (0: no limit), at most 100 */
+    float reserved[3];    /* 0 */
+} HfMoverWalk;
+
+/* SDK 72: a walker's, driver's or tracks' root held over the ground it travels on: a drone that flies low over its path
+ * (an ornithopter, a quadcopter) with a walker's moves (its steps, routes and walls stay the ground's). Its root, and so
+ * its position, collision and line of sight, is `height` up; it climbs to a new height at climb_rate and sinks at
+ * sink_rate, never under its path's ground, so it eases over rises instead of stepping. mover_height sets one unit's. */
+typedef struct HfMoverRide
+{
+    float height;         /* metres over the ground (0: on it, the default), at most 25 */
+    float climb_rate;     /* m/s it climbs to a higher ground or height (default 3) */
+    float sink_rate;      /* m/s it sinks (default climb_rate) */
+    float reserved;       /* 0 */
+} HfMoverRide;
+
 /* One entity's way of moving (add_mover). Zero-initialize it, set size, mode and entity, and the fields you need. */
 typedef struct HfMoverDef
 {
@@ -274,11 +301,47 @@ typedef struct HfMoverDef
         HfMoverHover hover;
         HfMoverBoat boat;
         HfMoverTracks tracks; /* SDK 63 */
+        HfMoverWalk walk;     /* SDK 79 */
         float type_reserved[32]; /* 0: room for later fields */
     };
     HfMoverCamera camera; /* SDK 64: in what was reserved room */
-    uint32_t reserved[4]; /* 0 */
+    HfMoverRide ride;     /* SDK 72, WALK / DRIVE / TRACKS: in what was reserved room (0: on the ground) */
 } HfMoverDef;
+
+/* SDK 68, add_legs (docs/modding/movers.md "Legs"): a mover's leg joints posed from its own movement. Each leg is a
+ * femur and a tibia, both children of the body joint, unrotated; points are in the model frame (x right, y forward,
+ * z up), metres. Every machine poses its own copy, so nothing is sent. */
+#define HF_LEGS_MAX 8
+#define HF_LEGS_WALK 0u  /* legs_pose: the gait */
+#define HF_LEGS_BRACE 1u /* legs_pose: body lowered by brace_drop, feet out by brace_widen */
+typedef struct HfLeg
+{
+    const char* femur;     /* joint names (hf_node_id is taken of them) */
+    const char* tibia;
+    float hip[3];          /* rest points: the femur's pivot, the knee (the tibia's pivot), the foot's tip */
+    float knee[3];
+    float foot[3];
+    float femur_axes[9];   /* the joints' rest local axes (3 rows), as joint_pose HF_POSE_LOCAL gives them */
+    float tibia_axes[9];
+    float phase;           /* 0 .. 1: when in the cycle its stance starts; legs with one phase step together */
+} HfLeg;
+typedef struct HfLegsDef
+{
+    uint32_t size;         /* sizeof(HfLegsDef) */
+    uint32_t entity;       /* the entity resource given to add_mover (HfMoverDef.entity), its low 32 bits */
+    const char* body;      /* the joint the legs hang from; it bobs with the gait */
+    float body_at[3];      /* its rest point */
+    uint32_t leg_count;    /* 1 .. HF_LEGS_MAX */
+    HfLeg legs[HF_LEGS_MAX];
+    float stride;          /* m a foot sweeps while planted */
+    float speed;           /* m/s of the full gait; slower walking takes a shorter step */
+    float lift;            /* m a swinging foot rises */
+    float bob;             /* m the body rises between footfalls */
+    float turn_reach;      /* m: turning on the spot steps as fast as a foot this far out moves (0: 8) */
+    float duty;            /* the planted share of a cycle, 0.05 .. 0.95: 0.5 for tripods, 0.75 for a four-beat crawl */
+    float brace_drop;      /* HF_LEGS_BRACE: m the body lowers */
+    float brace_widen;     /* HF_LEGS_BRACE: m each foot moves out from the body */
+} HfLegsDef;
 
 #define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))
 _Static_assert(sizeof(HfMoverDef) == 400, "HfMoverDef keeps its SDK 62 size: new fields go in a block's spare room");
@@ -323,12 +386,16 @@ typedef struct HfFixedGunDef
      * gunner is node 4, so 5). The game's own seater record decides who sits there, so two seats a few cm apart don't
      * mix. 0: `seat` and fallback_seats, by distance, as before. */
     uint32_t game_seat;
+    /* SDK 72, HF_GUN_AIM_VIEW: degrees right of the nose that its arc centres on, -180 .. 180 (a left broadside gun -90,
+     * a tail gun 180); aim_yaw is then either side of this. It rests here until a seat turns it. 0: the nose */
+    float aim_center;
 } HfFixedGunDef;
 
 #define HF_GUN_AIM_NOSE 0u /* SDK 56: HfFixedGunDef.aim: along the nose (converge, as before) */
 #define HF_GUN_AIM_VIEW 1u /* SDK 56: toward the firing seat's camera, within aim_yaw and aim_pitch_min .. max */
 #define HF_FIXED_GUN_DEF_SIZE_53 ((uint32_t)offsetof(HfFixedGunDef, spool))
 #define HF_FIXED_GUN_DEF_SIZE_56 ((uint32_t)offsetof(HfFixedGunDef, game_seat))
+#define HF_FIXED_GUN_DEF_SIZE_64 ((uint32_t)offsetof(HfFixedGunDef, aim_center))
 
 /* fixed_gun_state's answer: one gun on one unit */
 typedef struct HfFixedGunState

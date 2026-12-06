@@ -409,7 +409,7 @@ static uintptr_t FindEntityRegion(void)
     return found;
 }
 
-static uintptr_t RegisteredRecord(const Component* c, uint64_t resource, uint32_t* stride); /* registry.c */
+static uintptr_t RegisteredRecord(const Component* c, uint64_t resource, uint32_t* stride), IndexedRecord(const char* name, uint64_t resource, uint32_t* stride); /* registry.c */
 static uintptr_t CurrentTableRecord(const Component* c, uint64_t resource, uint32_t* stride, int shared, int* used); /* registry.c */
 static int CopiesBase(uint64_t entity); /* registry.c */
 
@@ -485,7 +485,7 @@ static uintptr_t ComponentRecordOf(const char* name, uint64_t resource, uint32_t
 
 static uintptr_t ApiComponentRecord(const char* name, uint64_t resource, uint32_t* stride)
 {
-    return ComponentRecordOf(name, resource, stride, 0);
+    return name != NULL && name[0] == '#' ? IndexedRecord(name, resource, stride) : ComponentRecordOf(name, resource, stride, 0);
 }
 
 /* A content name's identity (SDK 6): a short name ("pelican_gatling", no '/' or ':') becomes "<mod id>:<name>"; a full
@@ -1126,7 +1126,7 @@ static void ApiInit(void)
         ApiAddEnemy, ApiAddEnemySwap, ApiAddEnemySquad, ApiRpcListen, ApiRpcSend, ApiAddScreen, ApiScreenShow, ApiGenerationCapacity, ApiAddPattern, ApiUiOpen, ApiUiSet, ApiUiOn, ApiUiClose,
         ApiPlayEffect, ApiStopEffect, ApiFindEnemies, ApiArmoryWeapon, ApiAddText, ApiPlaceStratagem, ApiSetStratagemIcon, ApiPlaceModStratagem, ApiWeaponPick, ApiSetWeaponPick, ApiAddArmoryTab, ApiAddMenuTab,
         ApiLineOfSight, ApiFindProjectiles, ApiSetProjectile, ApiFactionOf, ApiSideOf, ApiFindEntities, ApiOnRender, ApiPoseJoint, ApiJointPose,
-        ApiAddStatusEffect, ApiAddEffectLooks, ApiAddEffectBuildup, ApiEffectState, ApiAddOption, ApiGetOption, ApiSetOption, ApiAiObey, ApiAiOrder, ApiAiState, IT_API, MV_API, TR_API, LF_API, HG_API, LB_API, MV_RAIL_API, PF_API, MV_KIT_API, ApiViewPose, TIPS_API, OPTIONS_API, VIS_API, ApiItemPick, ApiSetItemPick};
+        ApiAddStatusEffect, ApiAddEffectLooks, ApiAddEffectBuildup, ApiEffectState, ApiAddOption, ApiGetOption, ApiSetOption, ApiAiObey, ApiAiOrder, ApiAiState, IT_API, MV_API, TR_API, LF_API, HG_API, LB_API, MV_RAIL_API, PF_API, MV_KIT_API, ApiViewPose, TIPS_API, OPTIONS_API, VIS_API, ApiItemPick, ApiSetItemPick, MV_HOLD_API, ApiFixedGunSetRounds, MV_LEGS_API, ApiSoundKeys, ApiMoverHeight, ApiSupplyRack, ApiEntityRemove, ApiDamagePenetration, ApiEntitySpawn, ApiShieldSet};
 }
 
 /* One mod of the plan set up: its log opened, then a code mod's DLL loaded and its hellforge_mod_init called. */
@@ -1192,7 +1192,7 @@ __declspec(dllexport) int hellforge_loader_start(const wchar_t* plan)
     FinishSetupEdits(); /* fields.c: the edits queued while the mods set up, reported and applied in load order */
     CoopDiagStart(); /* coop_diag.c: before the event sources install (they hook the kinds someone listens to) */
     WorldCallsStart(); /* world_calls.c: the loader's own tick for other players' effects */
-    OpenSessionEnd(), PackageTimelineStart(); /* mod_status.c: the runner's stop the watch thread waits on; the package timeline */
+    GameUnloadStart(), OpenSessionEnd(), PackageTimelineStart(); /* game_unload.c; mod_status.c: the runner's stop; the package timeline */
     HANDLE thread = CreateThread(NULL, 0, Watch, NULL, 0, NULL);
     if (thread != NULL) CloseHandle(thread);
     HANDLE live = g_logs[0] ? CreateThread(NULL, 0, LiveWatch, NULL, 0, NULL) : NULL; /* the launcher's live editor */

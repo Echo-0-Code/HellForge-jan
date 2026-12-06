@@ -70,30 +70,33 @@ static int JournalPut(uintptr_t address, const uint8_t* bytes, size_t size); /* 
 static void SessionEnd(const char* why); /* mod_status.c */
 
 /* The engine's quit: Application.quit (Lua 0x3FB710, the C API's slot 79 alike) sets EngineCore (the pointer at
- * 0x1A10208) +0x460 to 1 and +0x464 to the exit code; pinned where the Lua binding does it. As the game quits after a
- * mission its job workers stop while the pool is full, and the pool's caller crashes at 0x626296 (#332). A stall with
- * a quit for exit code 0 is ended there, with exit code 0, instead. */
+ * 0x1A10208) +0x460 to 1 and +0x464 to the exit code; a window close sets only +0x460, and main returns +0x464 (exe
+ * 0x892EC). As the game quits its job workers stop while the pool is full, and the pool's caller crashes at 0x626296
+ * (#332). A stall at a quit, or once the session runner stops the game, ends it there with the game's own code. */
 #define RG_QUIT_SET 0x3FB739u
 #define RG_ENGINE_CORE 0x1A10208u
 static const uint8_t kRgQuitPin[] = {0x48,0x8b,0x05,0xc8,0x4a,0x61,0x01, 0xc6,0x80,0x60,0x04,0x00,0x00,0x01, 0x89,0x88,0x64,0x04,0x00,0x00};
 static uintptr_t g_rgQuitExe; /* the exe, once the quit's code matched the pin */
+static volatile LONG g_sessionStopping; /* set by mod_status.c's WatchPause: the runner's WM_CLOSE comes right after */
 
-static void RgEndQuit(void)
+static void RgEndQuit(UINT code)
 {
     SessionEnd("the game is quitting");
-    TerminateProcess(GetCurrentProcess(), 0);
+    TerminateProcess(GetCurrentProcess(), code);
 }
-static void (*g_rgQuitEnd)(void) = RgEndQuit; /* a fixture counts the end instead */
+static void (*g_rgQuitEnd)(UINT code) = RgEndQuit; /* a fixture counts the end instead */
 
-/* 1 when the engine has been told to quit with exit code 0. */
-static int RgQuitting(void)
+/* The exit code a stall ends the game with, or -1 when it is not quitting. The runner's stop counts as a quit: its
+ * close may not have reached the engine's flag yet, and it ends the game in any case. */
+static int64_t RgQuitCode(void)
 {
     uintptr_t core = 0;
     uint8_t quit = 0;
-    int32_t code = -1;
-    if (g_rgQuitExe == 0 || SafeRead(g_rgQuitExe + RG_ENGINE_CORE, &core, sizeof core) || core == 0) return 0;
-    if (SafeRead(core + 0x460, &quit, 1) || SafeRead(core + 0x464, &code, sizeof code)) return 0;
-    return quit == 1 && code == 0;
+    int32_t code = 0;
+    int read = g_rgQuitExe != 0 && !SafeRead(g_rgQuitExe + RG_ENGINE_CORE, &core, sizeof core) && core != 0 &&
+               !SafeRead(core + 0x460, &quit, 1) && !SafeRead(core + 0x464, &code, sizeof code);
+    if (read && quit == 1) return (uint32_t)code;
+    return g_sessionStopping ? 0 : -1;
 }
 
 /* Called from the pool cave on the game's thread, r9d as it stands and the pool. 1: wait again; 0: give up as the
@@ -125,10 +128,11 @@ static int RenderGuardPoolWait(uint32_t spins, const uint8_t* pool)
     if (now - w->moved >= g_rgPoolStallMs)
     {
         InterlockedIncrement(&g_rgPoolStalled);
-        if (RgQuitting())
+        int64_t code = RgQuitCode();
+        if (code >= 0)
         {
-            Note("render guards: the game is quitting and a full job pool saw no job finish for %llu ms; HellForge ends the game with exit code 0 where it would crash (helldivers2.exe+0x626296)", g_rgPoolStallMs);
-            g_rgQuitEnd();
+            Note("render guards: the game is quitting and a full job pool saw no job finish for %llu ms; HellForge ends the game with exit code %lld where it would crash (helldivers2.exe+0x626296)", g_rgPoolStallMs, (long long)code);
+            g_rgQuitEnd((UINT)code);
         }
         else Note("render guards: a full job pool saw no job finish for %llu ms (the game quitting, or stuck); the game's own failure follows", g_rgPoolStallMs);
     }
@@ -253,7 +257,7 @@ static int RenderGuardsInstallAt(uintptr_t exe)
     return written > 0;
 }
 
-/* The engine's quit read only where its code is the reviewed one (RgQuitting). */
+/* The engine's quit read only where its code is the reviewed one (RgQuitCode). */
 static void RgPinQuit(uintptr_t exe)
 {
     if (PinMatches(exe + RG_QUIT_SET, kRgQuitPin, sizeof kRgQuitPin)) g_rgQuitExe = exe;
@@ -311,3 +315,5 @@ static void RenderGuardsWatch(void)
 }
 
 #include "customize_guards.c" /* the customize screen's cards with no item or type */
+
+#include "game_unload.c" /* the quit's other crash: game.dll's log sink in the exe, cleared as it unloads */

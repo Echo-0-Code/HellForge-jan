@@ -11,6 +11,7 @@ static void HexText(const uint8_t* bytes, size_t size, char* text, size_t capaci
     if (capacity > 0) text[n < capacity ? n : capacity - 1] = 0;
 }
 
+static volatile LONG g_gameUnloaded; /* game_unload.c: game.dll is going, its sites with it */
 static ULONGLONG g_patchAuditStarted, g_patchAuditNextSweep, g_patchAuditLastSummary;
 static int g_patchAuditIndex, g_patchAuditMismatches, g_patchAuditForce;
 
@@ -45,6 +46,7 @@ static void AuditPatchSites(void)
     if (g_patchAuditIndex == 0 && !forced && now - g_patchAuditStarted > 600000) return;
     size_t gameSize = 0;
     uintptr_t game = ApiModuleBase("game.dll", &gameSize);
+    if (game == 0 || g_gameUnloaded) return; /* unloading at quit: its sites are gone, not changed */
     for (int n = 0; n < 8 && g_patchAuditIndex < g_patchAuditCount; n++, g_patchAuditIndex++)
         AuditPatchSite(&g_patchAudit[g_patchAuditIndex], game, gameSize);
     if (g_patchAuditIndex < g_patchAuditCount) return;

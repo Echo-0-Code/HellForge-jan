@@ -131,7 +131,8 @@ mod, never a game resource's name. The copy can then be changed, in this order:
   - Materials, physics, hitboxes and attachment points (the muzzle, magazine, optic) stay the base's. Recolour the
     materials in the same patch and model around the attachment points. Its UVs sample the base material's own textures.
   - With `"parts": true` each object of the OBJ rides the unit joint it is named after, in the unit's own space, so a
-    vehicle's wheels turn ([new vehicles](vehicles.md#a-model-of-its-own)).
+    vehicle's wheels turn ([new vehicles](vehicles.md#a-model-of-its-own)). A joint the game names only by hash is
+    `#` and its 8 hex digits (`o #9dee49c0`).
 
 A `unit` copy also gets its base's physics under its own name, because the engine finds a unit's physics by its name.
 Its `physics` brings a physics file of the mod's own or byte edits on the copied one, and its `joints` moves joints to
@@ -212,10 +213,14 @@ its sounds, and name a mixer of a game bank whose routing, 3D placement and dist
 | `wav` | a 16-bit PCM WAV, mono or stereo, 8 to 96 kHz |
 | `gain` | dB added to the sound, -96 to 24 (default 0) |
 | `stops` | optional: other sounds of this bank that this sound's event stops before it plays, such as a charge that its release ends |
+| `loop` | optional, SDK 69: `true` plays it until a stop event ends it, such as an engine |
+| `plays` | optional, SDK 69: other sounds of this bank that this sound's event also plays, and its stop event stops |
+| `curves` | optional, SDK 69: its `pitch` (cents, -2400 to 2400) or `volume` (dB, -96 to 24) along a game parameter, linear between 2 to 32 `points` `[x, y]` |
 | `mixer_bank`, `mixer` | a game bank and one of its root actor-mixers: no parent, its own output bus |
 
 - The bank and its `wwise_dep` take `name`. Put them in the package or bundle that loads with what plays them, such as
-  the weapon's package.
+  the weapon's package. The mod loader loads the bank into Wwise once that package is resident; `modloader.log` says
+  `sound bank <id> (<mod>) loaded`.
 - A record field that names a sound event takes the id: `hf_set(mod, rifle, ProjectileWeapon, fire_single_audio_event,
   HF_U32(hf_wwise_id("yourname_rifle_fire")))`.
 - Every sound also gets a stop event, its name plus `_stop`: `hf_wwise_id("yourname_rifle_charge_stop")` stops
@@ -224,6 +229,16 @@ its sounds, and name a mixer of a game bank whose routing, 3D placement and dist
   `charge_complete_audio_event` (charge reached `firing_charge`), `charge_release_audio_event` (let go while charging)
   and `charge_drained_audio_event` (the released charge ran down), all played at `audio_node`. A charge sound as long
   as the charge, with a release sound that `stops` it, replaces a base weapon's charge of another length.
+- A vehicle's engine: a looping sound with `curves` on `vehicle_rpm` (0 to 10000, the game's wheels), `vehicle_groundspeed`
+  (m/s), or on a mover `hf_engine_power` (0 to 1) and `hf_engine_speed` (m/s). Name it in the vehicle copy's `Vehicle`
+  `engine_start_sound`, its `_stop` event in `engine_stop_sound`, and pass both with `sound_keys`: those fields hold
+  sound keys, which the game maps to events.
+
+```json
+{ "event": "yourname_buggy_engine", "wav": "sounds/engine.wav", "loop": true, "plays": ["yourname_buggy_whine"],
+  "curves": [{ "parameter": "hf_engine_power", "property": "pitch", "points": [[0, -700], [1, 500]] }] }
+```
+
 - Sounds are stored uncompressed, about 94 KB a second for mono at 48 kHz. Keep them short.
 
 ### edit

@@ -54,6 +54,9 @@ public sealed record CopyResource(string Where, ulong Type, ulong From, string N
     // Joints given a new parent ("joints": {"name": {"at": [x, y, z], "parent": "boss"}}): a joint the game animates
     // keeps its old parent's pose, so a part that must follow the body hangs from a joint the clips leave alone.
     public IReadOnlyDictionary<string, string>? JointParents { get; init; }
+    // Joints whose move the base's clips follow ({"at": [x, y, z], "clips": true}): a turret's elevation, which its
+    // aim clip would otherwise hold at the base's pivot.
+    public IReadOnlySet<string>? ClipJoints { get; init; }
 }
 // A unit copy's own geometry: an OBJ in the mod folder (UnitMesh), scaled, Y-up or the game's Z-up; with UnitSpace its
 // coordinates are the unit's own (the frame its joints and attach points are in), otherwise its render mesh's.
@@ -83,13 +86,17 @@ public sealed record TextureResource(string Where, string Name, IReadOnlyList<st
 // the unit copy named Unit in the same patch, which then uses them.
 public sealed record AnimationsResource(string Where, string File, string Unit) : DataResource(Where);
 // A unit of the mod's own from a glTF model (ModelUnit): materials by the model's material names, LOD sizes (null: the
-// weapons' own), and optionally a game unit whose physics it takes under its name, one whose animations it plays, one
-// whose ragdoll profile it takes under its name, and metres its cull boxes grow by each way.
+// weapons' own), and optionally a game unit whose physics it takes under its name (OwnPhysics: a file made from that
+// unit's, or edits on it), one whose animations it plays, one whose ragdoll profile it takes under its name, and metres
+// its cull boxes grow by each way.
 public sealed record ModelResource(string Where, string Name, string File, IReadOnlyDictionary<string, ulong> Materials, IReadOnlyList<double>? LodSizes,
-    ulong? Physics, ulong? AnimationsFrom, ulong? Ragdoll = null, double CullMargin = 0) : DataResource(Where);
+    ulong? Physics, ulong? AnimationsFrom, ulong? Ragdoll = null, double CullMargin = 0, PhysicsSpec? OwnPhysics = null) : DataResource(Where);
 // A sound bank of the mod's own: its events from WAVs in the mod folder, under a copy of a game bank's root mixer.
 public sealed record SoundsResource(string Where, string Name, IReadOnlyList<SoundFile> Sounds, ulong MixerBank, uint Mixer) : DataResource(Where);
-public sealed record SoundFile(string Event, string Wav, double Gain, IReadOnlyList<string>? Stops = null);
+public sealed record SoundFile(string Event, string Wav, double Gain, IReadOnlyList<string>? Stops = null, bool Loop = false,
+    IReadOnlyList<string>? Plays = null, IReadOnlyList<SoundCurve>? Curves = null);
+// SDK 69: a sound's pitch (cents) or volume (dB) along a game parameter, such as vehicle_rpm, linear between points.
+public sealed record SoundCurve(string Parameter, string Property, IReadOnlyList<(double X, double Y)> Points);
 public sealed record Replacement(ulong From, ulong To, IReadOnlyList<int>? At);
 // Colour curve keys recoloured by a preset or towards a colour; Keys, if given, is how many keys must change. Any: every
 // key at least 2 bright (a green gas, a white smoke), not only the warm ones.
@@ -141,6 +148,8 @@ public static partial class DataSpecs
                     return $"{copy.Where} replaces values (\"replace\")";
                 case CopyResource { Physics: not null } copy:
                     return $"{copy.Where} brings its own physics";
+                case ModelResource { OwnPhysics: not null } model:
+                    return $"{model.Where} brings its own physics";
                 case CopyResource { Shaders.Count: > 0 } copy:
                     return $"{copy.Where} brings its own shader code";
                 case ShaderResource shader:
@@ -342,7 +351,7 @@ public static partial class DataSpecs
 
     static SoundFile ReadSound(JsonElement s, string at, string? folder, ISet<string> inputs)
     {
-        Fields(s, at, "event", "wav", "gain", "stops");
+        Fields(s, at, "event", "wav", "gain", "stops", "loop", "plays", "curves");
         var name = Text(s, "event", at);
         if (!EventName().IsMatch(name)) throw new InvalidDataException($"{at}: event is a name of letters, digits and _ (up to 100), prefixed with yours.");
         var wav = Text(s, "wav", at).Replace('\\', '/');
@@ -351,9 +360,44 @@ public static partial class DataSpecs
         inputs.Add(wav);
         var gain = s.TryGetProperty("gain", out var g) && g.ValueKind == JsonValueKind.Number ? g.GetDouble() : s.TryGetProperty("gain", out _) ? double.NaN : 0;
         if (!double.IsFinite(gain) || gain is < -96 or > 24) throw new InvalidDataException($"{at}: gain is a number of dB, -96 to 24.");
-        var stops = s.TryGetProperty("stops", out _) ? Items(s, "stops", at).Select(v => v.ValueKind == JsonValueKind.String && EventName().IsMatch(v.GetString()!) ? v.GetString()!
-            : throw new InvalidDataException($"{at}: stops lists event names of this bank's other sounds.")).ToList() : null;
-        return new SoundFile(name, wav, gain, stops);
+        var stops = OtherSounds(s, "stops", at);
+        var loop = s.TryGetProperty("loop", out var l) && (l.ValueKind is JsonValueKind.True or JsonValueKind.False ? l.GetBoolean()
+            : throw new InvalidDataException($"{at}: loop is true or false."));
+        var plays = OtherSounds(s, "plays", at);
+        var curves = s.TryGetProperty("curves", out _) ? Items(s, "curves", at).Select((c, i) => ReadCurve(c, $"{at}.curves[{i}]")).ToList() : null;
+        return new SoundFile(name, wav, gain, stops, loop, plays, curves);
+    }
+
+    static List<string>? OtherSounds(JsonElement s, string field, string at) => s.TryGetProperty(field, out _)
+        ? Items(s, field, at).Select(v => v.ValueKind == JsonValueKind.String && EventName().IsMatch(v.GetString()!) ? v.GetString()!
+            : throw new InvalidDataException($"{at}: {field} lists event names of this bank's other sounds.")).ToList()
+        : null;
+
+    // {"parameter": "vehicle_rpm", "property": "pitch", "points": [[0, -1200], [10000, 1200]]}: x ascending, 2 to 32 points;
+    // pitch in cents (-2400 .. 2400), volume in dB (-96 .. 24).
+    static SoundCurve ReadCurve(JsonElement c, string at)
+    {
+        Fields(c, at, "parameter", "property", "points");
+        var parameter = Text(c, "parameter", at);
+        if (!EventName().IsMatch(parameter)) throw new InvalidDataException($"{at}: parameter is a game parameter's name, such as vehicle_rpm.");
+        var property = Text(c, "property", at);
+        var (lo, hi) = property switch
+        {
+            "pitch" => (-2400.0, 2400.0),
+            "volume" => (-96.0, 24.0),
+            _ => throw new InvalidDataException($"{at}: property is pitch or volume."),
+        };
+        var points = Items(c, "points", at).Select(p => p.ValueKind == JsonValueKind.Array && p.GetArrayLength() == 2 &&
+            p[0].ValueKind == JsonValueKind.Number && p[1].ValueKind == JsonValueKind.Number ? (p[0].GetDouble(), p[1].GetDouble())
+            : throw new InvalidDataException($"{at}: points are [x, y] pairs of numbers.")).ToList();
+        if (points.Count is < 2 or > 32) throw new InvalidDataException($"{at}: points lists 2 to 32 [x, y] pairs.");
+        for (var i = 0; i < points.Count; i++)
+        {
+            if (!double.IsFinite(points[i].Item1) || !double.IsFinite(points[i].Item2) || points[i].Item2 < lo || points[i].Item2 > hi)
+                throw new InvalidDataException($"{at}: a {property} point's y is {lo} to {hi}.");
+            if (i > 0 && points[i].Item1 <= points[i - 1].Item1) throw new InvalidDataException($"{at}: the points' x rise.");
+        }
+        return new SoundCurve(parameter, property, points);
     }
 
     static ModelResource ReadModel(JsonElement e, string at, string? folder, ISet<string> inputs)
@@ -369,10 +413,18 @@ public static partial class DataSpecs
         if (materials.Count == 0) throw new InvalidDataException($"{at}: materials names a material resource for each of the model's materials.");
         var lods = e.TryGetProperty("lods", out _) ? Items(e, "lods", at).Select(v => v.ValueKind == JsonValueKind.Number && v.GetDouble() is > 0 and <= 100 ? v.GetDouble()
             : throw new InvalidDataException($"{at}: lods are the share of the screen at which each LOD starts, such as [1, 0.5, 0.25].")).ToList() : null;
-        ulong? physics = e.TryGetProperty("physics", out var p) ? Id(p, $"{at}.physics") : null;
+        var (physics, own) = ModelPhysics(e, at, folder, inputs);
         ulong? animations = e.TryGetProperty("animationsFrom", out var a) ? Id(a, $"{at}.animationsFrom") : null;
         ulong? ragdoll = e.TryGetProperty("ragdoll", out var r) ? Id(r, $"{at}.ragdoll") : null;
-        return new ModelResource(at, Name(e, at), file, materials, lods, physics, animations, ragdoll, CullMargin(e, at));
+        return new ModelResource(at, Name(e, at), file, materials, lods, physics, animations, ragdoll, CullMargin(e, at), own);
+    }
+
+    // A model's "physics": a game unit's id, or {"from": id, "file" or "bytes"} for physics of its own made from that unit's.
+    static (ulong?, PhysicsSpec?) ModelPhysics(JsonElement e, string at, string? folder, ISet<string> inputs)
+    {
+        if (!e.TryGetProperty("physics", out var p)) return (null, null);
+        if (p.ValueKind != JsonValueKind.Object) return (Id(p, $"{at}.physics"), null);
+        return (Id(Property(p, "from", $"{at}.physics"), $"{at}.physics.from"), PhysicsObject(p, $"{at}.physics", folder, inputs, "from"));
     }
 
     static double CullMargin(JsonElement e, string at)
@@ -417,7 +469,8 @@ public static partial class DataSpecs
         var physics = ReadPhysics(e, at, type, folder, inputs);
         var joints = ReadJoints(e, at, type);
         return new CopyResource(at, type, Id(Property(e, "copy", at), at), Name(e, at), expect, replace, curves, colours, lut, mesh, textures, shaders)
-            { Steam = steam, Build = build, Physics = physics, Joints = joints?.Item1, JointParents = joints is { Item2.Count: > 0 } j ? j.Item2 : null };
+            { Steam = steam, Build = build, Physics = physics, Joints = joints?.Item1, JointParents = joints is { Item2.Count: > 0 } j ? j.Item2 : null,
+              ClipJoints = joints is { Item3.Count: > 0 } c ? c.Item3 : null };
     }
 
     // A shader in a host, which says what else the resource needs.
@@ -564,44 +617,55 @@ public static partial class DataSpecs
         if (!e.TryGetProperty("physics", out var spec)) return null;
         if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: physics is for a unit copy.");
         if (spec.ValueKind != JsonValueKind.Object) throw new InvalidDataException($"{at}.physics: an object with file or bytes.");
-        Fields(spec, $"{at}.physics", "file", "bytes");
+        return PhysicsObject(spec, $"{at}.physics", folder, inputs);
+    }
+
+    // A physics object's file or bytes (a model's names the unit they are made from in "from" too).
+    static PhysicsSpec PhysicsObject(JsonElement spec, string at, string? folder, ISet<string> inputs, params string[] more)
+    {
+        Fields(spec, at, ["file", "bytes", .. more]);
         var hasFile = spec.TryGetProperty("file", out _);
         var hasBytes = spec.TryGetProperty("bytes", out _);
-        if (hasFile == hasBytes) throw new InvalidDataException($"{at}.physics: give file or bytes, not both.");
-        if (hasBytes) return new(null, ReadBytes(spec, $"{at}.physics"));
-        var file = Text(spec, "file", $"{at}.physics").Replace('\\', '/');
+        if (hasFile == hasBytes) throw new InvalidDataException($"{at}: give file or bytes, not both.");
+        if (hasBytes) return new(null, ReadBytes(spec, at));
+        var file = Text(spec, "file", at).Replace('\\', '/');
         if (Path.IsPathRooted(file) || file.Split('/').Any(part => part is "" or "." or ".."))
-            throw new InvalidDataException($"{at}.physics: file is a file in the mod folder, such as \"physics/quad.physics\".");
-        if (folder != null && !File.Exists(Path.Combine(folder, file))) throw new InvalidDataException($"{at}.physics: {file} is missing.");
+            throw new InvalidDataException($"{at}: file is a file in the mod folder, such as \"physics/quad.physics\".");
+        if (folder != null && !File.Exists(Path.Combine(folder, file))) throw new InvalidDataException($"{at}: {file} is missing.");
         inputs.Add(file);
         return new(file, []);
     }
 
     // "joints": {"attach_driver": [x, y, z], "#cf12eb4f": [x, y, z], "l_rear_rotation": {"at": [x, y, z], "parent": "boss"}}:
     // rest positions in the unit's own space (metres), and for a joint given as an object, optionally a new parent.
-    static (Dictionary<string, double[]>, Dictionary<string, string>)? ReadJoints(JsonElement e, string at, ulong type)
+    static (Dictionary<string, double[]>, Dictionary<string, string>, HashSet<string>)? ReadJoints(JsonElement e, string at, ulong type)
     {
         if (!e.TryGetProperty("joints", out var spec)) return null;
         if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: joints is for a unit copy.");
         var joints = new Dictionary<string, double[]>();
         var parents = new Dictionary<string, string>();
+        var clips = new HashSet<string>();
         foreach (var joint in Object(spec, $"{at}.joints"))
         {
             var where = $"{at}.joints.{joint.Name}";
             if (joint.Name.Length is 0 or > 100) throw new InvalidDataException($"{where}: a joint's name, or # and its 8-digit hash.");
-            var (xyz, parent) = ReadJoint(joint.Value, where);
+            var (xyz, parent, follow) = ReadJoint(joint.Value, where);
             joints[joint.Name] = xyz;
             if (parent != null) parents[joint.Name] = parent;
+            if (follow) clips.Add(joint.Name);
         }
         if (joints.Count == 0) throw new InvalidDataException($"{at}.joints names no joint.");
-        return (joints, parents);
+        return (joints, parents, clips);
     }
 
-    // One joint: [x, y, z], or {"at": [x, y, z], "parent": "<joint>"}.
-    static (double[], string?) ReadJoint(JsonElement v, string where)
+    // One joint: [x, y, z], or {"at": [x, y, z], "parent": "<joint>", "clips": true}.
+    static (double[], string?, bool) ReadJoint(JsonElement v, string where)
     {
-        if (v.ValueKind != JsonValueKind.Object) return (Position(v, where), null);
-        Fields(v, where, "at", "parent");
+        if (v.ValueKind != JsonValueKind.Object) return (Position(v, where), null, false);
+        Fields(v, where, "at", "parent", "clips");
+        var follow = false;
+        if (v.TryGetProperty("clips", out var clips))
+            follow = clips.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw new InvalidDataException($"{where}.clips: true or false.") };
         string? name = null;
         if (v.TryGetProperty("parent", out var parent))
         {
@@ -609,7 +673,7 @@ public static partial class DataSpecs
             if (name is not { Length: > 0 and <= 100 }) throw new InvalidDataException($"{where}.parent: a joint's name, or # and its 8-digit hash.");
         }
         if (!v.TryGetProperty("at", out var position)) throw new InvalidDataException($"{where}: at [x, y, z] is required.");
-        return (Position(position, where), name);
+        return (Position(position, where), name, follow);
     }
 
     static double[] Position(JsonElement v, string where)

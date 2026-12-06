@@ -47,6 +47,8 @@ static uint8_t* NetworkDonor(const WeaponLoad* L, const uint8_t* baseRow, const 
     return NULL;
 }
 
+#include "nettype_own.c" /* OwnNetworkRow: a network type of its own when no game type has its networked components */
+
 /* The components the game's inits read another component's record for with no test (0x8700B3: 4 reads Unit's; 319
  * Unit's, 227 Health's, 80 VehicleMotion's): the pair, or NULL when the list keeps them together. */
 static const uint16_t* ListUnpaired(const uint16_t* list, uint32_t count)
@@ -84,7 +86,7 @@ static uint32_t Compose(const WeaponLoad* L, Weapon* w, const uint8_t* baseRow, 
     if (count == 0) ApiLog(w->mod, "%s: no memory for its component list; not registered", w->name);
     else if (unpaired != NULL)
         ApiLog(w->mod, "%s: component %u needs component %u beside it (the game reads its record unchecked); not registered", w->name, unpaired[0], unpaired[1]);
-    else if ((*netRow = NetworkDonor(L, baseRow, w->list, count)) == NULL)
+    else if ((*netRow = NetworkDonor(L, baseRow, w->list, count)) == NULL && (*netRow = OwnNetworkRow(L, w, baseRow, w->list, count)) == NULL)
         ApiLog(w->mod, "%s: no entity of the game has its networked components and no others, so it has no network type to take; "
             "not registered (docs/modding/enemies.md \"An entity from parts\")", w->name);
     else return count;

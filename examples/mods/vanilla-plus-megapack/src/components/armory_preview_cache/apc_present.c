@@ -68,6 +68,7 @@ static struct
     uintptr_t backup_context, backup_manager;
     size_t backup_request_size;
     uint8_t backup_layout[APC_LAYOUT];
+    unsigned detached_waits;                /* handoffs and restores put off: a registered consumer had no GUI */
 } g;
 
 static ApcTexture g_textures[APC_TEXTURES];
@@ -138,6 +139,21 @@ static int ReadPointer(uintptr_t address, uintptr_t* pointer)
 static void Store8(uintptr_t address, uint8_t value) { *(volatile uint8_t*)address = value; }
 
 static void SetTexture(uintptr_t element, uintptr_t texture) { g.set_texture((void*)element, APC_TEXTURE_SLOT, (void*)texture); }
+
+/* 1 checked (*attached set), 0 error. set_texture copies an element's material (game.dll 0x1449400) through
+ * [element + 248] + 8 unchecked; a torn-down screen's tile stays registered with that GUI cleared and faults there.
+ * The native rebind (0x1392610) never runs in that window, so a handoff waits too. */
+static int ConsumersAttached(const ApcImageSnap* s, int* attached)
+{
+    *attached = 1;
+    for (int i = 0; i < s->registry_count; i++)
+    {
+        uint64_t gui = 0;
+        if (!Read64(s->registry[i] + APC_AT_ELEMENT_GUI, &gui)) return 0;
+        if (gui == 0) { *attached = 0; return 1; }
+    }
+    return 1;
+}
 
 /* The working atlas: [thumbnail manager + 11112], 0 when there is no manager or no atlas. */
 static int WorkingAtlas(uintptr_t* atlas)
@@ -355,6 +371,9 @@ static int RestoreWorking(void)
         g.has_backup = 0;
         return 1;
     }
+    int attached;
+    if (!ConsumersAttached(s, &attached)) return 0;
+    if (!attached) { g.detached_waits++; return 1; } /* the backup stays for a later restore */
     uint64_t id = 0;
     if (!Read64(t->handle, &id)) return 0;
     if (id != t->id) return apc_fail("Idle backup texture identity changed");
@@ -501,10 +520,15 @@ static void KeepBackup(const ApcImageSnap* s, int index, uintptr_t fresh)
  * command 31 registers it for later draws. Every registered consumer, hidden leftovers included, is rebound before the
  * old atlas can become independently releasable; apply restores the retained crops in this same tick. The game owns
  * fresh and destroys it normally; only the detached original is ours, never returned to the working slot. */
+unsigned apc_present_detached_waits(void) { return g.detached_waits; }
+
 int apc_present_freeze(const ApcImageSnap* s, const ApcCandidate* p, int* texture)
 {
     *texture = -1;
     if (!Handoff(s, p)) return 0;
+    int attached;
+    if (!ConsumersAttached(s, &attached)) return 0;
+    if (!attached) { g.detached_waits++; return 1; }
     uint64_t id;
     uint32_t w, h;
     if (!Descriptor(p->atlas, &id, &w, &h)) return 0;

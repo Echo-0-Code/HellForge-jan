@@ -165,7 +165,7 @@ typedef struct HfView
     float forward[3];     /* where it looks, unit length */
     float up[3];          /* its up, unit length */
     float position[3];    /* where it is */
-    float fov;            /* its vertical field of view, radians (the game's default view: 0.96) */
+    float fov;            /* its vertical field of view, radians, as the last frame rendered it (0: not read) */
 } HfView;
 
 /* joint_pose's spaces */
@@ -284,3 +284,14 @@ typedef struct HfOption
 } HfOption;
 #define HF_OPTION_SIZE_30 ((uint32_t)offsetof(HfOption, flags)) /* an SDK 30 .. 53 mod's HfOption, still taken */
 #include "hellforge_options.h" /* SDK 54: HfOptionInfo, any mod's option (option_info) */
+
+/* A transport Pelican called in (spawn_pelican): it flies in from the approach point, hovers over the position and
+ * leaves after hover_seconds once released (0: at once). Host; solo for the hover. */
+typedef struct HfPelicanCall
+{
+    uint32_t size;          /* sizeof(HfPelicanCall) */
+    float position[3];      /* where it hovers */
+    float hover_seconds;    /* 0 .. 120 */
+    float approach_distance, approach_height; /* where it starts: this far back and this high (0: 250 m, 80 m) */
+    float facing[2];        /* its heading (x, y); 0, 0: from the local Helldiver towards the position */
+} HfPelicanCall;

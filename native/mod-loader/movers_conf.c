@@ -26,6 +26,7 @@ static void MvFlierDefaults(MvHover* h, int plane)
     MvOr(&h->height, plane ? 40.0f : 10.0f);
     MvOr(&h->height_min, 1.0f);
     MvOr(&h->height_max, 4.0f * h->height);
+    if (h->height > h->height_max) h->height = h->height_max; /* a low ceiling (a damaged craft's) also caps its cruise height */
     MvOr(&h->climb_rate, plane ? 8.0f : 5.0f);
     MvOr(&h->mass, plane ? 1100.0f : 2500.0f);
     MvOr(&h->side_drag, plane ? 3.0f : 0.8f);
@@ -79,6 +80,8 @@ static void MvDefaults(MvConf* d)
     MvOr(&d->grip, d->mode == HF_MOVE_TRACKS ? 1.0f : 0.7f); /* steel or rubber tracks on dirt */
     MvOr(&d->turn_rate, k[2]);
     MvOr(&d->turn_radius, k[5]);
+    MvOr(&d->ride_climb, 3.0f);          /* SDK 72: a small drone's climb */
+    MvOr(&d->ride_sink, d->ride_climb);
     MvOr(&d->step_up, 0.5f);
     MvOr(&d->step_down, 1.0f);
     MvOr(&d->reach, 0.6f);
@@ -170,8 +173,11 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
         const HfMoverHover* h = &in->hover;
         d->hover.height = h->height; d->hover.height_min = h->height_min; d->hover.height_max = h->height_max;
         d->hover.climb_rate = h->climb_rate; d->hover.climb_max = h->climb_max; d->hover.sink_max = h->sink_max; d->vent_tilt = h->vent_tilt;
+        d->nose_follow = h->nose_follow * 0.0174533f;
     }
     else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
+    if (!MvPhysical(d->mode)) { d->ride_height = in->ride.height; d->ride_climb = in->ride.climb_rate; d->ride_sink = in->ride.sink_rate; }
+    if (d->mode == HF_MOVE_WALK) d->walk_lateral = in->walk.lateral; /* SDK 79: the union's WALK block */
     else if (d->mode == HF_MOVE_TRACKS)
     {
         const HfMoverTracks* t = &in->tracks;
@@ -214,8 +220,8 @@ static const char* MvPlaneRefusal(const MvConf* d)
 /* SDK 59's fields, the wheels block, and what a wheeled mover can't take. */
 static const char* MvWheelsRefusal(const MvConf* d)
 {
-    if (!AiIn(d->side_grip, 0, 3) || !AiIn(d->vent_tilt, 0, 90) || !AiIn(d->turn_rate_top, 1, 1440))
-        return "body.side_grip 0 .. 3, hover.vent_tilt 0 .. 90, turn.rate_top 1 .. 1440";
+    if (!AiIn(d->side_grip, 0, 3) || !AiIn(d->vent_tilt, 0, 90) || !AiIn(d->turn_rate_top, 1, 1440) || !AiIn(d->nose_follow, 0, 0.5236f))
+        return "body.side_grip 0 .. 3, hover.vent_tilt 0 .. 90, hover.nose_follow 0 .. 30, turn.rate_top 1 .. 1440";
     for (int i = 0; i < 3; i++)
         if (!AiIn(d->unit_inertia[i], 0, 1e4f)) return "body.unit_inertia 0 .. 10,000 m2 per kg (0: the FRV's)";
     const HfMoverWheels* wh = &d->wheels;
@@ -231,8 +237,8 @@ static const char* MvWheelsRefusal(const MvConf* d)
 static const char* MvRangeRefusal(const MvConf* d)
 {
     if (!AiIn(d->thrust_max, 1.05f, 3) || !AiIn(d->spool_time, 0.05f, 30)) return "heli: thrust_max 1.05 .. 3, spool_time 0.05 .. 30";
-    if (d->mouse_steer > 1 || !AiIn(d->auto_land_s, -1, 3600) || !AiIn(d->land_rate, 0.05f, 50) || !AiIn(d->view_turn_gain, 0.01f, 10) || !AiIn(d->view_turn_max, 0.01f, 10))
-        return "control: mouse_steer 0 or 1, auto_land_s -1 .. 3600 (negative: never), land_rate 0.05 .. 50, view_turn_gain and view_turn_max 0.01 .. 10";
+    if (d->mouse_steer > HF_MOUSE_STEER_KEYS || !AiIn(d->auto_land_s, -1, 3600) || !AiIn(d->land_rate, 0.05f, 50) || !AiIn(d->view_turn_gain, 0.01f, 10) || !AiIn(d->view_turn_max, 0.01f, 10))
+        return "control: mouse_steer 0 .. 2, auto_land_s -1 .. 3600 (negative: never), land_rate 0.05 .. 50, view_turn_gain and view_turn_max 0.01 .. 10";
     if (d->heli_pitch > HF_HELI_PITCH_NOSE || !AiIn(d->level_zone, 0, 15 * 0.0174533f)) return "heli: mouse_pitch COLLECTIVE or NOSE, level_zone 0 .. 15";
     if (!AiIn(d->cam_back, 0, 60) || !AiIn(d->cam_up, -5, 30)) return "camera: back 0 .. 60, up -5 .. 30";
     if (!AiIn(d->keel, 0.01f, 20)) return "boat: keel 0.01 .. 20";
@@ -273,5 +279,7 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
     if (!MvSpeedsIn(d)) return "drive.speed 0.1 .. 40 (a flier 120), plane.stall_speed 1 .. speed, plane.bank_max 5 .. 80";
     if ((why = MvPlaneRefusal(d)) != NULL) return why;
     if ((why = MvRangeRefusal(d)) != NULL) return why;
+    if (!AiIn(d->ride_height, 0, 25) || !AiIn(d->ride_climb, 0.1f, 50) || !AiIn(d->ride_sink, 0.1f, 50)) return "ride: height 0 .. 25, climb_rate and sink_rate 0.1 .. 50";
+    if (!AiIn(d->walk_lateral, 0, 100)) return "walk.lateral 0 .. 100 m/s2";
     return MvHoverRefusal(&d->hover, MvFlier(d->mode));
 }

@@ -11,6 +11,9 @@
 #define MV_ZONE_SLOTS 24 /* damage zones on one mover: armour plates and rotors need more than guns do */
 #define MV_INPUT_S 0.5     /* a mod's input holds this long */
 #define MV_SOLID_S 0.5     /* how often the moving units near a mover are listed */
+#define MV_LAND_S 0.5      /* a falling unit's landing samples: seconds apart, */
+#define MV_LAND_M 0.25f    /* the most its root may move between two to count as landed, */
+#define MV_LAND_MAX_S 60.0f /* and how long it waits before HellForge moves it anyway */
 #include "movers_conf.h" /* SDK 62: MvConf, the flat config add_mover's HfMoverDef becomes */
 #define MV_G 9.81f
 #define MV_SLOPE_BASE 0.5f /* metres: an incline is read over at least this, so a millimetre step reads no slope */
@@ -46,11 +49,19 @@ typedef struct MvUnit
     uint32_t written, reframed, undone, physics; /* physics: driven through its body, which undid HellForge's moves */
     double age, inputAge, sinceSolid, sinceTrace;
     uint32_t mobile[32], mobileCount, blockedLogged;
+    uint32_t inside[4], insideCount; /* units it started inside (its hellpod): never a wall or ground to it */
+    uint32_t lastHit; float lastHitZ; /* the last solid unit a ray stopped on (the blocked log names it) */
     float height, waterDepth, grade, climb, pitch, roll, side, strafe, lift, boost, boostLeft, targetHeight;
     uint32_t driven, boosting, wasMoving, wasBlocked, sounded;
+    float engPower; uint64_t engAt; /* SDK 69: hf_engine_power as last set, and when (sound_keys.c) */
+    float engEmpty; uint8_t engOurs, engTold, engAsked; /* seat empty s; HellForge started its engine; logged it; asked once this seating */
     /* hover (movers_hover.c) */
-    uint32_t body, engaged, told;
+    uint32_t body, engaged, told, flParked; /* flParked: a heli on its gear, not driven since: blades stay flat */
     float lost, lastSurface, seatThrottle, seatSteer, seatLift;
+    float climbWant;      /* a hover on land: the vertical speed its path ahead asks for now, m/s (HvPlan; -1e9 none) */
+    float climbPush;      /* and the up push, m/s2, it counts on to keep to that path (0: none needed) */
+    float planSeen[24][4]; /* raised ground HvPlan saw on its path (x, y, z, 1 while kept), until it is behind it */
+    uint32_t planNext;
     float flWant, flIdle; /* a flier: the height it climbs toward, and how long nobody has flown it (movers_fly.c) */
     float flDatum;        /* a flier: the ground under it when it first sat down, where its altitude is 0 */
     float flAoa;          /* a plane: its wing's angle of attack, radians: the nose over the flight path (movers_fly.c) */
@@ -67,17 +78,20 @@ typedef struct MvUnit
     MvWire sync;
     /* SDK 47 (movers_kit.c): its fixed guns and damage zones, by their slot on its mover */
     uint32_t kitInit, gunRounds[MV_KIT_SLOTS], gunBurst[MV_KIT_SLOTS], gunFiring[MV_KIT_SLOTS], gunSeated[MV_KIT_SLOTS];
-    float gunWait[MV_KIT_SLOTS], znSink, znSpin, znSweep, znContact[MV_ZONE_SLOTS]; /* znSink, znSpin: m/s, rad/s a broken zone forces */
-    uint8_t gunHeld[MV_KIT_SLOTS];
+    float gunWait[MV_KIT_SLOTS], znSink, znSpin, znSweep, znQuiet, znContact[MV_ZONE_SLOTS]; /* znSink, znSpin: m/s, rad/s a broken zone forces */
+    uint8_t gunHeld[MV_KIT_SLOTS], gunLock[MV_KIT_SLOTS], hold; /* SDK 66: fixed_gun_lock, mover_hold */
+    float gunRate[MV_KIT_SLOTS];                               /* SDK 66: fixed_gun_rate (0: the gun's own) */
     /* co-op (movers_kit.c "@hellforge.guns"): a joiner's trigger on the host (seconds it holds), and what a joiner last sent */
     float gunRemote[MV_KIT_SLOTS][MV_GUN_SEATS], gunSent[MV_KIT_SLOTS]; /* gunRemote: seconds a joiner's seat stays taken */
     uint8_t gunRemoteHeld[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentSeat[MV_KIT_SLOTS], gunSentHeld[MV_KIT_SLOTS], gunSeat[MV_KIT_SLOTS];
     int32_t znHealth[MV_ZONE_SLOTS];
     /* SDK 48 (movers_view.c): mouse_steer's throttle lever, whether this machine's Helldiver drives it, and A/D */
     float seatLever, seatKeys, viewSteer, viewLift; /* viewSteer, viewLift: the view's asks, eased in */
+    float seatStrafe, viewPitch; /* SDK 67: mouse_steer KEYS's A/D, and hover.nose_follow's nose-up ask, radians */
     float viewLogAge; /* SDK 61: seconds since the view's last log line */
     float viewBear, viewBearRate; /* SDK 64: the aimed point's bearing, radians, and how fast it moves (eased) */
     uint32_t viewBearOk;
+    uint32_t viewAimUnit; /* the unit the crosshair's ray stopped on (0: the ground, a static object or none) */
     float flCyclic;       /* SDK 64, heli.mouse_pitch NOSE: the nose-down angle the view asks, radians (- nose up) */
     uint32_t flCyclicOn;  /* 1 while the seated driver's view sets flCyclic this update */
     uint32_t seatLocal;
@@ -94,6 +108,11 @@ typedef struct MvUnit
     uint32_t whOutOk, whSeen, whTold, whTyreLogs, whSlipTries;
     float whSlip; double whSlipAge;  /* the front tyres' slip angle, degrees (0 unread) */
     double whTyreAge;
+    float landAt[3], landAge, landWait; /* where its root was at the last landing sample, and since when (MvLanded) */
+    uint32_t landOk, landTold;
+    /* SDK 72 ride (MvRide): its root's height over pos (the ground it travels on), and the height mover_height asked
+     * (negative: its def's) */
+    float rideOff, rideWant;
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -115,7 +134,9 @@ static int MvInDrive(HfMod* mod, const char* call)
     return 1;
 }
 
-static float MvWrap(float a) { while (a > 3.14159265f) a -= 6.2831853f; while (a < -3.14159265f) a += 6.2831853f; return a; }
+/* An angle into -pi..pi without a loop: a subtract-2-pi loop never ends on an infinite or huge angle (a float over ~1.3e8
+ * does not change by 2 pi), and a non-finite angle reads as 0. */
+static float MvWrap(float a) { return isfinite(a) ? remainderf(a, 6.2831853f) : 0.0f; }
 static float MvClamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static float MvToward(float v, float want, float dv) { return want > v + dv ? v + dv : want < v - dv ? v - dv : want; }
 
@@ -134,6 +155,7 @@ static int MvSolid(const MvUnit* m, uint32_t unit)
     if (g_mvFromHandle && g_mvFromHandle(unit) == NULL) return 0;
     if (g_mvFromHandle && g_mvLevel && g_mvLevel(unit) != NULL) return 1;
     for (uint32_t i = 0; i < m->mobileCount; i++) if (m->mobile[i] == unit) return 0;
+    for (uint32_t i = 0; i < m->insideCount; i++) if (m->inside[i] == unit) return 0;
     return 1;
 }
 
@@ -146,7 +168,7 @@ static int MvRay(const MvUnit* m, const float from[3], const float to[3], float*
         HfSightHit hit;
         memset(&hit, 0, sizeof hit);
         if (ApiLineOfSight(&g_mvMod, from, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) return 0;
-        if (hit.unit == 0 || MvSolid(m, hit.unit)) { *z = hit.position[2]; return 1; }
+        if (hit.unit == 0 || MvSolid(m, hit.unit)) { *z = hit.position[2]; ((MvUnit*)m)->lastHit = hit.unit; ((MvUnit*)m)->lastHitZ = hit.position[2]; return 1; }
         if (k < 4) how.ignore[k] = hit.unit;
     }
     return 0;
@@ -166,7 +188,16 @@ static int MvGround(const MvUnit* m, const MvConf* d, float x, float y, float z,
         return 1;
     }
     const float below[3] = {x, y, z - 1.0f}, deep[3] = {x, y, z - 80.0f}, sky[3] = {x, y, z + 80.0f}, here[3] = {x, y, z};
-    if (MvRay(m, below, deep, &g)) { *out = g; return 1; }
+    if (MvRay(m, below, deep, &g))
+    {
+        /* Code that drives it (ai_drive, mover_input) stops at an edge deeper than step_down, so the side tries and
+         * the detours go round it; a seat's driver may still drive off, and a unit with no ground under it falls. */
+        const float at[3] = {m->pos[0], m->pos[1], z + 0.3f}, foot[3] = {m->pos[0], m->pos[1], z - d->step_down - 0.3f};
+        float f;
+        if (z - g > d->step_down && (m->driver == HF_DRIVER_AI || m->driver == HF_DRIVER_MOD) && MvRay(m, at, foot, &f)) return 0;
+        *out = g;
+        return 1;
+    }
     if (MvRay(m, sky, here, &g) && g > z + 0.5f) { *out = g; return 1; }
     *out = z;
     return 1;
@@ -181,9 +212,12 @@ static void MvSound(uint32_t entity, uint32_t event)
     if (g_ablGame) AbilitySound(entity, event);
 }
 
+static void MvEngine(MvUnit* m); /* movers_view.c (SDK 69): its engine sound's parameters, and the engine on */
+
 /* Start, stop and blocked sounds on its state's changes; the idle sound once at its start. */
 static void MvSounds(MvUnit* m, const HfMoverSounds* s)
 {
+    MvEngine(m);
     const uint32_t moving = fabsf(m->speed) > 0.3f || fabsf(m->side) > 0.3f, blocked = m->status == HF_MOVER_BLOCKED;
     if (!m->sounded) { m->sounded = 1; m->wasMoving = moving; MvSound(m->entity, moving ? s->moving : s->idle); }
     else if (moving != m->wasMoving)
@@ -362,6 +396,7 @@ static int MvParent(MvUnit* m)
     float w[16];
     if (!MvFrame(m, w)) return 0;
     memcpy(m->pos, w + 12, 12);
+    m->pos[2] -= m->rideOff; /* SDK 72: a ride mover's root is rideOff over the ground it travels on */
     m->yaw = atan2f(-w[4], w[5]);
     m->written = 0;
     return 1;
@@ -383,6 +418,16 @@ static void MvBodyUndoes(MvUnit* m, const MvDef* def)
     else if (m->undone == 2) ApiLog(def->mod, "mover: unit %u: something undoes HellForge's moves, and it has no physics body to push", m->entity);
 }
 
+/* A vehicle copy's body owns its height and fights a root held still, so once nothing carries it (its root's parent is
+ * the world) it is driven through its body from the start, not only after its first moves are undone. */
+static void MvTakeBody(MvUnit* m, const MvDef* def)
+{
+    const float* o = m->par[3];
+    if (m->physics || o[0] * o[0] + o[1] * o[1] + o[2] * o[2] > 0.01f || !HvReady() || !(m->body = HvChassis(m))) return;
+    m->physics = 1;
+    ApiLog(def->mod, "mover: unit %u has a physics body (actor %08x) and nothing carries it: it is driven through the body", m->entity, m->body);
+}
+
 static int MvKeepFrame(MvUnit* m, const MvDef* def)
 {
     float w[16];
@@ -400,9 +445,9 @@ static int MvKeepFrame(MvUnit* m, const MvDef* def)
 static void MvSetRoot(MvUnit* m)
 {
     const float tilt = m->pitch * 3.0f + m->roll; /* any change of either */
-    if (m->written && m->put[0] == m->pos[0] && m->put[1] == m->pos[1] && m->put[2] == m->pos[2] && m->put[3] == m->yaw + tilt) return;
-    memcpy(m->put, m->pos, 12); m->put[3] = m->yaw + tilt; m->written = 1;
-    const float d[3] = {m->pos[0] - m->par[3][0], m->pos[1] - m->par[3][1], m->pos[2] - m->par[3][2]};
+    if (m->written && m->put[0] == m->pos[0] && m->put[1] == m->pos[1] && m->put[2] == m->pos[2] + m->rideOff && m->put[3] == m->yaw + tilt) return;
+    memcpy(m->put, m->pos, 12); m->put[2] += m->rideOff; m->put[3] = m->yaw + tilt; m->written = 1;
+    const float d[3] = {m->put[0] - m->par[3][0], m->put[1] - m->par[3][1], m->put[2] - m->par[3][2]};
     float local[3];
     for (int i = 0; i < 3; i++) local[i] = d[0] * m->par[i][0] + d[1] * m->par[i][1] + d[2] * m->par[i][2];
     /* heading, then pitch about its right axis, then roll about its forward axis (x, y, z, w) */
@@ -415,6 +460,7 @@ static void MvSetRoot(MvUnit* m)
 }
 
 #include "movers_sync.c" /* co-op: the poses of walkers and drivers for the other machines (MvSetRoot, MvFrame) */
+#include "movers_walk.c" /* SDK 79: AI bodies' motion, walk.lateral */
 
 /* ---- driving ---- */
 
@@ -522,8 +568,9 @@ static void MvBlocked(MvUnit* m, const MvDef* def)
     m->speed = 0;
     m->status = HF_MOVER_BLOCKED;
     if (m->blockedLogged++ == 0)
-        ApiLog(def->mod, "mover: unit %u blocked at %.1f %.1f %.1f (a step it can't take, a wall, a slope or water too deep)", m->entity,
-            (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
+        ApiLog(def->mod, "mover: unit %u blocked at %.1f %.1f %.1f (a step it can't take, a wall, a slope or water too deep; last ray hit "
+            "unit %u at %+.2f m)", m->entity, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2], m->lastHit,
+            (double)(m->lastHitZ - m->pos[2]));
 }
 
 /* A walker's sideways speed toward strafe x strafe_speed, then its slide. */
@@ -593,6 +640,7 @@ static void MvDrive(MvUnit* m, const MvDef* def, float dt)
     const MvConf* d = &def->def;
     const float top = MvTop(m, d, dt);
     MvSpeedTurn(m, def, top, dt);
+    MvLateral(m, d, dt);
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     m->yaw = MvWrap(m->yaw + m->turning * dt);
     m->status = HF_MOVER_MOVING;
@@ -621,17 +669,36 @@ static void MvTrace(MvUnit* m, const MvDef* def, float dt)
 static void ViewSteer(MvUnit* m, const MvDef* def, float dt); /* movers_view.c (SDK 48) */
 static void ViewCenteringBack(void);                         /* movers_view.c (SDK 61) */
 /* Who drives it now: a mod's input while it holds, a hover's seated driver, the custom AI, or nobody. */
-static void MvDriver(MvUnit* m, const MvDef* def, float dt)
+static void MvDriverRead(MvUnit* m, const MvDef* def, float dt)
 {
     if (m->inputAge < MV_INPUT_S) { m->driver = HF_DRIVER_MOD; return; }
     m->strafe = m->lift = m->boost = 0; /* a mod's input has them, and a seat's lift keys */
     if (m->seatAge < HV_SEAT_S) /* any mover whose unit has a driver's seat, read where it is moved */
     {
         m->driver = HF_DRIVER_SEAT; m->throttle = m->seatThrottle; m->steer = m->seatSteer; m->lift = m->seatLift;
-        if (def->def.mouse_steer && m->seatLocal) ViewSteer(m, def, dt); /* SDK 48: toward where the camera looks */
+        m->viewPitch = 0;
+        if (def->def.mouse_steer && m->seatLocal) { m->strafe = m->seatStrafe; ViewSteer(m, def, dt); } /* SDK 48: toward where the camera looks */
     }
     else if (def->ai) { m->driver = HF_DRIVER_AI; MvAiInputs(m, def); }
     else { m->driver = HF_DRIVER_NONE; m->throttle = 0; m->steer = 0; }
+}
+
+/* SDK 66, mover_hold: whoever drives it, the inputs read as none. */
+static void MvDriver(MvUnit* m, const MvDef* def, float dt)
+{
+    MvDriverRead(m, def, dt);
+    if (m->hold) { m->throttle = m->steer = m->strafe = m->lift = m->boost = 0; }
+}
+
+static int ApiMoverHold(HfMod* mod, uint32_t entity, uint32_t hold)
+{
+    int done = 1;
+    if (!WcGameThread(mod, "mover_hold") || g_mvPushThread == GetCurrentThreadId()) return 1;
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    if (m != NULL && !m->remote) { m->hold = hold ? 1 : 0; done = 0; }
+    ReleaseSRWLockExclusive(&g_mvLock);
+    return done;
 }
 
 #include "movers_hover.c" /* SDK 36: hover vehicles (MvUnit, MvRay, MvWaterAt, MvPush, MvRate) */
@@ -660,12 +727,15 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     MvDriver(m, def, dt);
     const float top = MvTop(m, d, dt);
     MvSpeedTurn(m, def, top, dt);
+    MvLateral(m, d, dt);
     if (d->drive == NULL) m->side = d->mode == HF_MOVE_WALK ? m->strafe * d->strafe_speed : 0;
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
     const float want[2] = {fx * m->speed - fy * m->side, fy * m->speed + fx * m->side};
     const float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
-    const float t[3] = {0, 0, (m->turning - om[2]) * mass * 2.0f * k + MvSkid(m, def, om[2], mass, dt)}; /* about 2 m^2 x mass: a car's yaw inertia */
+    /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
+    const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
+    const float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, dt)};
     g_hvImpulse(m->body, j, NULL);
     g_hvAngular(m->body, t);
     const float got = v[0] * fx + v[1] * fy;
@@ -704,6 +774,80 @@ static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 static void KitTick(MvUnit* m, float dt); /* movers_kit.c */
 static void KitTake(void);               /* movers_kit.c */
 
+/* Twice a second: the moving units near it, whether the game moved it, whether its body takes over. 1: its update ends. */
+static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
+{
+    if ((m->sinceSolid += dt) < MV_SOLID_S) return 0;
+    m->sinceSolid = 0;
+    MvListMobile(m);
+    if (!MvKeepFrame(m, def)) { ApiLog(def->mod, "mover: unit %u: its root no longer reads; it waits", m->entity); m->started = 0; return 1; }
+    MvTakeBody(m, def);
+    return m->physics;
+}
+
+/* A drop pod or Pelican still carries a unit after start_delay: roots written then fight its fall, and it falls through the
+ * ground. A root-writing mover starts only once its root holds still between two samples. 0 while it still moves. */
+static int MvLanded(MvUnit* m, const MvDef* def, float dt)
+{
+    m->landWait += dt;
+    if (!m->landOk) { memcpy(m->landAt, m->pos, 12); m->landOk = 1; m->landAge = 0; return 0; }
+    if ((m->landAge += dt) < MV_LAND_S) return 0;
+    const float d[3] = {m->pos[0] - m->landAt[0], m->pos[1] - m->landAt[1], m->pos[2] - m->landAt[2]};
+    const float moved = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    memcpy(m->landAt, m->pos, 12);
+    m->landAge = 0;
+    if (moved < MV_LAND_M) return 1;
+    if (m->landWait > MV_LAND_MAX_S)
+    {
+        ApiLog(def->mod, "mover: unit %u still moves %.1f m in %.1f s after %.0f s; HellForge moves it anyway", m->entity, (double)moved, (double)MV_LAND_S, (double)m->landWait);
+        return 1;
+    }
+    if (!m->landTold++) ApiLog(def->mod, "mover: unit %u waits: the game still moves it (%.1f m in %.1f s, at %.1f %.1f %.1f)", m->entity, (double)moved, (double)MV_LAND_S, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
+    return 0;
+}
+
+/* One start-spot ray: each non-level unit other than its own that stops it is listed as one it stands inside. */
+static void MvInsideRay(MvUnit* m, const MvDef* def, const float from[3], const float to[3])
+{
+    HfSight how = {sizeof how, {m->unit, 0, 0, 0}, 0, 0};
+    for (int n = 1; n <= 3; n++)
+    {
+        HfSightHit hit;
+        memset(&hit, 0, sizeof hit);
+        if (ApiLineOfSight(&g_mvMod, from, to, &how, &hit) != HF_SIGHT_BLOCKED || hit.unit == 0 || hit.unit == m->unit) return;
+        if (g_mvFromHandle && (g_mvFromHandle(hit.unit) == NULL || (g_mvLevel && g_mvLevel(hit.unit) != NULL))) return; /* the level's own stays solid */
+        uint32_t i = 0;
+        while (i < m->insideCount && m->inside[i] != hit.unit) i++;
+        if (i == m->insideCount && m->insideCount < 4)
+        {
+            m->inside[m->insideCount++] = hit.unit;
+            ApiLog(def->mod, "mover: unit %u starts inside unit %u (%.2f m up): not a wall or ground to it", m->entity, hit.unit,
+                (double)(hit.position[2] - m->pos[2]));
+        }
+        how.ignore[n] = hit.unit;
+    }
+}
+
+/* At its start: the units it stands inside, such as the hellpod a sentry rose out of (its root is a child of the pod's
+ * frame and the pod stays around its base), are not walls or ground to it, or a called-in sentry is blocked every way.
+ * The rays it would cast from there (down, and out at its step height all round to its reach) find them. */
+static void MvInside(MvUnit* m, const MvDef* def)
+{
+    const MvConf* d = &def->def;
+    m->insideCount = 0;
+    const float h = m->pos[2] + d->step_up + 0.05f, reach = d->reach + 0.6f;
+    const float up[3] = {m->pos[0], m->pos[1], m->pos[2] + 1.2f}, down[3] = {m->pos[0], m->pos[1], m->pos[2] - 0.5f};
+    MvInsideRay(m, def, up, down);
+    for (int k = 0; k < 8; k++)
+    {
+        const float a = (float)k * 0.785398f, from[3] = {m->pos[0], m->pos[1], h};
+        const float to[3] = {m->pos[0] - sinf(a) * reach, m->pos[1] + cosf(a) * reach, h};
+        MvInsideRay(m, def, from, to);
+    }
+}
+
+#include "movers_ride.c" /* SDK 72: ride heights (MvRide, ApiMoverHeight) */
+
 static void MvUnitTick(MvUnit* m, float dt)
 {
     const MvDef* def = &g_mvDefs[m->def - 1];
@@ -722,20 +866,18 @@ static void MvUnitTick(MvUnit* m, float dt)
     if (MvBodyModes(m, def, dt)) return;
     if (!m->started)
     {
-        if (!MvParent(m)) { m->status = HF_MOVER_WAITING; return; }
+        if (!MvParent(m) || !MvLanded(m, def, dt)) { m->status = HF_MOVER_WAITING; return; }
         m->started = 1;
+        m->landOk = 0; m->landWait = 0; m->landTold = 0;
         memcpy(m->start, m->pos, 12);
         ApiLog(def->mod, "mover: unit %u moved by HellForge from %.1f %.1f %.1f", m->entity, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
+        MvInside(m, def);
     }
-    if ((m->sinceSolid += dt) >= MV_SOLID_S)
-    {
-        m->sinceSolid = 0;
-        MvListMobile(m);
-        if (!MvKeepFrame(m, def)) { ApiLog(def->mod, "mover: unit %u: its root no longer reads; it waits", m->entity); m->started = 0; return; }
-    }
+    if (MvSolidCheck(m, def, dt)) return;
     if (!m->written && !MvParent(m)) { m->status = HF_MOVER_WAITING; return; } /* still the game's: where it shows it now */
     MvDriver(m, def, dt);
     MvDrive(m, def, dt);
+    MvRide(m, def, dt);
     MvSounds(m, &def->def.sounds);
     MvSetRoot(m);
     MvTrace(m, def, dt);
@@ -769,16 +911,14 @@ static void MvTick(HfMod* mod, float dt, void* user)
     for (int i = 0; i < MV_UNITS; i++)
     {
         MvUnit* m = &g_mvUnits[i];
-        if (!m->entity) continue;
-        if (!EvpAlive(m->entity))
+        if (m->entity && !EvpAlive(m->entity))
         {
             ApiLog(g_mvDefs[m->def - 1].mod, "mover: unit %u is gone after %.0f s, last put at %.1f %.1f %.1f", m->entity, m->age,
                 (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
             memset(m, 0, sizeof *m);
-            continue;
         }
-        MvUnitTick(m, dt);
-        KitTick(m, dt);
+        if (m->entity) { MvUnitTick(m, dt); KitTick(m, dt); }
+        MmPublish(m, i, dt);
     }
     MvSyncSend(dt);
     ViewCenteringBack(); /* movers_view.c: the player's camera setting, once nobody flies by mouse here */
@@ -801,6 +941,7 @@ static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
                 m->entity = e->entity; m->def = (uint32_t)d + 1;
                 m->boostLeft = g_mvDefs[d].def.boost_time; m->targetHeight = g_mvDefs[d].def.hover.height;
                 m->seatAge = 1e9; /* no seat has driven it: the lift keys wait for one */
+                m->rideWant = -1.0f; /* its def's ride height */
                 m->inputAge = 1e9; /* nor a mod: a zero age would read as a mod driving it for MV_INPUT_S */
                 m->remote = !e->authority && !MvPhysical(g_mvDefs[d].def.mode);
                 break;
@@ -831,6 +972,9 @@ static int MvWhere(uint32_t entity, float out[3])
     ReleaseSRWLockShared(&g_mvLock);
     return ok;
 }
+
+/* ai_orders.c: 1 when ai_drive drives this resource's mover (its units walk HellForge's routes, never their brain's). */
+static int MvAiDriven(uint64_t resource) { for (LONG d = 0; d < g_mvDefCount; d++) if (g_mvDefs[d].def.entity == resource) return g_mvDefs[d].ai; return 0; }
 
 /* 1 while the entity is a mover's unit whose root HellForge has not read yet (its start_delay). */
 static int MvPending(uint32_t entity)
@@ -868,7 +1012,7 @@ static void MvChanges(const MvConf* was, const MvConf* now, char* out, size_t si
         {"plane.stall_speed", offsetof(MvConf, stall_speed)}, {"plane.takeoff_speed", offsetof(MvConf, takeoff_speed)},
         {"plane.landing_speed", offsetof(MvConf, landing_speed)}, {"plane.wheel_brake", offsetof(MvConf, wheel_brake)},
         {"plane.bank_max", offsetof(MvConf, bank_max)}, {"heli.thrust_max", offsetof(MvConf, thrust_max)},
-        {"body.side_grip", offsetof(MvConf, side_grip)}, {"hover.vent_tilt", offsetof(MvConf, vent_tilt)},
+        {"body.side_grip", offsetof(MvConf, side_grip)}, {"hover.vent_tilt", offsetof(MvConf, vent_tilt)}, {"hover.nose_follow", offsetof(MvConf, nose_follow)},
         {"body.unit_inertia yaw", offsetof(MvConf, unit_inertia[0])}, {"body.unit_inertia roll", offsetof(MvConf, unit_inertia[1])},
         {"body.unit_inertia pitch", offsetof(MvConf, unit_inertia[2])}, {"hover.height", offsetof(MvConf, hover.height)},
         {"gear_height / hover.height_min", offsetof(MvConf, hover.height_min)}, {"ceiling / hover.height_max", offsetof(MvConf, hover.height_max)},
@@ -1039,6 +1183,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 
 #include "movers_kit.c" /* SDK 47: fixed guns and damage zones (MvUnitOf, g_hvImpulse, ActLocalAvatar) */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
+#include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
 
 /* A mod taken out live, on the game thread: its guns and zones stay (its movers keep them) until the mod set up again
  * takes their slots. */
