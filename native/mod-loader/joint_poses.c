@@ -128,7 +128,7 @@ static void JointPosesInstall(void)
 static int ApiViewPose(HfMod* mod, HfView* out)
 {
     float p[16];
-    if (mod == NULL || out == NULL || out->size < sizeof *out || !TcamView(p)) return 0;
+    if (mod == NULL || out == NULL || out->size < sizeof *out || !TcamViewAnyThread(p)) return 0;
     memcpy(out->right, p, 12); memcpy(out->forward, p + 4, 12); memcpy(out->up, p + 8, 12); memcpy(out->position, p + 12, 12);
     out->fov = 0;
     return 1;

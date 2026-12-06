@@ -196,10 +196,36 @@ static void TcamApply(void)
 }
 
 /* Before the step: the boot script's render() renders the world, which takes the camera unit's pose then. */
+/* The pose each render step left, for view_pose on any thread: the world's own read gave nothing on the overlay's
+ * render thread, so readers there get this copy. */
+static struct { volatile LONG seq; float pose[16]; ULONGLONG at; } g_tcamCopy;
+
 static void TcamStepDetour(void* app)
 {
     TcamApply();
     g_tcamStep(app);
+    float p[16];
+    if (!TcamView(p)) return;
+    InterlockedIncrement(&g_tcamCopy.seq);
+    memcpy(g_tcamCopy.pose, p, sizeof p);
+    g_tcamCopy.at = GetTickCount64();
+    InterlockedIncrement(&g_tcamCopy.seq);
+}
+
+/* view_pose's read: the last step's copy when under a second old, else the world's pose now. */
+static int TcamViewAnyThread(float out[16])
+{
+    for (int tries = 0; tries < 4; tries++)
+    {
+        const LONG before = g_tcamCopy.seq;
+        memcpy(out, g_tcamCopy.pose, 16 * sizeof(float));
+        const ULONGLONG at = g_tcamCopy.at;
+        MemoryBarrier();
+        if (before != g_tcamCopy.seq || (before & 1)) continue;
+        if (at != 0 && GetTickCount64() - at < 1000) return 1;
+        break;
+    }
+    return TcamView(out);
 }
 
 /* terminal.c: the terminal opened the browser. The camera glides in (from wherever a glide out left it). */
