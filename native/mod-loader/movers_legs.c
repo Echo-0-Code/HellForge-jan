@@ -47,24 +47,19 @@ static void LgCross(const float a[3], const float b[3], float o[3])
 }
 static void LgNorm(float a[3]) { const float l = LgLen(a); if (l > 1e-6f) { a[0] /= l; a[1] /= l; a[2] /= l; } }
 
-/* A segment's frame (columns): y along it, x = y x up, z = x x y. */
-static void LgFrame(const float from[3], const float to[3], float F[3][3])
-{
-    static const float up[3] = {0, 0, 1};
-    float x[3], y[3], z[3];
-    LgSub(to, from, y); LgNorm(y);
-    LgCross(y, up, x);
-    if (LgLen(x) < 1e-4f) { x[0] = 1; x[1] = x[2] = 0; }
-    LgNorm(x); LgCross(x, y, z);
-    for (int r = 0; r < 3; r++) { F[r][0] = x[r]; F[r][1] = y[r]; F[r][2] = z[r]; }
-}
-
 /* The joint's pose: its rest axes turned by the turn that takes the rest segment onto the posed one, at `at`. */
 static void LgTurned(HfJointPose* p, const float rest[9], const float r0[3], const float r1[3], const float n0[3], const float n1[3], const float at[3])
 {
-    float A[3][3], B[3][3], R[3][3];
-    LgFrame(r0, r1, A); LgFrame(n0, n1, B);
-    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) R[i][j] = B[i][0] * A[j][0] + B[i][1] * A[j][1] + B[i][2] * A[j][2];
+    /* The shortest turn from the rest segment to the posed one. Frames built against "up" flipped their side axis
+     * when a segment passed vertical, a half-turn twist of the joint once a stride. */
+    float a[3], b[3], v[3], R[3][3];
+    LgSub(r1, r0, a); LgNorm(a); LgSub(n1, n0, b); LgNorm(b);
+    LgCross(a, b, v);
+    const float c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2], k = c > -0.999f ? 1.0f / (1.0f + c) : 0.0f;
+    const float V[3][3] = {{0, -v[2], v[1]}, {v[2], 0, -v[0]}, {-v[1], v[0], 0}};
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+            R[i][j] = (i == j) + V[i][j] + k * (V[i][0] * V[0][j] + V[i][1] * V[1][j] + V[i][2] * V[2][j]);
     memset(p, 0, sizeof *p);
     for (int row = 0; row < 3; row++)
         for (int i = 0; i < 3; i++) p->axes[3 * row + i] = R[i][0] * rest[3 * row] + R[i][1] * rest[3 * row + 1] + R[i][2] * rest[3 * row + 2];
