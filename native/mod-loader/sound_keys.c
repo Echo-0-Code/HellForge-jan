@@ -9,6 +9,7 @@
 #define SK_ENGINE_SET 0x6FE480u    /* (vehicle manager, entity, on): the game's engine on or off: start or stop key, exhaust */
 #define SK_RUNTIME_SIZE 0xD28u     /* the manager's runtime records (+0x68), found through its map at +0x38 */
 #define SK_RUNTIME_ON 0xD18u       /* u8: the engine runs */
+#define SK_RUNTIME_STARTING 0xC14u /* f32: seconds left of its start; vehicle_update sets +0xD18 when it runs out */
 #define SK_API_SET_PARAMETER 0x378u /* the Wwise plugin's API: (world, source, name, value), a game parameter on a source */
 #define SK_MAX 512u
 
@@ -141,20 +142,33 @@ static int SkEngineCodeOk(uintptr_t game)
         !SafeRead(game + 0x6FE548u, on, sizeof on) && memcmp(on, kOn, sizeof kOn) == 0;
 }
 
+/* Its engine runs or is starting: 0x6FE480 on posts the start key and sets only +0xC14 (the settings' start delay +0x880);
+ * vehicle_update (0x6FEF80) counts it down and sets +0xD18 when it runs out. Starting counts as on: read as off, a caller
+ * would turn it on again every frame, posting the start key (its looping layers) each time and restarting the delay, so
+ * +0xD18 never came (Eagle, 6 Dec: rotor audio glitching, lag, then no sound at all in the game). */
+static int SkEngineOn(uintptr_t rec)
+{
+    uint8_t on = 0;
+    float starting = 0;
+    if (SafeRead(rec + SK_RUNTIME_ON, &on, 1) || SafeRead(rec + SK_RUNTIME_STARTING, &starting, 4)) return -1;
+    return on != 0 || starting > 0.0f;
+}
+
 /* The game's engine of a vehicle: want 0 or 1 turns it so (the game posts its start or stop key on its engine source),
- * -1 only reads it. Its state after, or -1 when it isn't a vehicle or the code isn't the reviewed code. Game thread. */
+ * -1 only reads it. Its state after (starting is on), or -1 when it isn't a vehicle or the code isn't the reviewed code.
+ * Game thread. */
 static int SkEngine(uint32_t entity, int want)
 {
     static int s_ok = -1;
     const uintptr_t game = ApiModuleBase("game.dll", NULL);
     uintptr_t vehicles = 0, rec;
-    uint8_t on;
+    int on;
     if (game == 0) return -1;
     if (s_ok < 0 && !(s_ok = SkEngineCodeOk(game))) Note("sound keys: the engine code (0x6FE480) is not the reviewed code; HellForge doesn't start engines");
     if (!s_ok || SafeRead(game + SK_VEHICLES, &vehicles, 8) || vehicles == 0 || (rec = SkRuntime(vehicles, entity)) == 0 ||
-        SafeRead(rec + SK_RUNTIME_ON, &on, 1))
+        (on = SkEngineOn(rec)) < 0)
         return -1;
-    if (want < 0 || (want != 0) == (on != 0)) return on != 0;
+    if (want < 0 || (want != 0) == on) return on;
     ((SkEngineSetFn)(game + SK_ENGINE_SET))(vehicles, entity, (uint8_t)(want != 0));
-    return SafeRead(rec + SK_RUNTIME_ON, &on, 1) ? -1 : on != 0;
+    return SkEngineOn(rec);
 }

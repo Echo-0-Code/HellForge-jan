@@ -54,7 +54,7 @@ typedef struct MvUnit
     float height, waterDepth, grade, climb, pitch, roll, side, strafe, lift, boost, boostLeft, targetHeight;
     uint32_t driven, boosting, wasMoving, wasBlocked, sounded;
     float engPower; uint64_t engAt; /* SDK 69: hf_engine_power as last set, and when (sound_keys.c) */
-    float engEmpty; uint8_t engOurs, engTold; /* seconds its seat has been empty; HellForge started its engine; logged it */
+    float engEmpty; uint8_t engOurs, engTold, engAsked; /* seat empty s; HellForge started its engine; logged it; asked once this seating */
     /* hover (movers_hover.c) */
     uint32_t body, engaged, told, flParked; /* flParked: a heli on its gear, not driven since: blades stay flat */
     float lost, lastSurface, seatThrottle, seatSteer, seatLift;

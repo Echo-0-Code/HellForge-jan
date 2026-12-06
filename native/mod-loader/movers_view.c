@@ -78,19 +78,24 @@ static int ViewLocalDriver(const MvUnit* m)
 /* A mover's driver doesn't always reach the game's engine start (its seat's keys go to HellForge), and without it the
  * engine sound, its start key on the engine source, doesn't play. While a driver sits in it, HellForge turns the game's
  * own engine on, and off again once the seat has been empty MV_ENGINE_EMPTY_S if it was HellForge that started it. */
+/* Its engine on, once per seating: a start the game drops is not posted again every frame. */
+static void MvEngineStart(MvUnit* m)
+{
+    m->engAsked = 1;
+    const int now = SkEngine(m->entity, 1);
+    m->engOurs = now == 1;
+    if (!(m->engTold & 1)) ApiLog(&g_mvMod, "mover: unit %u has a driver and its engine was off: HellForge starts it (%s)", m->entity, now == 1 ? "running" : "refused");
+    m->engTold |= 1;
+}
+
 static void MvEngineOn(MvUnit* m, float dt)
 {
     const int seated = ViewLocalDriver(m) || m->driver == HF_DRIVER_SEAT;
     m->engEmpty = seated ? 0 : m->engEmpty + dt;
+    if (!seated && m->engEmpty > MV_ENGINE_EMPTY_S) m->engAsked = 0;
     const int on = SkEngine(m->entity, -1);
     if (on < 0) return;
-    if (seated && !on)
-    {
-        const int now = SkEngine(m->entity, 1);
-        m->engOurs = now == 1;
-        if (!(m->engTold & 1)) ApiLog(&g_mvMod, "mover: unit %u has a driver and its engine was off: HellForge starts it (%s)", m->entity, now == 1 ? "running" : "refused");
-        m->engTold |= 1;
-    }
+    if (seated && !on && !m->engAsked) MvEngineStart(m);
     else if (seated && on && !m->engOurs && !(m->engTold & 2)) { m->engTold |= 2; ApiLog(&g_mvMod, "mover: unit %u has a driver; the game runs its engine", m->entity); }
     else if (!seated && on && m->engOurs && m->engEmpty > MV_ENGINE_EMPTY_S) { SkEngine(m->entity, 0); m->engOurs = 0; }
 }
