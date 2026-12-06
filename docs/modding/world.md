@@ -254,7 +254,7 @@ const float y = 540.0f - (d[0] * view.up[0] + d[1] * view.up[1] + d[2] * view.up
 
 - Any thread, such as an overlay screen's draw callback. 0 before the first frame, or on another game build.
 - The vectors are unit length, in world space with Z up.
-- `fov` is 0 until HellForge reads it; 0.96 rad is the game's default view.
+- `fov` is the camera's vertical field of view as the last frame rendered it, so it narrows while aiming down sights. It is 0 before the first frame; 0.96 rad is the game's default view.
 
 ## How far enemies see an entity
 

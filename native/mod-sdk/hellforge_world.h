@@ -165,7 +165,7 @@ typedef struct HfView
     float forward[3];     /* where it looks, unit length */
     float up[3];          /* its up, unit length */
     float position[3];    /* where it is */
-    float fov;            /* its vertical field of view, radians (the game's default view: 0.96) */
+    float fov;            /* its vertical field of view, radians, as the last frame rendered it (0: not read) */
 } HfView;
 
 /* joint_pose's spaces */
