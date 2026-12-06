@@ -66,6 +66,22 @@ static float KitArcYaw(const HfFixedGunDef* d, float yaw)
 }
 
 /* The first update of a unit with a kit: its guns full, VIEW guns at their arc's centre, and its zones whole. */
+/* SDK 80: a sounds_of weapon's fire sounds, read once its ProjectileWeapon record is in (a mission), for the events the
+ * mod left 0. */
+static void KitSoundsOf(KitGun* g)
+{
+    HfFixedGunDef* d = &g->def;
+    if (!d->sounds_of || (d->sound_start && d->sound_stop && d->sound_shot)) return;
+    uint32_t stride = 0, ev[3];
+    const uintptr_t r = ComponentRecordOf("ProjectileWeaponComponentData", d->sounds_of, &stride, 1);
+    if (!r || stride < 0x108 || SafeRead(r + 0xFC, ev, sizeof ev)) { ApiLog(g->mod, "fixed gun %u: sounds_of %016llx has no ProjectileWeapon: no fire sounds", g->slot + 1, (unsigned long long)d->sounds_of); d->sounds_of = 0; return; }
+    if (!d->sound_start) d->sound_start = ev[0];
+    if (!d->sound_stop) d->sound_stop = ev[1];
+    if (!d->sound_shot) d->sound_shot = ev[2];
+    d->sounds_of = 0;
+    ApiLog(g->mod, "fixed gun %u: fire sounds %08x (start), %08x (stop), %08x (each round)", g->slot + 1, d->sound_start, d->sound_stop, d->sound_shot);
+}
+
 static void KitInit(MvUnit* m)
 {
     if (m->kitInit) return;
@@ -74,8 +90,11 @@ static void KitInit(MvUnit* m)
     for (LONG i = 0; i < g_kitGunCount; i++)
         if (g_kitGuns[i].def.entity == resource)
         {
-            m->gunRounds[g_kitGuns[i].slot] = g_kitGuns[i].def.rounds;
-            if (g_kitGuns[i].def.aim == HF_GUN_AIM_VIEW) m->gunYaw[g_kitGuns[i].slot] = g_kitGuns[i].def.aim_center;
+            KitGun* g = &g_kitGuns[i];
+            m->gunRounds[g->slot] = g->def.rounds;
+            m->gunMag[g->slot] = g->def.magazine < g->def.rounds ? g->def.magazine : g->def.rounds;
+            KitSoundsOf(g);
+            if (g->def.aim == HF_GUN_AIM_VIEW) m->gunYaw[g->slot] = g->def.aim_center;
         }
     for (LONG i = 0; i < g_kitZoneCount; i++) if (g_kitZones[i].def.entity == resource) m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health;
 }
@@ -334,6 +353,30 @@ static int KitHeld(MvUnit* m, const KitGun* g, const float w[16], float dt, int 
     return held;
 }
 
+/* SDK 80: a round is loaded: rounds left, and with magazines, in the magazine and no change running. */
+static int KitLoaded(const MvUnit* m, const HfFixedGunDef* d, uint32_t s)
+{
+    return m->gunRounds[s] > 0 && (!d->magazine || (m->gunMag[s] > 0 && m->gunReload[s] <= 0));
+}
+
+static float KitReloadTime(const HfFixedGunDef* d) { return d->reload > 0 ? d->reload : 5.0f; }
+
+/* SDK 80: the magazine change runs while the gun is empty and rounds are left (also after a refill); its end loads the
+ * next magazine. */
+static void KitReload(MvUnit* m, const KitGun* g, float dt)
+{
+    const HfFixedGunDef* d = &g->def;
+    const uint32_t s = g->slot;
+    if (!d->magazine) { m->gunMag[s] = m->gunRounds[s]; return; }
+    if (m->gunMag[s] > m->gunRounds[s]) m->gunMag[s] = m->gunRounds[s];
+    if (m->gunMag[s] > 0 || m->gunRounds[s] == 0) { m->gunReload[s] = 0; return; }
+    if (m->gunReload[s] <= 0) m->gunReload[s] = KitReloadTime(d);
+    m->gunReload[s] -= dt;
+    if (m->gunReload[s] > 0) return;
+    m->gunReload[s] = 0;
+    m->gunMag[s] = d->magazine < m->gunRounds[s] ? d->magazine : m->gunRounds[s];
+}
+
 /* SDK 56: a VIEW gun slews toward the wanted aim at aim_speed (it stays where it is with nobody in its seats), and the
  * barrels spin up over spool seconds while the trigger is held and down as fast when it isn't. */
 static void KitSlew(MvUnit* m, const HfFixedGunDef* d, uint32_t s, const float want[2], int held, float dt)
@@ -344,7 +387,7 @@ static void KitSlew(MvUnit* m, const HfFixedGunDef* d, uint32_t s, const float w
         m->gunYaw[s] = MvToward(m->gunYaw[s], KitArcYaw(d, want[0]), step);
         m->gunPitch[s] = MvToward(m->gunPitch[s], MvClamp(want[1], d->aim_pitch_min, d->aim_pitch_max), step);
     }
-    const int turning = held && m->gunBurst[s] > 0 && m->gunRounds[s] > 0;
+    const int turning = held && m->gunBurst[s] > 0 && KitLoaded(m, d, s);
     if (d->spool <= 0) m->gunSpin[s] = turning ? 1.0f : 0.0f;
     else m->gunSpin[s] = MvClamp(m->gunSpin[s] + (turning ? dt : -dt) / d->spool, 0, 1);
 }
@@ -357,10 +400,12 @@ static void KitShots(MvUnit* m, const KitGun* g, const float w[16], int joiner)
     const uint32_t s = g->slot;
     const float rate = m->gunRate[s] > 0 ? m->gunRate[s] : g->def.fire_rate;
     const float period = 60.0f / (rate * fmaxf(m->gunSpin[s], KIT_SPIN_FIRES));
-    for (int shots = 0; m->gunFiring[s] && shots < KIT_MAX_SHOTS && m->gunWait[s] <= 0 && m->gunRounds[s] > 0 && m->gunBurst[s] > 0; shots++)
+    for (int shots = 0; m->gunFiring[s] && shots < KIT_MAX_SHOTS && m->gunWait[s] <= 0 && KitLoaded(m, &g->def, s) && m->gunBurst[s] > 0; shots++)
     {
         if (!joiner && !KitShot(m, g, w, period)) { m->gunWait[s] = 1.0f; return; }
         m->gunRounds[s]--;
+        if (g->def.magazine && m->gunMag[s] > 0 && --m->gunMag[s] == 0 && m->gunRounds[s] > 0) m->gunReload[s] = KitReloadTime(&g->def);
+        MvSound(m->entity, g->def.sound_shot);
         if (m->gunBurst[s] != 0xFFFFFFFFu) m->gunBurst[s]--;
         m->gunWait[s] += period;
         if (m->gunRounds[s] == 0) ApiLog(g->mod, "fixed gun %u on unit %u: empty", s + 1, m->entity);
@@ -376,9 +421,15 @@ static void KitFire(MvUnit* m, const KitGun* g, const float w[16], float dt, int
     const int held = KitHeld(m, g, w, dt, joiner, want) && !m->gunLock[s]; /* SDK 66: fixed_gun_lock */
     if (held && !m->gunHeld[s]) m->gunBurst[s] = d->burst ? d->burst : 0xFFFFFFFFu; /* a new press */
     m->gunHeld[s] = (uint8_t)held;
+    KitReload(m, g, dt);
     KitSlew(m, d, s, want, held, dt);
-    m->gunFiring[s] = held && m->gunBurst[s] > 0 && m->gunRounds[s] > 0 && m->gunSpin[s] >= KIT_SPIN_FIRES;
+    m->gunFiring[s] = held && m->gunBurst[s] > 0 && KitLoaded(m, d, s) && m->gunSpin[s] >= KIT_SPIN_FIRES;
     KitShots(m, g, w, joiner);
+    if (m->gunFiring[s] != m->gunSounding[s])
+    {
+        m->gunSounding[s] = (uint8_t)m->gunFiring[s];
+        MvSound(m->entity, m->gunFiring[s] ? d->sound_start : d->sound_stop);
+    }
 }
 
 static void ZnBreak(MvUnit* m, const struct KitZone* z);
@@ -656,6 +707,14 @@ static const char* KitAimRefusal(const HfFixedGunDef* d)
     return NULL;
 }
 
+/* SDK 64 game_seat and SDK 80 magazines. */
+static const char* KitSeatRefusal(const HfFixedGunDef* d)
+{
+    if (d->game_seat > 22 || (d->game_seat && d->fallback_count)) return "game_seat 0 .. 22 (node + 1), and no fallback_seats with it";
+    if (d->magazine > d->rounds || !AiIn(d->reload, 0, 60)) return "magazine up to rounds, reload 0 .. 60 s";
+    return NULL;
+}
+
 static const char* KitGunRefusal(const HfFixedGunDef* in, HfFixedGunDef* d)
 {
     if (in == NULL || in->size < offsetof(HfFixedGunDef, fallback_seats) || in->entity == 0) return "no HfFixedGunDef, its size or its entity";
@@ -669,8 +728,9 @@ static const char* KitGunRefusal(const HfFixedGunDef* in, HfFixedGunDef* d)
     if (d->trigger > HF_TRIGGER_ALT || d->projectile == 0 || !AiIn(d->fire_rate, 1, 6000) || d->rounds > 100000 || !AiIn(d->spread, 0, 30) ||
         !AiIn(d->converge, 0, 2000) || !AiIn(d->recoil, 0, 1e6f))
         return "trigger FIRE or ALT, a projectile, fire_rate 1 .. 6000, rounds up to 100000, spread 0 .. 30, converge 0 .. 2000, recoil 0 .. 1e6";
-    if (d->game_seat > 22 || (d->game_seat && d->fallback_count)) return "game_seat 0 .. 22 (node + 1), and no fallback_seats with it";
-    const char* where = KitAimRefusal(d);
+    const char* where = KitSeatRefusal(d);
+    if (where) return where;
+    where = KitAimRefusal(d);
     if (where) return where;
     where = KitPointsRefusal(d);
     if (where) return where;
@@ -716,6 +776,8 @@ static uint32_t ApiAddFixedGun(HfMod* mod, const HfFixedGunDef* in)
     ApiLog(mod, "add_fixed_gun(%016llx): gun %u, projectile %u, %.0f rpm, %u rounds, %s, at %.2f %.2f %.2f", (unsigned long long)d.entity, slot + 1,
         d.projectile, (double)d.fire_rate, d.rounds, d.trigger == HF_TRIGGER_ALT ? "aim button" : "fire button", (double)d.muzzle[0], (double)d.muzzle[1], (double)d.muzzle[2]);
     if (d.game_seat) ApiLog(mod, "add_fixed_gun(%016llx): gun %u fires for the game seat at node %u", (unsigned long long)d.entity, slot + 1, d.game_seat - 1);
+    if (d.magazine) ApiLog(mod, "add_fixed_gun(%016llx): gun %u loads %u-round magazines, %.1f s to change", (unsigned long long)d.entity, slot + 1,
+        d.magazine, (double)KitReloadTime(&d));
     if (d.spool > 0 || d.aim == HF_GUN_AIM_VIEW)
         ApiLog(mod, "add_fixed_gun(%016llx): gun %u spools up in %.1f s; aim %s", (unsigned long long)d.entity, slot + 1, (double)d.spool,
             d.aim == HF_GUN_AIM_VIEW ? "the camera's, within its arc" : "the nose");
@@ -724,6 +786,14 @@ static uint32_t ApiAddFixedGun(HfMod* mod, const HfFixedGunDef* in)
             (unsigned long long)d.entity, slot + 1, (double)d.aim_yaw, (double)d.aim_pitch_min, (double)d.aim_pitch_max,
             (double)(d.aim_speed > 0 ? d.aim_speed : 120.0f), (double)d.pivot[0], (double)d.pivot[1], (double)d.pivot[2]);
     return slot + 1;
+}
+
+static HfFixedGunState KitStateOf(const MvUnit* m, const HfFixedGunDef* d, uint32_t s)
+{
+    const uint32_t loaded = d->magazine && d->magazine < d->rounds ? d->magazine : d->rounds;
+    const HfFixedGunState state = {sizeof state, m->kitInit ? m->gunRounds[s] : d->rounds, d->rounds, m->gunFiring[s], m->gunSeated[s],
+        m->gunSeat[s], m->gunSpin[s], m->gunYaw[s], m->gunPitch[s], m->kitInit ? m->gunMag[s] : loaded, m->gunReload[s]};
+    return state;
 }
 
 static uint32_t ApiFixedGunState(HfMod* mod, uint32_t entity, uint32_t gun, HfFixedGunState* out)
@@ -738,9 +808,8 @@ static uint32_t ApiFixedGunState(HfMod* mod, uint32_t entity, uint32_t gun, HfFi
         for (LONG i = 0; i < g_kitGunCount; i++)
             if (g_kitGuns[i].def.entity == g_mvDefs[m->def - 1].def.entity && g_kitGuns[i].slot == gun - 1)
             {
-                const uint32_t s = gun - 1;
-                const HfFixedGunState state = {size, m->kitInit ? m->gunRounds[s] : g_kitGuns[i].def.rounds, g_kitGuns[i].def.rounds,
-                    m->gunFiring[s], m->gunSeated[s], m->gunSeat[s], m->gunSpin[s], m->gunYaw[s], m->gunPitch[s]};
+                HfFixedGunState state = KitStateOf(m, &g_kitGuns[i].def, gun - 1);
+                state.size = size;
                 memcpy(out, &state, size);
                 found = 1;
             }

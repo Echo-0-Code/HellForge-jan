@@ -442,6 +442,18 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
 - `fixed_gun_set_rounds` (SDK 67) sets them, at most `rounds`. A gun fed from a battery sets what the charge left
   allows, and it stops at 0.
 
+### Magazines and fire sounds (SDK 80)
+
+| Field | Default | What it does |
+|---|---|---|
+| `magazine` | 0 | Rounds loaded at a time, out of `rounds`. 0: every round fires without a pause |
+| `reload` | 5 s | Seconds an empty magazine takes to change while rounds are left |
+| `sound_start`, `sound_stop`, `sound_shot` | 0 | Wwise events posted on the mover when it starts firing, stops, and each round |
+| `sounds_of` | 0 | A weapon entity with `ProjectileWeapon`: its fire sounds fill the events left 0 |
+
+- `fixed_gun_state` gives `magazine_rounds` and `reload_left`.
+- Sounds play where its rounds are counted: the host, and a joiner's machine for its own seat.
+
 ### Spin-up and a chin turret (SDK 56)
 
 `spool` gives a rotary gun its spin-up: the seconds its barrels take from still to `fire_rate`. It fires as they speed

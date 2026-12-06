@@ -389,6 +389,16 @@ typedef struct HfFixedGunDef
     /* SDK 72, HF_GUN_AIM_VIEW: degrees right of the nose that its arc centres on, -180 .. 180 (a left broadside gun -90,
      * a tail gun 180); aim_yaw is then either side of this. It rests here until a seat turns it. 0: the nose */
     float aim_center;
+    /* SDK 80: magazines. `rounds` is all it carries; `magazine` of them are loaded at a time, and an empty magazine
+     * takes `reload` seconds to change while rounds are left (fixed_gun_state: magazine_rounds, reload_left). 0: no
+     * magazines, every round fires without a pause */
+    uint32_t magazine;
+    float reload;         /* seconds a magazine change takes (default 5 with a magazine) */
+    /* SDK 80: fire sounds, Wwise events posted on the mover wherever its rounds are counted: when it starts firing,
+     * when it stops, and each round. 0: sounds_of's (a weapon entity with ProjectileWeapon: its fire_loop_start,
+     * fire_loop_stop and fire_single audio events), else none */
+    uint32_t sound_start, sound_stop, sound_shot;
+    uint64_t sounds_of;
 } HfFixedGunDef;
 
 #define HF_GUN_AIM_NOSE 0u /* SDK 56: HfFixedGunDef.aim: along the nose (converge, as before) */
@@ -396,6 +406,7 @@ typedef struct HfFixedGunDef
 #define HF_FIXED_GUN_DEF_SIZE_53 ((uint32_t)offsetof(HfFixedGunDef, spool))
 #define HF_FIXED_GUN_DEF_SIZE_56 ((uint32_t)offsetof(HfFixedGunDef, game_seat))
 #define HF_FIXED_GUN_DEF_SIZE_64 ((uint32_t)offsetof(HfFixedGunDef, aim_center))
+#define HF_FIXED_GUN_DEF_SIZE_72 ((uint32_t)offsetof(HfFixedGunDef, magazine))
 
 /* fixed_gun_state's answer: one gun on one unit */
 typedef struct HfFixedGunState
@@ -410,9 +421,13 @@ typedef struct HfFixedGunState
     float spin;           /* the barrels' speed, 0 still .. 1 at fire_rate (1 without spool while it fires) */
     float aim_yaw, aim_pitch; /* HF_GUN_AIM_VIEW: degrees it points now, right and up of the nose (0 for NOSE): pose
                            * the turret's joints with them. This machine's: its own seat's camera, the host also a joiner's */
+    /* SDK 80 */
+    uint32_t magazine_rounds; /* rounds in the loaded magazine (with no magazines: rounds) */
+    float reload_left;    /* seconds until the magazine change ends (0: none running) */
 } HfFixedGunState;
 
 #define HF_FIXED_GUN_STATE_SIZE_53 ((uint32_t)offsetof(HfFixedGunState, spin))
+#define HF_FIXED_GUN_STATE_SIZE_56 ((uint32_t)offsetof(HfFixedGunState, magazine_rounds))
 
 /* SDK 47: damage zones on a mover's units (add_damage_zone): spheres in its frame that take the hits landing in them
  * (HF_ON_DAMAGE_PRE's position, before armour) and break, with an effect. Host. */

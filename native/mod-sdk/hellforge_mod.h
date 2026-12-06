@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 79
+#define HF_MOD_SDK_VERSION 80
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1871,6 +1871,8 @@ typedef struct HfApi
     /* SDK 79 shield_set (world.md): a spawned entity's Shield on (1) or off (0), as the SH-51's own wall. Game thread,
      * any machine (call it on each). 0 done, 1 refused (logged). */
     int (*shield_set)(HfMod* mod, uint32_t entity, uint32_t on);
+    /* SDK 80 adds no call: HfFixedGunDef magazine, reload and fire sounds; HfFixedGunState magazine_rounds, reload_left
+     * (docs/modding/movers.md "Fixed guns"). */
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
