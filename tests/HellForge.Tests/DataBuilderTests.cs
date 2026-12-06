@@ -1045,6 +1045,21 @@ static class DataBuilderTests
             catch (InvalidDataException error) { check(error.Message.Contains("models/gun.glb") && error.Message.Contains("Body"), "The mistake is not named: " + error.Message); }
             try { ModDataBuilder.Build(Spec(model.Replace("0x3333", "0x4444")), mod, gameReader, output + "3"); throw new Exception("Built without physics."); }
             catch (InvalidDataException error) { check(error.Message.Contains("has no physics"), "Refused for another reason: " + error.Message); }
+            // physics of its own: a file made from the named unit's, renamed to the model's unit
+            var hull = Physics(0x3333);
+            BinaryPrimitives.WriteSingleLittleEndian(hull.AsSpan(0x58), 1f);
+            Directory.CreateDirectory(Path.Combine(mod, "physics"));
+            File.WriteAllBytes(Path.Combine(mod, "physics", "hull.physics"), hull);
+            var ownSpec = Spec(model.Replace("\"physics\":\"0x3333\"", "\"physics\":{\"from\":\"0x3333\",\"file\":\"physics/hull.physics\"}"));
+            check(ownSpec.Patches[0].Resources[0] is ModelResource { Physics: 0x3333, OwnPhysics.File: "physics/hull.physics" } && DataSpecs.Unchecked(ownSpec) is { } ownWhy && ownWhy.Contains("physics"),
+                "The model's own physics is not read or not marked for mod sync.");
+            ModDataBuilder.Build(ownSpec, mod, gameReader, output + "6");
+            var ownPhysics = ResourceArchive.Read(File.ReadAllBytes(Path.Combine(output + "6", "1111111111111111.patch_0")),
+                File.ReadAllBytes(Path.Combine(output + "6", "1111111111111111.patch_0.gpu_resources")), [])[new(ResourceTypes.Physics, name)].Main;
+            check(BinaryPrimitives.ReadSingleLittleEndian(ownPhysics.AsSpan(0x58)) == 1f && BinaryPrimitives.ReadUInt64LittleEndian(ownPhysics.AsSpan(0x08)) == name,
+                "The model's own physics file is not used or not renamed.");
+            try { Spec(model.Replace("\"physics\":\"0x3333\"", "\"physics\":{\"file\":\"physics/hull.physics\"}")); throw new Exception("Accepted physics with no from."); }
+            catch (InvalidDataException error) { check(error.Message.Contains("from"), "Refused for another reason: " + error.Message); }
 
             var withRagdoll = Spec(model.Replace("\"physics\":\"0x3333\"", "\"ragdoll\":\"0x3333\""));
             check(withRagdoll.Patches[0].Resources[0] is ModelResource { Ragdoll: 0x3333, Physics: null }, "The model's ragdoll is not read.");

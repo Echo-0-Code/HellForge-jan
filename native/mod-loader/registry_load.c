@@ -800,6 +800,8 @@ static uint32_t NetworkTypesWidened(uintptr_t config, uint32_t count, uint32_t w
 /* The configuration's three arrays as AddNetworkTypes makes them anew: entries, own indices, values. */
 typedef struct NetworkTypeArrays { uint8_t *entries, *own, *values; } NetworkTypeArrays;
 
+static int OwnNetworkEntry(const NetworkConfig* n, uint8_t* entry, const Weapon* w); /* nettype_own.c */
+
 /* The weapon's type at `index`: a copy of its base's entry under its short id (above lastKey, the order the engine
  * searches); 0 when its base has none (logged). */
 static int AddNetworkType(const NetworkConfig* n, const NetworkTypeArrays* to, Weapon* w, uint32_t index, uint32_t lastKey)
@@ -809,10 +811,11 @@ static int AddNetworkType(const NetworkConfig* n, const NetworkTypeArrays* to, W
     if (!NetworkTypeRoom()) { ApiLog(w->mod, "%s: no network type (out of memory); joining games with it may fail", w->name); return 0; }
     if (CopyNetworkEntry(to->entries + (size_t)index * 80, n->entries + (size_t)found * 80))
         ApiLog(w->mod, "%s: its network type keeps its base's field lists (no memory for its own)", w->name);
+    OwnNetworkEntry(n, to->entries + (size_t)index * 80, w);
     memcpy(to->entries + (size_t)index * 80, &w->shortId, 4);
     memcpy(to->own + (size_t)index * 4, &index, 4);
     to->values[index] = n->values[found];
-    g_networkTypes[g_networkTypeCount++] = (NetworkType){index, (uint32_t)found, w->entity, w->copies, w->name, w->mod};
+    g_networkTypes[g_networkTypeCount++] = (NetworkType){index, (uint32_t)found, w->entity, w->copies, w->name, w->mod, w->netExtras};
     ApiLog(w->mod, "%s: network entity type %u (a copy of type %d)", w->name, index, found);
     return 1;
 }

@@ -86,10 +86,11 @@ public sealed record TextureResource(string Where, string Name, IReadOnlyList<st
 // the unit copy named Unit in the same patch, which then uses them.
 public sealed record AnimationsResource(string Where, string File, string Unit) : DataResource(Where);
 // A unit of the mod's own from a glTF model (ModelUnit): materials by the model's material names, LOD sizes (null: the
-// weapons' own), and optionally a game unit whose physics it takes under its name, one whose animations it plays, one
-// whose ragdoll profile it takes under its name, and metres its cull boxes grow by each way.
+// weapons' own), and optionally a game unit whose physics it takes under its name (OwnPhysics: a file made from that
+// unit's, or edits on it), one whose animations it plays, one whose ragdoll profile it takes under its name, and metres
+// its cull boxes grow by each way.
 public sealed record ModelResource(string Where, string Name, string File, IReadOnlyDictionary<string, ulong> Materials, IReadOnlyList<double>? LodSizes,
-    ulong? Physics, ulong? AnimationsFrom, ulong? Ragdoll = null, double CullMargin = 0) : DataResource(Where);
+    ulong? Physics, ulong? AnimationsFrom, ulong? Ragdoll = null, double CullMargin = 0, PhysicsSpec? OwnPhysics = null) : DataResource(Where);
 // A sound bank of the mod's own: its events from WAVs in the mod folder, under a copy of a game bank's root mixer.
 public sealed record SoundsResource(string Where, string Name, IReadOnlyList<SoundFile> Sounds, ulong MixerBank, uint Mixer) : DataResource(Where);
 public sealed record SoundFile(string Event, string Wav, double Gain, IReadOnlyList<string>? Stops = null, bool Loop = false,
@@ -147,6 +148,8 @@ public static partial class DataSpecs
                     return $"{copy.Where} replaces values (\"replace\")";
                 case CopyResource { Physics: not null } copy:
                     return $"{copy.Where} brings its own physics";
+                case ModelResource { OwnPhysics: not null } model:
+                    return $"{model.Where} brings its own physics";
                 case CopyResource { Shaders.Count: > 0 } copy:
                     return $"{copy.Where} brings its own shader code";
                 case ShaderResource shader:
@@ -410,10 +413,18 @@ public static partial class DataSpecs
         if (materials.Count == 0) throw new InvalidDataException($"{at}: materials names a material resource for each of the model's materials.");
         var lods = e.TryGetProperty("lods", out _) ? Items(e, "lods", at).Select(v => v.ValueKind == JsonValueKind.Number && v.GetDouble() is > 0 and <= 100 ? v.GetDouble()
             : throw new InvalidDataException($"{at}: lods are the share of the screen at which each LOD starts, such as [1, 0.5, 0.25].")).ToList() : null;
-        ulong? physics = e.TryGetProperty("physics", out var p) ? Id(p, $"{at}.physics") : null;
+        var (physics, own) = ModelPhysics(e, at, folder, inputs);
         ulong? animations = e.TryGetProperty("animationsFrom", out var a) ? Id(a, $"{at}.animationsFrom") : null;
         ulong? ragdoll = e.TryGetProperty("ragdoll", out var r) ? Id(r, $"{at}.ragdoll") : null;
-        return new ModelResource(at, Name(e, at), file, materials, lods, physics, animations, ragdoll, CullMargin(e, at));
+        return new ModelResource(at, Name(e, at), file, materials, lods, physics, animations, ragdoll, CullMargin(e, at), own);
+    }
+
+    // A model's "physics": a game unit's id, or {"from": id, "file" or "bytes"} for physics of its own made from that unit's.
+    static (ulong?, PhysicsSpec?) ModelPhysics(JsonElement e, string at, string? folder, ISet<string> inputs)
+    {
+        if (!e.TryGetProperty("physics", out var p)) return (null, null);
+        if (p.ValueKind != JsonValueKind.Object) return (Id(p, $"{at}.physics"), null);
+        return (Id(Property(p, "from", $"{at}.physics"), $"{at}.physics.from"), PhysicsObject(p, $"{at}.physics", folder, inputs, "from"));
     }
 
     static double CullMargin(JsonElement e, string at)
@@ -606,15 +617,21 @@ public static partial class DataSpecs
         if (!e.TryGetProperty("physics", out var spec)) return null;
         if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: physics is for a unit copy.");
         if (spec.ValueKind != JsonValueKind.Object) throw new InvalidDataException($"{at}.physics: an object with file or bytes.");
-        Fields(spec, $"{at}.physics", "file", "bytes");
+        return PhysicsObject(spec, $"{at}.physics", folder, inputs);
+    }
+
+    // A physics object's file or bytes (a model's names the unit they are made from in "from" too).
+    static PhysicsSpec PhysicsObject(JsonElement spec, string at, string? folder, ISet<string> inputs, params string[] more)
+    {
+        Fields(spec, at, ["file", "bytes", .. more]);
         var hasFile = spec.TryGetProperty("file", out _);
         var hasBytes = spec.TryGetProperty("bytes", out _);
-        if (hasFile == hasBytes) throw new InvalidDataException($"{at}.physics: give file or bytes, not both.");
-        if (hasBytes) return new(null, ReadBytes(spec, $"{at}.physics"));
-        var file = Text(spec, "file", $"{at}.physics").Replace('\\', '/');
+        if (hasFile == hasBytes) throw new InvalidDataException($"{at}: give file or bytes, not both.");
+        if (hasBytes) return new(null, ReadBytes(spec, at));
+        var file = Text(spec, "file", at).Replace('\\', '/');
         if (Path.IsPathRooted(file) || file.Split('/').Any(part => part is "" or "." or ".."))
-            throw new InvalidDataException($"{at}.physics: file is a file in the mod folder, such as \"physics/quad.physics\".");
-        if (folder != null && !File.Exists(Path.Combine(folder, file))) throw new InvalidDataException($"{at}.physics: {file} is missing.");
+            throw new InvalidDataException($"{at}: file is a file in the mod folder, such as \"physics/quad.physics\".");
+        if (folder != null && !File.Exists(Path.Combine(folder, file))) throw new InvalidDataException($"{at}: {file} is missing.");
         inputs.Add(file);
         return new(file, []);
     }

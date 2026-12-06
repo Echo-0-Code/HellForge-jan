@@ -177,8 +177,11 @@ static const HfEntityDef brute = {.size = sizeof brute, .name = "brute", .parts 
 - Some components hold no records, and HellForge has no name for them. Name one by its number, as `"#52"`; its
   `from` is not read.
 - The game sends some components' state to other players. Those components of your entity, taken together, must be
-  the ones some entity of the game has: yours takes that entity's network type. When no entity matches, yours is not
-  added, and your mod's log says so. Components that are not sent, such as `BehaviorComponentData`, are free.
+  the ones some entity of the game has: yours takes that entity's network type. Components that are not sent, such as
+  `BehaviorComponentData`, are free.
+- With a `base`, yours may instead add `HealthComponentData` to the base's sent components (SDK 78). It then gets a
+  network type of its own: the base's fields and Health's, so other players see its health and can damage it.
+- When neither fits, yours is not added, and your mod's log says why.
 - HellForge refuses a list the game would crash on: a component whose record the entity named lacks, or one of the
   four components that read `UnitComponentData`, `HealthComponentData` or `VehicleMotionComponentData` without them.
 - Records still have to fit together. A record that names bones or nodes of another model misbehaves in ways

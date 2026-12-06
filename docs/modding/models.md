@@ -98,6 +98,13 @@ textures.
 `physics` gives the unit a game unit's collision under its own name. Without it the engine gives the unit a default
 body. For a weapon, name its base weapon's unit.
 
+For a hull of your own, give an object instead (SDK 78). `from` names the game unit, and `file` or `bytes` changes its
+physics as for a [vehicle](vehicles.md#physics-of-its-own). A `file` must have been made from `from`:
+
+```json
+"physics": { "from": "0x968211C0033DCE64", "file": "physics/hull.physics" }
+```
+
 `animationsFrom` makes the unit play a game unit's animations, its bones and state machine. Their clips hold each joint's
 whole local transform, not an offset from rest. So every joint those animations move must be a joint of your model,
 with the same name and the same rest transform, or the build is refused with the joint named. Joints they do not move

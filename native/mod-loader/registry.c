@@ -171,6 +171,7 @@ typedef struct Weapon
     EntityPart* parts;   /* add_entity: its components one by one (HfEntity.parts), never freed; NULL: its base's */
     int partCount;
     uint16_t* list;      /* its own component list, once registered from parts: the game holds the pointer */
+    uint32_t netExtras;  /* from parts: the components its own network type adds to its base's (nettype_own.c kNetExtras bits) */
 } Weapon;
 
 /* Mod text by id, answered by the text lookup detour: four for each weapon or entity (name, upper-case name, description,
@@ -205,7 +206,7 @@ static int g_textHooked;
 static volatile LONG g_networkTypesAdded; /* 0, 1 being added, 2 done */
 /* The network types RegisterNetworkTypes added, as the configuration numbered them, with the vanilla type each copies
  * and the two entities (netapply.c gives each its base's case in the network apply switch). */
-typedef struct NetworkType { uint32_t index, base; uint64_t entity, baseEntity; const char* name; HfMod* mod; } NetworkType;
+typedef struct NetworkType { uint32_t index, base; uint64_t entity, baseEntity; const char* name; HfMod* mod; uint32_t extras; } NetworkType;
 static NetworkType* g_networkTypes; /* grown as types are added (stable_array.c: netapply.c reads them) */
 static StableArray g_networkTypeStore = {NULL, sizeof(NetworkType), REG_WEAPON_CEILING, 0};
 static uint32_t g_networkTypeCount, g_networkVanillaTypes;

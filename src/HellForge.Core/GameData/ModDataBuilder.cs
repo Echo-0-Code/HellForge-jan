@@ -172,20 +172,7 @@ public static class ModDataBuilder
             var physics = new ResourceKey(ResourceTypes.Physics, copy.From);
             if (copy.Type == ResourceTypes.Unit && copy.Physics is { } own)
             {
-                // The copy's own physics: a file made from its base, or edits on the base's.
-                ResourceParts parts;
-                try
-                {
-                    if (own.File is { } file)
-                        parts = new(PhysicsEdits.Check(File.ReadAllBytes(Path.Combine(modFolder, file)), copy.From, file), [], []);
-                    else
-                    {
-                        if (!Has(physics, From(copy))) throw new InvalidDataException($"unit 0x{copy.From:X16} has no physics to edit.");
-                        var source = Read(physics, From(copy));
-                        parts = source with { Main = PhysicsEdits.Apply(source.Main, own.Bytes) };
-                    }
-                }
-                catch (InvalidDataException error) { throw new InvalidDataException($"{copy.Where}.physics: {error.Message}"); }
+                var parts = OwnPhysics(own, copy.From, physics, From(copy), $"{copy.Where}.physics");
                 var named = new ResourceKey(ResourceTypes.Physics, copied.Name);
                 AddResource(resources, copy.Where, named, RenamePhysics(parts, copy.From, copied.Name));
                 added.Add(named);
@@ -279,10 +266,24 @@ public static class ModDataBuilder
             }
             if (model.Physics is not { } from) return;
             var physics = new ResourceKey(ResourceTypes.Physics, from);
-            if (!Has(physics, "game")) throw new InvalidDataException($"{model.Where}: unit 0x{from:X16} has no physics in the game data.");
+            if (model.OwnPhysics == null && !Has(physics, "game")) throw new InvalidDataException($"{model.Where}: unit 0x{from:X16} has no physics in the game data.");
+            var parts = model.OwnPhysics is { } own ? OwnPhysics(own, from, physics, "game", $"{model.Where}.physics") : Read(physics, "game");
             var named = new ResourceKey(ResourceTypes.Physics, key.Name);
-            AddResource(resources, model.Where, named, RenamePhysics(Read(physics, "game"), from, key.Name));
+            AddResource(resources, model.Where, named, RenamePhysics(parts, from, key.Name));
             added.Add(named);
+        }
+
+        // Physics of a unit's own (a copy's or a model's): a file made from `from`'s physics, or edits on that physics.
+        ResourceParts OwnPhysics(PhysicsSpec own, ulong from, ResourceKey physics, string source, string where)
+        {
+            try
+            {
+                if (own.File is { } file) return new(PhysicsEdits.Check(File.ReadAllBytes(Path.Combine(modFolder, file)), from, file), [], []);
+                if (!Has(physics, source)) throw new InvalidDataException($"unit 0x{from:X16} has no physics to edit.");
+                var read = Read(physics, source);
+                return read with { Main = PhysicsEdits.Apply(read.Main, own.Bytes) };
+            }
+            catch (InvalidDataException error) { throw new InvalidDataException($"{where}: {error.Message}"); }
         }
 
         // A patch of another mod's resources, one archive for each bundle that mod ships any of them in; each resource only
