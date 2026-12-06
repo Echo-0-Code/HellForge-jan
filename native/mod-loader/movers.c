@@ -134,7 +134,9 @@ static int MvInDrive(HfMod* mod, const char* call)
     return 1;
 }
 
-static float MvWrap(float a) { while (a > 3.14159265f) a -= 6.2831853f; while (a < -3.14159265f) a += 6.2831853f; return a; }
+/* An angle into -pi..pi without a loop: a subtract-2-pi loop never ends on an infinite or huge angle (a float over ~1.3e8
+ * does not change by 2 pi), and a non-finite angle reads as 0. */
+static float MvWrap(float a) { return isfinite(a) ? remainderf(a, 6.2831853f) : 0.0f; }
 static float MvClamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static float MvToward(float v, float want, float dv) { return want > v + dv ? v + dv : want < v - dv ? v - dv : want; }
 
