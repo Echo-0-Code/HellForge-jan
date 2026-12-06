@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47588552578"
-          TAG: "test-bbd70a5"
-          TARGET: "bbd70a5f9d9f5d24ac1c8979c4c0d11e27290ddf"
-          TITLE: "Test build bbd70a5, SDK 79: movers own AI body motion, walk lateral limit, shield set (run 47588552578)"
+          RUN_ID: "47636626790"
+          TAG: "test-281556e"
+          TARGET: "281556ec46fd457c47107df9bd05ca1a55eb3dee"
+          TITLE: "Test build 281556e, SDK 79 + legs knee side + freeze note game thread (run 47636626790)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
