@@ -556,7 +556,7 @@ with an `HfLegsDef` for the same entity resource (its `entity` is the resource's
 - Each leg is a femur and a tibia joint, both children of the `body` joint and unrotated in it. Borrowed bones, such as
   an FRV's doors, work: HellForge poses them after the clips have run, then again at render.
 - Give each leg's rest `hip`, `knee` and `foot` points and its joints' rest axes, in the model frame (x right, y
-  forward, z up). A two-bone solve bends the knee upward to reach the foot.
+  forward, z up). A two-bone solve bends each knee to the side its rest knee is on.
 - `phase` sets when a leg's stance starts. Legs with one phase step together: 0 and 0.5 make tripods, and 0, 0.25,
   0.5 and 0.75 a four-beat crawl with `duty` 0.75. The body bobs by `bob` once a footfall.
 - A planted foot sweeps back `stride` metres. At `speed` the gait is full; slower, the steps shorten, and at a stop
