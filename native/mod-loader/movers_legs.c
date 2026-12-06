@@ -10,7 +10,7 @@ static const uint8_t kLgScene[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x4
                                    0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0x68, 0xA8, 0x48, 0x81, 0xEC, 0x30, 0x01, 0x00, 0x00};
 #define LG_POSES (1 + 2 * HF_LEGS_MAX)
 
-typedef struct LgDef { HfLegsDef def; uint32_t body, femur[HF_LEGS_MAX], tibia[HF_LEGS_MAX], beats; } LgDef;
+typedef struct LgDef { HfLegsDef def; uint32_t body, femur[HF_LEGS_MAX], tibia[HF_LEGS_MAX], beats; float bend[HF_LEGS_MAX][3]; } LgDef;
 typedef struct LgUnit
 {
     uint32_t entity, unit, disabled;
@@ -72,8 +72,10 @@ static void LgTurned(HfJointPose* p, const float rest[9], const float r0[3], con
     p->scale[0] = p->scale[1] = p->scale[2] = 1.0f;
 }
 
-/* The knee of hip -> knee -> foot with segment lengths la and lb, bent upward. */
-static void LgKnee(const float hip[3], const float foot[3], float la, float lb, float knee[3])
+/* The knee of hip -> knee -> foot with segment lengths la and lb, bent toward `bend` (the rest knee's side of the rest
+ * hip-foot line). A fixed bend side keeps a knee from flipping where the foot passes under the hip, as a mammal's legs
+ * do; the old "upward" rule (the fallback) flipped there. */
+static void LgKnee(const float hip[3], const float foot[3], float la, float lb, const float bend[3], float knee[3])
 {
     static const float up[3] = {0, 0, 1};
     float u[3], side[3], perp[3];
@@ -81,9 +83,27 @@ static void LgKnee(const float hip[3], const float foot[3], float la, float lb, 
     const float d = fminf(fmaxf(LgLen(u), fabsf(la - lb) + 0.001f), la + lb - 0.001f);
     LgNorm(u);
     const float x = (la * la - lb * lb + d * d) / (2.0f * d), h = sqrtf(fmaxf(la * la - x * x, 0.0f));
-    LgCross(u, up, side); LgNorm(side); LgCross(side, u, perp); LgNorm(perp);
-    if (perp[2] < 0) { perp[0] = -perp[0]; perp[1] = -perp[1]; perp[2] = -perp[2]; }
+    const float along = bend[0] * u[0] + bend[1] * u[1] + bend[2] * u[2];
+    for (int k = 0; k < 3; k++) perp[k] = bend[k] - along * u[k];
+    if (LgLen(perp) > 0.05f) LgNorm(perp);
+    else
+    {
+        LgCross(u, up, side); LgNorm(side); LgCross(side, u, perp); LgNorm(perp);
+        if (perp[2] < 0) { perp[0] = -perp[0]; perp[1] = -perp[1]; perp[2] = -perp[2]; }
+    }
     for (int k = 0; k < 3; k++) knee[k] = hip[k] + u[k] * x + perp[k] * h;
+}
+
+/* A leg's bend side: its rest knee's offset from the rest hip-foot line, as a unit vector; up when the leg rests straight. */
+static void LgBend(const HfLeg* L, float bend[3])
+{
+    float u[3], k[3];
+    LgSub(L->foot, L->hip, u); LgNorm(u);
+    LgSub(L->knee, L->hip, k);
+    const float along = k[0] * u[0] + k[1] * u[1] + k[2] * u[2];
+    for (int c = 0; c < 3; c++) bend[c] = k[c] - along * u[c];
+    if (LgLen(bend) < 1e-3f) { bend[0] = bend[1] = 0; bend[2] = 1; }
+    LgNorm(bend);
 }
 
 /* Forward speed and turn rate from the root's motion since the last scene update; the gait follows them. */
@@ -158,7 +178,7 @@ static void LgPose(LgUnit* s, const LgDef* g, float dt)
         LgFoot(s, d, i, foot);
         LgSub(L->knee, L->hip, t); const float la = LgLen(t);
         LgSub(L->foot, L->knee, t); const float lb = LgLen(t);
-        LgKnee(hip, foot, la, lb, knee);
+        LgKnee(hip, foot, la, lb, g->bend[i], knee);
         HfJointPose p;
         LgSub(L->hip, d->body_at, femurAt);
         LgTurned(&p, L->femur_axes, L->hip, L->knee, hip, knee, femurAt);
@@ -256,7 +276,7 @@ static int ApiAddLegs(HfMod* mod, const HfLegsDef* in)
     memset(g, 0, sizeof *g);
     g->def = *in;
     g->body = LgNode(in->body);
-    for (uint32_t i = 0; i < in->leg_count; i++) { g->femur[i] = LgNode(in->legs[i].femur); g->tibia[i] = LgNode(in->legs[i].tibia); g->def.legs[i].femur = g->def.legs[i].tibia = NULL; }
+    for (uint32_t i = 0; i < in->leg_count; i++) { g->femur[i] = LgNode(in->legs[i].femur); g->tibia[i] = LgNode(in->legs[i].tibia); g->def.legs[i].femur = g->def.legs[i].tibia = NULL; LgBend(&in->legs[i], g->bend[i]); }
     g->def.body = NULL;
     if (!(g->def.turn_reach > 0)) g->def.turn_reach = 8.0f;
     g->beats = LgBeats(in);
