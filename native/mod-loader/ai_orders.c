@@ -75,7 +75,7 @@ static int AcStep(AiUnit* u, AiCtx* c, const float pos[3]); /* ai_combat.c: SDK 
 static int AcObeys(const AiUnit* u, uint64_t peer);
 static void AcForget(uint32_t entity);
 static int AcReversing(uint32_t entity);
-static const char* AcSet(uint64_t entity, const HfAiDrive* in);
+static const char* AcSet(uint64_t entity, const HfAiDrive* in); static int MvAiDriven(uint64_t resource); /* movers.c */
 static volatile LONG g_aiTicking;
 static int g_aiState;                        /* 0 waiting for the game, 1 ready, -1 off (logged) */
 static int g_aiHooked, g_aiListening;
@@ -259,7 +259,7 @@ static void AiSteer(AiUnit* u, AiCtx* c, const float pos[3], const float want[3]
     float away = AiFlat(pos, aim), slack = away * 0.15f > 2.0f ? away * 0.15f : 2.0f;
     if (!u->issued) { memcpy(u->headwayFrom, pos, 12); u->sinceHeadway = 0; } /* a following point moving on is no headway */
     float goal[3];
-    int replaced = u->sinceSent > (u->onTrail ? 0.5 : 2.0) && AiAgentGoal(u->entity, goal) && AiDist(goal, u->sent) > 1.0f; /* its brain or a stop */
+    int replaced = !u->route && u->sinceSent > (u->onTrail ? 0.5 : 2.0) && AiAgentGoal(u->entity, goal) && AiDist(goal, u->sent) > 1.0f; /* its brain or a stop */
     if (!u->issued || AiDist(aim, u->sent) > slack || replaced) AiSend(u, c, aim);
     u->status = u->detour ? HF_AI_DETOUR : HF_AI_MOVING;
     const int settling = u->route && MvSettling(u->entity); /* a mover starting, or turning on the spot */
@@ -682,9 +682,8 @@ static int AiMoverPlace(const AiRule* rule, uint32_t entity, float pos[3])
 
 static const char* AiHowWalked(const AiUnit* u)
 {
-    if (AiAgentOf(u->entity)) return "its path agent";
-    if (!u->route) return "no path agent and no route";
-    return MvWhere(u->entity, (float[3]){0}) ? "no path agent: routed, its mover drives it" : "no path agent: routed, the mod walks it";
+    if (!u->route) return AiAgentOf(u->entity) ? "its path agent" : "no path agent and no route";
+    return MvWhere(u->entity, (float[3]){0}) ? "routed, its mover drives it" : "no path agent: routed, the mod walks it";
 }
 
 static void AiStartOrder(AiUnit* u, const AiRule* rule, const float pos[3])
@@ -702,7 +701,7 @@ static void AiSettled(uint32_t entity, uint64_t resource)
     float pos[3];
     if (r == g_aiRuleCount) return;
     const AiRule* rule = &g_aiRules[r];
-    const int brain = AiCtxOf(entity, &c) && AiOwnPos(&c, pos);
+    const int brain = !MvAiDriven(resource) && AiCtxOf(entity, &c) && AiOwnPos(&c, pos); /* a driven AI body's brain walks it no more */
     if (!brain && !AiMoverPlace(rule, entity, pos)) return;
     if (brain && AiNativeObeys(AiBehaviour(&c))) { ApiLog(rule->mod, "ai: unit %u runs a S.E.A.F. brain, which obeys the wheel itself", entity); return; }
     AiUnit* u = AiUnitOf(entity, 1);
@@ -710,7 +709,7 @@ static void AiSettled(uint32_t entity, uint64_t resource)
     u->mod = rule->mod; u->rule = (uint32_t)r + 1; u->follow = rule->def.follow_distance; u->hold = rule->def.hold_radius;
     u->rider = AiRiderOf(entity, rule->def.rider, pos);
     memcpy(u->lastPos, pos, 12);
-    if (!AiAgentOf(entity) && !u->route) u->route = AiOpenRoute(rule->def.nav_preset);
+    if ((!brain || !AiAgentOf(entity)) && !u->route) u->route = AiOpenRoute(rule->def.nav_preset);
     AiLog(u, "obeys the comms wheel (behaviour %u, %s, rider %u)", brain ? AiBehaviour(&c) : 0, AiHowWalked(u), u->rider);
     AiStartOrder(u, rule, pos);
 }

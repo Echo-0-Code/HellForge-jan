@@ -382,6 +382,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `entity_remove`: `int (HfMod* mod, uint32_t entity)`. SDK 75 entity_remove (world.md): ends a spawned entity now (game thread, host; 0 asked, 1 refused). SDK 76 damage_penetration: in an hf_on_damage(_pre) callback, the hit's armour penetration, or HF_PENETRATION_UNKNOWN.
 - `damage_penetration`: `uint32_t (HfMod* mod)`
 - `entity_spawn`: `uint32_t (HfMod* mod, uint64_t entity_resource, const float position[3], const float facing[2])`. SDK 77 entity_spawn (world.md): one entity of a loaded resource at a point, facing (x, y) (0, 0: north). Game thread, host, in a mission. The new entity's id, or 0 refused (logged).
+- `shield_set`: `int (HfMod* mod, uint32_t entity, uint32_t on)`. SDK 79 shield_set (world.md): a spawned entity's Shield on (1) or off (0), as the SH-51's own wall. Game thread, any machine (call it on each). 0 done, 1 refused (logged).
 
 ## Functions
 

@@ -261,6 +261,14 @@ typedef struct HfMoverWheels
     float governor_fade;  /* m/s under a governor's speed over which the throttle fades out (default 1) */
 } HfMoverWheels;
 
+/* SDK 79, WALK (HfMoverDef's union): a walker that must slow for a sharp turn, as a tall narrow stance does. Speed x
+ * turn rate stays at most `lateral`: asked for a tighter turn, it brakes first and turns as tight as its speed allows. */
+typedef struct HfMoverWalk
+{
+    float lateral;        /* m/s2, the sideways acceleration its stance carries (0: no limit), at most 100 */
+    float reserved[3];    /* 0 */
+} HfMoverWalk;
+
 /* SDK 72: a walker's, driver's or tracks' root held over the ground it travels on: a drone that flies low over its path
  * (an ornithopter, a quadcopter) with a walker's moves (its steps, routes and walls stay the ground's). Its root, and so
  * its position, collision and line of sight, is `height` up; it climbs to a new height at climb_rate and sinks at
@@ -293,6 +301,7 @@ typedef struct HfMoverDef
         HfMoverHover hover;
         HfMoverBoat boat;
         HfMoverTracks tracks; /* SDK 63 */
+        HfMoverWalk walk;     /* SDK 79 */
         float type_reserved[32]; /* 0: room for later fields */
     };
     HfMoverCamera camera; /* SDK 64: in what was reserved room */

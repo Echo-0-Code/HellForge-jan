@@ -332,6 +332,18 @@ uint32_t box = HF_API(mod)->entity_spawn(mod, HF_ENTITY_SUPPLIES, at, facing);
 - A resource with a network type is seen by every player. The log says when one exists on this machine only.
 - At most 32 spawns a second across all mods.
 
+## Shields on and off
+
+`shield_set` (SDK 79) turns a spawned entity's Shield on (1) or off (0), as the SH-51 turns its wall. The vanilla
+wall controller serves only a player's backpack, so a mod's own wall uses this.
+
+```c
+HF_API(mod)->shield_set(mod, wall, enemyNear);
+```
+
+- Call it on the game thread, on every machine, from the same test on each.
+- The entity must have a Shield record; otherwise the call is refused and logged.
+
 ## Limits
 
 - 256 effects at once across all mods and players. An effect counts until you stop it or the game's state changes,

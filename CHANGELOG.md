@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Movers on AI bodies, walk.lateral, shield_set (SDK 79).** A mover owns an AI body's motion and drives its walk
+  animation ([movers](docs/modding/movers.md#an-ai-body-sdk-79)); `shield_set` turns a wall on or off
+  ([world](docs/modding/world.md#shields-on-and-off)).
 - **entities.tsv.** Every entity's component list in the session's log folder, beside `arsenal.tsv`
   ([debugging](docs/modding/debugging.md)).
 - **Spawn an entity (SDK 77).** `entity_spawn` spawns one entity of a loaded resource at a point, on the host

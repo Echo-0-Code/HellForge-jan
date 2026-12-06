@@ -458,6 +458,7 @@ static void MvSetRoot(MvUnit* m)
 }
 
 #include "movers_sync.c" /* co-op: the poses of walkers and drivers for the other machines (MvSetRoot, MvFrame) */
+#include "movers_walk.c" /* SDK 79: AI bodies' motion, walk.lateral */
 
 /* ---- driving ---- */
 
@@ -637,6 +638,7 @@ static void MvDrive(MvUnit* m, const MvDef* def, float dt)
     const MvConf* d = &def->def;
     const float top = MvTop(m, d, dt);
     MvSpeedTurn(m, def, top, dt);
+    MvLateral(m, d, dt);
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     m->yaw = MvWrap(m->yaw + m->turning * dt);
     m->status = HF_MOVER_MOVING;
@@ -723,6 +725,7 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     MvDriver(m, def, dt);
     const float top = MvTop(m, d, dt);
     MvSpeedTurn(m, def, top, dt);
+    MvLateral(m, d, dt);
     if (d->drive == NULL) m->side = d->mode == HF_MOVE_WALK ? m->strafe * d->strafe_speed : 0;
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
@@ -906,16 +909,14 @@ static void MvTick(HfMod* mod, float dt, void* user)
     for (int i = 0; i < MV_UNITS; i++)
     {
         MvUnit* m = &g_mvUnits[i];
-        if (!m->entity) continue;
-        if (!EvpAlive(m->entity))
+        if (m->entity && !EvpAlive(m->entity))
         {
             ApiLog(g_mvDefs[m->def - 1].mod, "mover: unit %u is gone after %.0f s, last put at %.1f %.1f %.1f", m->entity, m->age,
                 (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
             memset(m, 0, sizeof *m);
-            continue;
         }
-        MvUnitTick(m, dt);
-        KitTick(m, dt);
+        if (m->entity) { MvUnitTick(m, dt); KitTick(m, dt); }
+        MmPublish(m, i, dt);
     }
     MvSyncSend(dt);
     ViewCenteringBack(); /* movers_view.c: the player's camera setting, once nobody flies by mouse here */
@@ -969,6 +970,9 @@ static int MvWhere(uint32_t entity, float out[3])
     ReleaseSRWLockShared(&g_mvLock);
     return ok;
 }
+
+/* ai_orders.c: 1 when ai_drive drives this resource's mover (its units walk HellForge's routes, never their brain's). */
+static int MvAiDriven(uint64_t resource) { for (LONG d = 0; d < g_mvDefCount; d++) if (g_mvDefs[d].def.entity == resource) return g_mvDefs[d].ai; return 0; }
 
 /* 1 while the entity is a mover's unit whose root HellForge has not read yet (its start_delay). */
 static int MvPending(uint32_t entity)

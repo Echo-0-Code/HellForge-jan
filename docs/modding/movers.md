@@ -2,21 +2,15 @@
 
 <!-- diataxis: how-to -->
 
-SDK 35 lets HellForge move a unit itself: a sentry that walks, a cart that drives, any object your mod spawns. SDK 36
-adds hover vehicles, brakes, water and drivetrains. SDK 37 adds slopes, tilting, flying heights, boost, strafing and
-sounds. SDK 43 adds helicopters, planes, boats, submarines and rail vehicles. You describe how it moves once with `add_mover`. A driver then
-gives it a throttle and a steer: your code with `mover_input`, the custom AI with `ai_drive`, or the player in its
-driver's seat, in any mode whose unit has one. The types are in `hellforge_move.h`, which `hellforge_mod.h` includes.
+SDK 35 lets HellForge move a unit itself: a sentry that walks, a cart that drives, any object your mod spawns. You
+describe how it moves once with `add_mover`. A driver then gives it a throttle and a steer: your code with
+`mover_input`, the custom AI with `ai_drive`, or the player in its driver's seat. The types are in `hellforge_move.h`,
+which `hellforge_mod.h` includes.
 
-SDK 47 adds a helicopter's `thrust_max`, fixed weapons its driver fires, and damage zones. SDK 59 adds skirted
-hovers: a grip cap, venting and a slower turn at speed. SDK 60 adds wheeled vehicles on the game's own physics.
-
-SDK 62 replaced `HfMoverDef` with a compact layout: shared blocks every vehicle has (`body`, `drive`, `turn`,
-`ground`, `control`, `sounds`) and one block for its type (`plane`, `heli`, `hover` or `boat`; `wheels` for
-`HF_MOVE_WHEELS`). Every value a vehicle needs is a field now, take-off and landing speeds included, and a zero field
-takes a default derived from its other values. It is a clean break: an older `HfMoverDef` is refused, so rebuild
-against SDK 62's header. Submarines, rails (`add_rail`) and the `_FWD`/`_RWD`/`_4WD` modes are gone; a drivetrain is
-`ground.drivetrain` now. A lift craft (an airship) is a helicopter with `body.buoyancy`.
+SDK 62 replaced `HfMoverDef` with a compact layout: shared blocks (`body`, `drive`, `turn`, `ground`, `control`,
+`sounds`) and one block for its type (`plane`, `heli`, `hover`, `boat`, `walk`; `wheels` for `HF_MOVE_WHEELS`). A
+zero field takes a default derived from its other values. An older `HfMoverDef` is refused. A drivetrain is
+`ground.drivetrain`; a lift craft (an airship) is a helicopter with `body.buoyancy`.
 
 ## Contents
 
@@ -666,6 +660,16 @@ api->ai_drive(mod, MY_SENTRY, &ai);
 | `hold_radius` | 3 m | It may stray this far from its hold point |
 | `nav_preset` | `HF_NAV_TROOPER` | The size its routes are found for |
 | `arrive_distance` | 3 m | It slows down within this distance of where it goes |
+
+### An AI body (SDK 79)
+
+A mover on a unit the game moves as an AI body, such as a copy of an enemy, owns that motion on the host:
+
+- The unit's brain still runs (perception, animation events), but its path agent moves it no more. `ai_drive` walks it
+  on HellForge's routes.
+- Its speed goes to the game as the body's velocity, so its own walk animation plays at that speed.
+- `walk.lateral` (`HF_MOVE_WALK`, m/s²) keeps speed × turn rate under a narrow stance's tip-over limit: it brakes
+  before a sharp turn and turns only as tight as its speed allows.
 
 ## Let it fight
 
