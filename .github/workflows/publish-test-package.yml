@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47581865542"
-          TAG: "test-47a0830"
-          TARGET: "47a08309338eb3c9e2bd26aa01b3137bc8d39666"
-          TITLE: "Test build 47a0830, SDK 77 + Pelican downwash + mover engine and hover climb (run 47581865542)"
+          RUN_ID: "47585648874"
+          TAG: "test-3378f50"
+          TARGET: "3378f50e803d43aa6192f069da5c0a5ecce15f36"
+          TITLE: "Test build 3378f50, SDK 78 own network type Health + model physics file (run 47585648874)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
