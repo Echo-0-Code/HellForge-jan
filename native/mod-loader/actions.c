@@ -603,7 +603,8 @@ static int g_actRuleCount;
 static uint32_t g_actRuleId;
 static SRWLOCK g_actRulesLock = SRWLOCK_INIT;
 
-typedef struct ActTracked { int slot; uint32_t type, target, rule; uint64_t creditor; float distance; ULONGLONG since, retarget; } ActTracked;
+/* pick: the guidance point + 1 a mod chose (0 the nearest); held: homing_target chose the target (seeking.c) */
+typedef struct ActTracked { int slot; uint32_t type, target, rule; uint64_t creditor; float distance; ULONGLONG since, retarget; uint32_t pick; int held; } ActTracked;
 static ActTracked g_actTracked[ACT_TRACKED];
 static int g_actTrackedCount;
 static LONG g_actTrackedFull; /* said once a session */
@@ -780,10 +781,12 @@ static uint32_t ActAcquire(uintptr_t game, const ActRule* r, const float* at, co
     }
     return found;
 }
-static int ActAimOf(uintptr_t game, const ActRule* r, uint32_t target, float* aim)
+static int SkAim(uintptr_t game, uint32_t target, uint32_t pick, const float from[3], float aim[3]);
+static int ActAimOf(uintptr_t game, const ActRule* r, const ActTracked* t, const float* from, float* aim)
 {
-    uint32_t unit = 0;
+    uint32_t unit = 0, target = t->target;
     if (!EvpAlive(target)) return 0;
+    if ((r->flags & HF_HOMING_AIM_GUIDANCE) || t->pick) return SkAim(game, target, t->pick, from, aim);
     for (int c = 0; c < g_actCandidateCount; c++) if (g_actCandidates[c].entity == target) unit = g_actCandidates[c].unit;
     ActHealth h;
     if (!unit && ActHealthOf(game, target, &h)) unit = h.unit;
@@ -885,6 +888,17 @@ static int ActTrackedLive(const ActShots* s, const ActTracked* t, const ActRule*
         !SafeRead(s->system + 0x203C + (uintptr_t)t->slot * 2, &flags, 2) && (flags & 2) && !(flags & 1) && !SafeRead(hit, &creditor, 8) &&
         creditor == t->creditor && !SafeRead(hit + 0xB9, &requested, 1) && !requested && !SafeRead(flight, f, 14 * sizeof f[0]) && f[12] >= t->distance;
 }
+/* A new target for a tracked shot (acquired in its direction); 1 with aim set. */
+static int ActRetarget(const ActShots* s, ActTracked* t, const ActRule* r, const float f[14], float aim[3])
+{
+    t->retarget = s->now;
+    float found[3];
+    uint32_t target = ActAcquire(s->game, r, f, f + 3, found);
+    if (!target) return 0;
+    t->target = target; t->pick = 0; memcpy(aim, found, 12);
+    if (r->flags & HF_HOMING_AIM_GUIDANCE) SkAim(s->game, target, 0, f, aim);
+    return 1;
+}
 /* A tracked shot past its arming distance turned towards its target (acquired again every 100 ms unless the rule keeps
  * the first). */
 static void ActSteer(const ActShots* s, ActTracked* t, const ActRule* r, float f[14], float dt)
@@ -893,14 +907,9 @@ static void ActSteer(const ActShots* s, ActTracked* t, const ActRule* r, float f
     float* v = f + 3;
     float speed = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), aim[3];
     if (!(f[12] >= r->arm && speed >= 1.0f)) return;
-    int have = t->target && ActAimOf(s->game, r, t->target, aim);
-    if ((!have || !(r->flags & HF_HOMING_NO_RETARGET)) && s->now - t->retarget >= 100)
-    {
-        t->retarget = s->now;
-        float found[3];
-        uint32_t target = ActAcquire(s->game, r, f, v, found);
-        if (target && (!have || !(r->flags & HF_HOMING_NO_RETARGET))) { t->target = target; memcpy(aim, found, 12); have = 1; }
-    }
+    int have = t->target && ActAimOf(s->game, r, t, f, aim);
+    if (!have) t->held = 0;
+    if (!t->held && (!have || !(r->flags & HF_HOMING_NO_RETARGET)) && s->now - t->retarget >= 100) have = ActRetarget(s, t, r, f, aim) || have;
     if (have)
     {
         float to[3] = {aim[0] - f[0], aim[1] - f[1], aim[2] - f[2]};

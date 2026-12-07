@@ -23,6 +23,7 @@ includes.
 - [Supply racks](#supply-racks)
 - [End an entity](#end-an-entity)
 - [Spawn an entity](#spawn-an-entity)
+- [Seeking missiles](#seeking-missiles)
 - [Limits](#limits)
 
 ## Before you call
@@ -331,6 +332,41 @@ uint32_t box = HF_API(mod)->entity_spawn(mod, HF_ENTITY_SUPPLIES, at, facing);
   the call is refused and the log says why.
 - A resource with a network type is seen by every player. The log says when one exists on this machine only.
 - At most 32 spawns a second across all mods.
+
+## Seeking missiles
+
+SDK 81 lets a mod pick what a guided round flies at, using the points the game's own guided weapons aim at. All four
+calls run on the game thread, in a mission. Each refusal is logged with its reason.
+
+| Call | What it does |
+| --- | --- |
+| `guidance_points(mod, entity, out, capacity)` | Fills `out` with the entity's lock points (`HfGuidancePoint`) and returns how many. |
+| `seeking_target(mod, missile, target, node)` | Aims a flying SeekingMissile entity at a target's point. Target 0 clears it. |
+| `homing_target(mod, slot, target, node)` | Gives a `homing` rule's shot in a pool slot its target and point. |
+| `launch_seeking(mod, resource, position, direction, owner, target, node)` | Spawns a seeking missile on a direction, starts it, and aims it. |
+
+A lock point's `node` is its index in the entity's guidance list (0 to 15). An entity with no list has one point,
+`HF_GUIDANCE_AIM`, its aim point. Points follow the body, so a round aimed at a head keeps aiming at the head.
+
+```c
+HfGuidancePoint p[16];
+uint32_t n = HF_API(mod)->guidance_points(mod, enemy, p, 16);
+if (n > 0 && HF_API(mod)->line_of_sight(mod, muzzle, p[0].position, NULL, NULL) == HF_SIGHT_CLEAR)
+    HF_API(mod)->seeking_target(mod, missile, enemy, p[0].node);
+```
+
+- `seeking_target` steers only missiles whose SeekingMissile data is mode 2 (an entity target), such as the guided
+  rounds of a lock-on weapon. It works where the missile is simulated: the host for a spawned one. Find your own
+  missiles with `HF_ON_SPAWN`.
+- The missile's guidance delay still applies. Near its target the game ends the guidance, as it does for its own
+  rounds; call it again to aim at another target.
+- `homing_target` takes `HF_GUIDANCE_NEAREST` for the point nearest the shot. The shot keeps that target while it
+  lives, then the rule picks again. Find the slot with `find_projectiles`.
+- `HF_HOMING_AIM_GUIDANCE` in `HfHoming.flags` makes a homing rule aim at the nearest lock point, not at the root plus
+  `aim_height`.
+- `launch_seeking` is host only and counts towards `entity_spawn`'s 32 a second. `owner` (0 for none) gets the kill
+  credit of the missile's explosive.
+- Walls do not stop any of these. Check `line_of_sight` first, as the game's lock does.
 
 ## Shields on and off
 

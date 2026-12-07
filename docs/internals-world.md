@@ -135,6 +135,23 @@ The SDK 28 calls (`world_sight.c`, `joint_poses.c`) replace reads and hooks that
   hooks it for the same reason. Poses queued outside a callback are set there first, then the callbacks run, then each
   touched unit is updated once.
 
+## Seeking missiles
+
+`seeking.c` (SDK 81) reads and writes what the game's guided rounds use.
+
+| What | Where |
+| --- | --- |
+| Lock points | FactionComponent manager `[game + 0x3326CB8]`: map +0x12050, descriptors +0x12068, rows of 0x60 at +0x12070. Row +0x00 aim node, +0x10 up to 16 guidance nodes, +0x50 count. |
+| A node's position | The scene graph `[[game + 0x3326308] + 0x18]` +0x88 (unit, node), as 0x916FA0 reads it. |
+| SeekingMissile manager | `[game + 0x3326DF0]`: map +0x20, descriptors +0x38, timers +0x40 (12 bytes: delay over, guidance over, seconds flown), instances +0x50 (0x38 bytes). |
+| Instance | +0x00 target network handle (field 0xAC08FE53), +0x04 node (0x69A47345), +0x0C target point (0x7A4BDBBE), +0x34 guiding (0xD69E362D), +0x35 engine, +0x36 launched. |
+| Calls | 0xFD9AF0 entity to handle; 0xFD97E0 queues a field by pointer; 0x645D90 sets guiding and sends it; 0x645B80 engine; 0x645940 launch; 0x8CE620 explosive owner. |
+
+The update (0x642760) switches on the data's mode (+0x00). Mode 2 follows the target's node every update while
+guiding is set, and clears target and guiding near the end. A fired round gets its target only from its spawn context
+(0x6467F0 reads +0x79C and +0x7A0), so writing the instance is enough. 0x916FA0 reads row -1 for an entity with no
+row and a node other than 0x10, so `seeking_target` refuses that pair.
+
 ## Where to go next
 
 - [internals.md](internals.md): the rest of how HellForge implements mods.

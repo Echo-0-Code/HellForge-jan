@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 80
+#define HF_MOD_SDK_VERSION 81
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1873,6 +1873,16 @@ typedef struct HfApi
     int (*shield_set)(HfMod* mod, uint32_t entity, uint32_t on);
     /* SDK 80 adds no call: HfFixedGunDef magazine, reload and fire sounds; HfFixedGunState magazine_rounds, reload_left
      * (docs/modding/movers.md "Fixed guns"). */
+    /* SDK 81 (world.md "Seeking missiles"; HfGuidancePoint in hellforge_world.h). guidance_points: an entity's lock points as
+     * the game's lock reads them, up to capacity; how many (0: none read). seeking_target: aims a SeekingMissile (mode 2)
+     * this machine simulates at a target's guidance point (target 0 clears; 1 done, 0 not, logged). homing_target: a
+     * homing rule's shot in a pool slot follows this target and point and keeps it while it lives (target 0: free again).
+     * launch_seeking: spawns a seeking missile entity on a direction, starts its engine, names its owner and target
+     * (0: none); its entity, or 0 refused. Host for launch_seeking. All four game thread only, in a mission. */
+    uint32_t (*guidance_points)(HfMod* mod, uint32_t entity, HfGuidancePoint* out, uint32_t capacity);
+    int (*seeking_target)(HfMod* mod, uint32_t missile, uint32_t target, uint32_t node);
+    int (*homing_target)(HfMod* mod, uint32_t slot, uint32_t target, uint32_t node);
+    uint32_t (*launch_seeking)(HfMod* mod, uint64_t resource, const float position[3], const float direction[3], uint32_t owner, uint32_t target, uint32_t node);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

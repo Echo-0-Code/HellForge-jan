@@ -184,6 +184,7 @@ typedef void (*HfRenderCallback)(HfMod* mod, void* user);
 #define HF_SHOT_MULTIPLAYER 0x1u
 #define HF_HOMING_NO_RETARGET 0x2u /* homing: keep the first target */
 #define HF_HOMING_FRIENDLY 0x4u    /* homing: home on the other players' Helldivers, not on enemies */
+#define HF_HOMING_AIM_GUIDANCE 0x8u /* homing (SDK 81): aim at the target's nearest guidance point, not root + aim_height */
 typedef struct HfShotRule
 {
     uint32_t size;          /* sizeof(HfShotRule) */
@@ -206,6 +207,17 @@ typedef struct HfHoming
     float aim_height;       /* metres above the target's root, -5 .. 10 */
     uint32_t flags;         /* HF_SHOT_MULTIPLAYER, HF_HOMING_... */
 } HfHoming;
+
+/* SDK 81: one of an entity's lock points (guidance_points), as the game's guided weapons aim at them. node: the point's
+ * index in the entity's FactionComponent guidance list (0 .. 15), or HF_GUIDANCE_AIM for its aim point when it has no
+ * list. seeking_target and homing_target take the same node; homing_target also HF_GUIDANCE_NEAREST. */
+#define HF_GUIDANCE_AIM 0x10u
+#define HF_GUIDANCE_NEAREST 0xFFFFFFFFu
+typedef struct HfGuidancePoint
+{
+    uint32_t node;
+    float position[3]; /* world space, metres, Z up, read now */
+} HfGuidancePoint;
 
 /* armory_weapon's menu: the menu state the game shows. */
 #define HF_MENU_ARMORY 2u     /* the Armory: its weapon tabs' grids, with CUSTOMIZE and EQUIP */
