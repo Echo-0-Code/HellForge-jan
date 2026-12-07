@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "47701952991"
-          TAG: "test-8d7fcab"
-          TARGET: "8d7fcab0d619b213c24a9691af9941d17fe96a5c"
-          TITLE: "Test build 8d7fcab, SDK 80: fixed-gun magazines and fire sounds, on 281556e (run 47701952991)"
+          RUN_ID: "47910607081"
+          TAG: "test-07b11a7"
+          TARGET: "07b11a7006f7dd727251aca9d2d2fadaf80e5477"
+          TITLE: "Test build 07b11a7, SDK 80 + fixed-gun shot sound CyclingTime, on baee254 (run 47910607081)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
