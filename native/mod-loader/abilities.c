@@ -65,6 +65,7 @@ _Static_assert(ABL_FIRST + ABL_MAX <= 4096u, "ability ids travel in 12 bits (Sta
 #define ABL_WWISE_WORLD 0x10F8u
 #define ABL_DEFAULT_SOURCE 0x4148u
 #define ABL_API_POST 0x338u
+#define ABL_API_PARAMETER 0x378u      /* the Wwise plugin's API: (world, object, name, value), a game parameter */
 #define ABL_API_SOURCE 0x590u         /* the Wwise plugin's API: a source on a unit's node */
 #define ABL_API_OBJECT 0x5A0u         /* ... and a source's game object (-1: gone) */
 #define ABL_UNIT_OF 0x748u            /* the scene graph's unit for an index */
@@ -115,6 +116,7 @@ static const GameFunction kLaunchFunctions[L_COUNT] = {
     {0xFD9BA0U, {0x48, 0x83, 0xec, 0x08, 0x4c, 0x8b, 0x1d, 0xed, 0x23, 0x49, 0x02, 0x44, 0x8b, 0xc2, 0x4c, 0x8b, 0xc9, 0x81, 0xfa, 0xff, 0x7f, 0x00, 0x00, 0x75, 0x10, 0x8b, 0x05, 0xad, 0xa9, 0x4a, 0x02, 0x89}}, /* the entity of a network handle */
 };
 typedef uint64_t (*SoundPostFn)(void* world, uint32_t event, void* object, uint64_t flags);
+typedef void (*SoundParameterFn)(void* world, uint64_t object, const char* name, float value);
 typedef uint64_t (*UnitOfFn)(uint32_t index);
 typedef uint32_t (*SourceFn)(void* world, uint64_t unit, uint32_t node);
 typedef void* (*SourceObjectFn)(void* world, uint32_t source);
@@ -217,8 +219,9 @@ static void* AbilityUnitObject(uintptr_t game, uintptr_t api, uintptr_t world, u
  * across posts, so a source never outlives its unit here. With no unit, on the world's default source (+0x4148: heard
  * everywhere, as the in-game editor's menu sounds are). The unit: the scene graph's ([[game + 0x3326308] + 0x18] +0x748)
  * for the entity descriptor's +0xC. (The helldivers2.exe+0x626296 fault once laid at a unit source's door is the
- * game's own, on quitting.) */
-static void AbilitySound(uint32_t entity, uint32_t event)
+ * game's own, on quitting.) cycling > 0 first sets CyclingTime (60 / rpm), as projectile_weapon_fire (0x616AC0) does
+ * before every shot: a vanilla gun's per-shot event plays by it. */
+static void AbilitySoundCycling(uint32_t entity, uint32_t event, float cycling)
 {
     if (event == 0) return;
     uintptr_t game = g_ablGame, api = 0, context = 0, world = 0, postFn = 0;
@@ -232,8 +235,13 @@ static void AbilitySound(uint32_t entity, uint32_t event)
         if (SafeRead(world + ABL_DEFAULT_SOURCE, &source, 4) || source == 0) return;
         object = (void*)(uintptr_t)source;
     }
+    uintptr_t parameterFn = 0;
+    if (cycling > 0 && !SafeRead(api + ABL_API_PARAMETER, &parameterFn, 8) && parameterFn != 0)
+        ((SoundParameterFn)parameterFn)((void*)world, (uint64_t)(uintptr_t)object, "CyclingTime", cycling);
     ((SoundPostFn)postFn)((void*)world, event, object, 0);
 }
+
+static void AbilitySound(uint32_t entity, uint32_t event) { AbilitySoundCycling(entity, event, 0); }
 
 static void* LaunchFn(int f) { return (void*)(g_ablGame + kLaunchFunctions[f].rva); }
 static uintptr_t AblManager(uint32_t rva) { uintptr_t m = 0; return SafeRead(g_ablGame + rva, &m, 8) ? 0 : m; }

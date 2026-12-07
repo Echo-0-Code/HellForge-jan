@@ -205,13 +205,15 @@ static int MvGround(const MvUnit* m, const MvConf* d, float x, float y, float z,
 }
 
 /* A sound on the unit, as abilities post theirs (abilities.c: its game.dll base is set once anything posts). */
-static void MvSound(uint32_t entity, uint32_t event)
+static void MvSoundCycling(uint32_t entity, uint32_t event, float cycling)
 {
     if (event == 0) return;
     if (!g_ablGame) g_ablGame = ApiModuleBase("game.dll", NULL);
     if (!g_bhvGame) g_bhvGame = g_ablGame;
-    if (g_ablGame) AbilitySound(entity, event);
+    if (g_ablGame) AbilitySoundCycling(entity, event, cycling);
 }
+
+static void MvSound(uint32_t entity, uint32_t event) { MvSoundCycling(entity, event, 0); }
 
 static void MvEngine(MvUnit* m); /* movers_view.c (SDK 69): its engine sound's parameters, and the engine on */
 

@@ -405,7 +405,7 @@ static void KitShots(MvUnit* m, const KitGun* g, const float w[16], int joiner)
         if (!joiner && !KitShot(m, g, w, period)) { m->gunWait[s] = 1.0f; return; }
         m->gunRounds[s]--;
         if (g->def.magazine && m->gunMag[s] > 0 && --m->gunMag[s] == 0 && m->gunRounds[s] > 0) m->gunReload[s] = KitReloadTime(&g->def);
-        MvSound(m->entity, g->def.sound_shot);
+        MvSoundCycling(m->entity, g->def.sound_shot, period);
         if (m->gunBurst[s] != 0xFFFFFFFFu) m->gunBurst[s]--;
         m->gunWait[s] += period;
         if (m->gunRounds[s] == 0) ApiLog(g->mod, "fixed gun %u on unit %u: empty", s + 1, m->entity);
