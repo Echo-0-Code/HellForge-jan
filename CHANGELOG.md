@@ -16,7 +16,7 @@ On `dev`, since 0.5.0-beta.
   `HF_HOMING_AIM_GUIDANCE` let a mod aim guided rounds at the game's lock points
   ([world](docs/modding/world.md#seeking-missiles)).
 - **Fixed-gun magazines and fire sounds (SDK 80).** `magazine` and `reload` give a fixed gun magazine changes, and its
-  fire sounds come from Wwise events or another weapon's (`sounds_of`)
+  fire sounds come from Wwise events or another weapon's (`sounds_of`), each shot's with the game's `CyclingTime`
   ([movers](docs/modding/movers.md#magazines-and-fire-sounds-sdk-80)).
 - **Movers on AI bodies, walk.lateral, shield_set (SDK 79).** A mover owns an AI body's motion and drives its walk
   animation ([movers](docs/modding/movers.md#an-ai-body-sdk-79)); `shield_set` turns a wall on or off
