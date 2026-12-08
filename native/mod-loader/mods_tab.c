@@ -772,7 +772,7 @@ static void MtStandDown(void)
 {
     if (g_mtab.hasView) MtLeaveView(&g_mtab.view);
     g_mtab.state = -1;
-    Note("mods tab: off: another mod's MODS tab is on the escape menu (the Vanilla Plus Megapack's?); HellForge's options go there through the bundled Lua mod");
+    Note("mods tab: off: another mod's MODS tab is on the escape menu (the Vanilla Plus Megapack's?); its menu lists HellForge's options");
 }
 
 static void MtOpen(uintptr_t game, uintptr_t screen, float dt)
@@ -873,7 +873,7 @@ static void ModsTabStart(void)
     if (MtMegapackMenu())
     {
         g_mtab.state = -1;
-        Note("mods tab: off: the Vanilla Plus Megapack's Mod Options Menu draws OPTIONS > MODS; HellForge's options go there through the bundled Lua mod");
+        Note("mods tab: off: the Vanilla Plus Megapack's Mod Options Menu draws OPTIONS > MODS; its menu lists HellForge's options");
         return;
     }
     g_mtMod.api = &g_api;
