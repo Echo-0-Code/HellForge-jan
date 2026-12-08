@@ -24,7 +24,7 @@
 
 #define LABEL_LIMIT 64 /* a component's name as a switch's label, as an option's label */
 #define TITLE_LIMIT 40 /* a component's name as a category title, as the Lua's mod name */
-#define MAX_CATEGORIES (MOM_MAX_SWITCHES + 1)
+#define MAX_CATEGORIES (MOM_MAX_SWITCHES + 1 + MOM_MAX_HF_MODS)
 #define DESCRIPTOR_SIZE 216u
 #define DESCRIPTOR_STRIDE 224u
 #define OFF_TEXT 0xA090BE2Eu
@@ -52,16 +52,19 @@ static MomCategory g_categories[MAX_CATEGORIES];
 static int g_categoryCount;
 static int g_revision;
 static uint8_t g_logged[MOM_MAX_OPTIONS];       /* an option's refusal was logged */
+static uint8_t g_hfLogged[MOM_MAX_HF];
 static MomItem g_control;
 static MomCategory g_controlCategory;
 /* The options', then one for every switch, then the page control's. */
 static _Alignas(16) uint8_t g_descriptors[MOM_MAX_OPTIONS + 2][DESCRIPTOR_STRIDE];
+static _Alignas(16) uint8_t g_hfDescriptors[MOM_MAX_HF][DESCRIPTOR_STRIDE];
 
 void mom_model_reset(void)
 {
     memset(g_items, 0, sizeof g_items);
     memset(g_categories, 0, sizeof g_categories);
     memset(g_logged, 0, sizeof g_logged);
+    memset(g_hfLogged, 0, sizeof g_hfLogged);
     memset(&g_control, 0, sizeof g_control);
     memset(&g_controlCategory, 0, sizeof g_controlCategory);
     g_categoryCount = 0;
@@ -70,7 +73,8 @@ void mom_model_reset(void)
 
 void mom_model_texts_changed(void) { g_revision = -1; }
 
-int mom_model_revision(void) { return vpm_option_count(); }
+/* The core's option count and HellForge's: either growing rebuilds the model. */
+int mom_model_revision(void) { return vpm_option_count() + (int)mom_hf_options(NULL) * (MOM_MAX_OPTIONS + 1); }
 
 /* ---- descriptors ------------------------------------------------------------------------------------------------- */
 
@@ -221,6 +225,57 @@ static void AddOption(int index)
     category->items[category->count++] = item;
 }
 
+/* ---- HellForge's options ------------------------------------------------------------------------------------------
+ * A category per HellForge mod that added options (its manifest name), after the pack's components' categories. */
+
+static MomCategory* HfCategory(const HfLuaOption* o)
+{
+    for (int i = 0; i < g_categoryCount; i++)
+        if (g_categories[i].modId != NULL && strcmp(g_categories[i].modId, o->mod_id) == 0) return &g_categories[i];
+    const char* name = o->mod_name != NULL ? mom_text_named(o->mod_name, TITLE_LIMIT) : NULL;
+    MomCategory* c = NewCategory(mom_text_upper(name != NULL ? name : o->mod_id), NULL);
+    if (c != NULL) c->modId = mom_intern(o->mod_id);
+    return c;
+}
+
+static void HfRefused(uint32_t index, const HfLuaOption* o, const char* reason)
+{
+    if (g_hfLogged[index]) return;
+    g_hfLogged[index] = 1;
+    vpm_log(mom.self, "HellForge option %s is not shown: %s.", o->key != NULL ? o->key : "?", reason);
+}
+
+static const char* HfFields(MomItem* item, const HfLuaOption* o)
+{
+    static const char* choices[MOM_MAX_CHOICES + 1];
+    VpmOptionDef def = {NULL, o->kind, o->label, o->description, 0, o->min, o->max, o->step, choices, o->gap != 0};
+    if (o->kind < VPM_TOGGLE || o->kind > VPM_SLIDER || o->label == NULL) return "invalid option registration";
+    if (o->kind == VPM_CHOICE && (o->choice_count < 2 || o->choice_count > MOM_MAX_CHOICES)) return "invalid choices";
+    for (uint32_t i = 0; i <= o->choice_count && i <= MOM_MAX_CHOICES; i++) choices[i] = i < o->choice_count ? o->choices[i] : NULL;
+    return OptionFields(item, &def);
+}
+
+static void AddHf(void)
+{
+    uint32_t count = mom_hf_options(NULL);
+    for (uint32_t i = 0; i < count && i < MOM_MAX_HF; i++)
+    {
+        HfLuaOption o;
+        if (!mom_hf_option(i, &o) || o.mod_id == NULL) continue; /* the editor's alone */
+        MomItem* item = &g_items[MOM_HF_KEY + i];
+        memset(item, 0, sizeof *item);
+        item->hf = 1;
+        item->key = MOM_HF_KEY + (int)i;
+        const char* reason = HfFields(item, &o);
+        if (reason != NULL) { HfRefused(i, &o, reason); continue; }
+        MomCategory* category = HfCategory(&o);
+        if (category == NULL) { HfRefused(i, &o, "all mod categories are in use"); continue; }
+        if (category->count >= MOM_MAX_ROWS) { HfRefused(i, &o, "its mod already has 32 options"); continue; }
+        item->descriptor = Descriptor(g_hfDescriptors[i], item);
+        category->items[category->count++] = item;
+    }
+}
+
 /* The pack's own category: a switch per component, which applies at once (from the next frame), or from the next session
  * for a component that cannot restart while the game runs (its row says why). Its owner is the core's record
  * (vpm_pack), so the pack's own options (Diagnostics, Note a problem now) are listed in it after the switches. */
@@ -252,14 +307,15 @@ static void AddSwitches(void)
 
 void mom_model_update(void)
 {
-    int revision = mom_model_revision();
+    int revision = mom_model_revision(), options = vpm_option_count();
     if (revision == g_revision) return;
     g_revision = revision;
     g_categoryCount = 0;
-    for (int i = 0; i < revision && i < MOM_MAX_OPTIONS; i++)
+    for (int i = 0; i < options && i < MOM_MAX_OPTIONS; i++)
         if (vpm_option_owner(vpm_option_at(i)) != vpm_pack()) AddOption(i);
+    AddHf();
     AddSwitches();
-    for (int i = 0; i < revision && i < MOM_MAX_OPTIONS; i++)
+    for (int i = 0; i < options && i < MOM_MAX_OPTIONS; i++)
         if (vpm_option_owner(vpm_option_at(i)) == vpm_pack()) AddOption(i);
 }
 
@@ -329,6 +385,11 @@ void mom_page_turned(int page)
 double mom_applied(const MomItem* item)
 {
     if (item->option != NULL) return vpm_option_value(item->option);
+    if (item->hf)
+    {
+        HfLuaOption o;
+        return mom_hf_option((uint32_t)(item->key - MOM_HF_KEY), &o) ? mom_hf_to_tab(o.kind, o.value) : item->value;
+    }
     if (item->component != NULL) return vpm_component_switched_on(item->component) ? 1 : 0;
     return item->value;
 }
@@ -373,8 +434,9 @@ void mom_drop_pending(void)
  * vpm_option_set only moves its revision, so an open view compares each option's applied value with the one it last
  * showed, on the frames the revision moved (view.c). */
 
-static double g_seen[MOM_MAX_OPTIONS]; /* each option's applied value as the open view shows it */
+static double g_seen[MOM_MAX_KEYS]; /* each option's applied value as the open view shows it */
 static int g_seenCount;
+static uint8_t g_hfSeen[MOM_MAX_HF]; /* a HellForge option's g_seen is set */
 
 static int Options(void)
 {
@@ -386,6 +448,18 @@ void mom_values_seen(void)
 {
     g_seenCount = Options();
     for (int i = 0; i < g_seenCount; i++) g_seen[i] = vpm_option_value(vpm_option_at(i));
+    for (int i = 0; i < MOM_MAX_HF; i++)
+    {
+        g_hfSeen[i] = (uint8_t)g_items[MOM_HF_KEY + i].hf;
+        if (g_hfSeen[i]) g_seen[MOM_HF_KEY + i] = mom_applied(&g_items[MOM_HF_KEY + i]);
+    }
+}
+
+uint32_t mom_values_revision(void)
+{
+    uint32_t hf;
+    (void)mom_hf_options(&hf);
+    return vpm_option_revision() + hf;
 }
 
 static void DropPending(int key)
@@ -409,6 +483,19 @@ int mom_values_set(uint8_t* changed)
         n++;
     }
     g_seenCount = count;
+    for (int i = 0; i < MOM_MAX_HF; i++)
+    {
+        int key = MOM_HF_KEY + i;
+        changed[key] = 0;
+        if (!g_items[key].hf) continue;
+        double value = mom_applied(&g_items[key]);
+        changed[key] = (uint8_t)(g_hfSeen[i] && value != g_seen[key]);
+        g_seen[key] = value;
+        g_hfSeen[i] = 1;
+        if (!changed[key]) continue;
+        DropPending(key);
+        n++;
+    }
     return n;
 }
 
@@ -418,6 +505,12 @@ int mom_values_set(uint8_t* changed)
  * that one from its next step. */
 static void ApplyOne(int key, double value)
 {
+    if (key >= MOM_HF_KEY)
+    {
+        if (mom_hf_apply((uint32_t)(key - MOM_HF_KEY), g_items[key].kind, value)) g_seen[key] = value;
+        else vpm_log(mom.self, "A HellForge option change was refused: %g.", value);
+        return;
+    }
     if (key >= MOM_MAX_OPTIONS)
     {
         VpmComponent* component = vpm_component_at(key - MOM_MAX_OPTIONS);
@@ -429,7 +522,7 @@ static void ApplyOne(int key, double value)
     else vpm_log(mom.self, "An option change was refused: %g.", value);
 }
 
-/* Every pending edit applied in registration order (options, then switches), then saved at once, as the Lua saved its
+/* Every pending edit applied in registration order (options, switches, then HellForge's), then saved at once, as the Lua saved its
  * values file on apply (and the game its settings). */
 int mom_apply_pending(void)
 {

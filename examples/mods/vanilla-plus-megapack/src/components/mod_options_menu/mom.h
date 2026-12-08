@@ -14,6 +14,7 @@
 #include <string.h>
 #include "../../core/vpm.h"
 #include "native.h"
+#include "hellforge_lua.h"
 
 /* ---- limits (the game's widgets) ------------------------------------------------------------------------------- */
 
@@ -25,7 +26,10 @@
 #define MOM_MAX_MODS (MOM_PAGE_MODS * MOM_MAX_CHOICES)
 #define MOM_MAX_OPTIONS 256    /* the core's registry (VPM_MAX_OPTIONS) */
 #define MOM_MAX_SWITCHES 32    /* the core's components (VPM_MAX_COMPONENTS) */
-#define MOM_MAX_KEYS (MOM_MAX_OPTIONS + MOM_MAX_SWITCHES)
+#define MOM_MAX_HF 256         /* HellForge's options (its OPTIONS_MAX) */
+#define MOM_MAX_HF_MODS 32     /* HellForge mods with options: more categories */
+#define MOM_HF_KEY (MOM_MAX_OPTIONS + MOM_MAX_SWITCHES) /* HellForge option i's key: MOM_HF_KEY + i */
+#define MOM_MAX_KEYS (MOM_HF_KEY + MOM_MAX_HF)
 #define MOM_NO_KEY (-1)        /* the page control's row: never an edit */
 
 #define MOM_TEXT_TEMPLATE 0xC67C7FAFu /* '#COUNT': a pure tag template, so a string COUNT argument shows any text */
@@ -38,6 +42,7 @@ typedef struct MomItem
 {
     VpmOption* option;          /* an option, or NULL */
     VpmComponent* component;    /* a switch's component, or NULL */
+    int hf;                     /* 1: HellForge's option key - MOM_HF_KEY (hf_options.c) */
     int key;                    /* its pending edit's slot (MOM_NO_KEY: the page control) */
     int turn;                   /* the page control: turning it turns the category pages */
     double value;               /* the page control's value: the page shown */
@@ -59,7 +64,8 @@ typedef struct MomCategory
     const char* title;
     int sequence;               /* registration order, for categories with the same title */
     VpmComponent* owner;        /* the component whose options these are; vpm_pack() for the pack's switches and own
-                                 * options; NULL for the page control */
+                                 * options; NULL for the page control and HellForge's mods */
+    const char* modId;          /* a HellForge mod's id, or NULL */
     int count;
     const MomItem* items[MOM_MAX_ROWS];
     int pages;                  /* the page control's */
@@ -88,11 +94,22 @@ int mom_apply_pending(void);
 void mom_drop_pending(void);
 /* Values set from code (vpm_option_set), as the Lua's set(): mom_values_seen takes every option's applied value as the
  * open view shows it; mom_values_set finds the options whose value changed since, replaces their pending edits and marks
- * them in changed[option index] (room for MOM_MAX_OPTIONS), and returns how many. */
+ * them in changed[option index] (room for MOM_MAX_KEYS), and returns how many. */
 void mom_values_seen(void);
 int mom_values_set(uint8_t* changed);
+/* Moves whenever a value of the core's or HellForge's options changes: an open view compares it to redraw. */
+uint32_t mom_values_revision(void);
 /* A slider's value snapped to its step and shown decimals: 1, or 0 for NaN and the infinities. */
 int mom_snap(const MomItem* item, double value, double* out);
+
+/* ---- HellForge's options (hf_options.c) ------------------------------------------------------------------------ */
+
+/* Their count (0 without HellForge's loader exports) and revision; option index in out (0: none, or editor-only). */
+uint32_t mom_hf_options(uint32_t* revision);
+int mom_hf_option(uint32_t index, HfLuaOption* out);
+/* A value of HellForge's as the tab's, and the player's pick handed back (saved, the mod's on_change): 1, or 0. */
+double mom_hf_to_tab(uint32_t kind, double value);
+int mom_hf_apply(uint32_t index, uint32_t kind, double value);
 
 /* ---- texts (text.c) -------------------------------------------------------------------------------------------- */
 
@@ -136,7 +153,7 @@ typedef struct MomView
 {
     uintptr_t screen, content;
     int revision;               /* the model's when listed */
-    uint32_t values;            /* vpm_option_revision() when the rows last showed every value set from code */
+    uint32_t values;            /* mom_values_revision() when the rows last showed every value set from code */
     uint32_t saved;             /* the category OPTIONS showed, given back on leaving */
     int64_t described;          /* the entry the description box shows: MOM_DESCRIBED_... or generation * 64 + index */
     uint8_t unapplied;          /* the game's unapplied-changes flag as last written */
