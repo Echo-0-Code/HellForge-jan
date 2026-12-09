@@ -22,7 +22,7 @@ static uint32_t g_vwDriverNode;
  * vehicle's velocity. A mouse_steer craft steers toward the camera, so that swing put its aim back on its nose a second
  * after each mouse move: an A-1 Wren at 100 m/s stopped turning and climbing. While this machine's Helldiver flies one,
  * HellForge holds the option off, and gives the player's setting back VW_CENTER_BACK_MS after they stop. */
-#define VW_PLAYERS 0x3326D20u
+#define VW_PLAYERS SDK_GLOBAL_AvatarManager
 #define VW_OPTIONS 0x40u
 #define VW_CENTERING 0xF6u
 #define VW_CENTER_BACK_MS 500

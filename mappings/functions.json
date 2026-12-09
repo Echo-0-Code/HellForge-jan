@@ -225,7 +225,7 @@
     },
     "RequestEntitySpawn": {
       "rva": "0xFD9710",
-      "code": "4C 8B DC 49 89 5B 10 49 89 73 20 57 48 81 EC A0 00 00 00 48 8B 05 E6 28 66 01 48 33 C4 48 89 84 24 90 00 00 00 33 C0 49",
+      "code": "4C 8B DC 49 89 5B 10 49 89 73 20 57 48 81 EC A0 00 00 00 48 8B 05 E6 28 66 01 48 33 C4 48 89 84 24 90 00 00 00 33 C0 49 8B F8 4D 8B 40 50",
       "returns": "uint32_t*",
       "params": [
         {"name": "out", "type": "uint32_t*", "meaning": "receives the new entity's id (0: none made)"},
@@ -310,6 +310,19 @@
       "hook": false,
       "meaning": "Turns a seeking missile's engine on or off, as a silo remote's link does at a launch",
       "source": "HellForge's silo countdown (abilities.c)"
+    },
+    "SetMissileGuiding": {
+      "rva": "0x645D90",
+      "code": "41 56 48 83 EC 20 3B 15 84 DE E3 02 45 0F B6 F0 4C 8B D1 0F 84 B7 00 00",
+      "returns": "void",
+      "params": [
+        {"name": "missiles", "type": "void*", "meaning": "the SeekingMissile manager: hf_global_SeekingMissileManager"},
+        {"name": "missile", "type": "uint32_t", "meaning": "the missile"},
+        {"name": "on", "type": "uint8_t", "meaning": "1 guided, 0 not"}
+      ],
+      "hook": false,
+      "meaning": "Turns a seeking missile's guidance on or off and sends the change to the other machines",
+      "source": "HellForge's seeking_target (seeking.c)"
     },
     "LaunchMissile": {
       "rva": "0x645940",
@@ -751,6 +764,32 @@
       "hook": true,
       "meaning": "One object's motion for a frame, on the motion jobs, ending at the single write of its position (MotionManager's positions). HellForge's shield wall detours it to hold enemies outside a bubble",
       "source": "HellForge's shield wall hook (shield_block.c)"
+    },
+    "MotionSetPosition": {
+      "rva": "0x5A2530",
+      "code": "48 89 5C 24 18 55 56 57 48 81 EC D0 00 00 00 48 8B 81 C8 48 00 00 49 8B E8 8B F2 48 8B D9 48 69 D6 84 00 00 00 8B 7C 10",
+      "returns": "void",
+      "params": [
+        {"name": "motion", "type": "void*", "meaning": "the motion manager: hf_global_MotionManager"},
+        {"name": "index", "type": "uint32_t", "meaning": "the object's motion index"},
+        {"name": "position", "type": "const float*", "meaning": "the new position (3 floats)"}
+      ],
+      "hook": false,
+      "meaning": "Writes an AI body's position back to its motion row, as MoveObject does at its end, so the other machines get it",
+      "source": "HellForge's AI-body movers (movers_walk.c)"
+    },
+    "ShieldSet": {
+      "rva": "0x653CB0",
+      "code": "48 89 4C 24 08 53 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 78 33 FF 45 8B F8 3B 15 50 FF E2 02 48 8B E9 74 4F 44 8B 49",
+      "returns": "void",
+      "params": [
+        {"name": "shields", "type": "void*", "meaning": "the Shield manager: hf_global_ShieldManager"},
+        {"name": "entity", "type": "uint32_t", "meaning": "the entity, which must have a Shield row (it is indexed unchecked)"},
+        {"name": "state", "type": "uint32_t", "meaning": "3 on, 1 off"}
+      ],
+      "hook": false,
+      "meaning": "Turns a shield on or off as the SH-51's controller does for a player's wall",
+      "source": "HellForge's shield_set (shield_set.c)"
     },
     "SpawnProjectile": {
       "rva": "0x13A9830",

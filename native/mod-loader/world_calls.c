@@ -2,10 +2,10 @@
  * game.dll and helldivers2.exe build 25480438. Where each one reads and what it calls: docs/internals-world.md.
  * Included by hellforge_modloader.c after live_mods.c (channel.c's live pipe, actions.c's and event_polls.c's reads). */
 
-#define WC_ENGINE_API 0x3326308u /* game.dll: the engine's C API (hf_global_EngineApi) */
-#define WC_GAME 0x3326340u       /* game.dll: the Game; its +0x10E8 is the world gameplay plays effects in */
+#define WC_ENGINE_API SDK_GLOBAL_EngineApi /* the engine's C API */
+#define WC_GAME SDK_GLOBAL_Game /* the Game; its +0x10E8 is the world gameplay plays effects in */
 #define WC_GAME_WORLD 0x10E8u
-#define WC_MENU 0x347CE38u       /* game.dll: the menu object (hf_global_MenuStack): +0 its state, +0x158 the customize screen */
+#define WC_MENU SDK_GLOBAL_MenuStack /* the menu object: +0 its state, +0x158 the customize screen */
 #define WC_MENU_SCREEN 0x158u
 #define WC_SCREEN_WEAPON 0x10u
 #define WC_PARTICLES_TYPE 0xA8193123526FAD64ull /* MurmurHash64A("particles") */
@@ -511,6 +511,7 @@ static void WorldCallsStart(void)
     ModsTabStart(); /* mods_tab.c: the escape menu's MODS tab, unless the Megapack draws it */
 }
 
+#include "mapped.c"     /* HellForge's own calls by the mappings' rows (FnMapped); functions.c comes first */
 #include "menu_tabs.c" /* SDK 26/27: after this file (its menu reads and pins) */
 #include "hangar.c"    /* SDK 41: after menu_tabs.c (ActPins, the game-thread tick) */
 #include "loadout_boxes.c" /* SDK 42: after menu_tabs.c (its bar pick and follow) */

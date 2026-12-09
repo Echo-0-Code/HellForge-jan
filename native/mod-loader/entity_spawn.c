@@ -9,7 +9,6 @@
 
 #define ES_PER_SECOND 32
 
-static ActNative g_esRequest = {0xFD9710u, "4c8bdc49895b1049897320574881eca0000000488b05e62866014833c4488984249000000033c0498bf84d8b4050", 0};
 static ULONGLONG g_esSecond;
 static int g_esCount;
 
@@ -67,7 +66,7 @@ static uint32_t EsSpawn(HfMod* mod, const char* what, uint64_t resource, const f
     const ULONGLONG now = GetTickCount64();
     if (now - g_esSecond >= 1000) { g_esSecond = now; g_esCount = 0; }
     if (++g_esCount > ES_PER_SECOND) { ApiLog(mod, "%s(%016llx): refused: %d a second at most", what, r, ES_PER_SECOND); return 0; }
-    const uintptr_t fn = ActFunction(mod, game, &g_esRequest, what);
+    const uintptr_t fn = FnMappedFor(mod, SDK_FN_RequestEntitySpawn, what);
     if (!fn) return 0;
     _Alignas(16) uint8_t d[0x58];
     EsInfo(d, pose);

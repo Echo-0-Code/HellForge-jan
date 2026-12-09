@@ -289,6 +289,15 @@ static inline HfFn_LinkedRack hf_fn_LinkedRack(HfMod* mod) { return (HfFn_Linked
 typedef void (*HfFn_SetMissileEngine)(void* missiles, uint32_t missile, uint8_t on);
 static inline HfFn_SetMissileEngine hf_fn_SetMissileEngine(HfMod* mod) { return (HfFn_SetMissileEngine)hf_function_(mod, "SetMissileEngine"); }
 
+/* SetMissileGuiding (game.dll+0x645D90; call only). Turns a seeking missile's guidance on or off and sends the change
+ * to the other machines.
+ *   missiles  the SeekingMissile manager: hf_global_SeekingMissileManager
+ *   missile   the missile
+ *   on        1 guided, 0 not
+ * From HellForge's seeking_target (seeking.c). */
+typedef void (*HfFn_SetMissileGuiding)(void* missiles, uint32_t missile, uint8_t on);
+static inline HfFn_SetMissileGuiding hf_fn_SetMissileGuiding(HfMod* mod) { return (HfFn_SetMissileGuiding)hf_function_(mod, "SetMissileGuiding"); }
+
 /* LaunchMissile (game.dll+0x645940; call only). Launches a seeking missile: sets off its explosive, which starts its
  * armed ability (2088 for the Solo Silo's), and marks it launched (its instance's +0x36).
  *   missiles  the SeekingMissile manager: hf_global_SeekingMissileManager
@@ -603,6 +612,24 @@ static inline int hf_hook_MoveObject(HfMod* mod, HfFn_MoveObject detour, HfFn_Mo
 {
     return hf_hook_function_(mod, "MoveObject", (void*)detour, (void**)original, priority);
 }
+
+/* MotionSetPosition (game.dll+0x5A2530; call only). Writes an AI body's position back to its motion row, as MoveObject
+ * does at its end, so the other machines get it.
+ *   motion    the motion manager: hf_global_MotionManager
+ *   index     the object's motion index
+ *   position  the new position (3 floats)
+ * From HellForge's AI-body movers (movers_walk.c). */
+typedef void (*HfFn_MotionSetPosition)(void* motion, uint32_t index, const float* position);
+static inline HfFn_MotionSetPosition hf_fn_MotionSetPosition(HfMod* mod) { return (HfFn_MotionSetPosition)hf_function_(mod, "MotionSetPosition"); }
+
+/* ShieldSet (game.dll+0x653CB0; call only). Turns a shield on or off as the SH-51's controller does for a player's
+ * wall.
+ *   shields  the Shield manager: hf_global_ShieldManager
+ *   entity   the entity, which must have a Shield row (it is indexed unchecked)
+ *   state    3 on, 1 off
+ * From HellForge's shield_set (shield_set.c). */
+typedef void (*HfFn_ShieldSet)(void* shields, uint32_t entity, uint32_t state);
+static inline HfFn_ShieldSet hf_fn_ShieldSet(HfMod* mod) { return (HfFn_ShieldSet)hf_function_(mod, "ShieldSet"); }
 
 /* SpawnProjectile (game.dll+0x13A9830; call only). Spawns a shot into the projectile pool, copying its flight and
  * armour penetration from its rows; returns its slot (its hit record at pool + 0x4D040 + 0xC8 slot). HellForge

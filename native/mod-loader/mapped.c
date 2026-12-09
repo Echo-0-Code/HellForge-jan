@@ -1,0 +1,21 @@
+/* HellForge's own calls into mapped game functions (mappings/functions.json): the row by its SDK_FN_<Name> index, so a
+ * game build changes one file and a name the mappings lack fails the build. Proven as a mod's hf_fn_ is: its code
+ * through the hooks in front of it. Included by world_calls.c first. */
+
+/* The function's address once its code reads as reviewed; 0 not (yet). */
+static uintptr_t FnMapped(int row)
+{
+    AcquireSRWLockExclusive(&g_fnLock);
+    FnEntry* e = FnFind(kSdkFunctions[row].name);
+    const uintptr_t at = e != NULL ? FnAddress(e) : 0;
+    ReleaseSRWLockExclusive(&g_fnLock);
+    return at;
+}
+
+/* As FnMapped, for an HfApi call: the mod's log says why it is refused. */
+static uintptr_t FnMappedFor(HfMod* mod, int row, const char* what)
+{
+    const uintptr_t at = FnMapped(row);
+    if (at == 0) ApiLog(mod, "%s: the game's function is not the reviewed one", what);
+    return at;
+}

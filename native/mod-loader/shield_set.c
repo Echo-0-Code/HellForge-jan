@@ -3,9 +3,7 @@
  * vanilla controller serves only a player's backpack, so a mod's wall needs this. The entity must have a Shield row:
  * the call indexes it unchecked. Included by world_calls.c after entity_spawn.c (ActFunction, WcGameThread). */
 
-#define SS_MANAGER 0x3326630u /* game.dll: the Shield manager; its entity map at +0x30 */
-
-static ActNative g_ssSet = {0x653CB0u, "48894c24085355565741544155415641574883ec7833ff458bf83b1550ffe202488be9744f448b49", 0};
+#define SS_MANAGER SDK_GLOBAL_ShieldManager /* its entity map at +0x30 */
 
 static int ApiShieldSet(HfMod* mod, uint32_t entity, uint32_t on)
 {
@@ -15,7 +13,7 @@ static int ApiShieldSet(HfMod* mod, uint32_t entity, uint32_t on)
     uint32_t row;
     if (!game || !EvpPtr(game + SS_MANAGER, &manager) || !EvpHash(manager + 0x30, entity, 8, 4, &row))
     { ApiLog(mod, "shield_set(%u): refused: no such entity with a shield here", entity); return 1; }
-    const uintptr_t fn = ActFunction(mod, game, &g_ssSet, "shield_set");
+    const uintptr_t fn = FnMappedFor(mod, SDK_FN_ShieldSet, "shield_set");
     if (!fn) return 1;
     ((void (*)(void*, uint32_t, uint32_t))fn)((void*)manager, entity, on ? 3u : 1u);
     ApiLog(mod, "shield_set(%u): %s", entity, on ? "on" : "off");

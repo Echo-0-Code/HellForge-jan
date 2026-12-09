@@ -991,6 +991,8 @@ public sealed class SdkMappings
             foreach (var name in g.Aliases.Prepend(g.Name)) s.Append($"    {{\"{name}\", \"{g.Module}\", 0x{g.Rva:X}u, {{{rvas}}}, {{{codes}}}}},\n");
         }
         s.Append("    {0},\n};\n");
+        s.Append("/* Each global's rva in its module, for HellForge's own reads: one place per game build. */\n");
+        foreach (var g in Globals) s.Append($"#define SDK_GLOBAL_{g.Name} 0x{g.Rva:X}u\n");
         return s.ToString().ReplaceLineEndings("\n");
     }
 
@@ -1004,6 +1006,13 @@ public sealed class SdkMappings
         foreach (var f in Functions)
             foreach (var name in f.Aliases.Prepend(f.Name)) s.Append($"    {{\"{name}\", \"{f.Module}\", 0x{f.Rva:X}u, \"{f.Code}\", {(f.Hook ? 1 : 0)}}},\n");
         s.Append("    {0},\n};\n");
+        s.Append("/* Each function's row above, for HellForge's own calls (FnMapped): a name the mappings lack fails the build. */\n");
+        var row = 0;
+        foreach (var f in Functions)
+        {
+            s.Append($"#define SDK_FN_{f.Name} {row}\n");
+            row += 1 + f.Aliases.Count;
+        }
         return s.ToString().ReplaceLineEndings("\n");
     }
 

@@ -5,9 +5,6 @@
  * written after update_animations, at the start of update_scene (helldivers2.exe 0x1B0B10), and again at render.
  * Included by movers.c after movers_view.c. */
 
-#define LG_SCENE 0x1B0B10u
-static const uint8_t kLgScene[] = {0x48, 0x8B, 0xC4, 0x48, 0x89, 0x58, 0x10, 0x48, 0x89, 0x70, 0x18, 0x48, 0x89, 0x78, 0x20, 0x55, 0x41,
-                                   0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D, 0x68, 0xA8, 0x48, 0x81, 0xEC, 0x30, 0x01, 0x00, 0x00};
 #define LG_POSES (1 + 2 * HF_LEGS_MAX)
 
 typedef struct LgDef { HfLegsDef def; uint32_t body, femur[HF_LEGS_MAX], tibia[HF_LEGS_MAX], beats; float bend[HF_LEGS_MAX][3]; } LgDef;
@@ -227,8 +224,8 @@ static void LgRender(HfMod* mod, void* user)
     (void)mod; (void)user;
     if (InterlockedCompareExchange(&g_lgHooked, -1, 0) == 0)
     {
-        const uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
-        const int ok = PinMatches(exe + LG_SCENE, kLgScene, sizeof kLgScene) && !LoaderHook("legs", exe + LG_SCENE, (void*)LgSceneDetour, (void**)&g_lgScene);
+        const uintptr_t scene = FnMapped(SDK_FN_WorldUpdateScene);
+        const int ok = scene != 0 && !LoaderHook("legs", scene, (void*)LgSceneDetour, (void**)&g_lgScene);
         InterlockedExchange(&g_lgHooked, ok ? 1 : -1);
         Note(ok ? "movers: legs posed after the animation update and again at render" : "movers: legs: update_scene is not the reviewed code; legs posed at render only");
     }

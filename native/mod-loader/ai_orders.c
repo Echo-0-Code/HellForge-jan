@@ -13,7 +13,7 @@
 #define AI_HEARD 16
 #define AI_CHANNEL "@hellforge.ai" /* no mod can have it: mod ids start with a letter or digit */
 #define AI_WIRE_VERSION 1u
-#define AI_BEHAVIOURS 0x3326740u   /* behaviour records: map +0x40, infos +0x58, records +0x60 stride 0x1F8 */
+#define AI_BEHAVIOURS SDK_GLOBAL_BehaviourManager /* behaviour records: map +0x40, infos +0x58, records +0x60 stride 0x1F8 */
 #define AI_AGENTS 0x3326418u       /* path agents: map +0x30, records +0x50 stride 0xA8 (+0x60 goal, +0x90 a request pending) */
 #define AI_COMMS 0x3317C30u        /* the comms items, 0x20 bytes each, +0 the id */
 #define AI_COMMS_FOLLOW 0xD6208139u
