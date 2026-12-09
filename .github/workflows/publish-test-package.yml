@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "48274546450"
-          TAG: "test-217432f"
-          TARGET: "217432f762c12056b6f5270e9fc21f00bf080b0c"
-          TITLE: "Test build 217432f, SDK 82 mover closed seats + movers mode table + symbol tables (on a27b777) (run 48274546450)"
+          RUN_ID: "48280391901"
+          TAG: "test-b04f171"
+          TARGET: "b04f171f596be1cb74d66dfcf462910206aa0259"
+          TITLE: "Test build b04f171, SDK 83 walker legs: coxa joints, folds, gait2 (on 217432f) (run 48280391901)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
