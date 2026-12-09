@@ -127,22 +127,15 @@ static int KitLocalRoot(float out[3])
  * +0x14 the node it is at, +0x18 the node it moves to, -1 once there). seater_step (0x639B40) reads +0x14 as the node
  * and Seater__goto_node (0x63A670) writes +0x18; both are checked in the code before use. */
 #define KIT_SEATERS 0x3326D78u
-#define KIT_SEATER_ADD 0x549A70u   /* seater_add: mov rbx, [rip -> KIT_SEATERS] at +10 */
-#define KIT_SEATER_GOTO 0x63A670u  /* Seater__goto_node: the record's target node at +0x1E */
-#define KIT_SEATER_STEP 0x639E49u  /* in seater_step: mov r9d, [r14+0x14] (the node); mov r8d, eax; mov ecx, [rdi+rsi+4] */
-static const uint8_t kKitStepPin[] = {0x45, 0x8B, 0x4E, 0x14, 0x44, 0x8B, 0xC0, 0x8B, 0x4C, 0x37, 0x04};
-static const uint8_t kKitGotoPin[] = {0x48, 0x8B, 0x41, 0x48, 0x4C, 0x8B, 0xC9, 0x41, 0x8B, 0xE8, 0x44, 0x8B, 0xC2, 0x8B, 0xD2,
-    0x48, 0xC1, 0xE2, 0x06, 0x89, 0x6C, 0x10, 0x18};
+#define KIT_SEATER_ADD (kSdkPins[SDK_PIN_SeaterAddLoad].rva - 10) /* seater_add: mov rbx, [rip -> KIT_SEATERS] at +10 */
 static int g_kitSeaters; /* 0 not checked, 1 read, -1 the code is not the reviewed one */
 
 static int KitSeatersReviewed(uintptr_t game)
 {
     if (g_kitSeaters) return g_kitSeaters > 0;
-    static const uint8_t movRbx[] = {0x48, 0x8B, 0x1D};
     int32_t disp = 0;
-    const int ok = !strcmp(g_build, "25480438") && PinMatches(game + KIT_SEATER_ADD + 10, movRbx, sizeof movRbx) &&
-        !SafeRead(game + KIT_SEATER_ADD + 13, &disp, 4) && game + KIT_SEATER_ADD + 17 + disp == game + KIT_SEATERS &&
-        PinMatches(game + KIT_SEATER_GOTO + 0x1E, kKitGotoPin, sizeof kKitGotoPin) && PinMatches(game + KIT_SEATER_STEP, kKitStepPin, sizeof kKitStepPin);
+    const int ok = PinMapped(SDK_PIN_SeaterAddLoad) && !SafeRead(game + KIT_SEATER_ADD + 13, &disp, 4) &&
+        game + KIT_SEATER_ADD + 17 + disp == game + KIT_SEATERS && PinMapped(SDK_PIN_SeaterGotoNode) && PinMapped(SDK_PIN_SeaterStepNode);
     g_kitSeaters = ok ? 1 : -1;
     Note(ok ? "fixed guns: game seats read from the seater records" : "fixed guns: game seats off; the seater code is not the reviewed one");
     return ok;

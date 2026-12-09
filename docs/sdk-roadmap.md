@@ -48,11 +48,12 @@ Four files name what the SDK can touch:
 | `mappings/catalog.json` | Vanilla content | |
 | `mappings/functions.json` | Game functions (SDK 16) | Offset, first bytes, signature and what each argument is |
 | `mappings/globals.json` | Game globals (SDK 16) | The cell, the instruction that witnesses it, the object's fields |
+| `mappings/pins.json` | Code the loader checks before it hooks or patches | Offset and reviewed bytes; loader only, not SDK |
 
 `HellForge.Cli sdk-headers` generates these from them ([internals.md](internals.md#named-fields)):
 
 - the SDK's `hellforge_components.h`, `hellforge_content.h`, `hellforge_functions.h`, `hellforge_globals.h`;
-- the loader's `sdk_fields.h`, `sdk_content.h`, `sdk_functions.h` and `sdk_globals.h`;
+- the loader's `sdk_fields.h`, `sdk_content.h`, `sdk_functions.h`, `sdk_globals.h` and `sdk_pins.h`;
 - `sdk-reference.md`;
 - the loader's `paid_stratagems.h`, from `data/paid-items.json`.
 
