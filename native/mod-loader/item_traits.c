@@ -7,7 +7,7 @@
 #define IT_BUILDER 0x14D97B0u    /* (?, list, StratagemType): the armory card's ITEM TRAITS lines, at most 4 */
 #define IT_FLAG 0x11F2680u
 #define IT_TEXT 0x1780410u
-#define IT_TEXT_ID 0x17802E0u    /* (id): a text id's text, the game's wrapper of the engine's text call */
+#define IT_TEXT_ID kSdkFunctions[SDK_FN_EngineText].rva /* (id): a text id's text, the game's wrapper of the engine's text call */
 #define IT_KEYS 0x32EE650u       /* 25 pointers: each tag's "nui_equipment_tag_*" key, the card's order */
 #define IT_TAG_IDS 0x32E5B30u    /* 25 u32: each tag's text id (the HF_ITEM_TRAIT_ ids) */
 #define IT_TAGS 25u
@@ -23,7 +23,6 @@ static const ItSite kItSites[] = {{0x14D97FFu, 0x14D9888u}, {0x14E4058u, 0x14E40
 #define IT_SITES (sizeof kItSites / sizeof kItSites[0])
 static const uint8_t kItItemListPin[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x33, 0xFF, 0x49, 0x8B, 0xF0};
 static const uint8_t kItItemTypePin[] = {0x85, 0xC9, 0x74};
-static const uint8_t kItTextIdPin[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x05};
 static const uint8_t kItKeysLeaPin[] = {0x4C, 0x8D, 0x05, 0x68, 0x4E, 0xE1, 0x01}; /* at +0x14D97E1: lea r8, [IT_KEYS] */
 
 typedef struct ItCard { HfMod* mod; uint32_t type, count, ids[HF_STRATAGEM_TRAITS_MAX]; } ItCard;
@@ -151,7 +150,7 @@ static int ItPoint(uintptr_t site, uintptr_t to)
 static const char* ItReviewed(uintptr_t game)
 {
     if (!PinMatches(game + IT_BUILDER, kItBuilderPin, sizeof kItBuilderPin) || !PinMatches(game + 0x14D97E1u, kItKeysLeaPin, sizeof kItKeysLeaPin) ||
-        !PinMatches(game + IT_TEXT_ID, kItTextIdPin, sizeof kItTextIdPin) || !PinMatches(game + IT_ITEM_LIST, kItItemListPin, sizeof kItItemListPin) ||
+        !FnMapped(SDK_FN_EngineText) || !PinMatches(game + IT_ITEM_LIST, kItItemListPin, sizeof kItItemListPin) ||
         !PinMatches(game + IT_ITEM_TYPE, kItItemTypePin, sizeof kItItemTypePin))
         return "the stratagem card's code is not the reviewed one";
     for (size_t i = 0; i < IT_SITES; i++)
