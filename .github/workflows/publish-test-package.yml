@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "48029426415"
-          TAG: "test-a27b777"
-          TARGET: "a27b7775a700725e32c3356e41fc5a2ee0a02705"
-          TITLE: "Test build a27b777, SDK 81 + Megapack MODS options list HellForge options (on ccc848c) (run 48029426415)"
+          RUN_ID: "48271695383"
+          TAG: "test-cefa360"
+          TARGET: "cefa3600f0ee3a4d069e44b66967b3282930c763"
+          TITLE: "Test build cefa360, audit symbols + hash maps refactor (on 2c13e1f) (run 48271695383)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
