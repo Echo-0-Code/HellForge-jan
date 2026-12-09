@@ -109,7 +109,7 @@ static void LgGait(LgUnit* s, const HfLegsDef* d, const float* root, float dt)
     {
         const float m[3] = {root[12] - s->last[0], root[13] - s->last[1], root[14] - s->last[2]};
         float da = atan2f(root[5], root[4]) - atan2f(s->lastFwd[1], s->lastFwd[0]);
-        da -= 6.2831853f * floorf((da + 3.14159265f) / 6.2831853f);
+        da -= MV_TAU * floorf((da + MV_PI) / MV_TAU);
         fwd = (m[0] * root[4] + m[1] * root[5] + m[2] * root[6]) / dt;
         turn = da / dt;
         if (fabsf(fwd) > 30.0f) fwd = 0; /* a teleport or a drop, not a step */
@@ -137,8 +137,8 @@ static void LgFoot(const LgUnit* s, const HfLegsDef* d, uint32_t i, float foot[3
     else
     {
         const float u = (lp - d->duty) / (1.0f - d->duty);
-        dy = -0.5f * d->stride * cosf(3.14159265f * u);
-        dz = d->lift * powf(fmaxf(0.0f, sinf(3.14159265f * u)), 1.2f);
+        dy = -0.5f * d->stride * cosf(MV_PI * u);
+        dz = d->lift * powf(fmaxf(0.0f, sinf(MV_PI * u)), 1.2f);
     }
     const float out[2] = {L->foot[0] - d->body_at[0], L->foot[1] - d->body_at[1]}, ol = sqrtf(out[0] * out[0] + out[1] * out[1]);
     const float widen = ol > 1e-3f ? s->brace * d->brace_widen / ol : 0;
@@ -162,7 +162,7 @@ static void LgPose(LgUnit* s, const LgDef* g, float dt)
     LgGait(s, d, root, dt);
     s->count = 0;
     const float p2 = s->phase * (float)g->beats - floorf(s->phase * (float)g->beats);
-    const float off = s->gait * (d->bob * powf(fmaxf(0.0f, sinf(3.14159265f * p2)), 0.7f) - d->bob * 0.5f) - s->brace * d->brace_drop;
+    const float off = s->gait * (d->bob * powf(fmaxf(0.0f, sinf(MV_PI * p2)), 0.7f) - d->bob * 0.5f) - s->brace * d->brace_drop;
     if (!s->bodyRead) s->bodyRead = ApiJointPose(&g_mvMod, s->unit, g->body, HF_POSE_LOCAL, s->bodyRest);
     if (s->bodyRead) { HfJointPose b; memcpy(&b, s->bodyRest, sizeof b); b.position[2] += off; LgKeep(s, g->body, &b); }
     for (uint32_t i = 0; i < d->leg_count; i++)

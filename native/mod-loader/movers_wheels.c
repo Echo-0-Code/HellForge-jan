@@ -24,7 +24,7 @@ static float WhSteerCap(const MvConf* d, float speed, float slip)
     if (!(w->corner_g > 0) || !(w->wheelbase > 0) || !(speed * speed > 0.01f)) return 1.0f;
     const float lock = w->steer_lock > 0 ? w->steer_lock : WH_LOCK_DEG;
     const float margin = w->slip_margin > 0 ? w->slip_margin : w->slip_angle > 0 ? w->slip_angle : slip > 0 ? slip : WH_MARGIN_DEG;
-    const float deg = atan2f(w->corner_g * MV_G * w->wheelbase, speed * speed) * 57.29578f + margin;
+    const float deg = atan2f(w->corner_g * MV_G * w->wheelbase, speed * speed) * MV_RAD + margin;
     return deg >= lock ? 1.0f : deg / lock;
 }
 
@@ -98,7 +98,7 @@ static int WhTyre(const HfMoverWheels* t, float b[32])
     const int front = ((const uint8_t*)b)[0x24] == 0;
     const float fr = front && t->front_friction > 0 ? t->front_friction : t->friction;
     const float mx = front && t->front_max_friction > 0 ? t->front_max_friction : t->max_friction;
-    const float want[3] = {fr > 0 ? fr : b[3], mx > 0 ? mx : b[5], t->slip_angle > 0 ? t->slip_angle * 0.0174533f : b[6]};
+    const float want[3] = {fr > 0 ? fr : b[3], mx > 0 ? mx : b[5], t->slip_angle > 0 ? t->slip_angle * MV_DEG : b[6]};
     if (fabsf(b[3] - want[0]) < 1e-4f && fabsf(b[5] - want[1]) < 1e-4f && fabsf(b[6] - want[2]) < 1e-4f) return 0;
     b[3] = want[0]; b[5] = want[1]; b[6] = want[2];
     return 1;
@@ -115,7 +115,7 @@ static void WhFrontSlip(MvUnit* m, const MvDef* def)
         float b[32] = {0};
         get(vehicle, k, b);
         if (!(b[0] > 0.01f && b[0] < 10.0f)) break;
-        if (b[6] > 0 && b[6] < 1.5f && (((const uint8_t*)b)[0x24] == 0 || !(m->whSlip > 0))) m->whSlip = b[6] * 57.29578f;
+        if (b[6] > 0 && b[6] < 1.5f && (((const uint8_t*)b)[0x24] == 0 || !(m->whSlip > 0))) m->whSlip = b[6] * MV_RAD;
     }
     if (m->whSlip > 0) ApiLog(def->mod, "mover: unit %u: steering cut keeps the front tyres' slip angle, %.1f deg", m->entity, (double)m->whSlip);
 }

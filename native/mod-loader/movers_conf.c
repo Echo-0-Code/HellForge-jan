@@ -85,7 +85,7 @@ static void MvDefaults(MvConf* d)
     MvOr(&d->step_up, 0.5f);
     MvOr(&d->step_down, 1.0f);
     MvOr(&d->reach, 0.6f);
-    MvOr(&d->max_slope, atanf(d->step_up) * 57.29578f); /* step_up risen over 1 m */
+    MvOr(&d->max_slope, atanf(d->step_up) * MV_RAD); /* step_up risen over 1 m */
     MvOr(&d->boost_time, 3.0f);
     MvOr(&d->strafe_speed, k[3] > 0 ? k[3] : fminf(d->speed * 0.5f, 40.0f)); /* the refusal's top: a fast plane's half would be over it */
     MvOr(&d->stall_speed, 0.45f * d->speed);
@@ -104,12 +104,12 @@ static void MvDefaults(MvConf* d)
     MvOr(&d->view_turn_max, 0.6f);
     MvOr(&d->wheel_brake, d->brake);
     MvOr(&d->air_brake, d->brake);
-    MvOr(&d->climb_max, 30.0f * 0.0174533f);
+    MvOr(&d->climb_max, 30.0f * MV_DEG);
     MvOr(&d->pull_up, 4.0f);
     MvOr(&d->push_down, 1.0f);
-    MvOr(&d->alpha_max, 14.0f * 0.0174533f);
+    MvOr(&d->alpha_max, 14.0f * MV_DEG);
     MvOr(&d->path_gain, 1.5f);
-    MvOr(&d->glide, 3.0f * 0.0174533f);
+    MvOr(&d->glide, 3.0f * MV_DEG);
     MvOr(&d->spool_time, 1.0f);
     MvOr(&d->keel, 0.2f);
     MvOr(&d->wheels.governor_fade, 1.0f);
@@ -124,11 +124,11 @@ static void MvDefaults(MvConf* d)
 /* SDK 62: add_mover's compact HfMoverDef into the flat MvConf the mode code reads. Angles the public layout gives in
  * degrees and the mode code uses in radians are turned here. */
 /* SDK 64: heli.level_zone in radians: 0 is the default 3 degrees, negative none. */
-static float MvLevelZone(float deg) { return (deg < 0 ? 0.0f : deg > 0 ? deg : 3.0f) * 0.0174533f; }
+static float MvLevelZone(float deg) { return (deg < 0 ? 0.0f : deg > 0 ? deg : 3.0f) * MV_DEG; }
 
 static void MvFromDef(const HfMoverDef* in, MvConf* d)
 {
-    static const float kRad = 0.0174533f;
+    static const float kRad = MV_DEG;
     memset(d, 0, sizeof *d);
     d->mode = in->mode ? in->mode : HF_MOVE_WALK;
     if (d->mode == HF_MOVE_DRIVE && in->ground.drivetrain)
@@ -173,7 +173,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
         const HfMoverHover* h = &in->hover;
         d->hover.height = h->height; d->hover.height_min = h->height_min; d->hover.height_max = h->height_max;
         d->hover.climb_rate = h->climb_rate; d->hover.climb_max = h->climb_max; d->hover.sink_max = h->sink_max; d->vent_tilt = h->vent_tilt;
-        d->nose_follow = h->nose_follow * 0.0174533f;
+        d->nose_follow = h->nose_follow * MV_DEG;
     }
     else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
     if (!MvPhysical(d->mode)) { d->ride_height = in->ride.height; d->ride_climb = in->ride.climb_rate; d->ride_sink = in->ride.sink_rate; }
@@ -210,8 +210,8 @@ static const char* MvPlaneRefusal(const MvConf* d)
     if (!AiIn(d->takeoff_speed, d->stall_speed, d->speed) || !AiIn(d->landing_speed, d->stall_speed, d->speed) ||
         !AiIn(d->takeoff_run, 0, 5000) || !AiIn(d->landing_run, 0, 5000) || !AiIn(d->wheel_brake, 0.1f, 50) || !AiIn(d->air_brake, 0.1f, 50))
         return "plane: takeoff_speed and landing_speed between stall_speed and speed, takeoff_run and landing_run 0 .. 5000, wheel_brake and air_brake 0.1 .. 50";
-    if (!AiIn(d->climb_max, 1 * 0.0174533f, 60 * 0.0174533f) || !AiIn(d->pull_up, 1, 12) || !AiIn(d->push_down, 0.1f, 6) ||
-        !AiIn(d->alpha_max, 2 * 0.0174533f, 30 * 0.0174533f) || !AiIn(d->path_gain, 0.1f, 10) || !AiIn(d->glide, 0.5f * 0.0174533f, 20 * 0.0174533f) ||
+    if (!AiIn(d->climb_max, 1 * MV_DEG, 60 * MV_DEG) || !AiIn(d->pull_up, 1, 12) || !AiIn(d->push_down, 0.1f, 6) ||
+        !AiIn(d->alpha_max, 2 * MV_DEG, 30 * MV_DEG) || !AiIn(d->path_gain, 0.1f, 10) || !AiIn(d->glide, 0.5f * MV_DEG, 20 * MV_DEG) ||
         !AiIn(d->roll_rate, 5, 720))
         return "plane: climb_max 1 .. 60, pull_up 1 .. 12, push_down 0.1 .. 6, alpha_max 2 .. 30, path_gain 0.1 .. 10, glide 0.5 .. 20, control.roll_rate 5 .. 720";
     return NULL;
@@ -239,7 +239,7 @@ static const char* MvRangeRefusal(const MvConf* d)
     if (!AiIn(d->thrust_max, 1.05f, 3) || !AiIn(d->spool_time, 0.05f, 30)) return "heli: thrust_max 1.05 .. 3, spool_time 0.05 .. 30";
     if (d->mouse_steer > HF_MOUSE_STEER_KEYS || !AiIn(d->auto_land_s, -1, 3600) || !AiIn(d->land_rate, 0.05f, 50) || !AiIn(d->view_turn_gain, 0.01f, 10) || !AiIn(d->view_turn_max, 0.01f, 10))
         return "control: mouse_steer 0 .. 2, auto_land_s -1 .. 3600 (negative: never), land_rate 0.05 .. 50, view_turn_gain and view_turn_max 0.01 .. 10";
-    if (d->heli_pitch > HF_HELI_PITCH_NOSE || !AiIn(d->level_zone, 0, 15 * 0.0174533f)) return "heli: mouse_pitch COLLECTIVE or NOSE, level_zone 0 .. 15";
+    if (d->heli_pitch > HF_HELI_PITCH_NOSE || !AiIn(d->level_zone, 0, 15 * MV_DEG)) return "heli: mouse_pitch COLLECTIVE or NOSE, level_zone 0 .. 15";
     if (!AiIn(d->cam_back, 0, 60) || !AiIn(d->cam_up, -5, 30)) return "camera: back 0 .. 60, up -5 .. 30";
     if (!AiIn(d->keel, 0.01f, 20)) return "boat: keel 0.01 .. 20";
     if (!AiIn(d->tread, 0, 40) || !AiIn(d->contact, 0, 80) || !AiIn(d->side_mu, 0, 2) || !AiIn(d->power, 0, 1e9f) || !AiIn(d->crr, 0, 0.5f))
@@ -257,6 +257,10 @@ static const char* MvRangeRefusal(const MvConf* d)
 }
 
 /* add_mover's checks on the public layout, then its MvConf with the defaults. */
+/* Mode numbers a mod may no longer pass (SDK 62): 4..6 are set here from ground.drivetrain, 10 (submarine) and 11 (rail)
+ * are gone. A mod that still passes one gets a refusal, not another mode. */
+static int MvRetiredMode(uint32_t mode) { return (mode >= 4 && mode <= 6) || mode == 10 || mode == 11; }
+
 static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
 {
     if (in == NULL || in->size < HF_MOVER_DEF_SIZE_62 || in->entity == 0)
@@ -269,7 +273,7 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
         d->entity = in->entity;
         return NULL;
     }
-    if (mode > HF_MOVE_WHEELS || (mode >= 4 && mode <= 6) || mode == 10 || mode == 11 || in->ground.water > HF_WATER_SINK || in->ground.drivetrain > HF_AXLE_BOTH)
+    if (mode > HF_MOVE_WHEELS || MvRetiredMode(mode) || in->ground.water > HF_WATER_SINK || in->ground.drivetrain > HF_AXLE_BOTH)
         return "mode WALK, DRIVE, TRACKS, HOVER, HELI, PLANE, BOAT, WHEELS or GAME (SDK 62: drivetrains are ground.drivetrain; submarines and rails are gone), "
                "ground.water WADE, DRY, FLOAT or SINK, ground.drivetrain HF_AXLE_ bits";
     MvFromDef(in, d);

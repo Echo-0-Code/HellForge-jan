@@ -267,7 +267,7 @@ static float ViewTurn(const MvUnit* m, const MvConf* d, float e)
     /* SDK 64: plus the aimed point's own drift (m->viewBearRate): a point held under the crosshair while the craft
      * flies past it moves across its nose, and a turn on the error alone always trails it ("it avoids my aim") */
     const float rate = MvClamp(d->view_turn_gain * e + m->viewBearRate, -d->view_turn_max, d->view_turn_max);
-    return MvClamp(atanf(rate * m->speed / MV_G) / (d->bank_max * 0.0174533f), -1, 1);
+    return MvClamp(atanf(rate * m->speed / MV_G) / (d->bank_max * MV_DEG), -1, 1);
 }
 
 /* A flier's lift for the view's pitch: a plane climbs along it, a helicopter moves its collective. Near level it holds
@@ -354,8 +354,8 @@ static void ViewLogLine(MvUnit* m, const MvDef* def, float e, const float to[3],
     if ((m->viewLogAge += dt) < 2.0f) return;
     m->viewLogAge = 0;
     ApiLog(def->mod, "mover: unit %u aim %.0f m away (unit %u), %+.1f deg off its heading (drifting %+.1f deg/s), pitch %+.1f deg (craft %+.1f, wing %+.1f); steer %+.2f, lift %+.2f, keys %+.2f / %+.0f, centering %s",
-        m->entity, (double)sqrtf(h * h + to[2] * to[2]), m->viewAimUnit, (double)(e * 57.29578f), (double)(m->viewBearRate * 57.29578f),
-        (double)(atan2f(to[2], h) * 57.29578f), (double)(m->pitch * 57.29578f), (double)(m->flAoa * 57.29578f), (double)m->steer,
+        m->entity, (double)sqrtf(h * h + to[2] * to[2]), m->viewAimUnit, (double)(e * MV_RAD), (double)(m->viewBearRate * MV_RAD),
+        (double)(atan2f(to[2], h) * MV_RAD), (double)(m->pitch * MV_RAD), (double)(m->flAoa * MV_RAD), (double)m->steer,
         (double)m->lift, (double)m->seatKeys, (double)m->seatLift, g_vwCenterAt ? "held off" : "the player's");
 }
 

@@ -316,7 +316,7 @@ static void HvTargetUp(const MvUnit* m, const MvConf* d, const float* w, float n
     const float* r = w, * f = w + 4, * p = w + 12, here = p[2] - m->height;
     const float zf = HvGroundAt(m, p[0] + f[0] * 1.5f, p[1] + f[1] * 1.5f, p[2] + HV_SKIP, here), zr = HvGroundAt(m, p[0] + r[0], p[1] + r[1], p[2] + HV_SKIP, here);
     const float sf = (zf - here) / 1.5f, sr = zr - here; /* rise per metre ahead and to the right */
-    const float lim = tanf(d->tilt_limit * 0.0174533f), gf = MvClamp(sf, -lim, lim), gr = MvClamp(sr, -lim, lim);
+    const float lim = tanf(d->tilt_limit * MV_DEG), gf = MvClamp(sf, -lim, lim), gr = MvClamp(sr, -lim, lim);
     /* the normal of a plane rising gf along f and gr along r (both level-projected) */
     n[0] = -(gf * f[0] + gr * r[0]); n[1] = -(gf * f[1] + gr * r[1]);
     const float l = sqrtf(n[0] * n[0] + n[1] * n[1] + 1);
@@ -331,8 +331,8 @@ static void HvTargetUp(const MvUnit* m, const MvConf* d, const float* w, float n
 static void HvAttitude(MvUnit* m, const MvConf* d, const float* w, const float om[3], const float n[3], float yawRate, float dt)
 {
     const float* up = w + 8;
-    const float wn = 6.2831853f * d->hover.stiffness, zeta = fminf(d->hover.damping + 0.1f, 2.0f);
-    const float past = up[2] < cosf((d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * 0.0174533f) ? 3.0f : 1.0f, k = wn * wn * past;
+    const float wn = MV_TAU * d->hover.stiffness, zeta = fminf(d->hover.damping + 0.1f, 2.0f);
+    const float past = up[2] < cosf((d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * MV_DEG) ? 3.0f : 1.0f, k = wn * wn * past;
     const float ex = up[1] * n[2] - up[2] * n[1], ey = up[2] * n[0] - up[0] * n[2];
     const float c = 2 * zeta * wn, mass = d->hover.mass;
     /* the spin change wanted this update, rad/s, world frame */
@@ -374,7 +374,7 @@ static int HvRead(MvUnit* m, float w[16], float v[3], float om[3])
 static void HvVent(MvUnit* m, const MvDef* def, const float up[3], const float n[3])
 {
     const float lim = def->def.vent_tilt;
-    const uint32_t vent = lim > 0 && up[0] * n[0] + up[1] * n[1] + up[2] * n[2] < cosf(lim * 0.0174533f);
+    const uint32_t vent = lim > 0 && up[0] * n[0] + up[1] * n[1] + up[2] * n[2] < cosf(lim * MV_DEG);
     if (vent != m->vented) ApiLog(def->mod, vent ? "mover: unit %u tilts past vent_tilt: its cushion vents" : "mover: unit %u is back on its cushion", m->entity);
     m->vented = vent;
 }
@@ -426,7 +426,7 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     HvNoseFollow(m, w + 4, n);
     HvVent(m, def, w + 8, n);
     /* heave: the weight its data leaves, plus a spring-damper toward its height (hover.height, moved by lift) */
-    const float wn = 6.2831853f * d->hover.stiffness;
+    const float wn = MV_TAU * d->hover.stiffness;
     const float low = gap > m->targetHeight + 1.0f ? -0.15f * MV_G : -0.55f * MV_G; /* far above: it sinks, it doesn't dive */
     float lift = MvClamp(wn * wn * (m->targetHeight - gap) - 2 * d->hover.damping * wn * v[2], low, 0.95f * MV_G);
     const float up = d->hover.climb_max, down = d->hover.sink_max;

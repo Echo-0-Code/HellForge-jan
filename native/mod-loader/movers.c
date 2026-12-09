@@ -16,6 +16,10 @@
 #define MV_LAND_MAX_S 60.0f /* and how long it waits before HellForge moves it anyway */
 #include "movers_conf.h" /* SDK 62: MvConf, the flat config add_mover's HfMoverDef becomes */
 #define MV_G 9.81f
+#define MV_DEG 0.0174533f /* radians per degree */
+#define MV_RAD 57.29578f  /* degrees per radian */
+#define MV_TAU 6.2831853f /* one turn in radians */
+#define MV_PI 3.14159265f
 #define MV_SLOPE_BASE 0.5f /* metres: an incline is read over at least this, so a millimetre step reads no slope */
 #define MV_SLOPE_RUN 2.0f  /* metres: the incline is averaged over this much travel; a shorter rise is a step */
 #define MV_WATER_STATE 0x347CE48u /* game.dll: the water state WaterHeight takes (its +0x44 byte: the map has water) */
@@ -137,7 +141,7 @@ static int MvInDrive(HfMod* mod, const char* call)
 
 /* An angle into -pi..pi without a loop: a subtract-2-pi loop never ends on an infinite or huge angle (a float over ~1.3e8
  * does not change by 2 pi), and a non-finite angle reads as 0. */
-static float MvWrap(float a) { return isfinite(a) ? remainderf(a, 6.2831853f) : 0.0f; }
+static float MvWrap(float a) { return isfinite(a) ? remainderf(a, MV_TAU) : 0.0f; }
 static float MvClamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 static float MvToward(float v, float want, float dv) { return want > v + dv ? v + dv : want < v - dv ? v - dv : want; }
 
@@ -280,7 +284,7 @@ static int MvSurface(MvUnit* m, const MvConf* d, float x, float y, float z, floa
 static int MvWall(const MvUnit* m, const MvConf* d, float ux, float uy, float step)
 {
     const float h = m->pos[2] + d->step_up + 0.05f, reach = step + d->reach;
-    const float rise = d->max_slope < 89.9f ? reach * tanf(d->max_slope * 0.0174533f) : 0.0f;
+    const float rise = d->max_slope < 89.9f ? reach * tanf(d->max_slope * MV_DEG) : 0.0f;
     const float from[3] = {m->pos[0], m->pos[1], h}, to[3] = {m->pos[0] + ux * reach, m->pos[1] + uy * reach, h + rise};
     float z;
     return MvRay(m, from, to, &z);
@@ -340,7 +344,7 @@ static void MvSlide(MvUnit* m, const MvDef* def, float dist)
  * suspension does. */
 static void MvSettle(float* angle, float* rate, float want, const MvConf* d, float dt)
 {
-    const float wn = 6.2831853f * d->hover.stiffness, h = fminf(dt, 0.05f);
+    const float wn = MV_TAU * d->hover.stiffness, h = fminf(dt, 0.05f);
     *rate += (wn * wn * (want - *angle) - 2.0f * d->hover.damping * wn * *rate) * h;
     *angle += *rate * h;
 }
@@ -348,7 +352,7 @@ static void MvSettle(float* angle, float* rate, float want, const MvConf* d, flo
 /* tilt_limit: pitch and roll from the ground half a metre ahead, behind and to either side, within tilt_limit. */
 static void MvAlign(MvUnit* m, const MvConf* d, float dt)
 {
-    const float fx = -sinf(m->yaw), fy = cosf(m->yaw), lim = d->tilt_limit * 0.0174533f;
+    const float fx = -sinf(m->yaw), fy = cosf(m->yaw), lim = d->tilt_limit * MV_DEG;
     float z[4];
     static const float kAt[4][2] = {{0.5f, 0}, {-0.5f, 0}, {0, 0.5f}, {0, -0.5f}}; /* ahead, behind, left, right */
     for (int i = 0; i < 4; i++)
@@ -509,7 +513,7 @@ static HfMoverPush MvPush(MvUnit* m, const MvDef* def, float dt)
 /* The fastest turn at this speed: turn_rate, or for a vehicle no tighter than turn_radius (backing up turns it back). */
 static float MvRate(const MvConf* d, float speed)
 {
-    const float rate = d->turn_rate * 0.0174533f;
+    const float rate = d->turn_rate * MV_DEG;
     return d->turn_radius > 0 ? fminf(rate, fabsf(speed) / d->turn_radius) * (speed < 0 ? -1.0f : 1.0f) : rate;
 }
 
@@ -627,7 +631,7 @@ static void MvSpeedTurn(MvUnit* m, const MvDef* def, float top, float dt)
     }
     if (def->asked == HF_MOVE_TRACKS && d->tread > 0)
     {
-        float v = m->throttle >= 0 ? m->throttle * top : m->throttle * d->reverse_speed, w = m->steer * d->turn_rate * 0.0174533f;
+        float v = m->throttle >= 0 ? m->throttle * top : m->throttle * d->reverse_speed, w = m->steer * d->turn_rate * MV_DEG;
         MvTracksLimit(m, d, &v, &w);
         m->speed = MvSpeedToward(m, def, v, top, dt);
         m->turning = w;
@@ -662,7 +666,7 @@ static void MvTrace(MvUnit* m, const MvDef* def, float dt)
     float w[16];
     const int seen = ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w);
     ApiLog(def->mod, "mover: unit %u (game unit %u) put at %.2f %.2f %.2f yaw %.0f, shown %s %.2f %.2f %.2f; speed %.2f, throttle %.2f, steer %.2f, status %u",
-        m->entity, m->unit, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2], (double)(m->yaw * 57.29578f), seen ? "at" : "nowhere",
+        m->entity, m->unit, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2], (double)(m->yaw * MV_RAD), seen ? "at" : "nowhere",
         (double)(seen ? w[12] : 0), (double)(seen ? w[13] : 0), (double)(seen ? w[14] : 0), (double)m->speed, (double)m->throttle,
         (double)m->steer, m->status);
 }
@@ -1048,7 +1052,7 @@ static const char* MvRedefine(HfMod* mod, LONG slot, const MvConf* d, uint32_t a
     MvChanges(&m->def, d, changes, size);
     m->mod = mod;
     m->def = *d;
-    m->slopeTan = d->max_slope >= 89.9f ? 1e9f : tanf(d->max_slope * 0.0174533f);
+    m->slopeTan = d->max_slope >= 89.9f ? 1e9f : tanf(d->max_slope * MV_DEG);
     m->axles = axles;
     return NULL;
 }
@@ -1098,7 +1102,7 @@ static int ApiAddMover(HfMod* mod, const HfMoverDef* in)
     const LONG at = g_mvDefCount, dup = MvSlotOf(d.entity, at);
     if (dup < 0 && at < MV_DEFS)
     {
-        g_mvDefs[at] = (MvDef){mod, d, 0, 3.0f, d.max_slope >= 89.9f ? 1e9f : tanf(d.max_slope * 0.0174533f), kAxles[asked], asked};
+        g_mvDefs[at] = (MvDef){mod, d, 0, 3.0f, d.max_slope >= 89.9f ? 1e9f : tanf(d.max_slope * MV_DEG), kAxles[asked], asked};
         InterlockedExchange(&g_mvDefCount, at + 1);
     }
     const char* again = dup >= 0 ? MvRedefine(mod, dup, &d, asked, kAxles[asked], changes, sizeof changes) : NULL;

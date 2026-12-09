@@ -127,7 +127,7 @@ static void FlPlaneDrive(MvUnit* m, const MvDef* def, const float fl[2], const f
     if (t < -0.05f && vf > 0.1f) push = fmaxf(t * (onGround ? d->wheel_brake : d->air_brake), -vf / dt); /* SDK 62: wheel or air brakes */
     else if (t < -0.05f && onGround) push = t * d->acceleration * (d->reverse_speed * d->reverse_speed) / (d->speed * d->speed);
     else if (onGround && fabsf(t) < 0.05f && fabsf(vf) < 1.5f) push = -MvClamp(vf / dt, -d->wheel_brake, d->wheel_brake);
-    *yawRate = onGround || vf < d->stall_speed ? m->steer * MvRate(d, vf) : MV_G * tanf(m->steer * d->bank_max * 0.0174533f) / vf;
+    *yawRate = onGround || vf < d->stall_speed ? m->steer * MvRate(d, vf) : MV_G * tanf(m->steer * d->bank_max * MV_DEG) / vf;
     if (d->drive != NULL) { const HfMoverPush p = MvPush(m, def, dt); push = p.forward; *yawRate = p.turn; }
     /* spare thrust: at top speed, full throttle holds a climb of climb_rate (g x climb_rate / speed); drag matches it
      * level, so the top speed stays `speed`. Climbing past it, gravity takes the speed; diving gives it back. */
@@ -151,7 +151,7 @@ static void FlUp(const MvUnit* m, const MvConf* d, const float fl[2], const floa
     }
     else
     {
-        const float lim = tanf(d->tilt_limit > 0 ? fminf(d->tilt_limit * 0.0174533f, 1.2f) : FL_TILT_MAX) * MV_G, ah = sqrtf(a[0] * a[0] + a[1] * a[1]);
+        const float lim = tanf(d->tilt_limit > 0 ? fminf(d->tilt_limit * MV_DEG, 1.2f) : FL_TILT_MAX) * MV_G, ah = sqrtf(a[0] * a[0] + a[1] * a[1]);
         const float k = ah > lim ? lim / ah : 1.0f;
         n[0] = a[0] * k; n[1] = a[1] * k; n[2] = MV_G;
     }
@@ -165,7 +165,7 @@ static void FlUp(const MvUnit* m, const MvConf* d, const float fl[2], const floa
  * at side_drag, turning its path with its heading. aTilt (what FlUp tilts its rotor by) is the push without the drag. */
 static void FlCyclic(MvUnit* m, const MvConf* d, const float fl[2], const float v[3], float a[2], float aTilt[2], float* yawRate)
 {
-    const float tmax = d->tilt_limit > 0 ? fminf(d->tilt_limit * 0.0174533f, 1.2f) : FL_TILT_MAX;
+    const float tmax = d->tilt_limit > 0 ? fminf(d->tilt_limit * MV_DEG, 1.2f) : FL_TILT_MAX;
     const float vf = v[0] * fl[0] + v[1] * fl[1], side = -fl[1] * v[0] + fl[0] * v[1], vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
     const float pace = fminf(fabsf(vf) / d->speed, 1.0f);
     *yawRate = m->steer * MvRate(d, vf) * (1.0f + (d->turn_rate_top / d->turn_rate - 1.0f) * pace);

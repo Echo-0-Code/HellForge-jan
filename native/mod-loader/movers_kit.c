@@ -7,7 +7,7 @@
  * zone's scale is what the mods see; a broken engine or control zone sets m->znSink, which movers_fly.c obeys. */
 
 #define KIT_GUNS 256  /* all movers' guns: 8 a mover */
-#define KIT_ZONES 512 /* all movers' zones: 24 a mover (armour plates and rotors) */
+#define KIT_ZONES 512 /* all movers' zones (armour plates and rotors): up to MV_ZONE_SLOTS a mover, 512 in all */
 #define KIT_SEAT_R 1.2f   /* metres: a Helldiver's root this near the seat sits in it */
 #define KIT_MAX_SHOTS 4   /* rounds one update may fire (a 60 fps update at 3,000 rpm fires about 1) */
 #define ZN_RAYS 8         /* rays round a rotor's disc, hub to tip */
@@ -185,7 +185,7 @@ static uint32_t KitSeatOf(const MvUnit* m, const HfFixedGunDef* d, const float w
 /* SDK 56: a turret's frame vector v turned by its aim: yaw degrees to the right about z, then pitch degrees up. */
 static void KitTurn(float yaw, float pitch, const float v[3], float out[3])
 {
-    const float cy = cosf(yaw * 0.0174533f), sy = sinf(yaw * 0.0174533f), cp = cosf(pitch * 0.0174533f), sp = sinf(pitch * 0.0174533f);
+    const float cy = cosf(yaw * MV_DEG), sy = sinf(yaw * MV_DEG), cp = cosf(pitch * MV_DEG), sp = sinf(pitch * MV_DEG);
     const float x = v[0], y = v[1] * cp - v[2] * sp, z = v[1] * sp + v[2] * cp; /* pitch: about x, nose up */
     out[0] = x * cy + y * sy; out[1] = -x * sy + y * cy; out[2] = z;               /* yaw: about z, to the right */
 }
@@ -199,7 +199,7 @@ static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
     float dir[3] = {d->converge > 0 && !view ? -d->muzzle[0] / d->converge : 0, 1, 0}, at[3], wd[3], muzzle[3];
     if (d->spread > 0)
     {
-        const float r = tanf(d->spread * 0.5f * 0.0174533f) * sqrtf(KitRandom()), a = 6.2831853f * KitRandom();
+        const float r = tanf(d->spread * 0.5f * MV_DEG) * sqrtf(KitRandom()), a = MV_TAU * KitRandom();
         dir[0] += r * cosf(a); dir[2] += r * sinf(a);
     }
     memcpy(muzzle, d->muzzle, sizeof muzzle);
@@ -323,8 +323,8 @@ static int KitViewAim(const MvUnit* m, const HfFixedGunDef* d, const float w[16]
     KitToLocal(w, dir, local);
     const float h = sqrtf(local[0] * local[0] + local[1] * local[1]);
     if (h < 1e-4f && fabsf(local[2]) < 1e-4f) return 0;
-    aim[0] = KitArcYaw(d, atan2f(local[0], local[1]) * 57.29578f);
-    aim[1] = MvClamp(atan2f(local[2], h) * 57.29578f, d->aim_pitch_min, d->aim_pitch_max);
+    aim[0] = KitArcYaw(d, atan2f(local[0], local[1]) * MV_RAD);
+    aim[1] = MvClamp(atan2f(local[2], h) * MV_RAD, d->aim_pitch_min, d->aim_pitch_max);
     return 1;
 }
 
@@ -458,7 +458,7 @@ static int ZnTouching(const MvUnit* m, const KitZone* z, const float w[16], cons
     HfSight how = {sizeof how, {m->unit, riders[0], riders[1], riders[2]}, 0.3f, 0};
     for (int r = 0; r < ZN_RAYS; r++)
     {
-        const float a = 6.2831853f * (float)r / ZN_RAYS, c = cosf(a) * z->def.radius, s = sinf(a) * z->def.radius;
+        const float a = MV_TAU * (float)r / ZN_RAYS, c = cosf(a) * z->def.radius, s = sinf(a) * z->def.radius;
         const float tip[3] = {hub[0] + c * u[0] + s * v[0], hub[1] + c * u[1] + s * v[1], hub[2] + c * u[2] + s * v[2]};
         if (ApiLineOfSight(&g_mvMod, hub, tip, &how, hit) == HF_SIGHT_BLOCKED) return 1;
     }
@@ -586,7 +586,7 @@ static int KitViewGun(uint64_t resource)
 static void ZnBreak(MvUnit* m, const struct KitZone* z)
 {
     if (z->def.effect != HF_ZONE_PLAIN) m->znSink = m->znSink > 0 ? fminf(m->znSink, z->def.sink) : z->def.sink;
-    if (z->def.effect == HF_ZONE_CONTROL) m->znSpin += z->def.spin * 0.0174533f;
+    if (z->def.effect == HF_ZONE_CONTROL) m->znSpin += z->def.spin * MV_DEG;
 }
 
 /* Whether a hit at `local` lands in the zone. A rotor (strike_damage) is a thin disc, not a sphere, so a 3.6 m main
