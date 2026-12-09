@@ -34,7 +34,7 @@ An `HfLegsDef` of the SDK 68 size still works. The fields after `brace_widen` ad
 | `HF_LEGS_COXAE`, `coxa[]` | Each leg has a coxa joint, a child of the body, that yaws about z toward its foot and carries the leg (a spider's) |
 | `HF_LEGS_CHAINED` | The femur is the coxa's child (or the body's), the tibia the femur's. Without it, every joint is the body's child |
 | `HF_LEGS_STANCES`, `stance[]` | Standing foot points, for a model that rests folded |
-| `HF_LEGS_FOLDS`, `fold[]` | Folded foot points: `legs_pose(entity, HF_LEGS_FOLD, s)` moves the feet there, as in a hellpod |
+| `HF_LEGS_FOLDS`, `fold[]` | Folded foot points. A new unit starts folded, as in a hellpod; `legs_pose(entity, HF_LEGS_WALK, s)` unfolds it and `HF_LEGS_FOLD` folds it again |
 | `gait2` | A second gait above `from_speed` (0.2 m/s either way), with its own `duty`, `lift`, `bob` and leg phases. Legs move to its phases over about 0.2 s |
 | `rise`, `rise_z` | A joint (a deploy clip's) whose height over `rise_z` lifts the body and legs, as it rises out of a pod |
 

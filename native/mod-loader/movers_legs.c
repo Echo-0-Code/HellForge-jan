@@ -45,11 +45,17 @@ static void LgPose(LgUnit* s, const LgDef* g, float dt)
 }
 
 
-/* The leg state of a mover's unit slot, started again when the slot holds a new unit. */
-static LgUnit* LgUnitAt(int i, const MvUnit* m)
+/* The leg state of a mover's unit slot, started again when the slot holds a new unit: folded, with fold points (it
+ * arrives in a pod), else standing. */
+static LgUnit* LgUnitAt(int i, const MvUnit* m, const LgDef* g)
 {
     LgUnit* s = &g_lgUnits[i];
-    if (s->entity != m->entity || s->unit != m->unit) { memset(s, 0, sizeof *s); s->entity = m->entity; s->unit = m->unit; }
+    if (s->entity != m->entity || s->unit != m->unit)
+    {
+        memset(s, 0, sizeof *s);
+        s->entity = m->entity; s->unit = m->unit;
+        s->fold = s->foldWant = (g->def.flags & HF_LEGS_FOLDS) ? 1.0f : 0.0f;
+    }
     return s;
 }
 
@@ -59,7 +65,7 @@ static void LgSceneUnit(int i, float dt)
     const MvUnit* m = &g_mvUnits[i];
     const LgDef* g = m->unit ? LgDefOfUnit(m) : NULL;
     if (g == NULL || JpNodeOf(m->unit, 0) < 0) return;
-    LgUnit* s = LgUnitAt(i, m);
+    LgUnit* s = LgUnitAt(i, m, g);
     LgPose(s, g, dt);
     for (int k = 0; k < s->count; k++)
     {
@@ -139,7 +145,7 @@ static int LgSet(HfMod* mod, const char* what, uint32_t entity, int leg, uint32_
         const MvUnit* m = &g_mvUnits[i];
         const LgDef* g = m->entity == entity && m->unit ? LgDefOfUnit(m) : NULL;
         if (!g || (leg < 0 && value == HF_LEGS_FOLD && !(g->def.flags & HF_LEGS_FOLDS))) continue;
-        LgUnit* s = LgUnitAt(i, m);
+        LgUnit* s = LgUnitAt(i, m, g);
         if (leg < 0) { s->braceWant = value == HF_LEGS_BRACE; s->foldWant = value == HF_LEGS_FOLD; s->braceRate = blend; }
         else s->disabled = value ? s->disabled | (1u << leg) : s->disabled & ~(1u << leg);
         done = 0;
