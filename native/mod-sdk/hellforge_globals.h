@@ -104,6 +104,16 @@ HF_ASSERT_OFFSET(HfEntityManager, entity_map, 0xF12EA0);
 HF_ASSERT_OFFSET(HfEntityManager, short_ids, 0xF12EA8);
 static inline HfEntityManager* hf_global_EntityManager(HfMod* mod) { return (HfEntityManager*)hf_global_object_(mod, "EntityManager"); }
 
+/* SeatManager (game.dll+0x3326D88, a pointer to it). Every vehicle's seats (SeatCollection). A hash map of entity ids
+ * to rows: keys and rows at +0x20 (two u32 per slot), capacity at +0x28 (a power of two), the empty key at +0x2C, the
+ * probe step at +0x30 (slot = (k + step x entity) & (capacity - 1)). A row's SeatCollection data at +0x48 (100 bytes
+ * each, +0 its TransitionId), its free-seat mask at +0x50 (12 bytes each, bit N set: seat N free). The switch-seat key
+ * (C) picks only seats whose bit is set.
+ * From Ghidra: the next-seat query (0x6364F0) loads it, and the next-seat choice (0x6365B0) reads the row and mask;
+ * jans-vehicles FINDINGS.md "How the switch-seat key picks a seat". */
+typedef struct HfSeatManager HfSeatManager;
+static inline HfSeatManager* hf_global_SeatManager(HfMod* mod) { return (HfSeatManager*)hf_global_object_(mod, "SeatManager"); }
+
 /* InteractableManager (game.dll+0x3326D68, a pointer to it). Every entity's interact zones (InteractableComponentData).
  * At +0x14078 a 0x10-byte instance per entity: +0 the zones that show a prompt (bit N for zone N), +0xC a lock byte
  * that keeps zones off. InteractZoneSet changes the mask.

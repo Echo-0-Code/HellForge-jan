@@ -24,6 +24,7 @@ zero field takes a default derived from its other values. An older `HfMoverDef` 
 - [Helicopters and planes](#helicopters-and-planes)
 - [Mouse steering](#mouse-steering)
 - [Fixed weapons](#fixed-weapons)
+- [Closed seats (SDK 82)](#closed-seats-sdk-82)
 - [Damage zones](#damage-zones)
 - [Boats](#boats)
 - [Legs (SDK 68)](#legs-sdk-68)
@@ -509,6 +510,16 @@ api->add_fixed_gun(mod, &gun2);
 - Keep that seat out of the game's gunner role (a seat library can make it a passenger seat). A gunner seat also fires
   the vehicle's own gun.
 
+## Closed seats (SDK 82)
+
+An FRV copy keeps seats its data can't remove, and the switch-seat key (C) offers them. Close them after `add_mover`:
+
+```c
+api->mover_closed_seats(mod, MY_FRV_COPY, (1u << 3) | (1u << 4)); /* seats 3 and 4; 0 opens all */
+```
+
+Each update, on every machine, HellForge clears those seats in the game's free-seat mask, which C reads.
+
 ## Damage zones
 
 SDK 47's `add_damage_zone` puts a sphere on a mover that takes the hits landing in it.
@@ -748,10 +759,10 @@ SDK 54: call `add_mover` again for the same entity, on the game thread, to repla
 
 1. It sets the speed from the throttle, no faster than `acceleration` and `brake` allow, and its tyres' grip.
 2. It turns by the steer: at `turn.rate`, or no tighter than `turn.radius` when it has one.
-3. It casts rays for the ground ahead. Helldivers, enemies and other units nearby are passed; rocks and walls are solid.
+3. It casts rays for the ground ahead. Units nearby are passed; rocks and walls are solid.
 4. A step within `step_up` and `step_down`, and water its `water` setting allows, is taken. A walker tries 35, 70 and 105 degrees to either side first.
-   Code that drives it (`ai_drive`, `mover_input`) never takes it off an edge deeper than `step_down`. A driver in its seat can.
+   Code (`ai_drive`, `mover_input`) never drives it off an edge deeper than `step_down`; a seated driver can.
 5. When no step works, `status` is `HF_MOVER_BLOCKED` and the speed drops to 0.
-6. It writes the root's new position and heading, only when it moved or turned. Standing still, its parent (a hellpod) holds it.
-7. When the game moves it between its own moves, such as a Pelican drop or a push, it goes on from where the game shows it.
-8. A unit with a vehicle's physics body puts its root back where the body is, so written moves don't stick. HellForge pushes the body instead, with `body.mass` as its mass, once nothing carries the unit. Ground, walls and height stay the body's own.
+6. It writes the root's position and heading only when it moved or turned; standing still, its parent holds it.
+7. When the game moves it, such as a Pelican drop or a push, it goes on from there.
+8. A unit with a physics body snaps its root back to the body, so HellForge pushes the body instead (`body.mass`) once nothing carries it. Ground, walls and height stay the body's.

@@ -70,6 +70,15 @@
         "short_ids": {"offset": "0xF12EA8", "type": "ptr", "meaning": "the short ids: sorted {u32 short id, u32 map row}; an entity's index here is its type in the engine"}
       }
     },
+    "SeatManager": {
+      "rva": "0x3326D88",
+      "witnesses": [
+        {"rva": "0x6364FF", "code": "4C 8B 1D 82 08 CF 02 75 13 BA FF FF"},
+        {"rva": "0x4A878B", "code": "48 8B 05 F6 E5 E7 02 45 33 C0 48 89"}
+      ],
+      "meaning": "Every vehicle's seats (SeatCollection). A hash map of entity ids to rows: keys and rows at +0x20 (two u32 per slot), capacity at +0x28 (a power of two), the empty key at +0x2C, the probe step at +0x30 (slot = (k + step x entity) & (capacity - 1)). A row's SeatCollection data at +0x48 (100 bytes each, +0 its TransitionId), its free-seat mask at +0x50 (12 bytes each, bit N set: seat N free). The switch-seat key (C) picks only seats whose bit is set",
+      "source": "Ghidra: the next-seat query (0x6364F0) loads it, and the next-seat choice (0x6365B0) reads the row and mask; jans-vehicles FINDINGS.md \"How the switch-seat key picks a seat\""
+    },
     "InteractableManager": {
       "rva": "0x3326D68",
       "witnesses": [

@@ -6,6 +6,8 @@
  * gun's `seat`, as the quad's rider fit tests. Zones run before HF_ON_DAMAGE_PRE's listeners (event_sources.c), so a
  * zone's scale is what the mods see; a broken engine or control zone sets m->znSink, which movers_fly.c obeys. */
 
+#include "movers_seats.c" /* SDK 82: closed seats (g_mvDefs, MvSlotOf, ApiGlobal) */
+
 #define KIT_GUNS 256  /* all movers' guns: 8 a mover */
 #define KIT_ZONES 512 /* all movers' zones (armour plates and rotors): up to MV_ZONE_SLOTS a mover, 512 in all */
 #define KIT_SEAT_R 1.2f   /* metres: a Helldiver's root this near the seat sits in it */
@@ -560,6 +562,7 @@ static void ZnStrikes(MvUnit* m, const float w[16], float dt)
 /* Each update, under g_mvLock: the unit's zones where it is moved, its guns on every machine (KitFire: a joiner asks). */
 static void KitTick(MvUnit* m, float dt)
 {
+    SeatsClose(m);
     if (!m->unit || (g_kitGunCount == 0 && g_kitZoneCount == 0)) return;
     KitInit(m);
     float w[16];

@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Closed seats (SDK 82).** `mover_closed_seats` keeps a mover's seats out of the switch-seat key, such as seats an FRV
+  copy's data can't remove ([movers](docs/modding/movers.md#closed-seats-sdk-82)).
 - **Seeking missiles (SDK 81).** `guidance_points`, `seeking_target`, `homing_target`, `launch_seeking` and
   `HF_HOMING_AIM_GUIDANCE` let a mod aim guided rounds at the game's lock points
   ([world](docs/modding/world.md#seeking-missiles)).

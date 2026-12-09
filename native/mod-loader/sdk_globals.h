@@ -8,6 +8,7 @@ static const SdkGlobal kSdkGlobals[] = {
     {"LocalUser", "game.dll", 0x347CEF0u, {0x4C375Bu, 0x517FDCu, 0}, {"48 8B 05 8E 97 FB 02 44 8B 41 08 48", "48 8B 05 0D 4F F6 02 48 C7 01 00 00", NULL}},
     {"GameMode", "game.dll", 0x33266A0u, {0x38013Bu, 0x38031Cu, 0}, {"48 8B 05 5E 65 FA 02 48 8B D9 83 78", "48 8B 05 7D 63 FA 02 83 78 08 00 74", NULL}},
     {"EntityManager", "game.dll", 0x346BF98u, {0xBA043u, 0xBA0F5u, 0}, {"48 8B 0D 4E 1F 3B 03 8B 50 08 48 83", "48 8B 0D 9C 1E 3B 03 8B 50 08 E8 0C", NULL}},
+    {"SeatManager", "game.dll", 0x3326D88u, {0x6364FFu, 0x4A878Bu, 0}, {"4C 8B 1D 82 08 CF 02 75 13 BA FF FF", "48 8B 05 F6 E5 E7 02 45 33 C0 48 89", NULL}},
     {"InteractableManager", "game.dll", 0x3326D68u, {0x978AD4u, 0x97B7F8u, 0}, {"48 8B 1D 8D E2 9A 02 45 8B E0 0F 84", "4C 8B 1D 69 B5 9A 02 4D 63 F1 75 07", NULL}},
     {"HealthManager", "game.dll", 0x3326688u, {0x4A441Au, 0x38AF95u, 0}, {"4C 8B 15 67 22 E8 02 75 07 B8 FF FF", "48 8B 0D EC B6 F9 02 45 33 C0 48 89", NULL}},
     {"MotionManager", "game.dll", 0x3326558u, {0xBAD7Cu, 0xBAEE4u, 0}, {"48 8B 0D D5 B7 26 03 45 33 C9 45 33", "48 8B 0D 6D B6 26 03 41 B0 01 8B 50", NULL}},

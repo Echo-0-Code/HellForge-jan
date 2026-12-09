@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 81
+#define HF_MOD_SDK_VERSION 82
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1883,6 +1883,9 @@ typedef struct HfApi
     int (*seeking_target)(HfMod* mod, uint32_t missile, uint32_t target, uint32_t node);
     int (*homing_target)(HfMod* mod, uint32_t slot, uint32_t target, uint32_t node);
     uint32_t (*launch_seeking)(HfMod* mod, uint64_t resource, const float position[3], const float direction[3], uint32_t owner, uint32_t target, uint32_t node);
+    /* SDK 82 (movers.md "Closed seats"): mover_closed_seats: bit N of seats keeps seat N of every unit of an add_mover entity
+     * out of the switch-seat key (C); 0 opens them all. Any machine, any thread. 0 done, 1 refused (logged). */
+    int (*mover_closed_seats)(HfMod* mod, uint64_t entity, uint32_t seats);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
