@@ -29,6 +29,7 @@
 #include "mod_identity_test.c"
 #include "mod_status_test.c"
 #include "functions_test.c"
+#include "game_map_test.c"
 #include "render_guards_test.c"
 #include "game_unload_test.c"
 #include "customize_guards_test.c"
@@ -5341,6 +5342,7 @@ int main(int argc, char** argv)
     PickerFrameFixture();
     StratagemFieldFixture();
     StratagemCodesFixture();
+    GameMapFixture();
     DifficultyCodesFixture();
     StratagemRearmFixture();
     StratagemCapFixture();
