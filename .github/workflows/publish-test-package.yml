@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "48280391901"
-          TAG: "test-b04f171"
-          TARGET: "b04f171f596be1cb74d66dfcf462910206aa0259"
-          TITLE: "Test build b04f171, SDK 83 walker legs: coxa joints, folds, gait2 (on 217432f) (run 48280391901)"
+          RUN_ID: "48283069812"
+          TAG: "test-61ff34d"
+          TARGET: "61ff34db3052d41c8eefe0dcd725fd9531d34ad1"
+          TITLE: "Test build 61ff34d, SDK 83 walker legs + pins.json symbol tables (on 217432f) (run 48283069812)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
