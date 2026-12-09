@@ -309,11 +309,30 @@ typedef struct HfMoverDef
 } HfMoverDef;
 
 /* SDK 68, add_legs (docs/modding/movers.md "Legs"): a mover's leg joints posed from its own movement. Each leg is a
- * femur and a tibia, both children of the body joint, unrotated; points are in the model frame (x right, y forward,
- * z up), metres. Every machine poses its own copy, so nothing is sent. */
+ * femur and a tibia, both children of the body joint (SDK 83: or a coxa/femur/tibia chain); points are in the model
+ * frame (x right, y forward, z up), metres. Every machine poses its own copy, so nothing is sent. */
 #define HF_LEGS_MAX 8
 #define HF_LEGS_WALK 0u  /* legs_pose: the gait */
 #define HF_LEGS_BRACE 1u /* legs_pose: body lowered by brace_drop, feet out by brace_widen */
+#define HF_LEGS_FOLD 2u  /* SDK 83 legs_pose: feet at HfLegsDef.fold (HF_LEGS_FOLDS) */
+/* SDK 83 HfLegsDef.flags */
+#define HF_LEGS_X_FORWARD 1u /* the body joint's frame has x forward, y left (default x right, y forward) */
+#define HF_LEGS_CHAINED 2u   /* femur is the coxa's child (else the body's), tibia the femur's (else the body's) */
+#define HF_LEGS_COXAE 4u     /* each leg has a coxa (HfLegsDef.coxa) that yaws about z toward its foot */
+#define HF_LEGS_STANCES 8u   /* HfLegsDef.stance: standing feet, for a model whose rest pose isn't standing */
+#define HF_LEGS_FOLDS 16u    /* HfLegsDef.fold: feet for legs_pose HF_LEGS_FOLD (folded in a pod) */
+typedef struct HfLegCoxa
+{
+    const char* name;      /* joint name, a child of the body */
+    float at[3];           /* its rest pivot */
+    float axes[9];         /* its rest local axes, as HfLeg's */
+} HfLegCoxa;
+typedef struct HfLegsGait
+{
+    float from_speed;      /* m/s: this gait above it, the first below (0.2 m/s either way before it switches) */
+    float duty, lift, bob; /* as HfLegsDef's, for this gait */
+    float phase[HF_LEGS_MAX]; /* each leg's phase in this gait; legs move to it over ~0.2 s */
+} HfLegsGait;
 typedef struct HfLeg
 {
     const char* femur;     /* joint names (hf_node_id is taken of them) */
@@ -341,6 +360,14 @@ typedef struct HfLegsDef
     float duty;            /* the planted share of a cycle, 0.05 .. 0.95: 0.5 for tripods, 0.75 for a four-beat crawl */
     float brace_drop;      /* HF_LEGS_BRACE: m the body lowers */
     float brace_widen;     /* HF_LEGS_BRACE: m each foot moves out from the body */
+    /* SDK 83 (all 0: as SDK 68; an SDK 68 size still works). Points are in the body joint's frame. */
+    uint32_t flags;        /* HF_LEGS_* above */
+    HfLegCoxa coxa[HF_LEGS_MAX];      /* HF_LEGS_COXAE */
+    float stance[HF_LEGS_MAX][3];     /* HF_LEGS_STANCES: each foot's standing point (else its rest foot) */
+    float fold[HF_LEGS_MAX][3];       /* HF_LEGS_FOLDS: each foot's folded point */
+    HfLegsGait gait2;      /* duty 0: one gait; else a second gait at speed */
+    const char* rise;      /* a joint whose height over rise_z lifts the body (a deploy clip raising it out of a pod) */
+    float rise_z;
 } HfLegsDef;
 
 #define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))

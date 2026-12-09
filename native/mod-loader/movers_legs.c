@@ -3,19 +3,10 @@
  * bobs on each footfall. Every machine poses its own copy from the root's motion, so nothing is sent.
  * The joints are usually borrowed bones (an FRV's doors) that the unit's clips also set every frame. So the poses are
  * written after update_animations, at the start of update_scene (helldivers2.exe 0x1B0B10), and again at render.
- * Included by movers.c after movers_view.c. */
+ * The maths are in movers_legs_pose.c. Included by movers.c after movers_view.c. */
 
-#define LG_POSES (1 + 2 * HF_LEGS_MAX)
+#include "movers_legs_pose.c" /* SDK 68/83: LgDef, LgUnit, the gait and the leg solve */
 
-typedef struct LgDef { HfLegsDef def; uint32_t body, femur[HF_LEGS_MAX], tibia[HF_LEGS_MAX], beats; float bend[HF_LEGS_MAX][3]; } LgDef;
-typedef struct LgUnit
-{
-    uint32_t entity, unit, disabled;
-    float phase, gait, speed, brace, braceWant, braceRate, last[3], lastFwd[2], bodyRest[16];
-    int haveLast, bodyRead, count;
-    uint32_t node[LG_POSES];
-    HfJointPose pose[LG_POSES];
-} LgUnit;
 typedef void (*LgSceneFn)(void* world, float dt, float xmm2);
 
 static LgDef g_lgDefs[MV_DEFS];
@@ -36,121 +27,8 @@ static const LgDef* LgDefOfUnit(const MvUnit* m)
 {
     return m->entity && m->def ? LgDefOf((uint32_t)g_mvDefs[m->def - 1].def.entity) : NULL;
 }
-static float LgLen(const float a[3]) { return sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
-static void LgSub(const float a[3], const float b[3], float o[3]) { o[0] = a[0] - b[0]; o[1] = a[1] - b[1]; o[2] = a[2] - b[2]; }
-static void LgCross(const float a[3], const float b[3], float o[3])
-{
-    o[0] = a[1] * b[2] - a[2] * b[1]; o[1] = a[2] * b[0] - a[0] * b[2]; o[2] = a[0] * b[1] - a[1] * b[0];
-}
-static void LgNorm(float a[3]) { const float l = LgLen(a); if (l > 1e-6f) { a[0] /= l; a[1] /= l; a[2] /= l; } }
 
-/* The joint's pose: its rest axes turned by the turn that takes the rest segment onto the posed one, at `at`. */
-static void LgTurned(HfJointPose* p, const float rest[9], const float r0[3], const float r1[3], const float n0[3], const float n1[3], const float at[3])
-{
-    /* The shortest turn from the rest segment to the posed one. Frames built against "up" flipped their side axis
-     * when a segment passed vertical, a half-turn twist of the joint once a stride. */
-    float a[3], b[3], v[3], R[3][3];
-    LgSub(r1, r0, a); LgNorm(a); LgSub(n1, n0, b); LgNorm(b);
-    LgCross(a, b, v);
-    const float c = a[0] * b[0] + a[1] * b[1] + a[2] * b[2], k = c > -0.999f ? 1.0f / (1.0f + c) : 0.0f;
-    const float V[3][3] = {{0, -v[2], v[1]}, {v[2], 0, -v[0]}, {-v[1], v[0], 0}};
-    for (int i = 0; i < 3; i++)
-        for (int j = 0; j < 3; j++)
-            R[i][j] = (i == j) + V[i][j] + k * (V[i][0] * V[0][j] + V[i][1] * V[1][j] + V[i][2] * V[2][j]);
-    memset(p, 0, sizeof *p);
-    for (int row = 0; row < 3; row++)
-        for (int i = 0; i < 3; i++) p->axes[3 * row + i] = R[i][0] * rest[3 * row] + R[i][1] * rest[3 * row + 1] + R[i][2] * rest[3 * row + 2];
-    memcpy(p->position, at, 12);
-    p->scale[0] = p->scale[1] = p->scale[2] = 1.0f;
-}
-
-/* The knee of hip -> knee -> foot with segment lengths la and lb, bent toward `bend` (the rest knee's side of the rest
- * hip-foot line). A fixed bend side keeps a knee from flipping where the foot passes under the hip, as a mammal's legs
- * do; the old "upward" rule (the fallback) flipped there. */
-static void LgKnee(const float hip[3], const float foot[3], float la, float lb, const float bend[3], float knee[3])
-{
-    static const float up[3] = {0, 0, 1};
-    float u[3], side[3], perp[3];
-    LgSub(foot, hip, u);
-    const float d = fminf(fmaxf(LgLen(u), fabsf(la - lb) + 0.001f), la + lb - 0.001f);
-    LgNorm(u);
-    const float x = (la * la - lb * lb + d * d) / (2.0f * d), h = sqrtf(fmaxf(la * la - x * x, 0.0f));
-    const float along = bend[0] * u[0] + bend[1] * u[1] + bend[2] * u[2];
-    for (int k = 0; k < 3; k++) perp[k] = bend[k] - along * u[k];
-    if (LgLen(perp) > 0.05f) LgNorm(perp);
-    else
-    {
-        LgCross(u, up, side); LgNorm(side); LgCross(side, u, perp); LgNorm(perp);
-        if (perp[2] < 0) { perp[0] = -perp[0]; perp[1] = -perp[1]; perp[2] = -perp[2]; }
-    }
-    for (int k = 0; k < 3; k++) knee[k] = hip[k] + u[k] * x + perp[k] * h;
-}
-
-/* A leg's bend side: its rest knee's offset from the rest hip-foot line, as a unit vector; up when the leg rests straight. */
-static void LgBend(const HfLeg* L, float bend[3])
-{
-    float u[3], k[3];
-    LgSub(L->foot, L->hip, u); LgNorm(u);
-    LgSub(L->knee, L->hip, k);
-    const float along = k[0] * u[0] + k[1] * u[1] + k[2] * u[2];
-    for (int c = 0; c < 3; c++) bend[c] = k[c] - along * u[c];
-    if (LgLen(bend) < 1e-3f) { bend[0] = bend[1] = 0; bend[2] = 1; }
-    LgNorm(bend);
-}
-
-/* Forward speed and turn rate from the root's motion since the last scene update; the gait follows them. */
-static void LgGait(LgUnit* s, const HfLegsDef* d, const float* root, float dt)
-{
-    float fwd = 0, turn = 0;
-    if (s->haveLast)
-    {
-        const float m[3] = {root[12] - s->last[0], root[13] - s->last[1], root[14] - s->last[2]};
-        float da = atan2f(root[5], root[4]) - atan2f(s->lastFwd[1], s->lastFwd[0]);
-        da -= MV_TAU * floorf((da + MV_PI) / MV_TAU);
-        fwd = (m[0] * root[4] + m[1] * root[5] + m[2] * root[6]) / dt;
-        turn = da / dt;
-        if (fabsf(fwd) > 30.0f) fwd = 0; /* a teleport or a drop, not a step */
-    }
-    memcpy(s->last, root + 12, 12); s->lastFwd[0] = root[4]; s->lastFwd[1] = root[5]; s->haveLast = 1;
-    const float k = 1.0f - expf(-dt * 4.0f);
-    s->speed += (fwd - s->speed) * k;
-    const float step = fmaxf(fabsf(s->speed), fabsf(turn) * d->turn_reach);
-    s->gait += ((step > 0.15f ? fminf(step / d->speed, 1.0f) : 0.0f) - s->gait) * k;
-    /* the foot covers a stride while planted (duty of the cycle); backward walking runs the cycle backward */
-    const float dir = s->speed < -0.05f ? -1.0f : 1.0f;
-    s->phase += dir * (step > 0.15f ? fmaxf(step, 0.6f) : 0.0f) * d->duty * dt / d->stride;
-    s->phase -= floorf(s->phase);
-    const float to = s->braceWant, by = s->braceRate > 0 ? dt / s->braceRate : 1.0f;
-    s->brace = s->brace < to ? fminf(s->brace + by, to) : fmaxf(s->brace - by, to);
-}
-
-/* Where one foot stands now, in the model frame. */
-static void LgFoot(const LgUnit* s, const HfLegsDef* d, uint32_t i, float foot[3])
-{
-    const HfLeg* L = &d->legs[i];
-    float lp = s->phase + L->phase, dy, dz = 0;
-    lp -= floorf(lp);
-    if (lp < d->duty) dy = d->stride * (0.5f - lp / d->duty);
-    else
-    {
-        const float u = (lp - d->duty) / (1.0f - d->duty);
-        dy = -0.5f * d->stride * cosf(MV_PI * u);
-        dz = d->lift * powf(fmaxf(0.0f, sinf(MV_PI * u)), 1.2f);
-    }
-    const float out[2] = {L->foot[0] - d->body_at[0], L->foot[1] - d->body_at[1]}, ol = sqrtf(out[0] * out[0] + out[1] * out[1]);
-    const float widen = ol > 1e-3f ? s->brace * d->brace_widen / ol : 0;
-    const int off = (s->disabled >> i) & 1;
-    foot[0] = L->foot[0] + out[0] * widen;
-    foot[1] = L->foot[1] + out[1] * widen + (off ? 0 : dy * s->gait);
-    foot[2] = L->foot[2] + (off ? d->lift : dz * s->gait);
-}
-
-static void LgKeep(LgUnit* s, uint32_t node, const HfJointPose* p)
-{
-    if (s->count < LG_POSES && node) { s->node[s->count] = node; s->pose[s->count] = *p; s->count++; }
-}
-
-/* One unit's poses for this frame (kept in s): the body bobbing or braced low, each leg's femur and tibia. */
+/* One unit's poses for this frame (kept in s): the body bobbing, braced low or lifted by its rise joint, each leg. */
 static void LgPose(LgUnit* s, const LgDef* g, float dt)
 {
     const HfLegsDef* d = &g->def;
@@ -158,28 +36,14 @@ static void LgPose(LgUnit* s, const LgDef* g, float dt)
     if (root == NULL) return;
     LgGait(s, d, root, dt);
     s->count = 0;
-    const float p2 = s->phase * (float)g->beats - floorf(s->phase * (float)g->beats);
-    const float off = s->gait * (d->bob * powf(fmaxf(0.0f, sinf(MV_PI * p2)), 0.7f) - d->bob * 0.5f) - s->brace * d->brace_drop;
+    const float off = LgBodyOff(s, g);
+    float rise = 0, r[16];
+    if (g->rise && ApiJointPose(&g_mvMod, s->unit, g->rise, HF_POSE_LOCAL, r) && isfinite(r[11]) && fabsf(r[11] - d->rise_z) < 3.0f) rise = r[11] - d->rise_z;
     if (!s->bodyRead) s->bodyRead = ApiJointPose(&g_mvMod, s->unit, g->body, HF_POSE_LOCAL, s->bodyRest);
-    if (s->bodyRead) { HfJointPose b; memcpy(&b, s->bodyRest, sizeof b); b.position[2] += off; LgKeep(s, g->body, &b); }
-    for (uint32_t i = 0; i < d->leg_count; i++)
-    {
-        const HfLeg* L = &d->legs[i];
-        float foot[3], knee[3], t[3], femurAt[3], tibiaAt[3];
-        const float hip[3] = {L->hip[0], L->hip[1], L->hip[2] + off};
-        LgFoot(s, d, i, foot);
-        LgSub(L->knee, L->hip, t); const float la = LgLen(t);
-        LgSub(L->foot, L->knee, t); const float lb = LgLen(t);
-        LgKnee(hip, foot, la, lb, g->bend[i], knee);
-        HfJointPose p;
-        LgSub(L->hip, d->body_at, femurAt);
-        LgTurned(&p, L->femur_axes, L->hip, L->knee, hip, knee, femurAt);
-        LgKeep(s, g->femur[i], &p);
-        LgSub(knee, d->body_at, tibiaAt); tibiaAt[2] -= off;
-        LgTurned(&p, L->tibia_axes, L->knee, L->foot, knee, foot, tibiaAt);
-        LgKeep(s, g->tibia[i], &p);
-    }
+    if (s->bodyRead) { HfJointPose b; memcpy(&b, s->bodyRest, sizeof b); b.position[2] += off + rise; LgKeep(s, g->body, &b); }
+    for (uint32_t i = 0; i < d->leg_count; i++) LgLeg(s, g, i, off);
 }
+
 
 /* The leg state of a mover's unit slot, started again when the slot holds a new unit. */
 static LgUnit* LgUnitAt(int i, const MvUnit* m)
@@ -235,51 +99,36 @@ static void LgRender(HfMod* mod, void* user)
     ReleaseSRWLockExclusive(&g_lgLock);
 }
 
-static const char* LgRefusal(const HfLegsDef* d)
-{
-    if (d == NULL || d->size < sizeof *d || d->entity == 0) return "no HfLegsDef, its size or its entity";
-    if (d->leg_count == 0 || d->leg_count > HF_LEGS_MAX) return "leg_count 1 .. 8";
-    if (!(d->stride > 0 && d->speed > 0 && d->duty > 0.05f && d->duty < 0.95f)) return "stride, speed > 0 and duty 0.05 .. 0.95";
-    for (uint32_t i = 0; i < d->leg_count; i++)
-        if (!LgNode(d->legs[i].femur) || !LgNode(d->legs[i].tibia) || !(d->legs[i].phase >= 0 && d->legs[i].phase < 1)) return "a leg's femur, tibia or phase (0 .. 1)";
-    return NULL;
-}
-
-/* How many times a cycle a foot lands: the legs' distinct phases (two for tripods, four for a four-beat crawl). */
-static uint32_t LgBeats(const HfLegsDef* d)
-{
-    uint32_t beats = 0;
-    for (uint32_t i = 0; i < d->leg_count; i++)
-    {
-        int seen = 0;
-        for (uint32_t j = 0; j < i; j++) seen |= fabsf(d->legs[j].phase - d->legs[i].phase) < 0.01f;
-        beats += !seen;
-    }
-    return beats ? beats : 1;
-}
-
-/* SDK 68, add_legs: 0 added, 1 refused (logged). Strings are hashed here, so the def may be freed after. */
+/* SDK 68, add_legs (SDK 83 fields when the def is that size): 0 added, 1 refused (logged). Strings are hashed here. */
 static int ApiAddLegs(HfMod* mod, const HfLegsDef* in)
 {
-    const char* why = LgRefusal(in);
+    const char* why = LgRefusal(in, LgNode);
     if (why) { ApiLog(mod, "add_legs: refused: %s", why); return 1; }
     if (LgDefOf(in->entity) || g_lgDefCount >= MV_DEFS) { ApiLog(mod, "add_legs: refused: entity %u has legs, or %d entities do", in->entity, MV_DEFS); return 1; }
     LgDef* g = &g_lgDefs[g_lgDefCount];
     memset(g, 0, sizeof *g);
-    g->def = *in;
+    memcpy(&g->def, in, in->size < sizeof *in ? in->size : sizeof *in);
+    g->mod = mod;
     g->body = LgNode(in->body);
-    for (uint32_t i = 0; i < in->leg_count; i++) { g->femur[i] = LgNode(in->legs[i].femur); g->tibia[i] = LgNode(in->legs[i].tibia); g->def.legs[i].femur = g->def.legs[i].tibia = NULL; LgBend(&in->legs[i], g->bend[i]); }
-    g->def.body = NULL;
+    g->rise = g->def.size >= sizeof *in ? LgNode(in->rise) : 0;
+    for (uint32_t i = 0; i < in->leg_count; i++)
+    {
+        g->femur[i] = LgNode(in->legs[i].femur); g->tibia[i] = LgNode(in->legs[i].tibia);
+        g->coxa[i] = (g->def.flags & HF_LEGS_COXAE) ? LgNode(in->coxa[i].name) : 0;
+        g->def.legs[i].femur = g->def.legs[i].tibia = g->def.coxa[i].name = NULL;
+    }
+    g->def.body = g->def.rise = NULL;
     if (!(g->def.turn_reach > 0)) g->def.turn_reach = 8.0f;
-    g->beats = LgBeats(in);
+    LgRest(g);
+    g->beats[0] = LgBeats(&g->def, 0); g->beats[1] = LgBeats(&g->def, 1);
     InterlockedIncrement(&g_lgDefCount); /* readers walk up to the count without a lock, so the slot is whole first */
     InterlockedExchange(&g_jpWanted, 1);
     if (!ApiOnRender(&g_mvMod, LgRender, NULL)) { ApiLog(mod, "add_legs: joint poses are off (modloader.log says why): legs stay still"); return 1; }
-    ApiLog(mod, "add_legs: entity %u, %u legs, %u beats a cycle", in->entity, in->leg_count, g->beats);
+    ApiLog(mod, "add_legs: entity %u, %u legs, %u beats a cycle, flags %X%s", in->entity, in->leg_count, g->beats[0], g->def.flags, g->def.gait2.duty > 0 ? ", two gaits" : "");
     return 0;
 }
 
-/* The leg state of each of entity's units on this machine, under the lock: set brace or disabled legs. */
+/* The leg state of each of entity's units on this machine, under the lock: set the pose (leg < 0) or a disabled leg. */
 static int LgSet(HfMod* mod, const char* what, uint32_t entity, int leg, uint32_t value, float blend)
 {
     int done = 1;
@@ -288,24 +137,27 @@ static int LgSet(HfMod* mod, const char* what, uint32_t entity, int leg, uint32_
     for (int i = 0; i < MV_UNITS; i++)
     {
         const MvUnit* m = &g_mvUnits[i];
-        if (m->entity != entity || !m->unit || !LgDefOfUnit(m)) continue;
+        const LgDef* g = m->entity == entity && m->unit ? LgDefOfUnit(m) : NULL;
+        if (!g || (leg < 0 && value == HF_LEGS_FOLD && !(g->def.flags & HF_LEGS_FOLDS))) continue;
         LgUnit* s = LgUnitAt(i, m);
-        if (leg < 0) { s->braceWant = value ? 1.0f : 0.0f; s->braceRate = blend; }
+        if (leg < 0) { s->braceWant = value == HF_LEGS_BRACE; s->foldWant = value == HF_LEGS_FOLD; s->braceRate = blend; }
         else s->disabled = value ? s->disabled | (1u << leg) : s->disabled & ~(1u << leg);
         done = 0;
     }
     ReleaseSRWLockExclusive(&g_lgLock);
     ReleaseSRWLockShared(&g_mvLock);
-    if (done) ApiLog(mod, "%s: entity %u has no legged unit here", what, entity);
+    if (done) ApiLog(mod, "%s: entity %u has no legged unit here (or, to fold, no HF_LEGS_FOLDS)", what, entity);
     return done;
 }
 
-/* SDK 68, legs_pose: HF_LEGS_WALK or HF_LEGS_BRACE, blended over blend_s. Each machine calls it for its own copy. */
+/* SDK 68, legs_pose: HF_LEGS_WALK, HF_LEGS_BRACE or (SDK 83) HF_LEGS_FOLD, blended over blend_s. Each machine calls it. */
 static int ApiLegsPose(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s)
 {
-    if (pose > HF_LEGS_BRACE || !(blend_s >= 0 && blend_s <= 30)) { ApiLog(mod, "legs_pose: refused: pose 0 or 1, blend 0 .. 30 s"); return 1; }
+    if (pose > HF_LEGS_FOLD || !(blend_s >= 0 && blend_s <= 30)) { ApiLog(mod, "legs_pose: refused: pose 0, 1 or 2, blend 0 .. 30 s"); return 1; }
     return LgSet(mod, "legs_pose", entity, -1, pose, blend_s);
 }
+
+
 
 /* SDK 68, legs_disable: a lost leg (index from 0) is held up off the ground; 0 gives it back. */
 static int ApiLegsDisable(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled)

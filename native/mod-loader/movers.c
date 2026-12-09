@@ -5,7 +5,7 @@
  * Included by world_calls.c after ai_orders.c (AiDrivePoint, ApiAiObey). */
 
 #define MV_DEFS 32
-#define MV_UNITS 64
+#define MV_UNITS 256
 #define MV_KIT_SLOTS 8   /* fixed guns on one mover */
 #define MV_GUN_SEATS (1 + HF_GUN_FALLBACK_SEATS) /* a fixed gun's seat and its fallbacks (SDK 53) */
 #define MV_ZONE_SLOTS 24 /* damage zones on one mover: armour plates and rotors need more than guns do */

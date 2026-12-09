@@ -70,9 +70,91 @@ static void MoversMathFixture(void)
     assert(v == 5 && w > 0 && w < 2);
 }
 
+/* A body-frame pose (rows pa at pat) composed with a local one: the child's body-frame rows and point. */
+static void MoversLegsCompose(const float pa[9], const float pat[3], const HfJointPose* p, float rows[9], float at[3])
+{
+    LgCompose(pa, p->axes, rows);
+    for (int k = 0; k < 3; k++) at[k] = pat[k] + p->position[0] * pa[k] + p->position[1] * pa[3 + k] + p->position[2] * pa[6 + k];
+}
+
+/* SDK 83 legs: a chained coxa-femur-tibia leg (a spider's) puts its foot where the gait says, at rest it is the rest
+ * pose, an SDK 68 def is still taken, and gait2 takes over above its speed. movers_legs_pose.c. */
+static void MoversLegsFixture(void)
+{
+    static const float kI[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
+    HfLegsDef d = {.size = sizeof d, .entity = 9, .body = "b", .body_at = {0, 0, 0.4f}, .leg_count = 2, .stride = 0.3f, .speed = 1,
+                   .lift = 0.1f, .bob = 0.02f, .duty = 0.6f, .flags = HF_LEGS_CHAINED | HF_LEGS_COXAE | HF_LEGS_X_FORWARD | HF_LEGS_FOLDS};
+    for (int i = 0; i < 2; i++)
+    {
+        const float s = i ? -1.0f : 1.0f; /* left and right, x forward */
+        HfLeg* L = &d.legs[i];
+        L->femur = "f"; L->tibia = "t"; L->phase = 0.5f * (float)i;
+        const float hip[3] = {0.1f, 0.15f * s, 0.4f}, knee[3] = {0.1f, 0.35f * s, 0.5f}, foot[3] = {0.1f, 0.5f * s, 0};
+        memcpy(L->hip, hip, 12); memcpy(L->knee, knee, 12); memcpy(L->foot, foot, 12);
+        memcpy(L->femur_axes, kI, 36); memcpy(L->tibia_axes, kI, 36);
+        d.coxa[i].name = "c"; d.coxa[i].at[0] = 0.1f; d.coxa[i].at[1] = 0.05f * s; d.coxa[i].at[2] = 0.4f;
+        memcpy(d.coxa[i].axes, kI, 36);
+        d.fold[i][0] = 0.1f; d.fold[i][1] = 0.2f * s; d.fold[i][2] = 0.3f;
+        d.gait2.phase[i] = 0.5f * (float)i;
+    }
+    assert(LgRefusal(&d, LgNode) == NULL);
+    HfLegsDef old = d;
+    old.size = (uint32_t)LG_SDK68_SIZE;
+    assert(LgRefusal(&old, LgNode) == NULL);
+    old.size = (uint32_t)LG_SDK68_SIZE - 4;
+    assert(LgRefusal(&old, LgNode) != NULL);
+    d.gait2.duty = 0.4f; d.gait2.lift = 0.15f; d.gait2.from_speed = 1.0f;
+    assert(LgRefusal(&d, LgNode) == NULL);
+    static LgDef g;
+    memset(&g, 0, sizeof g);
+    g.def = d;
+    for (int i = 0; i < 2; i++) { g.coxa[i] = 1 + 3 * i; g.femur[i] = 2 + 3 * i; g.tibia[i] = 3 + 3 * i; }
+    LgRest(&g);
+    g.beats[0] = LgBeats(&d, 0); g.beats[1] = LgBeats(&d, 1);
+    assert(g.beats[0] == 2 && g.beats[1] == 2);
+    static LgUnit s;
+    memset(&s, 0, sizeof s);
+    float root[16] = {0}, lo = 9, hi = -9;
+    root[0] = 1; root[5] = 1; root[10] = 1;
+    for (int f = 0; f < 240; f++)
+    {
+        const float dt = 1.0f / 60, v = f < 120 ? 0.6f : 2.0f;
+        root[13] += v * dt;
+        LgGait(&s, &d, root, dt);
+        s.count = 0;
+        const float off = LgBodyOff(&s, &g), L0y = d.legs[0].foot[1];
+        for (uint32_t i = 0; i < 2; i++)
+        {
+            LgLeg(&s, &g, i, off);
+            float want[3], body[3] = {d.body_at[0], d.body_at[1], d.body_at[2] + off}, cr[9], ca[3], fr[9], fa[3], tr[9], ta[3];
+            LgFoot(&s, &d, i, want);
+            if (i == 0 && f > 60) { lo = fminf(lo, want[0]); hi = fmaxf(hi, want[0]); assert(fabsf(want[1] - L0y) < 1e-5f); }
+            const HfJointPose* p = &s.pose[s.count - 3];
+            MoversLegsCompose(kI, body, p, cr, ca);
+            MoversLegsCompose(cr, ca, p + 1, fr, fa);
+            MoversLegsCompose(fr, fa, p + 2, tr, ta);
+            /* the rest foot, in the tibia's rest frame (identity here), carried by the posed tibia */
+            const HfLeg* L = &d.legs[i];
+            const float q[3] = {L->foot[0] - L->knee[0], L->foot[1] - L->knee[1], L->foot[2] - L->knee[2]};
+            for (int k = 0; k < 3; k++)
+                assert(fabsf(ta[k] + q[0] * tr[k] + q[1] * tr[3 + k] + q[2] * tr[6 + k] - want[k]) < 2e-3f);
+            assert(fabsf(p[1].position[0] - (L->hip[0] - d.coxa[i].at[0])) < 1e-5f); /* the femur rides the coxa */
+        }
+        if (f == 100) assert(s.kind == 0);
+    }
+    assert(s.kind == 1 && s.gait > 0.5f); /* 2 m/s: gait2 */
+    assert(hi - lo > 0.5f * d.stride); /* HF_LEGS_X_FORWARD: the feet sweep along x */
+    s.foldWant = 1; s.braceRate = 0.1f;
+    for (int f = 0; f < 60; f++) LgGait(&s, &d, root, 1.0f / 60);
+    float foot[3];
+    LgFoot(&s, &d, 0, foot);
+    assert(s.fold == 1 && fabsf(foot[2] - d.fold[0][2]) < 1e-5f); /* folded: the feet at their fold points */
+}
+
 static void MoversFixture(void)
 {
     MoversModesFixture();
     MoversRefusalFixture();
     MoversMathFixture();
+    MoversLegsFixture();
 }

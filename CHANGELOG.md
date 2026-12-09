@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Leg options (SDK 83).** For spider walkers, `add_legs` takes coxa and chained joints, an x-forward body, standing
+  and folded feet (`HF_LEGS_FOLD`), a second gait by speed and a rising body ([legs](docs/modding/legs.md#sdk-83-options)).
+  Movers take 256 units at once (was 64).
 - **Closed seats (SDK 82).** `mover_closed_seats` keeps a mover's seats out of the switch-seat key, such as seats an FRV
   copy's data can't remove ([movers](docs/modding/movers.md#closed-seats-sdk-82)).
 - **Seeking missiles (SDK 81).** `guidance_points`, `seeking_target`, `homing_target`, `launch_seeking` and
@@ -49,7 +52,7 @@ On `dev`, since 0.5.0-beta.
   over its ground, for drones ([movers](docs/modding/movers.md#ride-height-sdk-72)).
 
 - **Walkers' legs walk (SDK 68).** `add_legs` poses a mover's leg joints from its movement: a gait of any leg
-  count, a two-bone knee, the body's bob, a brace pose and lost legs ([movers](docs/modding/movers.md#legs-sdk-68)).
+  count, a two-bone knee, the body's bob, a brace pose and lost legs ([movers](docs/modding/legs.md#legs-sdk-68)).
 
 - **Lock a gun, change its rate, hold a vehicle still (SDK 66).** `fixed_gun_lock`, `fixed_gun_rate` and `mover_hold`:
   a gun that fires only when braced, a rate that follows power, or a walker that stands still while anchored

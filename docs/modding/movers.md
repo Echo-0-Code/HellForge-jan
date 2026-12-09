@@ -573,23 +573,7 @@ Spawn a boat on the water: one dropped on land sits aground.
 
 ## Legs (SDK 68)
 
-`add_legs` walks a mover's leg joints with it, so a walker's legs need no code of its own. Call it after `add_mover`,
-with an `HfLegsDef` for the same entity resource (its `entity` is the resource's low 32 bits).
-
-- Each leg is a femur and a tibia joint, both children of the `body` joint and unrotated in it. Borrowed bones, such as
-  an FRV's doors, work: HellForge poses them after the clips have run, then again at render.
-- Give each leg's rest `hip`, `knee` and `foot` points and its joints' rest axes, in the model frame (x right, y
-  forward, z up). A two-bone solve bends each knee to the side its rest knee is on.
-- `phase` sets when a leg's stance starts. Legs with one phase step together: 0 and 0.5 make tripods, and 0, 0.25,
-  0.5 and 0.75 a four-beat crawl with `duty` 0.75. The body bobs by `bob` once a footfall.
-- A planted foot sweeps back `stride` metres. At `speed` the gait is full; slower, the steps shorten, and at a stop
-  every foot is planted. A turn on the spot steps as fast as a foot `turn_reach` out would move.
-- `legs_pose(entity, HF_LEGS_BRACE, s)`, for one spawned unit (`HfSpawnEvent.entity`), lowers the body by `brace_drop` and moves the feet out by `brace_widen`.
-  Pair it with `mover_hold` (SDK 66) for an anchored walker.
-- `legs_disable(entity, leg, 1)` holds a lost leg up. Cap the walker's speed yourself.
-
-Every machine poses its own copy from that copy's movement, so nothing is sent. Call `legs_pose` and `legs_disable`
-on every machine.
+`add_legs` walks a mover's leg joints with it: see [Legs](legs.md).
 
 ## Ride height (SDK 72)
 
