@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "48271695383"
-          TAG: "test-cefa360"
-          TARGET: "cefa3600f0ee3a4d069e44b66967b3282930c763"
-          TITLE: "Test build cefa360, audit symbols + hash maps refactor (on 2c13e1f) (run 48271695383)"
+          RUN_ID: "48274546450"
+          TAG: "test-217432f"
+          TARGET: "217432f762c12056b6f5270e9fc21f00bf080b0c"
+          TITLE: "Test build 217432f, SDK 82 mover closed seats + movers mode table + symbol tables (on a27b777) (run 48274546450)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
