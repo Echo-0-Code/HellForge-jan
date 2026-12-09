@@ -3,8 +3,7 @@
  * no hook: each machine's mod calls it. Removing a record moves another into its slot, so the record is looked up in
  * the manager's map on every call. Included by world_calls.c after behaviours.c (BhvMapFind). */
 
-#define VIS_GET_RVA 0x720530u   /* game.dll: visibility_get, which reads the manager global */
-#define VIS_GET_CODE "48895c24084889742410574883ec203b15????????4c8b1d????????743d"
+#define VIS_GET_RVA kSdkPins[SDK_PIN_VisibilityGet].rva /* game.dll: visibility_get, which reads the manager global */
 #define VIS_MANAGER 0x3326540u  /* game.dll: the Visibility manager (its map at +0x20, records at +0x40) */
 #define VIS_MAP 0x20u
 #define VIS_RECORDS 0x40u
@@ -24,7 +23,7 @@ static int VisReady(void)
     if (g_visState != 0) return g_visState > 0;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     int32_t disp = 0;
-    int ok = game != 0 && ApiCodeMatches(game + VIS_GET_RVA, VIS_GET_CODE) && !SafeRead(game + VIS_GET_RVA + 24, &disp, 4) &&
+    int ok = game != 0 && PinMapped(SDK_PIN_VisibilityGet) && !SafeRead(game + VIS_GET_RVA + 24, &disp, 4) &&
         game + VIS_GET_RVA + 28 + (intptr_t)disp == game + VIS_MANAGER;
     g_visState = ok ? 1 : -1;
     g_visGame = game;

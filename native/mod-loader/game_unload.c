@@ -3,17 +3,13 @@
  * unmapped code and crashes. HellForge clears that sink as game.dll unloads; the exe skips a sink that is 0. */
 
 #define GU_SINK 0x2360A48u
-#define GU_SET 0x30D5F0u  /* mov [sink], rcx */
-#define GU_CALL 0x30D2F4u /* cmp qword [sink], 0 */
-static const uint8_t kGuSetPin[] = {0x48, 0x89, 0x0d, 0x51, 0x34, 0x05, 0x02};
-static const uint8_t kGuCallPin[] = {0x48, 0x83, 0x3d, 0x4c, 0x37, 0x05, 0x02, 0x00};
 
 /* The sink, cleared where it points into game.dll's image [base, base + size) and the exe's code is the reviewed one.
  * 1 cleared, 0 left (another build's code, or a sink outside game.dll). */
 static int GameUnloadSink(uintptr_t exe, uintptr_t base, size_t size)
 {
     uintptr_t sink = 0;
-    if (!PinMatches(exe + GU_SET, kGuSetPin, sizeof kGuSetPin) || !PinMatches(exe + GU_CALL, kGuCallPin, sizeof kGuCallPin)) return 0;
+    if (!PinMapped(SDK_PIN_LogSinkSet) || !PinMapped(SDK_PIN_LogSinkCall)) return 0;
     if (SafeRead(exe + GU_SINK, &sink, sizeof sink) || sink < base || sink >= base + size) return 0;
     InterlockedExchangePointer((void* volatile*)(exe + GU_SINK), NULL);
     return 1;

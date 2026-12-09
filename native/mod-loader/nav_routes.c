@@ -51,25 +51,16 @@ static int NavCheck(void)
     if (!g_fired[HF_EVENT_GAME_LOADED]) return 0;
     g_navChecked = 1;
     g_navGame = ApiModuleBase("game.dll", NULL);
-    static const struct { uint32_t rva; const char* code; } pins[] = {
-        {0x5B3297u, "48 8B 05 ?? ?? ?? ?? 8B 0E 48 8B 10 FF D2 89 44 3B 08 41 8D 56 20 8B C8 45 8D 46 30 48 8B 05 ?? ?? ?? ?? FF 50 58 "
-                    "48 8B 05 ?? ?? ?? ?? 8B 94 3B 9C 00 00 00 8B 4C 3B 08 FF 50 40 48 8B 05 ?? ?? ?? ?? F3 0F 10 8C 3B 94 00 00 00 "
-                    "8B 4C 3B 08 FF 50 48 48 8B 05 ?? ?? ?? ?? F3 0F 10 8C 3B 98 00 00 00 8B 4C 3B 08 FF 50 38 48 8B 05 ?? ?? ?? ?? "
-                    "BA 88 13 00 00 8B 4C 3B 08"},                                            /* 0x5B31B0: create and set up */
-        {0x5B35D9u, "48 8B 05 ?? ?? ?? ?? FF 50 30 48 8B 05 ?? ?? ?? ?? 48 8D 53 0C 8B 4B 08 FF 50 68"}, /* 0x5B34F0: ask, state */
-        {0x5B2AFEu, "48 8B 05 ?? ?? ?? ?? 0F 57 F6 48 69 D9 A8 00 00 00 48 8B 50 78 49 03 5B 50 8B 4B 08 FF D2 85 C0 0F 84 ?? ?? ?? ?? "
-                    "F6 43 10 0A 0F 84 ?? ?? ?? ?? 8B 43 0C 85 C0 74 09 83 F8 03 0F 85 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 4C 8D 44 24 20 "
-                    "8B 4B 08 BA 40 00 00 00"},                                               /* 0x5B2A70: has a route, corners */
-        {0x5B23B5u, "48 8B 05 ?? ?? ?? ?? 48 8D 57 54 48 03 D3 FF 50 28"},                  /* 0x5B2310: position */
-        {0x5B1D82u, "48 8B 05 ?? ?? ?? ?? FF 50 08 C7 43 08 FF FF FF FF"},                  /* 0x5B1CD0: destroy */
-    };
+    /* Each site loads the path agent interface (mov rax, [rip -> NAV_API]) and calls its slots. */
+    static const int pins[] = {SDK_PIN_PathAgentCreate, SDK_PIN_PathAgentAsk, SDK_PIN_PathAgentRoute, SDK_PIN_PathAgentPosition,
+        SDK_PIN_PathAgentDestroy};
     for (size_t i = 0; g_navGame && i < sizeof pins / sizeof pins[0]; i++)
     {
         int32_t d = 0;
-        uintptr_t site = g_navGame + pins[i].rva;
-        if (!ApiCodeMatches(site, pins[i].code) || SafeRead(site + 3, &d, 4) || site + 7 + (intptr_t)d != g_navGame + NAV_API)
+        uintptr_t site = g_navGame + kSdkPins[pins[i]].rva;
+        if (!PinMapped(pins[i]) || SafeRead(site + 3, &d, 4) || site + 7 + (intptr_t)d != g_navGame + NAV_API)
         {
-            Note("navmesh routes off: the path agent code at 0x%X is not the reviewed one", pins[i].rva);
+            Note("navmesh routes off: the path agent code at 0x%X is not the reviewed one", kSdkPins[pins[i]].rva);
             return 0;
         }
     }

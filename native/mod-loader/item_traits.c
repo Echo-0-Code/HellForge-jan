@@ -4,26 +4,21 @@
  * no row flag is written); the picker's list of an item's trait ids is hooked. Included by world_calls.c after ai_orders.c. */
 #include "hellforge_traits.h"
 
-#define IT_BUILDER 0x14D97B0u    /* (?, list, StratagemType): the armory card's ITEM TRAITS lines, at most 4 */
+#define IT_BUILDER kSdkPins[SDK_PIN_TraitsCardBuild].rva /* (?, list, StratagemType): the armory card's ITEM TRAITS lines, at most 4 */
 #define IT_FLAG 0x11F2680u
 #define IT_TEXT 0x1780410u
 #define IT_TEXT_ID kSdkFunctions[SDK_FN_EngineText].rva /* (id): a text id's text, the game's wrapper of the engine's text call */
 #define IT_KEYS 0x32EE650u       /* 25 pointers: each tag's "nui_equipment_tag_*" key, the card's order */
 #define IT_TAG_IDS 0x32E5B30u    /* 25 u32: each tag's text id (the HF_ITEM_TRAIT_ ids) */
 #define IT_TAGS 25u
-#define IT_ITEM_LIST 0x17899C0u  /* (item id, ?, u32 out[25]): an item's trait ids, as the stratagem picker shows them */
-#define IT_ITEM_TYPE 0x11F2490u  /* (item id): its StratagemType, 0 for a loadout item */
+#define IT_ITEM_LIST kSdkPins[SDK_PIN_TraitsItemList].rva /* (item id, ?, u32 out[25]): an item's trait ids, as the stratagem picker shows them */
+#define IT_ITEM_TYPE kSdkPins[SDK_PIN_ItemStratagemType].rva /* (item id): its StratagemType, 0 for a loadout item */
 
-/* The builder keeps the key table in r8 across the flag call (its skip path does not reload it). */
-static const uint8_t kItBuilderPin[] = {0x48, 0x89, 0x4C, 0x24, 0x08, 0x55, 0x56, 0x41, 0x54};
 /* The three loops that list a stratagem's tags: the armory card (+0x14D97B0) and the stratagem picker's two
  * (+0x14E4020, +0x14E82xx). Each asks the flag of tag i, then that tag's label by its key. */
 typedef struct ItSite { uint32_t flag, text; } ItSite;
 static const ItSite kItSites[] = {{0x14D97FFu, 0x14D9888u}, {0x14E4058u, 0x14E40E2u}, {0x14E8346u, 0x14E83F2u}};
 #define IT_SITES (sizeof kItSites / sizeof kItSites[0])
-static const uint8_t kItItemListPin[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x33, 0xFF, 0x49, 0x8B, 0xF0};
-static const uint8_t kItItemTypePin[] = {0x85, 0xC9, 0x74};
-static const uint8_t kItKeysLeaPin[] = {0x4C, 0x8D, 0x05, 0x68, 0x4E, 0xE1, 0x01}; /* at +0x14D97E1: lea r8, [IT_KEYS] */
 
 typedef struct ItCard { HfMod* mod; uint32_t type, count, ids[HF_STRATAGEM_TRAITS_MAX]; } ItCard;
 typedef uint8_t (*ItFlagFn)(uint32_t type, uint32_t index);
@@ -149,9 +144,8 @@ static int ItPoint(uintptr_t site, uintptr_t to)
 /* NULL when every piece of code the cards' calls touch is the reviewed one. */
 static const char* ItReviewed(uintptr_t game)
 {
-    if (!PinMatches(game + IT_BUILDER, kItBuilderPin, sizeof kItBuilderPin) || !PinMatches(game + 0x14D97E1u, kItKeysLeaPin, sizeof kItKeysLeaPin) ||
-        !FnMapped(SDK_FN_EngineText) || !PinMatches(game + IT_ITEM_LIST, kItItemListPin, sizeof kItItemListPin) ||
-        !PinMatches(game + IT_ITEM_TYPE, kItItemTypePin, sizeof kItItemTypePin))
+    if (!PinMapped(SDK_PIN_TraitsCardBuild) || !PinMapped(SDK_PIN_TraitsKeysLea) || !FnMapped(SDK_FN_EngineText) ||
+        !PinMapped(SDK_PIN_TraitsItemList) || !PinMapped(SDK_PIN_ItemStratagemType))
         return "the stratagem card's code is not the reviewed one";
     for (size_t i = 0; i < IT_SITES; i++)
         if (!ItCallsTo(game + kItSites[i].flag, game + IT_FLAG) || !ItCallsTo(game + kItSites[i].text, game + IT_TEXT))
@@ -207,7 +201,7 @@ static void ItTick(HfMod* mod, float dt, void* user)
     if (g_itState != 0 || !g_fired[HF_EVENT_GAME_LOADED]) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     const char* why = strcmp(g_build, "25480438") ? "unsupported game build" : game == 0 ? "game.dll is not loaded" : NULL;
-    if (why == NULL && !PinMatches(game + IT_BUILDER, kItBuilderPin, sizeof kItBuilderPin))
+    if (why == NULL && !PinMapped(SDK_PIN_TraitsCardBuild))
     {
         if (g_itWaitSince == 0) g_itWaitSince = GetTickCount64();
         if (GetTickCount64() - g_itWaitSince < 60000) return;
