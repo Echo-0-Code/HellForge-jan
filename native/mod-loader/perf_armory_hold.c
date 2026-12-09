@@ -4,10 +4,10 @@
  * each, taken just before, keeps them; all go when the ship is left or memory runs low. The request and release are
  * byte-checked by the Vanilla Plus Megapack, so the despawns are hooked instead. Included by perf_all.c. */
 
-#define AH_DESPAWN 0x18EB9E0u        /* preview_despawn(preview) */
-#define AH_PAGE_CLOSE 0x18E8470u     /* preview_page_close_despawn(preview) */
-#define AH_ENTITY_PACKAGE 0x4F5680u  /* entity_package_record(entity): the record, package at +8 */
-#define AH_PACKAGE_OF 0xFD25A0u      /* the package map: a customization item's package */
+#define AH_DESPAWN kSdkPins[SDK_PIN_PreviewDespawn].rva /* preview_despawn(preview) */
+#define AH_PAGE_CLOSE kSdkPins[SDK_PIN_PreviewPageClose].rva /* preview_page_close_despawn(preview) */
+#define AH_ENTITY_PACKAGE kSdkPins[SDK_PIN_EntityPackageRecord].rva /* entity_package_record(entity): the record, package at +8 */
+#define AH_PACKAGE_OF kSdkPins[SDK_PIN_CustomizationPackage].rva /* the package map: a customization item's package */
 #define AH_RELEASE kSdkFunctions[SDK_FN_ReleasePackages].rva /* pkg_release(system, ids, count) */
 #define AH_PREVIEWS 0x347CE60u       /* the preview system */
 #define AH_GROUPS 0x37C5B50u         /* customization groups: pointers to {entries, u32 count} */
@@ -18,16 +18,6 @@
 #define AH_LOW_MEMORY (2ull << 30)
 #define AH_FILL_LIMIT 0.6 /* of the game's 1024-row reference map: room for a mission's requests before the holds go */
 
-static const uint8_t kAhDespawnPin[] = {0x40,0x53, 0x48,0x83,0xec,0x30, 0x80,0xb9,0xc1,0x07,0x00,0x00,0x00, 0x48,0x8b,0xd9,
-    0x74,0x48, 0x8b,0x81,0xf0,0x07,0x00,0x00, 0x48,0x8b,0x0d,0x61,0x14,0xb9,0x01, 0x48,0x69,0xd0,0x18,0x06,0x00,0x00,
-    0xc6,0x44,0x24,0x20,0x00, 0x48,0x81,0xc2,0x18,0x29,0x01,0x00, 0x48,0x03,0xd1, 0xe8,0xc6,0x01,0xab,0xff};
-static const uint8_t kAhPageClosePin[] = {0x40,0x53, 0x48,0x83,0xec,0x30, 0x8b,0x81,0xf0,0x07,0x00,0x00, 0x48,0x8b,0xd9,
-    0x48,0x8b,0x0d,0xda,0x49,0xb9,0x01, 0x48,0x69,0xd0,0x18,0x06,0x00,0x00, 0xc6,0x44,0x24,0x20,0x00,
-    0x48,0x81,0xc2,0x18,0x29,0x01,0x00, 0x48,0x03,0xd1, 0xe8,0x3f,0x37,0xab,0xff};
-static const uint8_t kAhEntityPackagePin[] = {0x48,0x85,0xc9, 0x74,0x71, 0x48,0x8b,0x05,0x0c,0x69,0xf7,0x02, 0x44,0x8b,0xc1,
-    0x4c,0x8b,0x90,0x58,0x25,0xf1,0x00};
-static const uint8_t kAhPackageOfPin[] = {0x48,0x89,0x5c,0x24,0x08, 0x48,0x89,0x7c,0x24,0x10, 0x44,0x8b,0x05,0x67,0x72,0x7c,0x02,
-    0x33,0xd2};
 
 typedef void (*AhDespawnFn)(uintptr_t preview, uintptr_t a2, uintptr_t a3, uintptr_t a4);
 typedef uintptr_t (*AhEntityPackageFn)(uint64_t entity);
@@ -163,11 +153,8 @@ static void AhPageCloseDetour(uintptr_t preview, uintptr_t a2, uintptr_t a3, uin
 
 static int AhPinned(uintptr_t game)
 {
-    return PinMatches(game + AH_DESPAWN, kAhDespawnPin, sizeof kAhDespawnPin) &&
-        PinMatches(game + AH_PAGE_CLOSE, kAhPageClosePin, sizeof kAhPageClosePin) &&
-        PinMatches(game + AH_ENTITY_PACKAGE, kAhEntityPackagePin, sizeof kAhEntityPackagePin) &&
-        PinMatches(game + AH_PACKAGE_OF, kAhPackageOfPin, sizeof kAhPackageOfPin) &&
-        FnMapped(SDK_FN_ReleasePackages) &&
+    return PinMapped(SDK_PIN_PreviewDespawn) && PinMapped(SDK_PIN_PreviewPageClose) &&
+        PinMapped(SDK_PIN_EntityPackageRecord) && PinMapped(SDK_PIN_CustomizationPackage) && FnMapped(SDK_FN_ReleasePackages) &&
         PinMatches(game + PKG_REQUEST, kPackageRequestPin, sizeof kPackageRequestPin);
 }
 

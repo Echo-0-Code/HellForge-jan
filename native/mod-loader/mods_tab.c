@@ -151,37 +151,45 @@ typedef struct MtNative
 } MtNative;
 static MtNative g_mt;
 
-typedef struct MtPin { uint32_t rva; const char* bytes; size_t field; } MtPin;
+/* game.dll's menu calls the tab makes: mapped functions (functions.json) or HellForge's own pins (pins.json). */
+typedef struct MtPin { int fn; int row; size_t field; } MtPin;
 #define MT_FIELD(name) offsetof(MtNative, name)
+#define MT_PIN(pin, name) {0, SDK_PIN_##pin, MT_FIELD(name)}
+#define MT_FN(fn, name) {1, SDK_FN_##fn, MT_FIELD(name)}
 static const MtPin kMtPins[] = {
-    {0x17AAC50u, "48 89 54 24 10 53 56 48 83 EC 68 0F 29 74 24 30", MT_FIELD(set_tab_labels)},
-    {0x19999C0u, "40 53 48 83 EC 20 48 8B D9 89 91 58 1E 14 00 39", MT_FIELD(select_category)},
-    {0x19984C0u, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 50 41", MT_FIELD(set_content_hidden)},
-    {0x17FF700u, "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55", MT_FIELD(row_reset)},
-    {0x17FF4B0u, "48 89 5C 24 08 57 48 83 EC 20 8B 81 C0 7A 00 00", MT_FIELD(row_release)},
-    {0x17FE8D0u, "48 89 5C 24 08 57 48 83 EC 70 48 8B BC 24 B0 00", MT_FIELD(row_init)},
-    {0x144C5C0u, "40 53 48 83 EC 20 4C 8B CA 48 8B D9 48 8B 91 E0", MT_FIELD(add_child)},
-    {0x144CFB0u, "48 83 EC 28 44 8B 01 4C 8B D1 41 8B C0 45 8B C8", MT_FIELD(set_visible)},
-    {0x143BF90u, "48 83 EC 28 4C 8B D9 39 91 10 01 00 00 0F 84 80", MT_FIELD(set_label)},
-    {0x143C950u, "40 53 48 83 EC 20 48 8B D9 48 81 C1 10 01 00 00", MT_FIELD(set_string_arg)},
-    {0x143A0F0u, "80 B9 58 01 00 00 00 C6 81 58 01 00 00 00 0F 97", MT_FIELD(clear_args)},
-    {0x17FE7E0u, "80 B9 F8 32 00 00 00 74 28 83 FA 10 73 23 48 63", MT_FIELD(set_choice)},
-    {0x17FC2C0u, "40 53 48 83 EC 20 F3 0F 10 91 AC 08 00 00 48 8B", MT_FIELD(set_slider)},
-    {0x1807060u, "48 89 5C 24 08 57 48 83 EC 30 8B 81 10 0B 00 00", MT_FIELD(finish_simple)},
-    {0x1800FE0u, "48 89 5C 24 08 57 48 83 EC 30 8B 81 50 57 00 00", MT_FIELD(finish_access)},
-    {0x1793F60u, "48 89 5C 24 10 57 48 83 EC 40 48 8B D9 0F 29 74", MT_FIELD(scroll_thumb)},
-    {0x1794600u, "F3 0F 10 A1 B0 07 00 00 0F 28 D1 0F 2E E2 7A 02", MT_FIELD(scroll_extent)},
-    {0x1448AD0u, "40 57 48 83 EC 20 F3 0F 10 41 44 48 8B F9 0F 2E", MT_FIELD(set_opacity)},
-    {0x1794570u, "80 B9 B5 07 00 00 00 74 19 F3 0F 10 89 BC 07 00", MT_FIELD(scroll_reset)},
-    {0x1998590u, "48 8B C4 57 48 83 EC 70 80 B9 15 22 14 00 00 48", MT_FIELD(options_visual)},
-    {0x144E1A0u, "40 53 48 83 EC 70 48 8B D9 8B 09 8B C1 C1 E8 12", MT_FIELD(measure_text)},
-    /* Position and size share their first 27 bytes; byte 28 picks the field. */
-    {0x14476A0u, "48 89 5C 24 18 48 89 6C 24 20 48 89 54 24 10 56 57 41 57 48 83 EC 20 F3 0F 10 41 04", MT_FIELD(set_position)},
-    {0x1447160u, "48 89 5C 24 18 48 89 6C 24 20 48 89 54 24 10 56 57 41 57 48 83 EC 20 F3 0F 10 41 0C", MT_FIELD(set_size)},
-    {0x17FAB90u, "48 89 5C 24 10 57 48 83 EC 70 0F B6 DA 48 8B F9", MT_FIELD(hide_description)},
-    {0x1327F50u, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48", MT_FIELD(play_sound)},
+    MT_PIN(MenuSetTabLabels, set_tab_labels),
+    MT_PIN(MenuSelectCategory, select_category),
+    MT_PIN(MenuSetContentHidden, set_content_hidden),
+    MT_PIN(MenuRowReset, row_reset),
+    MT_PIN(MenuRowRelease, row_release),
+    MT_PIN(MenuRowInit, row_init),
+    MT_FN(AddChildElement, add_child),
+    MT_PIN(MenuSetVisible, set_visible),
+    MT_FN(SetElementText, set_label),
+    MT_PIN(MenuSetStringArg, set_string_arg),
+    MT_PIN(MenuClearArgs, clear_args),
+    MT_PIN(MenuSetChoice, set_choice),
+    MT_PIN(MenuSetSlider, set_slider),
+    MT_PIN(MenuFinishSimple, finish_simple),
+    MT_PIN(MenuFinishAccess, finish_access),
+    MT_PIN(MenuScrollThumb, scroll_thumb),
+    MT_PIN(MenuScrollExtent, scroll_extent),
+    MT_FN(SetElementAlpha, set_opacity),
+    MT_PIN(MenuScrollReset, scroll_reset),
+    MT_PIN(MenuOptionsVisual, options_visual),
+    MT_FN(LayoutElement, measure_text),
+    MT_FN(SetElementPosition, set_position),
+    MT_FN(SetElementSize, set_size),
+    MT_PIN(MenuHideDescription, hide_description),
+    MT_FN(PlayLoadoutSound, play_sound),
 };
 #define MT_PINS (sizeof kMtPins / sizeof kMtPins[0])
+/* A row's place in game.dll once its code reads as reviewed (through hooks), else 0. */
+static uintptr_t MtPinAt(uintptr_t game, const MtPin* p)
+{
+    if (p->fn) return FnMapped(p->row);
+    return PinMapped(p->row) ? game + kSdkPins[p->row].rva : 0;
+}
 
 /* Plain loads and stores on the escape menu's screen, which the game uses while it is on top of the UI stack: the frames
  * this tab reads and writes it (the idle gate checks it first through guarded reads). */
@@ -798,7 +806,7 @@ static void MtOpen(uintptr_t game, uintptr_t screen, float dt)
 static int MtVerify(uintptr_t game, const char** why)
 {
     for (size_t i = 0; i < MT_PINS; i++)
-        if (!ApiCodeMatches(game + kMtPins[i].rva, kMtPins[i].bytes)) { *why = "the menu's code is not the reviewed one"; return 0; }
+        if (MtPinAt(game, &kMtPins[i]) == 0) { *why = "the menu's code is not the reviewed one"; return 0; }
     for (uint32_t i = 0; i < 3; i++)
         if (EvpU32(game + MT_TAB_LABELS_RVA + i * 4u, 0) != kMtTabLabels[i]) { *why = "the escape menu's tab labels are not the reviewed ones"; return 0; }
     for (uint32_t i = 0; i < 9; i++)
@@ -806,7 +814,7 @@ static int MtVerify(uintptr_t game, const char** why)
     if (EvpU32(game + MT_INERT_DESCRIPTOR_RVA, 0) != MT_INERT_SETTING || EvpU32(game + MT_INERT_DESCRIPTOR_RVA + 4u, 1) != MT_INERT_CATEGORY ||
         EvpU32(game + MT_INERT_DESCRIPTOR_RVA + 12u, 1) != 0)
     { *why = "the setting descriptors are not the reviewed ones"; return 0; }
-    for (size_t i = 0; i < MT_PINS; i++) memcpy((uint8_t*)&g_mt + kMtPins[i].field, &(uintptr_t){game + kMtPins[i].rva}, sizeof(uintptr_t));
+    for (size_t i = 0; i < MT_PINS; i++) memcpy((uint8_t*)&g_mt + kMtPins[i].field, &(uintptr_t){MtPinAt(game, &kMtPins[i])}, sizeof(uintptr_t));
     return 1;
 }
 

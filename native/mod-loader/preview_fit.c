@@ -6,7 +6,7 @@
  * Until its refits are done a new item would show at the last item's box, or at the box of a unit still streaming in
  * (smaller, so the camera comes closer): an item with a fit shows its last fitted box meanwhile, and a refit never
  * shrinks it, as a box only grows while its parts stream in. The boxes are kept across sessions (preview-boxes.txt). */
-#define PREVIEW_FIT_UPDATE 0x18EA830u
+#define PREVIEW_FIT_UPDATE kSdkPins[SDK_PIN_PreviewUpdate].rva
 #define PREVIEW_FIT_ITEM 0x7E4u
 #define PREVIEW_FIT_KIND 0x7DCu /* the view kind asked for: the update fits anew, to the box of (slot, kind), when it changes */
 #define PREVIEW_FIT_UNIT 0x7F8u /* the item's row: +8 its unit resource */
@@ -16,7 +16,7 @@
 #define PREVIEW_FIT_PREV_SIZE 0x88Cu
 #define PREVIEW_FIT_SIZE 0x890u
 #define PREVIEW_FIT_REFITS 20 /* updates after a pick: the new unit spawns and streams in meanwhile */
-#define PREVIEW_FIT_THUMB 0x1392D10u
+#define PREVIEW_FIT_THUMB kSdkPins[SDK_PIN_ThumbCamera].rva
 #define PREVIEW_FIT_MAX 128u
 #define PREVIEW_FIT_LOGS 160
 
@@ -40,25 +40,6 @@ typedef void (*PreviewFitThumbFn)(uintptr_t manager, int32_t* request, uint64_t 
 static PreviewFitThumbFn g_previewFitThumbOriginal;
 static _Thread_local uint32_t g_previewFitThumbItem; /* the thumbnail being framed on this thread, or 0 */
 
-static const uint8_t kPreviewFitEntry[] = {
-    0x48,0x8b,0xc4,0x48,0x89,0x58,0x18,0x48,0x89,0x78,0x20,0x55,0x48,0x8d,0xa8,0xe8,0xfe,0xff,0xff,0x48,0x81,0xec,0x10,0x02};
-/* 0x18EAFF9..0x18EB053: the blend reads the centres (+0x87C/+0x880/+0x884, +0x840/+0x844) and sizes (+0x88C, +0x890). */
-static const uint8_t kPreviewFitBlend[] = {
-    0xf3,0x0f,0x59,0x97,0x7c,0x08,0x00,0x00,0xf3,0x0f,0x58,0xd0,0x41,0x0f,0x28,0xc6,0xf3,0x0f,0x59,0x87,0x40,0x08,0x00,0x00,
-    0xf3,0x0f,0x11,0x55,0x90,0x0f,0x28,0xd1,0xf3,0x0f,0x59,0x97,0x80,0x08,0x00,0x00,0xf3,0x0f,0x58,0xd0,0x41,0x0f,0x28,0xc6,
-    0xf3,0x0f,0x59,0x87,0x44,0x08,0x00,0x00,0xf3,0x44,0x0f,0x59,0xb7,0x8c,0x08,0x00,0x00,0xf3,0x0f,0x11,0x54,0x24,0x40,0x0f,
-    0x28,0xd1,0xf3,0x0f,0x59,0x97,0x84,0x08,0x00,0x00,0xf3,0x0f,0x59,0x8f,0x90,0x08,0x00,0x00};
-/* 0x18EAD8A: a size of 0 refits (the box query for the slot +0x7F0 and kind +0x7DC, as on a kind change). */
-static const uint8_t kPreviewFitZero[] = {
-    0xf3,0x0f,0x10,0x87,0x90,0x08,0x00,0x00,0x41,0x0f,0x2e,0xc5,0x0f,0x8a,0x9b,0x00,0x00,0x00,0x0f,0x85,0x95,0x00,0x00,0x00,
-    0x44,0x8b,0x87,0xf0,0x07,0x00,0x00,0x48,0x8d,0x4d,0xe0,0x33,0xd2,0x48,0x89,0x74,0x24,0x20,0xe8,0x97,0xef,0xff,0xff};
-/* 0x18EBEAF in the preview's pick (0x18EBEA0): cmp/mov [rcx+0x7E4], edx (the picked item's loadout id). */
-/* 0x1392D10, the thumbnail camera, and its weapon/throwable case's box query at 0x1392EED (slot, kind 0, no context). */
-static const uint8_t kPreviewFitThumbEntry[] = {
-    0x40,0x55,0x41,0x54,0x41,0x56,0x41,0x57,0x48,0x8d,0xac,0x24,0xb8,0xfd,0xff,0xff,0x48,0x81,0xec,0x48,0x03,0x00,0x00,0x48};
-static const uint8_t kPreviewFitThumbQuery[] = {
-    0x45,0x33,0xc9,0x48,0x89,0x7c,0x24,0x20,0x33,0xd2,0x48,0x8d,0x4d,0xd0,0xe8,0x50,0x6e,0x55,0x00};
-static const uint8_t kPreviewFitItem[] = {0x39,0x91,0xe4,0x07,0x00,0x00,0x0f,0x84,0x7e,0x00,0x00,0x00,0x89,0x91,0xe4,0x07,0x00,0x00};
 
 static int PreviewFitFind(uint32_t item, PreviewFitRow* out)
 {
@@ -258,10 +239,8 @@ static void InstallPreviewFit(void)
 {
     if (g_previewFitState) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
-    if (strcmp(g_build, "25480438") || !game || !PinMatches(game + PREVIEW_FIT_UPDATE, kPreviewFitEntry, sizeof kPreviewFitEntry) ||
-        !PinMatches(game + 0x18EAFF9u, kPreviewFitBlend, sizeof kPreviewFitBlend) ||
-        !PinMatches(game + 0x18EAD8Au, kPreviewFitZero, sizeof kPreviewFitZero) ||
-        !PinMatches(game + 0x18EBEAFu, kPreviewFitItem, sizeof kPreviewFitItem))
+    if (strcmp(g_build, "25480438") || !game || !PinMapped(SDK_PIN_PreviewUpdate) || !PinMapped(SDK_PIN_PreviewBlend) ||
+        !PinMapped(SDK_PIN_PreviewZeroRefit) || !PinMapped(SDK_PIN_PreviewPickItem))
     {
         g_previewFitState = -1;
         Note("preview fit: off; the Armory preview does not match the reviewed build");
@@ -270,8 +249,7 @@ static void InstallPreviewFit(void)
     g_previewFitState = LoaderHook("armory preview fit", game + PREVIEW_FIT_UPDATE, (void*)PreviewFitDetour,
         (void**)&g_previewFitOriginal) ? -1 : 1;
     if (g_previewFitState != 1) { Note("preview fit: could not hook the Armory preview's update"); return; }
-    if (!PinMatches(game + PREVIEW_FIT_THUMB, kPreviewFitThumbEntry, sizeof kPreviewFitThumbEntry) ||
-        !PinMatches(game + 0x1392EEDu, kPreviewFitThumbQuery, sizeof kPreviewFitThumbQuery) ||
+    if (!PinMapped(SDK_PIN_ThumbCamera) || !PinMapped(SDK_PIN_ThumbBoxQuery) ||
         LoaderHook("armory thumbnail fit", game + PREVIEW_FIT_THUMB, (void*)PreviewFitThumbDetour, (void**)&g_previewFitThumbOriginal))
         Note("preview fit: grid thumbnails keep the game's fit (their camera does not match the reviewed build)");
 }

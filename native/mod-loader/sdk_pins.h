@@ -19,6 +19,49 @@ static const SdkPin kSdkPins[] = {
     {"SeaterAddLoad", "game.dll", 0x549A7Au, "48 8B 1D"},
     {"SeaterGotoNode", "game.dll", 0x63A68Eu, "48 8B 41 48 4C 8B C9 41 8B E8 44 8B C2 8B D2 48 C1 E2 06 89 6C 10 18"},
     {"SeaterStepNode", "game.dll", 0x639E49u, "45 8B 4E 14 44 8B C0 8B 4C 37 04"},
+    {"TraitsCardBuild", "game.dll", 0x14D97B0u, "48 89 4C 24 08 55 56 41 54"},
+    {"TraitsKeysLea", "game.dll", 0x14D97E1u, "4C 8D 05 68 4E E1 01"},
+    {"TraitsItemList", "game.dll", 0x17899C0u, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 33 FF 49 8B F0"},
+    {"ItemStratagemType", "game.dll", 0x11F2490u, "85 C9 74"},
+    {"PreviewUpdate", "game.dll", 0x18EA830u, "48 8B C4 48 89 58 18 48 89 78 20 55 48 8D A8 E8 FE FF FF 48 81 EC 10 02"},
+    {"PreviewBlend", "game.dll", 0x18EAFF9u, "F3 0F 59 97 7C 08 00 00 F3 0F 58 D0 41 0F 28 C6 F3 0F 59 87 40 08 00 00 F3 0F 11 55 90 0F 28 D1 F3 0F 59 97 80 08 00 00 F3 0F 58 D0 41 0F 28 C6 F3 0F 59 87 44 08 00 00 F3 44 0F 59 B7 8C 08 00 00 F3 0F 11 54 24 40 0F 28 D1 F3 0F 59 97 84 08 00 00 F3 0F 59 8F 90 08 00 00"},
+    {"PreviewZeroRefit", "game.dll", 0x18EAD8Au, "F3 0F 10 87 90 08 00 00 41 0F 2E C5 0F 8A 9B 00 00 00 0F 85 95 00 00 00 44 8B 87 F0 07 00 00 48 8D 4D E0 33 D2 48 89 74 24 20 E8 97 EF FF FF"},
+    {"PreviewPickItem", "game.dll", 0x18EBEAFu, "39 91 E4 07 00 00 0F 84 7E 00 00 00 89 91 E4 07 00 00"},
+    {"ThumbCamera", "game.dll", 0x1392D10u, "40 55 41 54 41 56 41 57 48 8D AC 24 B8 FD FF FF 48 81 EC 48 03 00 00 48"},
+    {"ThumbBoxQuery", "game.dll", 0x1392EEDu, "45 33 C9 48 89 7C 24 20 33 D2 48 8D 4D D0 E8 50 6E 55 00"},
+    {"PreviewDespawn", "game.dll", 0x18EB9E0u, "40 53 48 83 EC 30 80 B9 C1 07 00 00 00 48 8B D9 74 48 8B 81 F0 07 00 00 48 8B 0D 61 14 B9 01 48 69 D0 18 06 00 00 C6 44 24 20 00 48 81 C2 18 29 01 00 48 03 D1 E8 C6 01 AB FF"},
+    {"PreviewPageClose", "game.dll", 0x18E8470u, "40 53 48 83 EC 30 8B 81 F0 07 00 00 48 8B D9 48 8B 0D DA 49 B9 01 48 69 D0 18 06 00 00 C6 44 24 20 00 48 81 C2 18 29 01 00 48 03 D1 E8 3F 37 AB FF"},
+    {"EntityPackageRecord", "game.dll", 0x4F5680u, "48 85 C9 74 71 48 8B 05 0C 69 F7 02 44 8B C1 4C 8B 90 58 25 F1 00"},
+    {"CustomizationPackage", "game.dll", 0xFD25A0u, "48 89 5C 24 08 48 89 7C 24 10 44 8B 05 67 72 7C 02 33 D2"},
+    {"LogSinkSet", "helldivers2.exe", 0x30D5F0u, "48 89 0D 51 34 05 02"},
+    {"LogSinkCall", "helldivers2.exe", 0x30D2F4u, "48 83 3D 4C 37 05 02 00"},
+    {"TipsNext", "game.dll", 0x187A430u, "48 89 5C 24 18 57 48 83 EC 30 48 8B F9 C7 81 54 0F 00 00 00 00 70 41"},
+    {"TipsPick", "game.dll", 0x187A481u, "B8 51 00 00 00 F2 0F 59 05 F2 C2 B4 00 F2 0F 59 05 8A CE B4 00 F2 48 0F 2C C8 3B C8 0F 47 C8 39 8F 58 0F 00 00 75 1A FF C1 48 B8 0D CE C7 E0 7C 0C CE C7 48 F7 E1 48 C1 EA 06 48 6B C2 52 48 2B C8 8B C1 89 8F 58 0F 00 00 48 8D 0D 8F D8 A9 01 8B 14 81"},
+    {"WeaponEquip", "game.dll", 0x1035370u, "40 53 57 41 56 48 81 EC 80 00 00 00 48 8B 05 8D 6C 60 01 48 33 C4 48 89 44 24 58"},
+    {"VisibilityGet", "game.dll", 0x720530u, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 3B 15 ?? ?? ?? ?? 4C 8B 1D ?? ?? ?? ?? 74 3D"},
+    {"PathAgentCreate", "game.dll", 0x5B3297u, "48 8B 05 ?? ?? ?? ?? 8B 0E 48 8B 10 FF D2 89 44 3B 08 41 8D 56 20 8B C8 45 8D 46 30 48 8B 05 ?? ?? ?? ?? FF 50 58 48 8B 05 ?? ?? ?? ?? 8B 94 3B 9C 00 00 00 8B 4C 3B 08 FF 50 40 48 8B 05 ?? ?? ?? ?? F3 0F 10 8C 3B 94 00 00 00 8B 4C 3B 08 FF 50 48 48 8B 05 ?? ?? ?? ?? F3 0F 10 8C 3B 98 00 00 00 8B 4C 3B 08 FF 50 38 48 8B 05 ?? ?? ?? ?? BA 88 13 00 00 8B 4C 3B 08"},
+    {"PathAgentAsk", "game.dll", 0x5B35D9u, "48 8B 05 ?? ?? ?? ?? FF 50 30 48 8B 05 ?? ?? ?? ?? 48 8D 53 0C 8B 4B 08 FF 50 68"},
+    {"PathAgentRoute", "game.dll", 0x5B2AFEu, "48 8B 05 ?? ?? ?? ?? 0F 57 F6 48 69 D9 A8 00 00 00 48 8B 50 78 49 03 5B 50 8B 4B 08 FF D2 85 C0 0F 84 ?? ?? ?? ?? F6 43 10 0A 0F 84 ?? ?? ?? ?? 8B 43 0C 85 C0 74 09 83 F8 03 0F 85 ?? ?? ?? ?? 48 8B 05 ?? ?? ?? ?? 4C 8D 44 24 20 8B 4B 08 BA 40 00 00 00"},
+    {"PathAgentPosition", "game.dll", 0x5B23B5u, "48 8B 05 ?? ?? ?? ?? 48 8D 57 54 48 03 D3 FF 50 28"},
+    {"PathAgentDestroy", "game.dll", 0x5B1D82u, "48 8B 05 ?? ?? ?? ?? FF 50 08 C7 43 08 FF FF FF FF"},
+    {"MenuSetTabLabels", "game.dll", 0x17AAC50u, "48 89 54 24 10 53 56 48 83 EC 68 0F 29 74 24 30"},
+    {"MenuSelectCategory", "game.dll", 0x19999C0u, "40 53 48 83 EC 20 48 8B D9 89 91 58 1E 14 00 39"},
+    {"MenuSetContentHidden", "game.dll", 0x19984C0u, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 50 41"},
+    {"MenuRowReset", "game.dll", 0x17FF700u, "48 89 5C 24 10 48 89 74 24 18 48 89 7C 24 20 55"},
+    {"MenuRowRelease", "game.dll", 0x17FF4B0u, "48 89 5C 24 08 57 48 83 EC 20 8B 81 C0 7A 00 00"},
+    {"MenuRowInit", "game.dll", 0x17FE8D0u, "48 89 5C 24 08 57 48 83 EC 70 48 8B BC 24 B0 00"},
+    {"MenuSetVisible", "game.dll", 0x144CFB0u, "48 83 EC 28 44 8B 01 4C 8B D1 41 8B C0 45 8B C8"},
+    {"MenuSetStringArg", "game.dll", 0x143C950u, "40 53 48 83 EC 20 48 8B D9 48 81 C1 10 01 00 00"},
+    {"MenuClearArgs", "game.dll", 0x143A0F0u, "80 B9 58 01 00 00 00 C6 81 58 01 00 00 00 0F 97"},
+    {"MenuSetChoice", "game.dll", 0x17FE7E0u, "80 B9 F8 32 00 00 00 74 28 83 FA 10 73 23 48 63"},
+    {"MenuSetSlider", "game.dll", 0x17FC2C0u, "40 53 48 83 EC 20 F3 0F 10 91 AC 08 00 00 48 8B"},
+    {"MenuFinishSimple", "game.dll", 0x1807060u, "48 89 5C 24 08 57 48 83 EC 30 8B 81 10 0B 00 00"},
+    {"MenuFinishAccess", "game.dll", 0x1800FE0u, "48 89 5C 24 08 57 48 83 EC 30 8B 81 50 57 00 00"},
+    {"MenuScrollThumb", "game.dll", 0x1793F60u, "48 89 5C 24 10 57 48 83 EC 40 48 8B D9 0F 29 74"},
+    {"MenuScrollExtent", "game.dll", 0x1794600u, "F3 0F 10 A1 B0 07 00 00 0F 28 D1 0F 2E E2 7A 02"},
+    {"MenuScrollReset", "game.dll", 0x1794570u, "80 B9 B5 07 00 00 00 74 19 F3 0F 10 89 BC 07 00"},
+    {"MenuOptionsVisual", "game.dll", 0x1998590u, "48 8B C4 57 48 83 EC 70 80 B9 15 22 14 00 00 48"},
+    {"MenuHideDescription", "game.dll", 0x17FAB90u, "48 89 5C 24 10 57 48 83 EC 70 0F B6 DA 48 8B F9"},
     {0},
 };
 #define SDK_PIN_ArmoryGridBuild 0
@@ -38,3 +81,46 @@ static const SdkPin kSdkPins[] = {
 #define SDK_PIN_SeaterAddLoad 14
 #define SDK_PIN_SeaterGotoNode 15
 #define SDK_PIN_SeaterStepNode 16
+#define SDK_PIN_TraitsCardBuild 17
+#define SDK_PIN_TraitsKeysLea 18
+#define SDK_PIN_TraitsItemList 19
+#define SDK_PIN_ItemStratagemType 20
+#define SDK_PIN_PreviewUpdate 21
+#define SDK_PIN_PreviewBlend 22
+#define SDK_PIN_PreviewZeroRefit 23
+#define SDK_PIN_PreviewPickItem 24
+#define SDK_PIN_ThumbCamera 25
+#define SDK_PIN_ThumbBoxQuery 26
+#define SDK_PIN_PreviewDespawn 27
+#define SDK_PIN_PreviewPageClose 28
+#define SDK_PIN_EntityPackageRecord 29
+#define SDK_PIN_CustomizationPackage 30
+#define SDK_PIN_LogSinkSet 31
+#define SDK_PIN_LogSinkCall 32
+#define SDK_PIN_TipsNext 33
+#define SDK_PIN_TipsPick 34
+#define SDK_PIN_WeaponEquip 35
+#define SDK_PIN_VisibilityGet 36
+#define SDK_PIN_PathAgentCreate 37
+#define SDK_PIN_PathAgentAsk 38
+#define SDK_PIN_PathAgentRoute 39
+#define SDK_PIN_PathAgentPosition 40
+#define SDK_PIN_PathAgentDestroy 41
+#define SDK_PIN_MenuSetTabLabels 42
+#define SDK_PIN_MenuSelectCategory 43
+#define SDK_PIN_MenuSetContentHidden 44
+#define SDK_PIN_MenuRowReset 45
+#define SDK_PIN_MenuRowRelease 46
+#define SDK_PIN_MenuRowInit 47
+#define SDK_PIN_MenuSetVisible 48
+#define SDK_PIN_MenuSetStringArg 49
+#define SDK_PIN_MenuClearArgs 50
+#define SDK_PIN_MenuSetChoice 51
+#define SDK_PIN_MenuSetSlider 52
+#define SDK_PIN_MenuFinishSimple 53
+#define SDK_PIN_MenuFinishAccess 54
+#define SDK_PIN_MenuScrollThumb 55
+#define SDK_PIN_MenuScrollExtent 56
+#define SDK_PIN_MenuScrollReset 57
+#define SDK_PIN_MenuOptionsVisual 58
+#define SDK_PIN_MenuHideDescription 59

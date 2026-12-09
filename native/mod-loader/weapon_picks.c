@@ -15,14 +15,12 @@
 #define WP_PICKS 0x0Cu
 #define WP_TEMPLATES 3u
 #define WP_SLOTS 10u
-#define WP_EQUIP 0x1035370u
+#define WP_EQUIP kSdkPins[SDK_PIN_WeaponEquip].rva
 #define WP_QUEUE 16
 #define WP_KIND_OTHER 3u
 #define WP_PAINT_SLOT 3u
 #define WP_TYPE_SUPPORT 2u /* LoadoutEntryComponentData +4: 1 primary, 2 support, 3 secondary, 4 throwable */
 
-static const uint8_t kWpEquipPin[27] = {0x40, 0x53, 0x57, 0x41, 0x56, 0x48, 0x81, 0xEC, 0x80, 0x00, 0x00, 0x00, 0x48, 0x8B,
-    0x05, 0x8D, 0x6C, 0x60, 0x01, 0x48, 0x33, 0xC4, 0x48, 0x89, 0x44, 0x24, 0x58};
 
 typedef void (*WpEquipFn)(uint8_t* store, uint32_t weapon, uint32_t item, uint32_t slot, uint32_t pickTemplate, uint8_t refresh);
 static WpEquipFn g_wpEquip; /* the game's, once its bytes are the reviewed ones (a fixture sets its own) */
@@ -239,7 +237,7 @@ static void WpProve(uintptr_t game)
     static int proven;
     if (proven || game == 0) return;
     proven = 1;
-    if (g_wpEquip == NULL && PinMatches(game + WP_EQUIP, kWpEquipPin, sizeof kWpEquipPin)) g_wpEquip = (WpEquipFn)(game + WP_EQUIP);
+    if (g_wpEquip == NULL && PinMapped(SDK_PIN_WeaponEquip)) g_wpEquip = (WpEquipFn)(game + WP_EQUIP);
     else if (g_wpEquip == NULL) Note("item picks: the game's EquipCustomizationItem is not the reviewed one; set_item_pick is off");
 }
 

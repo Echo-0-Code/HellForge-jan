@@ -2,7 +2,7 @@
  * The tips are 82 text ids at game.dll+0x3317D60 (.data). NextTip (0x187A430) is the only reader: it picks one of the 82
  * (a count in its code, not a field), shows it and waits 15 s. With mod tips or vanilla ones taken out, the detour picks
  * from HellForge's own pool and writes that id into every slot, so the game's pick, layout and timer stay its own. */
-#define TIPS_NEXT 0x187A430u
+#define TIPS_NEXT kSdkPins[SDK_PIN_TipsNext].rva
 #define TIPS_LIST 0x3317D60u
 #define TIPS_VANILLA 82u
 #define TIPS_MAX 1024u /* mod tips across all mods */
@@ -18,15 +18,6 @@ static uint32_t g_tipsRemoved[TIPS_VANILLA], g_tipsRemovedCount;
 static uint32_t g_tipsLast;
 static uint64_t g_tipsRandom;
 static uintptr_t g_tipsGame;
-
-/* 0x187A430: mov [rsp+18h],rbx; push rdi; sub rsp,30h; mov rdi,rcx; mov dword [rcx+0F54h],15.0f */
-static const uint8_t kTipsEntry[] = {0x48,0x89,0x5c,0x24,0x18,0x57,0x48,0x83,0xec,0x30,0x48,0x8b,0xf9,0xc7,0x81,0x54,0x0f,0x00,0x00,0x00,0x00,0x70,0x41};
-/* 0x187A481: the 82-tip cap and wrap, then lea rcx,[0x3317D60]; mov edx,[rcx+rax*4] */
-static const uint8_t kTipsPick[] = {
-    0xb8,0x51,0x00,0x00,0x00,0xf2,0x0f,0x59,0x05,0xf2,0xc2,0xb4,0x00,0xf2,0x0f,0x59,0x05,0x8a,0xce,0xb4,0x00,0xf2,0x48,0x0f,
-    0x2c,0xc8,0x3b,0xc8,0x0f,0x47,0xc8,0x39,0x8f,0x58,0x0f,0x00,0x00,0x75,0x1a,0xff,0xc1,0x48,0xb8,0x0d,0xce,0xc7,0xe0,0x7c,
-    0x0c,0xce,0xc7,0x48,0xf7,0xe1,0x48,0xc1,0xea,0x06,0x48,0x6b,0xc2,0x52,0x48,0x2b,0xc8,0x8b,0xc1,0x89,0x8f,0x58,0x0f,0x00,
-    0x00,0x48,0x8d,0x0d,0x8f,0xd8,0xa9,0x01,0x8b,0x14,0x81};
 
 static int TipsIsRemoved(uint32_t id)
 {
@@ -75,8 +66,7 @@ static void InstallTips(void)
     HookText(); /* set_text's texts, when no other mod text has hooked the lookup yet */
     if (g_tipsState || (g_tipsAddedCount == 0 && g_tipsRemovedCount == 0)) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
-    if (strcmp(g_build, "25480438") || !game || !PinMatches(game + TIPS_NEXT, kTipsEntry, sizeof kTipsEntry) ||
-        !PinMatches(game + 0x187A481u, kTipsPick, sizeof kTipsPick) || SafeRead(game + TIPS_LIST, g_tipsVanilla, sizeof g_tipsVanilla))
+    if (strcmp(g_build, "25480438") || !game || !PinMapped(SDK_PIN_TipsNext) || !PinMapped(SDK_PIN_TipsPick) || SafeRead(game + TIPS_LIST, g_tipsVanilla, sizeof g_tipsVanilla))
     {
         g_tipsState = -1;
         Note("tips: off; the loading screen tips do not match the reviewed build (mods' tips not shown)");
