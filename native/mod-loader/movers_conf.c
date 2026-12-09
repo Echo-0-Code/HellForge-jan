@@ -67,9 +67,8 @@ static void MvPlaneDefaults(MvConf* d)
 
 static void MvDefaults(MvConf* d)
 {
-    static const int kKindOf[] = {0, 0, 1, 2, 1, 1, 1, 3, 4, 5, 0, 0, 6, 7};
     const int plane = d->mode == HF_MOVE_PLANE, ground = !MvPhysical(d->mode);
-    const float* k = kMvKind[d->mode <= HF_MOVE_WHEELS ? kKindOf[d->mode] : 0];
+    const float* k = kMvKind[MvModeOf(d->mode)->kind];
     if (!d->water) d->water = HF_WATER_WADE;
     MvOr(&d->speed, k[0]);
     if (d->reverse_speed < 0) d->reverse_speed *= -d->speed; /* a share of its forward speed */
@@ -257,10 +256,6 @@ static const char* MvRangeRefusal(const MvConf* d)
 }
 
 /* add_mover's checks on the public layout, then its MvConf with the defaults. */
-/* Mode numbers a mod may no longer pass (SDK 62): 4..6 are set here from ground.drivetrain, 10 (submarine) and 11 (rail)
- * are gone. A mod that still passes one gets a refusal, not another mode. */
-static int MvRetiredMode(uint32_t mode) { return (mode >= 4 && mode <= 6) || mode == 10 || mode == 11; }
-
 static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
 {
     if (in == NULL || in->size < HF_MOVER_DEF_SIZE_62 || in->entity == 0)
@@ -273,7 +268,7 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
         d->entity = in->entity;
         return NULL;
     }
-    if (mode > HF_MOVE_WHEELS || MvRetiredMode(mode) || in->ground.water > HF_WATER_SINK || in->ground.drivetrain > HF_AXLE_BOTH)
+    if (mode > HF_MOVE_WHEELS || !MvModeOf(mode)->taken || in->ground.water > HF_WATER_SINK || in->ground.drivetrain > HF_AXLE_BOTH)
         return "mode WALK, DRIVE, TRACKS, HOVER, HELI, PLANE, BOAT, WHEELS or GAME (SDK 62: drivetrains are ground.drivetrain; submarines and rails are gone), "
                "ground.water WADE, DRY, FLOAT or SINK, ground.drivetrain HF_AXLE_ bits";
     MvFromDef(in, d);

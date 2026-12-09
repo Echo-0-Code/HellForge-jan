@@ -52,4 +52,46 @@ typedef struct MvConf
     float walk_lateral; /* SDK 79: HfMoverWalk.lateral */
 } MvConf;
 
+/* How a mode moves: HellForge writes its root (feet, wheels), pushes its physics body (hover, fliers, boats), or the
+ * game's own wheels or code move it. Everything but MV_BODY_ROOT is replicated by the engine. */
+#define MV_BODY_ROOT 0u
+#define MV_BODY_PUSHED 1u
+#define MV_BODY_WHEELS 2u
+#define MV_BODY_GAME 3u
+
+/* One row per mode number. A new mode is a row here plus its own tick; shared code reads the row, not the number.
+ * taken: add_mover accepts it from a mod (0 is WALK). kind: its row of kMvKind. axles: a drivetrain mode becomes
+ * HF_MOVE_DRIVE with these driven axles. */
+typedef struct MvMode
+{
+    const char* log; /* add_mover's log verb */
+    uint8_t taken, kind, body, flier, vessel;
+    uint32_t axles;
+} MvMode;
+
+#define MV_MODE_LAST 14u /* HF_MOVE_GAME */
+static const MvMode kMvModes[MV_MODE_LAST + 1] = {
+    {"", 1, 0, MV_BODY_ROOT, 0, 0, 0},
+    {"walks", 1, 0, MV_BODY_ROOT, 0, 0, 0},
+    {"drives", 1, 1, MV_BODY_ROOT, 0, 0, 0},
+    {"hovers", 1, 2, MV_BODY_PUSHED, 0, 0, 0},
+    {"drives (FWD)", 0, 1, MV_BODY_ROOT, 0, 0, HF_AXLE_FRONT},
+    {"drives (RWD)", 0, 1, MV_BODY_ROOT, 0, 0, HF_AXLE_REAR},
+    {"drives (4WD)", 0, 1, MV_BODY_ROOT, 0, 0, HF_AXLE_FRONT | HF_AXLE_REAR},
+    {"flies (helicopter)", 1, 3, MV_BODY_PUSHED, 1, 0, 0},
+    {"flies (plane)", 1, 4, MV_BODY_PUSHED, 1, 0, 0},
+    {"sails (boat)", 1, 5, MV_BODY_PUSHED, 0, 1, 0},
+    {"", 0, 0, MV_BODY_ROOT, 0, 0, 0}, /* 10, submarine: gone in SDK 62 */
+    {"", 0, 0, MV_BODY_ROOT, 0, 0, 0}, /* 11, rail: gone in SDK 62 */
+    {"drives (tracks)", 1, 6, MV_BODY_ROOT, 0, 0, HF_AXLE_FRONT | HF_AXLE_REAR},
+    {"drives (the game's wheels)", 1, 7, MV_BODY_WHEELS, 0, 0, 0},
+    {"is moved by the game (fixed guns and zones only)", 1, 0, MV_BODY_GAME, 0, 0, 0},
+};
+
+static const MvMode* MvModeOf(uint32_t mode) { return &kMvModes[mode <= MV_MODE_LAST ? mode : 0]; }
+static int MvFlier(uint32_t mode) { return MvModeOf(mode)->flier; }
+static int MvVessel(uint32_t mode) { return MvModeOf(mode)->vessel; }
+/* Not moved by writing its root: the engine replicates it, and movers_sync.c passes it. */
+static int MvPhysical(uint32_t mode) { return MvModeOf(mode)->body != MV_BODY_ROOT; }
+
 #endif

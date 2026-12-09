@@ -30,12 +30,6 @@ typedef void* (*MvLevelFn)(uint32_t unit);
 typedef float (*MvWaterFn)(void* state, const float* position, void* level);
 
 typedef struct MvDef { HfMod* mod; MvConf def; int ai; float arrive, slopeTan; uint32_t axles, asked; } MvDef; /* axles: HF_AXLE_ bits; asked: its mode */
-/* A hover, flier or vessel: a physics body HellForge pushes (movers_hover.c, movers_fly.c), followed on every machine. */
-static int MvFlier(uint32_t mode) { return mode == HF_MOVE_HELI || mode == HF_MOVE_PLANE; }
-static int MvVessel(uint32_t mode) { return mode == HF_MOVE_BOAT; }
-/* SDK 60: the game's own wheels move it; like the bodies above, the engine replicates it and movers_sync.c passes it.
- * SDK 64: HF_MOVE_GAME too (the game moves it all; HellForge runs only its kit). */
-static int MvPhysical(uint32_t mode) { return mode == HF_MOVE_HOVER || MvFlier(mode) || MvVessel(mode) || mode == HF_MOVE_WHEELS || mode == HF_MOVE_GAME; }
 
 /* A mover's pose as the machine that moves it sends it to the others (movers_sync.c). */
 typedef struct MvWire
@@ -769,10 +763,11 @@ static void MvWhoMoves(MvUnit* m, const MvDef* def)
 /* A hover, a walker or driver its body drives, or another machine's copy: 1 when it had its update here. */
 static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 {
-    if (def->def.mode == HF_MOVE_GAME) { m->status = HF_MOVER_MOVING; return 1; } /* SDK 64: its kit only (KitTick) */
+    const uint32_t body = MvModeOf(def->def.mode)->body;
+    if (body == MV_BODY_GAME) { m->status = HF_MOVER_MOVING; return 1; } /* SDK 64: its kit only (KitTick) */
     if (m->remote) { MvSyncTick(m, dt); return 1; }
-    if (def->def.mode == HF_MOVE_WHEELS) { WhUnitTick(m, def, dt); return 1; }
-    if (MvPhysical(def->def.mode)) { HvUnitTick(m, def, dt); return 1; }
+    if (body == MV_BODY_WHEELS) { WhUnitTick(m, def, dt); return 1; }
+    if (body == MV_BODY_PUSHED) { HvUnitTick(m, def, dt); return 1; }
     if (!m->physics || !m->started) return 0;
     MvBodyTick(m, def, dt);
     return 1;
@@ -1077,12 +1072,13 @@ static int MvRedefined(HfMod* mod, uint64_t entity, const char* why, const char*
 /* add_mover's log lines for a new mover. */
 static void MvAddLog(HfMod* mod, const MvConf* d, uint32_t asked)
 {
-    static const char* const kMode[] = {"", "walks", "drives", "hovers", "drives (FWD)", "drives (RWD)", "drives (4WD)", "flies (helicopter)", "flies (plane)", "sails (boat)", "", "", "drives (tracks)", "drives (the game's wheels)", "is moved by the game (fixed guns and zones only)"}, * const kWater[] = {"", "wades", "stays dry", "floats", "sinks"};
-    if (d->mode == HF_MOVE_GAME) ApiLog(mod, "add_mover(%016llx): %s", (unsigned long long)d->entity, kMode[asked]);
+    static const char* const kWater[] = {"", "wades", "stays dry", "floats", "sinks"};
+    const char* verb = MvModeOf(asked)->log;
+    if (d->mode == HF_MOVE_GAME) ApiLog(mod, "add_mover(%016llx): %s", (unsigned long long)d->entity, verb);
     else ApiLog(mod, "add_mover(%016llx): %s, %.1f m/s (%.1f back), %s at %.0f deg/s, brakes %.1f m/s2, %s (%.2f m)%s", (unsigned long long)d->entity,
-        kMode[asked], (double)d->speed, (double)d->reverse_speed, d->turn_radius > 0 ? "turns like a vehicle" : "turns on the spot",
+        verb, (double)d->speed, (double)d->reverse_speed, d->turn_radius > 0 ? "turns like a vehicle" : "turns on the spot",
         (double)d->turn_rate, (double)d->brake, MvPhysical(d->mode) ? "crosses water" : kWater[d->water], (double)d->wade_depth, d->drive ? ", its own push" : "");
-    if (MvPhysical(d->mode) && d->mode != HF_MOVE_WHEELS && d->mode != HF_MOVE_GAME)
+    if (MvModeOf(d->mode)->body == MV_BODY_PUSHED)
         ApiLog(mod, "add_mover(%016llx): holds %.2f m up, %.0f kg (%.0f%% carried by its data), %.1f Hz", (unsigned long long)d->entity,
             (double)d->hover.height, (double)d->hover.mass, (double)(d->hover.carried * 100), (double)d->hover.stiffness);
 }
@@ -1094,18 +1090,17 @@ static int ApiAddMover(HfMod* mod, const HfMoverDef* in)
     if (why) { ApiLog(mod, "add_mover: refused: %s", why); return 1; }
     /* Readers walk g_mvDefs up to the count without a lock, so a slot is written whole before the count covers it. */
     static SRWLOCK addLock = SRWLOCK_INIT;
-    static const uint32_t kAxles[] = {0, 0, 0, 0, HF_AXLE_FRONT, HF_AXLE_REAR, HF_AXLE_FRONT | HF_AXLE_REAR, 0, 0, 0, 0, 0, HF_AXLE_FRONT | HF_AXLE_REAR, 0, 0};
-    const uint32_t asked = d.mode;
-    if (kAxles[d.mode]) d.mode = HF_MOVE_DRIVE; /* one driver from here on, with its axles */
+    const uint32_t asked = d.mode, axles = MvModeOf(asked)->axles;
+    if (axles) d.mode = HF_MOVE_DRIVE; /* one driver from here on, with its axles */
     char changes[512];
     AcquireSRWLockExclusive(&addLock);
     const LONG at = g_mvDefCount, dup = MvSlotOf(d.entity, at);
     if (dup < 0 && at < MV_DEFS)
     {
-        g_mvDefs[at] = (MvDef){mod, d, 0, 3.0f, d.max_slope >= 89.9f ? 1e9f : tanf(d.max_slope * MV_DEG), kAxles[asked], asked};
+        g_mvDefs[at] = (MvDef){mod, d, 0, 3.0f, d.max_slope >= 89.9f ? 1e9f : tanf(d.max_slope * MV_DEG), axles, asked};
         InterlockedExchange(&g_mvDefCount, at + 1);
     }
-    const char* again = dup >= 0 ? MvRedefine(mod, dup, &d, asked, kAxles[asked], changes, sizeof changes) : NULL;
+    const char* again = dup >= 0 ? MvRedefine(mod, dup, &d, asked, axles, changes, sizeof changes) : NULL;
     ReleaseSRWLockExclusive(&addLock);
     if (dup >= 0) return MvRedefined(mod, d.entity, again, changes);
     if (at >= MV_DEFS) { ApiLog(mod, "add_mover: refused: %d movers already", MV_DEFS); return 1; }
