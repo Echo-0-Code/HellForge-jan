@@ -511,7 +511,6 @@ static void WorldCallsStart(void)
     ModsTabStart(); /* mods_tab.c: the escape menu's MODS tab, unless the Megapack draws it */
 }
 
-#include "mapped.c"     /* HellForge's own calls by the mappings' rows (FnMapped); functions.c comes first */
 #include "menu_tabs.c" /* SDK 26/27: after this file (its menu reads and pins) */
 #include "hangar.c"    /* SDK 41: after menu_tabs.c (ActPins, the game-thread tick) */
 #include "loadout_boxes.c" /* SDK 42: after menu_tabs.c (its bar pick and follow) */

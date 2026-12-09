@@ -1,6 +1,6 @@
 /* HellForge's own calls into mapped game functions (mappings/functions.json): the row by its SDK_FN_<Name> index, so a
  * game build changes one file and a name the mappings lack fails the build. Proven as a mod's hf_fn_ is: its code
- * through the hooks in front of it. Included by world_calls.c first. */
+ * through the hooks in front of it. Included at the end of globals.c. */
 
 /* The function's address once its code reads as reviewed; 0 not (yet). */
 static uintptr_t FnMapped(int row)

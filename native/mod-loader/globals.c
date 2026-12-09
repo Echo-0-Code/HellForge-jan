@@ -99,3 +99,5 @@ static uintptr_t ApiGlobal(HfMod* mod, const char* name)
         name, e->g->module, (unsigned)e->g->witness[0]);
     return at;
 }
+
+#include "mapped.c" /* HellForge's own calls by the mappings' rows (FnMapped) */
