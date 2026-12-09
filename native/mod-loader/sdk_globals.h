@@ -130,6 +130,7 @@ static const SdkGlobal kSdkGlobals[] = {
 #define SDK_GLOBAL_LocalUser 0x347CEF0u
 #define SDK_GLOBAL_GameMode 0x33266A0u
 #define SDK_GLOBAL_EntityManager 0x346BF98u
+#define SDK_GLOBAL_SeatManager 0x3326D88u
 #define SDK_GLOBAL_InteractableManager 0x3326D68u
 #define SDK_GLOBAL_HealthManager 0x3326688u
 #define SDK_GLOBAL_MotionManager 0x3326558u
