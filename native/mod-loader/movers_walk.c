@@ -5,12 +5,11 @@
  * still legs, so on the machine that moves it MoveObject is skipped and the mover's position and velocity go in its
  * place through the game's own write: the others get it as any AI body's. Trace: game-code/MOVER-MOTION-TRACE.md. */
 
-#define MM_MOTION 0x3326558u /* game.dll: MotionManager */
+#define MM_MOTION SDK_GLOBAL_MotionManager
 
 typedef struct MmSlot { volatile LONG seq; uint32_t entity; float pos[3], vel[3]; } MmSlot;
 typedef struct MmState { uint32_t entity; int state; float last[3]; } MmState; /* state 0 unread, 1 owned, -1 not */
 
-static ActNative g_mmSetNative = {0x5A2530u, "48895c24185556574881ecd0000000488b81c8480000498be88bf2488bd94869d6840000008b7c10", 0};
 static void (*g_mmSet)(void* motion, uint32_t index, const float* position);
 static MmSlot g_mmSlots[MV_UNITS];
 static MmState g_mmState[MV_UNITS];
@@ -59,7 +58,7 @@ static int MmFind(const MvUnit* m, const MvDef* def)
         return 0;
     const char* why = EvpU32(records + (uintptr_t)index * 0x84 + 0x3C, 0) != 0xFFFFFFFFu ? "it rides a parent"
         : g_sbWallState != 1 ? "the game's motion code is not the reviewed one"
-        : (g_mmSet = (void (*)(void*, uint32_t, const float*))ActFunction(def->mod, game, &g_mmSetNative, "mover")) == NULL ? "its position write is not the reviewed one" : NULL;
+        : (g_mmSet = (void (*)(void*, uint32_t, const float*))FnMappedFor(def->mod, SDK_FN_MotionSetPosition, "mover")) == NULL ? "its position write is not the reviewed one" : NULL;
     if (why == NULL) g_sbMoveOwner = MmOwns;
     if (why == NULL)
         ApiLog(def->mod, "mover: unit %u is an AI body: HellForge moves it in the game's place (its brain moves it no more; its velocity drives its walk)", m->entity);

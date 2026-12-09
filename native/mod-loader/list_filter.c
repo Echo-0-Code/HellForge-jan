@@ -7,30 +7,30 @@
 #define LF_GRID_BUILD 0x18D7360u  /* (grid, type): the Armory weapon page's grid */
 #define LF_ROWS_READ 0x18D7746u   /* the builder's read of the armory object's row count */
 #define LF_TAB_SELECT 0x14570B0u  /* (screen, tab index): the weapon page's tab select, which builds the grid again */
-#define LF_ARMORY 0x33269E8u      /* the armory object: count at +0x1B40+type*4, first row at +0x1B24+type*4 */
-#define LF_MENU 0x347CE38u        /* +0 the menu state (2 the armory), +0x60 the armory screen */
+#define LF_ARMORY SDK_GLOBAL_Armory /* the armory object: count at +0x1B40+type*4, first row at +0x1B24+type*4 */
+#define LF_MENU SDK_GLOBAL_MenuStack /* +0 the menu state (2 the armory), +0x60 the armory screen */
 #define LF_ARMORY_GRID 0x7F718u  /* the screen's weapon grid (LF_GRID_BUILD's first argument) */
 #define LF_TAB_TYPES 0x479C8u     /* the screen's tab types (u32, 0x3010 apart) */
 #define LF_GRID_TYPE 0x1F83ACu    /* the screen's grid type, as last built */
-#define LF_RECORD 0x4F8A50u       /* EncyclopediaRecord(entity): +0 name, +0x08 upper-case name, +0x24 designation */
-#define LF_TEXT 0x17802E0u        /* (id): a text id's text */
+#define LF_RECORD kSdkFunctions[SDK_FN_EncyclopediaRecord].rva /* EncyclopediaRecord(entity): +0 name, +0x08 upper-case name, +0x24 designation */
+#define LF_TEXT kSdkFunctions[SDK_FN_EngineText].rva /* (id): a text id's text */
 #define LF_STAND_IN 0x4FFFF0u     /* (entity): its record when it stands for another entity (+0 that one, +0x22C set) */
 #define LF_PAYLOADS 16u           /* a stratagem row's payload entities looked at for its designation */
 #define LF_TAB_SKINS 4            /* LfArmoryTab on the SKINS page (menu_tabs.c), whose grid a mod's tab builds */
-#define LF_PICKER 0x18D8710u      /* BuildStratagemPicker(rcx, rdx, r8); rcx is its screen + 0xD2850 */
+#define LF_PICKER kSdkFunctions[SDK_FN_BuildStratagemPicker].rva /* BuildStratagemPicker(rcx, rdx, r8); rcx is its screen + 0xD2850 */
 #define LF_PICKER_HELD 0x18D8AB5u /* call StratagemAvailable(account, type) in the walk */
 #define LF_PICKER_BOUND 0x18D8AAAu /* the walk's bound: imm32 of mov edi, n (HellForge's stratagems grow it) */
-#define LF_HELD 0x136FC20u
-#define LF_ACCOUNT 0x347CEF8u
+#define LF_HELD kSdkFunctions[SDK_FN_StratagemAvailable].rva
+#define LF_ACCOUNT SDK_GLOBAL_Progression
 #define LF_PICKER_STATE 0x2818u   /* the picker's screen: 10 while the picker is up */
-#define LF_POS 0x14476A0u        /* (widget, packed x, y): a widget's position, +y up */
-#define LF_SIZE 0x1447160u       /* (widget, packed w, h): a widget's size */
+#define LF_POS kSdkFunctions[SDK_FN_SetElementPosition].rva /* (widget, packed x, y): a widget's position, +y up */
+#define LF_SIZE kSdkFunctions[SDK_FN_SetElementSize].rva /* (widget, packed w, h): a widget's size */
 #define LF_OPACITY 0x44u        /* a widget's opacity (0x1448AD0 sets it; 0 hidden) */
 #define LF_CLEAR 0x18D27B0u       /* (column): every builder of the Armory's and picker's list column empties it first */
 #define LF_ARMORY_H 0x23C7C64u    /* 738.0f: the column's visible height, Armory (the picker's, below, when +0x92FD1 is 1) */
 #define LF_PICKER_H 0x23C7B98u    /* 528.0f */
 #define LF_BAND_MAX 200.0f       /* units: the list keeps at least two rows of cards below the band */
-#define LF_KIND 0x508E90u         /* EquipmentTypeRecord(entity): +0x80 the weapon's kind, the Armory's section */
+#define LF_KIND kSdkFunctions[SDK_FN_EquipmentTypeRecord].rva /* EquipmentTypeRecord(entity): +0x80 the weapon's kind, the Armory's section */
 #define LF_KIND_CHECK 0x18D7911u  /* the builder's cmp [rax+0x80], 0x20: 0x20 is no kind */
 #define LF_KIND_TEXTS 0x18D7CCBu  /* the builder's heading: kind < 0x21 reads its text id from LF_KIND_TABLE */
 #define LF_KIND_TABLE 0x32E25E0u
@@ -46,7 +46,7 @@
 #define LF_ARMOUR_BUILD 0x18D7D50u /* (grid, type): the armour page's grid, type 0 armour, 1 helmet, 2 cape */
 #define LF_ADD_CARD 0x18D43A0u    /* (column, item, section, ...): every builder adds a card with it */
 #define LF_KIT_OF 0x11D9C80u      /* (item): an armour piece's kit, +0x0C its name's text id, +0x08 its short one */
-#define LF_KITS 0x33264F8u        /* +0 the armour sets (+0 id, +0x1C passive), +0x08 count, +0x20 passives, +0x30 map */
+#define LF_KITS SDK_GLOBAL_CustomizationManager /* +0 the armour sets (+0 id, +0x1C passive), +0x08 count, +0x20 passives, +0x30 map */
 #define LF_CAT_COUNT 0x4DA2DF0u   /* in the catalogue ([LF_ACCOUNT]): rows at +0x54D2DF4, 0x18 each: +4 item, +8 set */
 #define LF_CAT_ROWS 0x54D2DF4u
 #define LF_CAT_MAX 32768u
@@ -55,14 +55,9 @@
 static const uint8_t kLfBuildPin[] = {0x48, 0x89, 0x4C, 0x24, 0x08, 0x53, 0x55, 0x56, 0x57, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x60};
 static const uint8_t kLfRowsPin[] = {0x48, 0x8B, 0x0D, 0x9B, 0xF2, 0xA4, 0x01, 0x46, 0x8B, 0xA4, 0xB9, 0x40, 0x1B, 0x00, 0x00, 0x45, 0x85, 0xE4};
 static const uint8_t kLfTabPin[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x57, 0x48, 0x83, 0xEC, 0x20, 0x80, 0x79, 0x34, 0x00};
-static const uint8_t kLfPickerPin[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57};
 static const uint8_t kLfWalkPin[] = {0xBF}; /* at LF_PICKER_BOUND - 1 */
 static const uint8_t kLfWalkArgs[] = {0x8B, 0xD3, 0x49, 0x8B, 0xCE}; /* mov edx, ebx; mov rcx, r14: just before the held call */
-static const uint8_t kLfPosPin[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0x6C, 0x24, 0x20, 0x48, 0x89, 0x54, 0x24, 0x10, 0x56, 0x57, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x0F, 0x10, 0x41, 0x04};
-static const uint8_t kLfSizePin[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0x6C, 0x24, 0x20, 0x48, 0x89, 0x54, 0x24, 0x10, 0x56, 0x57, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x20, 0xF3, 0x0F, 0x10, 0x41, 0x0C};
-static const uint8_t kLfRecordPin[] = {0x48, 0x85, 0xC9, 0x74, 0x71, 0x48, 0x8B, 0x05};
 static const uint8_t kLfStandInPin[] = {0x48, 0x85, 0xC9, 0x74, 0x71, 0x48, 0x8B, 0x05, 0x9C, 0xBF, 0xF6, 0x02};
-static const uint8_t kLfTextPin[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x8B, 0x05};
 static const uint8_t kLfArmourPin[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57, 0x41, 0x54, 0x41, 0x55};
 static const uint8_t kLfAddPin[] = {0x40, 0x53, 0x48, 0x83, 0xEC, 0x20, 0x44, 0x8B, 0x99, 0x84, 0x29, 0x09, 0x00, 0x41, 0x8B, 0xD8};
 static const uint8_t kLfKitPin[] = {0x85, 0xC9, 0x74, 0x5C, 0x48, 0x8B, 0x05};
@@ -72,7 +67,6 @@ static const uint8_t kLfClearPin[] = {0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 
 typedef struct LfHeightRead { uint32_t at; uint8_t length, picker; } LfHeightRead;
 static const LfHeightRead kLfHeightReads[] = {{0x18D1C67u, 8, 1}, {0x18D1C71u, 8, 0}, {0x18D1E39u, 8, 1}, {0x18D1E43u, 8, 0}, {0x18D2D38u, 9, 1},
     {0x18D2D4Bu, 9, 0}, {0x18D4074u, 8, 1}, {0x18D407Eu, 8, 0}, {0x18D4592u, 8, 1}, {0x18D459Cu, 8, 0}};
-static const uint8_t kLfKindPin[] = {0x48, 0x85, 0xC9, 0x74, 0x71, 0x48, 0x8B, 0x05, 0xFC, 0x30, 0xF6, 0x02};
 static const uint8_t kLfKindCheckPin[] = {0x83, 0xB8, 0x80, 0x00, 0x00, 0x00, 0x20};
 static const uint8_t kLfKindTextsPin[] = {0x83, 0xF8, 0x21, 0x73, 0x0C, 0x4C, 0x8D, 0x2D, 0x09, 0xA9, 0xA0, 0x01};
 static const uint8_t kLfGroupReadPin[] = {0x8B, 0x83, 0xB8, 0x00, 0x00, 0x00};
@@ -678,14 +672,14 @@ static int LfPickerOpen(void)
 
 static const char* LfArmoryInstall(uintptr_t game)
 {
-    g_lfWidgets = PinMatches(game + LF_POS, kLfPosPin, sizeof kLfPosPin) && PinMatches(game + LF_SIZE, kLfSizePin, sizeof kLfSizePin);
+    g_lfWidgets = FnMapped(SDK_FN_SetElementPosition) && FnMapped(SDK_FN_SetElementSize);
     const char* heights = g_lfWidgets ? LfHeightsInstall(game) : "the widget setters are not the reviewed ones";
     if (heights != NULL) Note("lists: bands keep the list's full height (%s): its bottom rows can stay below the edge", heights);
     if (!PinMatches(game + LF_GRID_BUILD, kLfBuildPin, sizeof kLfBuildPin) || !PinMatches(game + LF_ROWS_READ, kLfRowsPin, sizeof kLfRowsPin) ||
-        !PinMatches(game + LF_TAB_SELECT, kLfTabPin, sizeof kLfTabPin) || !PinMatches(game + LF_RECORD, kLfRecordPin, sizeof kLfRecordPin) ||
-        !PinMatches(game + LF_TEXT, kLfTextPin, sizeof kLfTextPin))
+        !PinMatches(game + LF_TAB_SELECT, kLfTabPin, sizeof kLfTabPin) || !FnMapped(SDK_FN_EncyclopediaRecord) ||
+        !FnMapped(SDK_FN_EngineText))
         return "the Armory grid's code is not the reviewed one";
-    g_lfKinds = PinMatches(game + LF_KIND, kLfKindPin, sizeof kLfKindPin) && PinMatches(game + LF_KIND_CHECK, kLfKindCheckPin, sizeof kLfKindCheckPin) &&
+    g_lfKinds = FnMapped(SDK_FN_EquipmentTypeRecord) && PinMatches(game + LF_KIND_CHECK, kLfKindCheckPin, sizeof kLfKindCheckPin) &&
                 PinMatches(game + LF_KIND_TEXTS, kLfKindTextsPin, sizeof kLfKindTextsPin);
     if (LoaderHook("lists: the Armory weapon grid", game + LF_GRID_BUILD, (void*)LfGridBuild, (void**)&g_lfBuild)) return "its builder could not be hooked";
     const char* armour = !PinMatches(game + LF_ARMOUR_BUILD, kLfArmourPin, sizeof kLfArmourPin) || !PinMatches(game + LF_ADD_CARD, kLfAddPin, sizeof kLfAddPin) ||
@@ -700,10 +694,10 @@ static const char* LfArmoryInstall(uintptr_t game)
 
 static const char* LfPickerInstall(uintptr_t game)
 {
-    if (!PinMatches(game + LF_PICKER, kLfPickerPin, sizeof kLfPickerPin) || !PinMatches(game + LF_PICKER_BOUND - 1, kLfWalkPin, sizeof kLfWalkPin) ||
+    if (!FnMapped(SDK_FN_BuildStratagemPicker) || !PinMatches(game + LF_PICKER_BOUND - 1, kLfWalkPin, sizeof kLfWalkPin) ||
         !PinMatches(game + LF_PICKER_HELD - sizeof kLfWalkArgs, kLfWalkArgs, sizeof kLfWalkArgs) || !ItCallsTo(game + LF_PICKER_HELD, game + LF_HELD))
         return "the picker's walk is not the reviewed one";
-    if (PinMatches(game + LF_RECORD, kLfRecordPin, sizeof kLfRecordPin)) g_lfRecordOf = (LfRecordFn)(game + LF_RECORD);
+    if (FnMapped(SDK_FN_EncyclopediaRecord)) g_lfRecordOf = (LfRecordFn)(game + LF_RECORD);
     if (PinMatches(game + LF_STAND_IN, kLfStandInPin, sizeof kLfStandInPin)) g_lfStandInOf = (LfRecordFn)(game + LF_STAND_IN);
     g_lfGroups = PinMatches(game + LF_GROUP_READ, kLfGroupReadPin, sizeof kLfGroupReadPin) && PinMatches(game + LF_GROUP_TEXTS, kLfGroupTextsPin, sizeof kLfGroupTextsPin);
     uint8_t* stub = AllocateNearGame(game, 64);

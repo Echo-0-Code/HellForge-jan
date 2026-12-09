@@ -11,7 +11,7 @@
 #define WH_TYRES_S 1.0      /* the live tyre values are checked this often (the game may write its own back) */
 #define WH_LOCK_DEG 40.0f   /* the FRV's VRS steering lock */
 #define WH_MARGIN_DEG 4.0f  /* the cut lock's margin while the tyres' own slip angle is unknown */
-#define WH_UNIT_API 0x3326310u    /* game.dll EngineUnitApi: slot 0 (unit, mask 0x10, out[16]) -> out[4] the vehicle handle */
+#define WH_UNIT_API SDK_GLOBAL_EngineUnitApi /* slot 0 (unit, mask 0x10, out[16]) -> out[4] the vehicle handle */
 #define WH_VEHICLE_API 0x3326320u /* game.dll vehicle API: +0x40 get wheel (vehicle, wheel, float[16]), +0x48 set wheel */
 #define WH_WHEELS_MAX 16u
 

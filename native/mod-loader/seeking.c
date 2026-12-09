@@ -5,21 +5,15 @@
  * game's own node read (0x916FA0) reads row -1 for an entity with no FactionComponent row and a node other than 0x10:
  * seeking_target refuses that. */
 
-#define SK_FACTIONS 0x3326CB8u
-#define SK_ENGINE_API 0x3326308u
-#define SK_MISSILES 0x3326DF0u
-#define SK_EXPLOSIVES 0x3326728u
+#define SK_FACTIONS SDK_GLOBAL_FactionManager
+#define SK_ENGINE_API SDK_GLOBAL_EngineApi
+#define SK_MISSILES SDK_GLOBAL_SeekingMissileManager
+#define SK_EXPLOSIVES SDK_GLOBAL_ExplosiveManager
 #define SK_TARGET_FIELD 0xAC08FE53u
 #define SK_NODE_FIELD 0x69A47345u
 #define SK_NO_HANDLE 0x7FFFu
 #define SK_MAX_POINTS 16u
 
-static ActNative g_skGuide = {0x645D90u, "41564883ec203b1584dee302450fb6f04c8bd10f84b70000", 0};
-static ActNative g_skSend = {0xFD97E0u, "48896c241856415641574883ec30488b05a32749024d8bf0", 0};
-static ActNative g_skHandle = {0xFD9AF0u, "4883ec083b0d72aa4a02750b8b0542aa17014883c408c34c", 0};
-static ActNative g_skEngine = {0x645B80u, "48895c240848896c2410488974241848897c242041544156", 0};
-static ActNative g_skLaunch = {0x645940u, "405641564883ec48488b05c166ff014833c448894424308b", 0};
-static ActNative g_skOwner = {0x8CE620u, "405356574883ec203b15f255bb02418bf88bda488bf10f84", 0};
 
 typedef const float* (*SkNodeFn)(uint32_t unit, uint32_t node);
 
@@ -146,8 +140,8 @@ static const char* SkSet(HfMod* mod, uintptr_t game, uint32_t missile, uint32_t 
     float delay = 0;
     const char* why = SkCheck(game, missile, target, node, &m, &delay);
     if (why != NULL) return why;
-    const uintptr_t guide = ActFunction(mod, game, &g_skGuide, "seeking_target"), send = ActFunction(mod, game, &g_skSend, "seeking_target"),
-        handleOf = ActFunction(mod, game, &g_skHandle, "seeking_target");
+    const uintptr_t guide = FnMappedFor(mod, SDK_FN_SetMissileGuiding, "seeking_target"), send = FnMappedFor(mod, SDK_FN_QueueFieldWrite, "seeking_target"),
+        handleOf = FnMappedFor(mod, SDK_FN_EntityToNetwork, "seeking_target");
     if (!guide || !send || !handleOf) return "the game's functions are not the reviewed ones";
     const uint32_t handle = target != 0 ? ((uint32_t (*)(uint32_t))handleOf)(target) : SK_NO_HANDLE;
     if (handle >= SK_NO_HANDLE && target != 0) return "the target has no network handle (the missile finds it by one)";
@@ -215,8 +209,8 @@ static int SkPose(float pose[16], const float position[3], const float direction
 /* What the silo link does at a launch (abilities.c): the engine on, the launch, the explosive's owner. */
 static void SkStart(HfMod* mod, uintptr_t game, uint32_t missile, uint32_t owner, const SkMissile* m)
 {
-    const uintptr_t engine = ActFunction(mod, game, &g_skEngine, "launch_seeking"), launch = ActFunction(mod, game, &g_skLaunch, "launch_seeking"),
-        named = ActFunction(mod, game, &g_skOwner, "launch_seeking");
+    const uintptr_t engine = FnMappedFor(mod, SDK_FN_SetMissileEngine, "launch_seeking"), launch = FnMappedFor(mod, SDK_FN_LaunchMissile, "launch_seeking"),
+        named = FnMappedFor(mod, SDK_FN_SetExplosiveOwner, "launch_seeking");
     uint8_t flies[2] = {1, 1};
     if (!engine || !launch || SafeRead(m->instance + 0x35, flies, 2)) return;
     if (!flies[0]) ((void (*)(uintptr_t, uint32_t, uint8_t))engine)(m->manager, missile, 1);
