@@ -241,6 +241,38 @@ static class SdkTests
             check(files["docs/rpcs.md"].Contains("| `rpc_pickup_entity` | `0x04365DCF` | `entity` int, 15 bits, 0..32767; `entity_2`"), "The reference.");
         });
 
+        test("Pins become the loader's table and row numbers, and bad names, modules, offsets and codes are refused", () =>
+        {
+            static string Pins(string entries) => """{"format":1,"build":"1","pins":{""" + entries + "}}";
+            var table = SdkPins.Parse(Pins("""
+                "ListClear":{"rva":"0x18D27B0","code":"48 89 5c 24 ??"},"BoundMov":{"module":"helldivers2.exe","rva":"0x10","code":"BF"}
+                """)).Generate()[SdkPins.HeaderFile];
+            check(table.Contains("    {\"ListClear\", \"game.dll\", 0x18D27B0u, \"48 89 5C 24 ??\"},") &&
+                table.Contains("    {\"BoundMov\", \"helldivers2.exe\", 0x10u, \"BF\"},") && table.Contains("#define SDK_PIN_BoundMov 1") &&
+                table.Contains("#define SDK_PINS_BUILD \"1\""), "The loader's rows: " + table);
+            foreach (var json in new[]
+            {
+                Pins("""
+                    "1st":{"rva":"0x10","code":"BF"}
+                    """),
+                Pins("""
+                    "A":{"module":"x.dll","rva":"0x10","code":"BF"}
+                    """),
+                Pins("""
+                    "A":{"rva":"10","code":"BF"}
+                    """),
+                Pins("""
+                    "A":{"rva":"0x10","code":"?? ??"}
+                    """),
+                Pins("""
+                    "A":{"rva":"0x10","code":"BFF"}
+                    """),
+                Pins("""
+                    "A":{"rva":"0x10","code":"BF"},"A":{"rva":"0x20","code":"BF"}
+                    """),
+            }) reject(() => SdkPins.Parse(json));
+        });
+
         test("RPC mappings refuse a hash that is not the name's, bad names and kinds, arrays of arrays and too-long arrays, and repeats", () =>
         {
             foreach (var json in new[]
