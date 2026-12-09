@@ -51,27 +51,17 @@ static ULONGLONG g_deployFirstTry;
 static DeployPostFn g_deployPost;
 static volatile LONG g_deployMade;          /* copies made, for the log */
 
-/* The creator peer on an entity (0x9C4B00's lookup: open addressing on (i + mul * key) & (capacity - 1), u32 key, u32 row,
+/* The creator peer on an entity (0x9C4B00's lookup: the game map at +0xA0, game_map.c, whose u32 value is a row,
  * then the rows' u64 at +0xC0), by its id or its network id; 0 none. */
 static uint64_t DeployCreatorReal(uint32_t key)
 {
-    uintptr_t game = ApiModuleBase("game.dll", NULL), manager = 0, keys = 0, rows = 0;
-    uint32_t capacity = 0, empty = 0, mul = 0;
-    if (game == 0 || SafeRead(game + DEPLOY_LOADOUT, &manager, 8) || manager == 0) return 0;
-    if (SafeRead(manager + 0xA0, &keys, 8) || SafeRead(manager + 0xA8, &capacity, 4) || SafeRead(manager + 0xAC, &empty, 4) ||
-        SafeRead(manager + 0xB0, &mul, 4) || SafeRead(manager + 0xC0, &rows, 8) || capacity == 0) return 0;
-    uint32_t mixed = mul * key;
-    for (uint32_t i = 0; i < capacity; i++)
-    {
-        uint64_t slot = (uint64_t)((i + mixed) & (capacity - 1));
-        uint32_t found = 0, row = 0;
-        uint64_t peer = 0;
-        if (SafeRead(keys + slot * 8, &found, 4) || found == empty) return 0;
-        if (found != key) continue;
-        if (SafeRead(keys + slot * 8 + 4, &row, 4) || SafeRead(rows + (uint64_t)row * 8, &peer, 8)) return 0;
-        return peer;
-    }
-    return 0;
+    uintptr_t game = ApiModuleBase("game.dll", NULL), manager = 0, rows = 0;
+    uint32_t row = 0, empty = 0;
+    uint64_t peer = 0;
+    if (game == 0 || SafeRead(game + DEPLOY_LOADOUT, &manager, 8) || manager == 0 || SafeRead(manager + 0xC0, &rows, 8) ||
+        SafeRead(manager + 0xAC, &empty, 4) || key == empty) return 0; /* the empty key is never found here */
+    if (!GameMapFind(manager + 0xA0, key, 8, 4, &row) || SafeRead(rows + (uint64_t)row * 8, &peer, 8)) return 0;
+    return peer;
 }
 
 static uint64_t DeployLocalReal(void)

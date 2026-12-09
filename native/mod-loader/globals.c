@@ -101,3 +101,4 @@ static uintptr_t ApiGlobal(HfMod* mod, const char* name)
 }
 
 #include "mapped.c" /* HellForge's own calls by the mappings' rows (FnMapped) */
+#include "game_map.c" /* the game's hash maps (GameMapFind) and small maths every world file uses */

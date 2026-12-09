@@ -77,19 +77,8 @@ static const char* DiagAuthority(uint32_t entity)
  * multiplier), every read checked: -1 when it is not there or the map does not read. */
 static int64_t DiagMapFind(uintptr_t manager, uint32_t at, uint32_t entity)
 {
-    uintptr_t table = 0;
-    uint32_t fields[3];
-    if (manager == 0 || SafeRead(manager + at, &table, 8) || table == 0 || SafeRead(manager + at + 8, fields, sizeof fields)) return -1;
-    uint32_t capacity = fields[0], empty = fields[1], multiplier = fields[2];
-    if (capacity == 0 || (capacity & (capacity - 1)) != 0) return -1;
-    for (uint32_t i = 0; i < capacity; i++)
-    {
-        uint32_t pair[2];
-        if (SafeRead(table + (uintptr_t)((i + multiplier * entity) & (capacity - 1)) * 8, pair, 8)) return -1;
-        if (pair[0] == entity) return pair[1];
-        if (pair[0] == empty) return -1;
-    }
-    return -1;
+    uint32_t v;
+    return manager != 0 && GameMapFind(manager + at, entity, 8, 4, &v) ? (int64_t)v : -1;
 }
 
 static void CoopDiag(const char* format, ...)

@@ -87,29 +87,14 @@ static AiStopFn g_aiStop;
 static AiOwnPosFn g_aiOwnPos;
 static AiWheelFn g_aiWheelNext;
 
-static float AiDist(const float* a, const float* b) { float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return sqrtf(x * x + y * y + z * z); }
-static float AiFlat(const float* a, const float* b) { float x = a[0] - b[0], y = a[1] - b[1]; return sqrtf(x * x + y * y); }
-static int AiIn(float v, float low, float high) { return v >= low && v <= high; }
 
 /* ---- the game's records ---- */
 
-/* The game's u32 maps {table, capacity, empty key, multiplier}: an entity's index, -1 none. */
+/* An entity's index in one of the game's maps (game_map.c), -1 none. */
 static int64_t AiMapFind(uintptr_t header, uint32_t key)
 {
-    uint8_t h[20];
-    uint64_t table;
-    uint32_t cap, empty, mult;
-    if (SafeRead(header, h, sizeof h)) return -1;
-    memcpy(&table, h, 8); memcpy(&cap, h + 8, 4); memcpy(&empty, h + 12, 4); memcpy(&mult, h + 16, 4);
-    if (table < 0x10000 || cap == 0 || cap > (1u << 20) || (cap & (cap - 1))) return -1;
-    for (uint32_t i = 0; i < cap && i < 4096; i++)
-    {
-        uint32_t kv[2], slot = (i + mult * key) & (cap - 1);
-        if (SafeRead((uintptr_t)table + (uintptr_t)slot * 8, kv, 8)) return -1;
-        if (kv[0] == key) return kv[1] == 0xFFFFFFFFu ? -1 : (int64_t)kv[1];
-        if (kv[0] == empty) return -1;
-    }
-    return -1;
+    uint32_t v;
+    return GameMapFind(header, key, 8, 4, &v) ? (int64_t)v : -1;
 }
 
 static uintptr_t AiPtr(uintptr_t at) { uintptr_t v = 0; return SafeRead(at, &v, 8) ? 0 : v; }

@@ -124,34 +124,11 @@ static int EvpPtr(uintptr_t at, uintptr_t* out)
 }
 static uint32_t EvpU32(uintptr_t at, uint32_t fallback) { uint32_t v; return SafeRead(at, &v, 4) ? fallback : v; }
 
-/* A found key's value at `at`: 1 with *value, 0 unreadable or none (-1). */
-static int EvpHashValue(uintptr_t at, uint32_t* value)
-{
-    uint32_t v;
-    if (SafeRead(at, &v, 4) || v == 0xFFFFFFFFu) return 0;
-    *value = v;
-    return 1;
-}
-
 /* The game's u32 hash maps: a header {u64 buckets, u32 capacity, u32 empty key, u32 multiplier}, buckets of `stride`
  * bytes {u32 key, ... the value at valueAt}, probed from key * multiplier. 1 with *value, 0 absent or unreadable. */
 static int EvpHash(uintptr_t header, uint32_t key, uint32_t stride, uint32_t valueAt, uint32_t* value)
 {
-    uint8_t h[20];
-    if (key == 0 || SafeRead(header, h, sizeof h)) return 0;
-    uint64_t buckets; uint32_t capacity, empty, multiplier;
-    memcpy(&buckets, h, 8); memcpy(&capacity, h + 8, 4); memcpy(&empty, h + 12, 4); memcpy(&multiplier, h + 16, 4);
-    if (buckets < 0x10000 || capacity == 0 || capacity > 1048576) return 0;
-    uint32_t start = key * multiplier, probes = capacity < 4096 ? capacity : 4096;
-    for (uint32_t i = 0; i < probes; i++)
-    {
-        uint64_t at = buckets + (uint64_t)((start + i) % capacity) * stride;
-        uint32_t k;
-        if (SafeRead((uintptr_t)at, &k, 4)) return 0;
-        if (k == key) return EvpHashValue((uintptr_t)at + valueAt, value);
-        if (k == empty) return 0;
-    }
-    return 0;
+    return key != 0 && GameMapFind(header, key, stride, valueAt, value);
 }
 
 /* The entity manager and its records (24 bytes each: +0 the resource, +8 the entity, +0xC its unit), which a mod may
