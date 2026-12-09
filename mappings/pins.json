@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "build": "25480438",
+  "note": "HellForge's own pins: reviewed code in game.dll or helldivers2.exe that the loader's files check (through hooks in front of it) before they hook, patch or read through it. The loader uses them only on this build. Not part of the mod SDK: mods use functions.json.",
+  "pins": {
+    "DifficultyCapSite": {"rva": "0x11EBBA7", "code": "48 8B 0D 4A 12 29 02 BA 01 00 00 00 E8 D8 BD 0F 00 48 85 C0 74 09 83 78 0C 06 75 03 8B 78 10 3B FB 0F 42 DF", "meaning": "the difficulty cap's read: FindConfigSetting(config, 1), then a type 6 entry's value at +0x10 caps the level (difficulty.c)"}
+  }
+}
