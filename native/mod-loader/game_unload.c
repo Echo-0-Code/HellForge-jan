@@ -9,7 +9,7 @@
 static int GameUnloadSink(uintptr_t exe, uintptr_t base, size_t size)
 {
     uintptr_t sink = 0;
-    if (!PinMapped(SDK_PIN_LogSinkSet) || !PinMapped(SDK_PIN_LogSinkCall)) return 0;
+    if (!PinMappedAt(SDK_PIN_LogSinkSet, exe) || !PinMappedAt(SDK_PIN_LogSinkCall, exe)) return 0;
     if (SafeRead(exe + GU_SINK, &sink, sizeof sink) || sink < base || sink >= base + size) return 0;
     InterlockedExchangePointer((void* volatile*)(exe + GU_SINK), NULL);
     return 1;

@@ -23,11 +23,16 @@ static uintptr_t FnMappedFor(HfMod* mod, int row, const char* what)
 typedef struct SdkPin { const char* name; const char* module; uint32_t rva; const char* code; } SdkPin;
 #include "sdk_pins.h"
 
+/* Whether a pin's code reads as reviewed in the module loaded at base (through hooks in front of it); 0 for no base. */
+static int PinMappedAt(int row, uintptr_t base)
+{
+    return base != 0 && ApiCodeMatches(base + kSdkPins[row].rva, kSdkPins[row].code);
+}
+
 /* Whether a pin's code reads as reviewed (through hooks in front of it), on the pins' game build only. Asked again
  * each time: a caller may check later that nothing rewrote it. */
 static int PinMapped(int row)
 {
     const SdkPin* p = &kSdkPins[row];
-    const uintptr_t base = strcmp(g_build, SDK_PINS_BUILD) ? 0 : ApiModuleBase(p->module, NULL);
-    return base != 0 && ApiCodeMatches(base + p->rva, p->code);
+    return PinMappedAt(row, strcmp(g_build, SDK_PINS_BUILD) ? 0 : ApiModuleBase(p->module, NULL));
 }
