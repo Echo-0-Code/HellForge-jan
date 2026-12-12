@@ -392,6 +392,9 @@ try
             foreach (var line in ModStaging.CheckLinks(modInstall)) Console.Error.WriteLine(line); // the Mods page shows a mod's (Notices)
             steps.Mark("mods-stage check links");
             var bundledProblems = BundledMods.Sync(modInstall, Console.Error.WriteLine);
+            // GameGuard's files, which nothing here runs, out of the copy only: this fork never touches Steam's own game
+            // folders, so Steam's download and live game are not passed (steamRoot null)
+            foreach (var line in GameGuardFiles.Clean(modInstall, null)) Console.Error.WriteLine(line.Text);
             steps.Mark("mods-stage bundled mods");
             // a .rar or .7z dropped into mods/ is added as a folder first (ModInstaller.TakeDropped)
             bundledProblems.AddRange(ModInstaller.TakeDropped(modInstall));

@@ -562,6 +562,7 @@ static void ChannelInstall(uintptr_t game);
 #include "moved_fields.c" /* before events.c: the managers' fields a mod may move, where the game's code addresses them */
 #include "events.c"
 #include "stats.c"
+#include "boosters.c" /* after stats.c (the booster table), before fields.c (content, find) */
 #include "fields.c" /* after stats.c: it reports conflicts with stats edits */
 #include "fields_live.c" /* right after fields.c: its live edits */
 #include "refs.c"
@@ -732,6 +733,7 @@ static void WatchLoaded(void)
     StartCrashWorker(); /* crash_notes.c: the thread that notes a stack overflow */
     AddVectoredExceptionHandler(0, CrashNote); /* after other vectored handlers; it only logs and passes the fault on */
     InstallFailFastNote();
+    InstallLuaErrorNote(); /* crash_notes.c: a Lua error's message in its note */
     InstallBehaviours(ApiModuleBase("game.dll", NULL)); /* before the entity data loads: copies name them */
     MoveGenerationBlockEarly(ApiModuleBase("game.dll", NULL)); /* before the mods' handlers: the game makes the block with its world (#422) */
     StartRegistry();
@@ -769,7 +771,7 @@ static void WatchStats(void)
     if ((g_statCount || g_statsProbeCount) && !(g_statsTablesDone[0] && g_statsTablesDone[1] && g_statsTablesDone[2]) && g_fired[HF_EVENT_GAME_LOADED])
         StatsTablesReady(ApiModuleBase("game.dll", NULL));
     if (g_fired[HF_EVENT_PROJECTILES_READY]) StatsExtraReady();
-    if (g_fired[HF_EVENT_GAME_LOADED]) { StatsBoostersReady(); StatsMeleeReady(); WatchEnemyRosters(); StatsDirectorReady(); SummonsTick(); EnemyLimitsTick(); DeathExplosionsTick(); SpawnGuardsWatch(); VehicleBoxWatch(); EdgeBatchWatch(); MotionGridWatch(); AiQueryChunksWatch(); EdgeJoinLateWatch(); SteerLodWatch(); ShotsTick(); RoundsTick(); DeploysTick(); }
+    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallBoosters(); StatsBoostersReady(); StatsMeleeReady(); WatchEnemyRosters(); StatsDirectorReady(); SummonsTick(); EnemyLimitsTick(); DeathExplosionsTick(); SpawnGuardsWatch(); VehicleBoxWatch(); EdgeBatchWatch(); MotionGridWatch(); AiQueryChunksWatch(); EdgeJoinLateWatch(); SteerLodWatch(); ShotsTick(); RoundsTick(); DeploysTick(); }
 }
 
 static void WatchInstalls(void)
@@ -1126,7 +1128,8 @@ static void ApiInit(void)
         ApiAddEnemy, ApiAddEnemySwap, ApiAddEnemySquad, ApiRpcListen, ApiRpcSend, ApiAddScreen, ApiScreenShow, ApiGenerationCapacity, ApiAddPattern, ApiUiOpen, ApiUiSet, ApiUiOn, ApiUiClose,
         ApiPlayEffect, ApiStopEffect, ApiFindEnemies, ApiArmoryWeapon, ApiAddText, ApiPlaceStratagem, ApiSetStratagemIcon, ApiPlaceModStratagem, ApiWeaponPick, ApiSetWeaponPick, ApiAddArmoryTab, ApiAddMenuTab,
         ApiLineOfSight, ApiFindProjectiles, ApiSetProjectile, ApiFactionOf, ApiSideOf, ApiFindEntities, ApiOnRender, ApiPoseJoint, ApiJointPose,
-        ApiAddStatusEffect, ApiAddEffectLooks, ApiAddEffectBuildup, ApiEffectState, ApiAddOption, ApiGetOption, ApiSetOption, ApiAiObey, ApiAiOrder, ApiAiState, IT_API, MV_API, TR_API, LF_API, HG_API, LB_API, MV_RAIL_API, PF_API, MV_KIT_API, ApiViewPose, TIPS_API, OPTIONS_API, VIS_API, ApiItemPick, ApiSetItemPick, MV_HOLD_API, ApiFixedGunSetRounds, MV_LEGS_API, ApiSoundKeys, ApiMoverHeight, ApiSupplyRack, ApiEntityRemove, ApiDamagePenetration, ApiEntitySpawn, ApiShieldSet, SK_API, ApiMoverClosedSeats};
+        ApiAddStatusEffect, ApiAddEffectLooks, ApiAddEffectBuildup, ApiEffectState, ApiAddOption, ApiGetOption, ApiSetOption, ApiAiObey, ApiAiOrder, ApiAiState, IT_API, MV_API, TR_API, LF_API, HG_API, LB_API, MV_RAIL_API, PF_API, MV_KIT_API, ApiViewPose, TIPS_API, OPTIONS_API, VIS_API, ApiItemPick, ApiSetItemPick, MV_HOLD_API, ApiFixedGunSetRounds, MV_LEGS_API, ApiSoundKeys, ApiMoverHeight, ApiSupplyRack, ApiEntityRemove, ApiDamagePenetration, ApiEntitySpawn, ApiShieldSet, SK_API, ApiMoverClosedSeats,
+        ApiAddBooster, ApiBoosterActive};
 }
 
 /* One mod of the plan set up: its log opened, then a code mod's DLL loaded and its hellforge_mod_init called. */

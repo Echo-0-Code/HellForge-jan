@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 83
+#define HF_MOD_SDK_VERSION 84
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -267,7 +267,7 @@ typedef struct HfExplosion
     uint32_t arc;           /* the arc it chains (vanilla, or one add_arc returned; 0: the base's) */
 } HfExplosion;
 
-#include "hellforge_customization.h" /* HfAttachment (SDK 17) and HfPattern (SDK 18): weapon attachments and patterns */
+#include "hellforge_customization.h" /* HfAttachment (SDK 17), HfPattern (SDK 18) and HfBooster (SDK 84; upstream SDK 21) */
 #include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI */
 #include "hellforge_world.h"         /* SDK 21, 27, 30: effects, enemies, sight, projectiles, poses; HfBeam, HfArc, HfOption */
 #include "hellforge_status.h"        /* SDK 29: status effects of a mod's own */
@@ -724,8 +724,9 @@ typedef struct HfContent
     uint32_t size;          /* sizeof(HfContent): set by the caller */
     /* HF_KIND_STRATAGEM, HF_KIND_ENTITY, HF_KIND_PROJECTILE, HF_KIND_DAMAGE, (HellForge 2026-10-31) HF_KIND_ITEM: an
      * arsenal weapon of add_weapon, once it is registered, or (SDK 17) HF_KIND_EXPLOSION, HF_KIND_WEAPON_BEAM or
-     * HF_KIND_ARC, once they are installed, or (HellForge 2026-11-20) HF_KIND_WEAPON_PATTERN: a weapon pattern of
-     * add_pattern, id its paint item, base the paint it copies, title its name_text */
+     * HF_KIND_ARC, or (SDK 84) HF_KIND_BOOSTER (its Booster value), once they are installed, or (HellForge 2026-11-20)
+     * HF_KIND_WEAPON_PATTERN: a weapon pattern of add_pattern, id its paint item, base the paint it copies, title its
+     * name_text */
     uint32_t kind;
     uint64_t id;            /* its stratagem type, entity resource, projectile type, damage id or loadout id */
     uint64_t base;          /* the vanilla one of its kind it copies */
@@ -1886,6 +1887,13 @@ typedef struct HfApi
     /* SDK 82 (movers.md "Closed seats"): mover_closed_seats: bit N of seats keeps seat N of every unit of an add_mover entity
      * out of the switch-seat key (C); 0 opens them all. Any machine, any thread. 0 done, 1 refused (logged). */
     int (*mover_closed_seats)(HfMod* mod, uint64_t entity, uint32_t seats);
+    /* ---- SDK 84: boosters (upstream SDK 21; check hf->size) ------------------------------------------------------ */
+    /* Adds a booster (see HfBooster). Call it from hellforge_mod_init. Returns its Booster value (22 .. 31), or 0 (the
+     * mod's log says why). All mods share 10: the game sends a booster to the other players in 5 bits. */
+    uint32_t (*add_booster)(HfMod* mod, const HfBooster* booster);
+    /* 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war
+     * grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread. */
+    int (*booster_active)(HfMod* mod, uint32_t booster);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
