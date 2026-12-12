@@ -1,6 +1,6 @@
 /* HellForge mod SDK: customization items of a mod's own, for add_attachment (SDK 17; docs/modding/content.md) and
  * add_pattern (SDK 18: patterns for weapons, vehicles, the hellpod and the Pelican; docs/modding/patterns.md), and
- * boosters, for add_booster (SDK 84, upstream SDK 21; docs/modding/content.md "Boosters"). Included by hellforge_mod.h. */
+ * boosters, for add_booster (SDK 84, upstream SDK 21; docs/modding/boosters.md). Included by hellforge_mod.h. */
 #pragma once
 #include <stdint.h>
 

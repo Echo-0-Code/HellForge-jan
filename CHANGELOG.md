@@ -150,7 +150,7 @@ On `dev`, since 0.5.0-beta.
 - **Mods can add boosters (SDK 84; upstream SDK 21).** `add_booster` puts a booster of the mod's own in the loadout's booster picker,
   with its own name, description and icon. Its effect is the mod's code (`booster_active` says when the mission has it)
   or its base booster's. All mods share 10 boosters. `examples/mods/booster-example` adds two
-  ([boosters](docs/modding/content.md#boosters)).
+  ([boosters](docs/modding/boosters.md)).
 - **The launcher can show other languages (#603).** Settings > LAUNCHER LANGUAGE picks one, or Auto follows Windows'
   display language. A language needs a word list, in the same format as the in-game editor's; none ships yet
   ([launcher-translations.md](docs/launcher-translations.md)).

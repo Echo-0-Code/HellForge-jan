@@ -695,10 +695,7 @@ public static class ModArchives
                 if (!Directory.Exists(target)) Unpack(archive, target);
                 results.Add((archive, ManifestRoot(target), null));
             }
-            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException)
-            {
-                results.Add((archive, null, error.Message));
-            }
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException) { results.Add((archive, null, error.Message)); }
         }
         if (archives.Count > 0) SaveHashes(cache, archives);
         RemoveStale(cache, keep);
@@ -708,10 +705,8 @@ public static class ModArchives
     // The unpacked copies of zips no longer in the mods folder.
     static void RemoveStale(string cache, HashSet<string> keep)
     {
-        if (!Directory.Exists(cache)) return;
-        foreach (var stale in Directory.GetDirectories(cache).Where(d => !keep.Contains(Path.GetFileName(d)) && !Unpacking(d)))
-            try { Directory.Delete(stale, recursive: true); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        foreach (var stale in Directory.Exists(cache) ? Directory.GetDirectories(cache).Where(d => !keep.Contains(Path.GetFileName(d)) && !Unpacking(d)) : [])
+            try { Directory.Delete(stale, recursive: true); } catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
     // Another load's unpack in progress (Unpack's staging folder): the launcher's page and Add mods read the mods folder at

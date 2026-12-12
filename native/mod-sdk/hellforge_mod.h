@@ -467,9 +467,7 @@ typedef struct HfProjectile
 /* A network field type: kind 1 is an integer of `bits` bits starting at `min` (range min .. min + 2^bits - 1). */
 typedef struct HfFieldType
 {
-    int32_t kind;
-    int32_t bits;
-    int32_t min;
+    int32_t kind, bits, min;
 } HfFieldType;
 
 /* A new difficulty level (SDK 5, add_difficulty): level 11, chosen on the war table past Super Helldive. A copy of level

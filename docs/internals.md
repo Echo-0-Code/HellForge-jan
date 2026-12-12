@@ -361,16 +361,15 @@ checks. Controller selection and saved loadouts still need in-game validation.
 ### Boosters
 
 The booster table (`game.dll + 0x32FDA90`) holds a 56-byte row per Booster value: 0 None, 1 to 20 the vanilla ones.
-HellForge moves it to a 32-row copy before the item catalogue arrives (layout: `native/mod-loader/boosters.c`).
-It rewrites 117 instructions, 8 from the image base, and raises 82 bounds of 21 to 32. All are checked against the
-reviewed build first.
+HellForge moves it to a 32-row copy before the item catalogue arrives (`native/mod-loader/boosters.c`). It rewrites
+117 instructions and raises 82 bounds from 21 to 32, each checked first.
 
 - 21 stays the game's "no booster" and the host's refusal, so mods' boosters are 22 to 31. A pick travels in 5 bits.
 - A row is its base's with its own id (its catalogue item), text and icon sprite. Without `HF_BOOSTER_BASE_EFFECT`
   its granted stratagem and package are cleared.
 - With the flag, a hook on `IsBoosterActive` (`game.dll + 0x856D40`) answers for the base while the copy is active.
-  The game's effects ask it with literal values and read the base's tuning row.
-- The icon setters take atlas sprites only (`game.dll + 0x144F800`): a texture of a mod's needs them redirected.
+  The game's effects ask it with literal values.
+- The icon setters take atlas sprites only (`game.dll + 0x144F800`).
 
 ### Entities and behaviours
 

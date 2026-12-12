@@ -691,6 +691,15 @@ static void InstallFailFastNote(void)
         Note("crash notes: fail-fast exits will not be noted");
 }
 
+/* Every crash note at start-up; the vectored handler goes in after other modules' so it only logs and passes on. */
+static void InstallCrashNotes(void)
+{
+    StartCrashWorker(); /* the thread that notes a stack overflow */
+    AddVectoredExceptionHandler(0, CrashNote);
+    InstallFailFastNote();
+    InstallLuaErrorNote();
+}
+
 /* Diagnostic (the war table's map previews), off by default (FieldWatchEnabled): hardware watchpoints on a level's
  * playable radius (+0x2D70, DR0) and row factor (+0x2D80, DR1) in every thread; each new game address that touches
  * them is logged once. */
