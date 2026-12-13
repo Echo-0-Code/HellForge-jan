@@ -141,6 +141,14 @@ mod, never a game resource's name. The copy can then be changed, in this order:
     column 22 (3 to 8 on the Liberator); the game's weapons have 1 unit a metre. Without it the OBJ's UVs stand in both
     sets, so on a large model with a tiling texture the scratches come out many times too big.
 
+- `cut` and `keep` (on a `unit`): pieces of the copy's own meshes left out, so one model can become parts that code
+  moves apart, such as a turret and its fixed mount. Each is a list of `{"in": "<joint>", "box": [x0, y0, z0, x1, y1,
+  z1]}`, a box in that joint's frame. A piece is as in [rig](#edit), checked in every render and shadow mesh of every LOD.
+  - `cut` leaves out each piece a box holds whole. `keep` leaves out each piece no box of its own holds whole.
+  - A box that takes no piece is refused, as is a unit that streams part of itself. `mesh` takes neither. The boxes are
+    in the base's frames, before `joints` moves any.
+  - Left-out triangles collapse to a point, so the unit's layout stays the game's. Neither counts as raw data.
+
 A `unit` copy also gets its base's physics under its own name, because the engine finds a unit's physics by its name.
 Its `physics` brings a physics file of the mod's own or byte edits on the copied one, and its `joints` moves joints to
 new rest positions ([new vehicles](vehicles.md#physics-of-its-own)).
@@ -361,6 +369,52 @@ such as a model only that mod adds. That mod keeps its own files; each player's 
 A spec's `paints` list adds weapon paints without code: copies of a vanilla paint whose colour tables HellForge edits
 and packs for you. A spec with paints may leave out `patches`. The fields are on
 [patterns](patterns.md#weapon-paints-without-code).
+
+A unit edit can instead rig parts of the game's model onto joints the model already has, so a mod's code can turn
+them by posing those joints:
+
+```json
+{ "type": "unit", "edit": "0x0C6567F9E37920E1",
+  "rig": [{ "joint": "0x6C4CDF18", "in": "0x9B115563", "box": [-4.6, -81.0, -27.5, 4.6, -72.0, -23.3] }] }
+```
+
+| Field | Value |
+|---|---|
+| `rig[].joint` | the joint the part moves onto: its name, or `0x` or `#` and its 8 hex digits |
+| `rig[].in` | the joint whose space the box is in |
+| `rig[].box` | `[x0, y0, z0, x1, y1, z1]`, the low and high corners |
+
+- A part is a piece of a mesh: triangles joined by shared vertices or positions. A piece goes to the first box that
+  holds all of it at rest, in every render and shadow mesh of every LOD.
+- Each mesh's skeleton map gains the joint with a bind that keeps the piece where it was. Nothing moves until code
+  poses the joint.
+- A box that takes no piece is refused, as are pieces on several bones and vertices weighted on several bones.
+- `rig` takes no `stages`, `bytes` or `gpu`. HellForge builds it from each player's game, so no game bytes are shipped.
+  It counts as an edit for mod sync. A unit that streams part of itself is refused, as is `slots` in the same edit.
+- `erase` (with `rig` or alone) is a list of `{"in": "<joint>", "box": [x0, y0, z0, x1, y1, z1]}`. It leaves out each
+  triangle whose three corners lie in one box, in every render and shadow mesh of every LOD. That opens a hole in a
+  surface that is one piece with the rest of the model, for a mod's own unit to fill.
+- Left-out triangles collapse to a point, as `cut`'s do. `erase` runs before `rig`, and a box that takes no triangle is
+  refused.
+
+A unit edit can also move parts of a visibility tile to a tile of their own, so a part can lose its armour or show its
+gore apart from the rest:
+
+```json
+{ "type": "unit", "edit": "0x1A7FCDFF98C664B0",
+  "tiles": [{ "from": 23, "to": 26, "joints": ["back_leg_1_l", "back_leg_2_l", "boss"] }] }
+```
+
+- A vertex's tile is the integer part of its first UV set's u. The unit's visibility masks (up to 64, by name) hide and
+  show whole tiles, and gore groups switch those masks.
+- A piece on tile `from` moves to tile `to` when most of its vertices weigh most on one of `joints`. Its u keeps its
+  fraction, so textures sample as before. Every render and shadow mesh of every LOD gets it.
+- Without `joints`, the whole tile moves, and `to` may be a tile in use. Merge two tiles whose masks never change to
+  free a tile number.
+- Tiles are 0 to 31: the game draws a vertex on a higher tile with the wrong mask. A `to` tile in use is refused for an
+  entry with `joints`, as is an entry that moves nothing. Entries apply in order.
+- Nothing shows the new tile until a mask names it: a mod's code adds that mask to the unit's visibility record.
+- `tiles` runs after `erase` and before `rig`, and counts as an edit for mod sync.
 
 ### Packages of your own
 

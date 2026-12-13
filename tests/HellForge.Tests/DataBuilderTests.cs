@@ -209,6 +209,11 @@ static class DataBuilderTests
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0x1","layers":["icon.png"],"bytes":[]}]}""", "an edit of its own");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","copy":"0x1","name":"test/mod/lut","lut":{"columns":{"21":[1,2,3,4,5]}}}]}""", "a cell is");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","copy":"0x1","name":"test/mod/lut","lut":{"columns":{"21":[1,2,3,"../one.dds"]}}}]}""", "a layer is named by its .png");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"material","copy":"0x1","name":"test/mod/m","cut":[{"in":"root","box":[0,0,0,1,1,1]}]}]}""", "cut is for a unit copy");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","copy":"0x1","name":"test/mod/u","keep":[]}]}""", "keep lists nothing");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","edit":"0x1","slots":{"0x1":"m_weapon"},"erase":[{"in":"root","box":[0,0,0,1,1,1]}]}]}""", "each an edit of their own");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0x1","erase":[{"in":"root","box":[0,0,0,1,1,1]}]}]}""", "rig, erase and tiles are for a unit edit");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","copy":"0x1","name":"test/mod/u","cut":[{"in":"root","box":[1,0,0,0,1,1]}]}]}""", "each low corner");
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0xF8B2508E99FB9F28","layers":["icon.png"]},""" +
                 """{"type":"texture","copy":"0x1","name":"test/mod/lut","lut":{"columns":{"21":[216.625,-1,1.2,5]}}}]}]}""");
             var layered = DataSpecs.Load(folder)!;
@@ -259,6 +264,16 @@ static class DataBuilderTests
                 check(System.Text.Encoding.UTF8.GetString(builtView, 16, builtView.Length - 16) == "<T Key=\"Icon.New\"><I/><J/></T>",
                     "A xaml edit did not start from the view in its patch's archive.");
             }
+            File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[{"type":"unit","copy":"0x1","name":"test/mod/u","cut":[""" +
+                """{"in":"0x4A182741","box":[-1,-2,-3,1,2,3]}],"keep":[{"in":"root","box":[0,0,0,1,1,1]}]}]}]}""");
+            var cutSpec = DataSpecs.Load(folder)!;
+            check(cutSpec.Patches[0].Resources[0] is CopyResource { Cut: [{ Space: 0x4A182741, Lo: [-1, -2, -3], Hi: [1, 2, 3] }], Keep: [{ Space: var keepSpace }] }
+                && keepSpace == EngineHash.Id32("root") && DataSpecs.Unchecked(cutSpec) == null, "A copy's cut and keep boxes did not parse, or counted as raw data.");
+            File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[{"type":"unit","edit":"0x1","erase":""" +
+                """[{"in":"0x9B115563","box":[-1,-2,-3,1,2,3]}]}]}]}""");
+            var eraseSpec = DataSpecs.Load(folder)!;
+            check(eraseSpec.Patches[0].Resources[0] is EditResource { Rig: null, Erase: [{ Space: 0x9B115563, Lo: [-1, -2, -3], Hi: [1, 2, 3] }] }
+                && DataSpecs.Unchecked(eraseSpec) != null, "A unit edit's erase boxes did not parse, or did not count as an edit of the game's data.");
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[""" + copy +
                 "," + """{"icon":"icon.png","name":"test/mod/icon","prepare":"auto"}]}]}""");
             var spec = DataSpecs.Load(folder)!;
@@ -923,6 +938,55 @@ static class DataBuilderTests
             foreach (var (more, why) in new[] { ("o pod_front@track\nf 1 2 3\no pod_rear@track\nf 1 2 3\n", "more parts take one material"),
                 ("o pod_front@wheel\nf 1 2 3\n", "no joint named wheel"), ("o pod_front@track@hull\nf 1 2 3\n", "names more than a joint") })
                 try { UnitMesh.Replace(tank.Main, tank.Gpu, Obj(more), true); throw new Exception("Accepted: " + why); }
+                catch (InvalidDataException error) { check(error.Message.Contains(why), "Refused for another reason: " + error.Message); }
+        });
+
+        test("Edits of a game unit's meshes: rig, erase, cut, keep and tiles take the pieces in their boxes and leave the rest", () =>
+        {
+            // a hull 1 to 2 m high, a hatch over it and an empty joint to hang the hatch from
+            var unit = UnitWriter.Write(ModelUnit.Build(Gltf.Read(Glb([
+                new("hull", -1, [0, 0, 0], [("Body", [-1, -2, 1], [1, 2, 2])]),
+                new("hinge", 0, [0, 1, 2], []),
+                new("hatch", 0, [0, 0, 2.5], [("Body", [-0.2, -0.2, 2.5], [0.2, 0.2, 2.6])]),
+            ]), _ => throw new Exception("no external buffers")), new Dictionary<string, ulong> { ["Body"] = 0x1111 }, null));
+            uint J(string name) => EngineHash.Id32(name);
+            UnitRig.Box On(string joint, double x = 0, double y = 0, double z = 0) => new(J(joint), [x - 0.3, y - 0.3, z - 0.1], [x + 0.3, y + 0.3, z + 0.2]);
+            int[] Held(byte[] main, byte[] gpu, params UnitRig.Box[] boxes) => UnitRig.Cut(main, gpu, boxes, []).Taken;
+            // the triangles of all meshes left out (collapsed to a point), and all there are
+            (int Gone, int All) Triangles(byte[] gpu)
+            {
+                var corners = UnitMesh.Meshes(unit.Main).SelectMany(m => m.Groups.SelectMany(g => Enumerable.Range((int)g.IndexOffset, (int)g.IndexCount)
+                    .Select(i => (int)BinaryPrimitives.ReadUInt16LittleEndian(gpu.AsSpan((int)UnitMesh.Streams(unit.Main)[m.Stream].IbOffset + 2 * i))))).Chunk(3).ToList();
+                return (corners.Count(c => c[0] == c[1] && c[1] == c[2]), corners.Count);
+            }
+
+            var hatch = On("hatch");
+            var hull = new UnitRig.Box(J("hull"), [-1.1, -2.1, 0.9], [1.1, 2.1, 2.1]);
+            var whole = Held(unit.Main, unit.Gpu, hatch, hull);
+            check(whole.All(n => n > 0), "The boxes do not hold the hatch and the hull: " + string.Join(", ", whole));
+
+            var cut = UnitRig.Cut(unit.Main, unit.Gpu, [hatch], []);
+            var kept = UnitRig.Cut(unit.Main, unit.Gpu, [], [hull]);
+            var erased = UnitRig.Erase(unit.Main, unit.Gpu, [hatch, On("hatch", 9)]);
+            var (gone, all) = Triangles(unit.Gpu);
+            check(gone == 0 && Triangles(cut.Gpu) == (all / 2, all) && cut.Gpu.SequenceEqual(kept.Gpu), "Cutting the hatch, or keeping only the hull, does not leave out the hatch alone.");
+            check(erased.Taken.SequenceEqual([all / 2, 0]) && erased.Gpu.SequenceEqual(cut.Gpu), "Erase does not take the hatch's triangles alone.");
+
+            // at rest the rigged hatch stands where it was; then it follows the hinge
+            var rigged = UnitRig.Apply(unit.Main, unit.Gpu, [new(J("hinge"), J("hatch"), hatch.Lo, hatch.Hi)]);
+            check(rigged.Moved[0] == whole[0] && Held(rigged.Main, rigged.Gpu, hatch, hull).SequenceEqual(whole), "The rigged hatch is not where it was at rest.");
+            var opened = rigged.Main.ToArray();
+            UnitJoints.Move(opened, new Dictionary<string, double[]> { ["hinge"] = [5, 1, 2] });
+            check(Held(opened, rigged.Gpu, hatch, On("hatch", 5), hull).SequenceEqual([0, whole[0], whole[1]]), "The rigged hatch does not follow its new joint alone.");
+
+            var tiled = UnitTiles.Apply(unit.Main, unit.Gpu, [new(0, 5, [J("hatch")])]);
+            check(tiled.Moved[0] == whole[0] && UnitTiles.Apply(unit.Main, tiled.Gpu, [new(5, 6, [])]).Moved[0] == whole[0], "The hatch did not get a tile of its own.");
+            foreach (var (edit, why) in new (Action, string)[]
+            {
+                (() => UnitRig.Apply(unit.Main, unit.Gpu, [new(J("wheel"), J("hatch"), hatch.Lo, hatch.Hi)]), "has no joint"),
+                (() => UnitTiles.Apply(unit.Main, tiled.Gpu, [new(0, 5, [J("hull")])]), "tile 5 is already used"),
+            })
+                try { edit(); throw new Exception("Accepted: " + why); }
                 catch (InvalidDataException error) { check(error.Message.Contains(why), "Refused for another reason: " + error.Message); }
         });
 

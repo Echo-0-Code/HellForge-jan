@@ -32,10 +32,10 @@ public static class UnitMesh
     // mesh; left alone, it shows the game's own model up close.
     static uint Kind(uint type) => (type & ~0x1FFu) != 0 ? type : (type & 0x7F) == (RenderMesh | ShadowMesh) ? RenderMesh : type & 0x7F;
 
-    sealed record Item(uint Type, uint Format, uint Layer);
-    sealed record Stream(int At, IReadOnlyList<Item> Items, uint Vertices, uint Stride, uint Indices, uint IndexType, uint VbOffset, uint VbSize, uint IbOffset, uint IbSize);
-    sealed record Group(uint Material, uint VertexOffset, uint Vertices, uint IndexOffset, uint IndexCount, uint Id);
-    sealed record UnitMeshRecord(int At, uint Type, uint AabbJoint, uint Joint, int Stream, IReadOnlyList<Group> Groups, int GroupsAt, int SkeletonMap);
+    internal sealed record Item(uint Type, uint Format, uint Layer);
+    internal sealed record Stream(int At, IReadOnlyList<Item> Items, uint Vertices, uint Stride, uint Indices, uint IndexType, uint VbOffset, uint VbSize, uint IbOffset, uint IbSize);
+    internal sealed record Group(uint Material, uint VertexOffset, uint Vertices, uint IndexOffset, uint IndexCount, uint Id);
+    internal sealed record UnitMeshRecord(int At, uint Type, uint AabbJoint, uint Joint, int Stream, IReadOnlyList<Group> Groups, int GroupsAt, int SkeletonMap);
     // The copied unit as Replace rewrites it: its main part (written in place), its GPU part, its meshes and the ones that
     // get the mod's geometry.
     sealed record Model(byte[] Main, byte[] Gpu, List<UnitMeshRecord> Meshes, HashSet<int> Replaced, Dictionary<int, Bind> Binds,
@@ -61,7 +61,7 @@ public static class UnitMesh
     static float F32(byte[] b, int at) => BitConverter.ToSingle(b, at);
 
     // Format id -> size in bytes (FORMAT.md's vertex item formats).
-    static int FormatSize(uint format) => format switch
+    internal static int FormatSize(uint format) => format switch
     {
         0 or 4 or 21 or 28 or 29 or 30 => 4, 1 or 22 => 8, 2 or 23 => 12, 3 or 24 => 16, 25 => 1, 26 or 32 => 2, 27 => 3,
         33 => 4, 34 => 6, 35 => 8,
@@ -361,7 +361,7 @@ public static class UnitMesh
     }
 
     // Where each item of a stream's vertex starts; the items must fill its stride.
-    static int[] ItemOffsets(Stream s)
+    internal static int[] ItemOffsets(Stream s)
     {
         var offsets = new int[s.Items.Count];
         var size = 0;
@@ -461,7 +461,7 @@ public static class UnitMesh
     static void Write(byte[] b, int at, uint value) => BitConverter.TryWriteBytes(b.AsSpan(at, 4), value);
     static void WriteF(byte[] b, int at, double value) => BitConverter.TryWriteBytes(b.AsSpan(at, 4), (float)value);
 
-    static List<Stream> Streams(byte[] m)
+    internal static List<Stream> Streams(byte[] m)
     {
         var list = new List<Stream>();
         var base0 = (int)U32(m, 0x5C);
@@ -478,7 +478,7 @@ public static class UnitMesh
         return list;
     }
 
-    static List<UnitMeshRecord> Meshes(byte[] m)
+    internal static List<UnitMeshRecord> Meshes(byte[] m)
     {
         var list = new List<UnitMeshRecord>();
         var base0 = (int)U32(m, 0x64);

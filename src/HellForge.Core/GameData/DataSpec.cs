@@ -57,6 +57,9 @@ public sealed record CopyResource(string Where, ulong Type, ulong From, string N
     // Joints whose move the base's clips follow ({"at": [x, y, z], "clips": true}): a turret's elevation, which its
     // aim clip would otherwise hold at the base's pivot.
     public IReadOnlySet<string>? ClipJoints { get; init; }
+    // Pieces of its own meshes left out: those a cut box holds, and with keep boxes those none of them holds (UnitRig.Cut).
+    public IReadOnlyList<UnitRig.Box>? Cut { get; init; }
+    public IReadOnlyList<UnitRig.Box>? Keep { get; init; }
 }
 // A unit copy's own geometry: an OBJ in the mod folder (UnitMesh), scaled, Y-up or the game's Z-up; with UnitSpace its
 // coordinates are the unit's own (the frame its joints and attach points are in), otherwise its render mesh's.
@@ -73,7 +76,15 @@ public sealed record IncludeResources(string Where, ulong Type, IReadOnlyList<ul
 // can instead rename material slots (UnitSlots), so a weapon body on a slot of its own takes the game's paints. A xaml
 // edit puts text into a game view at anchors that occur once (XamlText), such as a tab added to a tab control.
 public sealed record EditResource(string Where, ulong Type, ulong Id, IReadOnlyList<StageEdit> Stages, IReadOnlyList<BytesEdit> Bytes, GpuPin? Gpu,
-    IReadOnlyList<string>? Layers = null, IReadOnlyDictionary<uint, uint>? Slots = null, IReadOnlyList<XamlInsert>? Xaml = null) : DataResource(Where);
+    IReadOnlyList<string>? Layers = null, IReadOnlyDictionary<uint, uint>? Slots = null, IReadOnlyList<XamlInsert>? Xaml = null) : DataResource(Where)
+{
+    // A unit edit can also rig parts of its meshes onto joints of its own (UnitRig), so code can turn them, erase
+    // triangles (UnitRig.Erase) to open a hole in it, and move pieces to visibility tiles of their own (UnitTiles).
+    public IReadOnlyList<UnitRig.Entry>? Rig { get; init; }
+    public IReadOnlyList<UnitRig.Box>? Erase { get; init; }
+    public IReadOnlyList<UnitTiles.Entry>? Tiles { get; init; }
+    public bool EditsMeshes => Rig != null || Erase != null || Tiles != null;
+}
 public sealed record XamlInsert(string After, string Text);
 public sealed record StageEdit(int At, byte[] Digest, IReadOnlyList<(int Offset, byte[] Bytes)> Set);
 public sealed record BytesEdit(int At, byte[] Expect, byte[] Set);
@@ -456,7 +467,7 @@ public static partial class DataSpecs
     // A copy, its edits read in the spec's order.
     static CopyResource ReadCopy(JsonElement e, string at, string? folder, ISet<string> inputs)
     {
-        Fields(e, at, "type", "copy", "name", "expect", "replace", "curves", "colours", "textures", "lut", "mesh", "shader", "source", "physics", "joints");
+        Fields(e, at, "type", "copy", "name", "expect", "replace", "curves", "colours", "textures", "lut", "mesh", "shader", "source", "physics", "joints", "cut", "keep");
         var type = Type(e, at);
         var expect = ReadExpect(e, at);
         var replace = ReadReplace(e, at);
@@ -466,12 +477,41 @@ public static partial class DataSpecs
         var lut = ReadLut(e, at);
         var mesh = ReadMesh(e, at, type, folder, inputs);
         var shaders = ReadShaders(e, at, type, folder, inputs);
+        var cut = ReadBoxes(e, "cut", at, type);
+        var keep = ReadBoxes(e, "keep", at, type);
+        if ((cut != null || keep != null) && mesh != null) throw new InvalidDataException($"{at}: cut and keep are for the unit's own meshes, not a mesh of yours.");
         var (steam, build) = Source(e, at);
         var physics = ReadPhysics(e, at, type, folder, inputs);
         var joints = ReadJoints(e, at, type);
         return new CopyResource(at, type, Id(Property(e, "copy", at), at), Name(e, at), expect, replace, curves, colours, lut, mesh, textures, shaders)
             { Steam = steam, Build = build, Physics = physics, Joints = joints?.Item1, JointParents = joints is { Item2.Count: > 0 } j ? j.Item2 : null,
-              ClipJoints = joints is { Item3.Count: > 0 } c ? c.Item3 : null };
+              ClipJoints = joints is { Item3.Count: > 0 } c ? c.Item3 : null, Cut = cut, Keep = keep };
+    }
+
+    // "cut" or "keep": [{ "in", "box": [x0, y0, z0, x1, y1, z1] }], boxes in a joint's frame (UnitRig.Cut).
+    static List<UnitRig.Box>? ReadBoxes(JsonElement e, string field, string at, ulong type)
+    {
+        if (!e.TryGetProperty(field, out _)) return null;
+        if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: {field} is for a unit {(field == "erase" ? "edit" : "copy")}.");
+        var boxes = new List<UnitRig.Box>();
+        var i = 0;
+        foreach (var item in Items(e, field, at))
+        {
+            var where = $"{at}.{field}[{i++}]";
+            Fields(item, where, "in", "box");
+            var (lo, hi) = ReadBox(item, where);
+            boxes.Add(new(JointName(Text(item, "in", where), $"{where}.in"), lo, hi));
+        }
+        if (boxes.Count == 0) throw new InvalidDataException($"{at}: {field} lists nothing.");
+        return boxes;
+    }
+
+    static (double[] Lo, double[] Hi) ReadBox(JsonElement item, string where)
+    {
+        var box = Items(item, "box", where).Select(v => v.ValueKind == JsonValueKind.Number ? v.GetDouble() : double.NaN).ToArray();
+        if (box.Length != 6 || box.Any(double.IsNaN) || box[0] > box[3] || box[1] > box[4] || box[2] > box[5])
+            throw new InvalidDataException($"{where}: box is [x0, y0, z0, x1, y1, z1], each low corner value at most the high one.");
+        return (box[..3], box[3..]);
     }
 
     // A shader in a host, which says what else the resource needs.
@@ -778,11 +818,15 @@ public static partial class DataSpecs
     // pinned by the game's own bytes there, so another game build or a wrong offset is refused before anything is written.
     static EditResource ReadEdit(JsonElement e, string at, string? folder, ISet<string> inputs)
     {
-        Fields(e, at, "type", "edit", "gpu", "stages", "bytes", "layers", "slots", "insert", "source");
+        Fields(e, at, "type", "edit", "gpu", "stages", "bytes", "layers", "slots", "insert", "rig", "erase", "tiles", "source");
+        string[][] kinds = [["layers"], ["slots"], ["insert"], ["rig", "erase", "tiles"]];
+        if (kinds.Count(k => k.Any(f => e.TryGetProperty(f, out _))) > 1)
+            throw new InvalidDataException($"{at}: layers, slots, insert, and rig with erase and tiles are each an edit of their own.");
         var mod = EditSource(e, at);
         if (e.TryGetProperty("layers", out var layerSpec)) return ReadLayers(e, layerSpec, at, folder, inputs) with { Mod = mod };
         if (e.TryGetProperty("slots", out var slotSpec)) return ReadSlots(e, slotSpec, at) with { Mod = mod };
         if (e.TryGetProperty("insert", out var insertSpec)) return ReadXaml(e, insertSpec, at) with { Mod = mod };
+        if (kinds[3].Any(f => e.TryGetProperty(f, out _))) return ReadRig(e, at) with { Mod = mod };
         var stages = e.TryGetProperty("stages", out _) ? ReadStages(e, at) : [];
         var bytes = e.TryGetProperty("bytes", out _) ? ReadBytes(e, at) : [];
         if (stages.Count == 0 && bytes.Count == 0) throw new InvalidDataException($"{at}: an edit needs stages or bytes.");
@@ -861,6 +905,56 @@ public static partial class DataSpecs
         Hash32().IsMatch(text) ? uint.Parse(text[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
             : text.Length > 0 && !text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? EngineHash.Id32(text)
             : throw new InvalidDataException($"{at}: a slot is 0x<8 hex digits> or a name.");
+
+    // "rig": [{ "joint", "in", "box": [x0, y0, z0, x1, y1, z1] }]: joints and spaces by name (0x<8 hex digits> or text), a
+    // box in the space joint's frame. Its own edit: stages and bytes pin offsets, which a rig moves.
+    static EditResource ReadRig(JsonElement e, string at)
+    {
+        if (e.TryGetProperty("stages", out _) || e.TryGetProperty("bytes", out _) || e.TryGetProperty("gpu", out _))
+            throw new InvalidDataException($"{at}: rig, erase and tiles are an edit of their own, without stages, bytes or gpu.");
+        if (Type(e, at) != ResourceTypes.Unit) throw new InvalidDataException($"{at}: rig, erase and tiles are for a unit edit.");
+        var entries = new List<UnitRig.Entry>();
+        var i = 0;
+        var erase = e.TryGetProperty("erase", out _) ? ReadBoxes(e, "erase", at, ResourceTypes.Unit) : null;
+        var tiles = e.TryGetProperty("tiles", out _) ? ReadTiles(e, at) : null;
+        var edit = new EditResource(at, ResourceTypes.Unit, Id(Property(e, "edit", at), at), [], [], null) { Erase = erase, Tiles = tiles };
+        if (!e.TryGetProperty("rig", out _)) return edit;
+        foreach (var item in Items(e, "rig", at))
+        {
+            var where = $"{at}.rig[{i++}]";
+            Fields(item, where, "joint", "in", "box");
+            var (lo, hi) = ReadBox(item, where);
+            entries.Add(new(JointName(Text(item, "joint", where), $"{where}.joint"), JointName(Text(item, "in", where), $"{where}.in"), lo, hi));
+        }
+        if (entries.Count == 0) throw new InvalidDataException($"{at}: rig lists nothing.");
+        return edit with { Rig = entries };
+    }
+
+    // "tiles": [{ "from", "to", "joints": [...] }]: visibility tiles 0 to 31, joints by name (UnitTiles); no joints moves
+    // the whole tile.
+    static List<UnitTiles.Entry> ReadTiles(JsonElement e, string at)
+    {
+        var tiles = new List<UnitTiles.Entry>();
+        var i = 0;
+        foreach (var item in Items(e, "tiles", at))
+        {
+            var where = $"{at}.tiles[{i++}]";
+            Fields(item, where, "from", "to", "joints");
+            int Tile(string field) => item.TryGetProperty(field, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var t) && t is >= 0 and <= 31
+                ? t : throw new InvalidDataException($"{where}: {field} is a tile, 0 to 31.");
+            var joints = !item.TryGetProperty("joints", out _) ? []
+                : Items(item, "joints", where).Select((j, q) => JointName(j.ValueKind == JsonValueKind.String ? j.GetString()! : "", $"{where}.joints[{q}]")).ToList();
+            if (item.TryGetProperty("joints", out _) && joints.Count == 0) throw new InvalidDataException($"{where}: joints lists nothing.");
+            tiles.Add(new(Tile("from"), Tile("to"), joints));
+        }
+        if (tiles.Count == 0) throw new InvalidDataException($"{at}: tiles lists nothing.");
+        return tiles;
+    }
+
+    static uint JointName(string text, string at) =>
+        Hash32().IsMatch(text) ? uint.Parse(text[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture)
+            : text.Length > 0 && !text.StartsWith("0x", StringComparison.OrdinalIgnoreCase) ? UnitJoints.Hash(text)
+            : throw new InvalidDataException($"{at}: a joint is its name, or 0x or # and its 8 hex digits.");
 
     // "gpu": { "size", "sha256" }: the whole GPU part as the spec was written for. Offsets that are right on one build can
     // land in a moved table on the next, where each expect alone may still match.

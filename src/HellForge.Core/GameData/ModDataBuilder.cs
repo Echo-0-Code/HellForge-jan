@@ -374,9 +374,9 @@ public static class ModDataBuilder
                 throw new InvalidDataException($"{edit.Where} (texture 0x{edit.Id:X16}{(mods.Length > 0 ? ", with the layers of " + mods : "")}): {error.Message}");
             }
         }
-        if (edit.Slots != null)
+        if (edit.Slots != null || edit.EditsMeshes)
         {
-            try { return source with { Main = UnitSlots.Rename(source.Main, edit.Slots) }; }
+            try { return EditUnit(source, edit); }
             catch (InvalidDataException error) { throw new InvalidDataException($"{edit.Where} (unit 0x{edit.Id:X16}): {error.Message}"); }
         }
         if (edit.Xaml != null)
@@ -578,6 +578,7 @@ public static class ModDataBuilder
             ShaderSplice.RenameMaterial(gpu, Hash(copy.Name));
             ShaderSplice.RenameTemplates(gpu, Hash(copy.Name));
         }
+        gpu = Cut(main, gpu, source.Stream, copy); // before the joints move: its boxes are in the base's frames
         if (copy.Joints is { } joints) UnitJoints.Move(main, joints, copy.JointParents);
         return copy.Mesh is { } mesh ? ReplaceMesh(mesh, main, gpu, source.Stream, modFolder) : new(main, gpu, source.Stream);
     }
@@ -593,6 +594,45 @@ public static class ModDataBuilder
             return new(meshMain, meshGpu, stream);
         }
         catch (InvalidDataException error) { throw new InvalidDataException($"{mesh.Obj}: {error.Message}"); }
+    }
+
+    // A unit edit's slots; or its erase, tiles, then its rig: erased triangles are gone before the rig sorts pieces into its boxes.
+    static ResourceParts EditUnit(ResourceParts source, EditResource edit)
+    {
+        if (edit.Slots != null) return source with { Main = UnitSlots.Rename(source.Main, edit.Slots) };
+        if (source.Stream.Length != 0) throw new InvalidDataException("the model streams part of itself; HellForge cannot edit its meshes yet.");
+        var (main, gpu) = (source.Main, source.Gpu);
+        if (edit.Erase != null)
+        {
+            (gpu, var taken) = UnitRig.Erase(main, gpu, edit.Erase);
+            var none = Array.FindIndex(taken, t => t == 0);
+            if (none >= 0) throw new InvalidDataException($"erase[{none}]'s box holds no whole triangle of the unit's meshes.");
+        }
+        if (edit.Tiles != null)
+        {
+            (gpu, var moved) = UnitTiles.Apply(main, gpu, edit.Tiles);
+            var none = Array.FindIndex(moved, m => m == 0);
+            if (none >= 0) throw new InvalidDataException($"tiles[{none}] moves no piece of the unit's meshes.");
+        }
+        if (edit.Rig != null)
+        {
+            (main, gpu, var moved) = UnitRig.Apply(main, gpu, edit.Rig);
+            var empty = Array.FindIndex(moved, m => m == 0);
+            if (empty >= 0) throw new InvalidDataException($"rig[{empty}]'s box holds no whole piece of the unit's meshes.");
+        }
+        return source with { Main = main, Gpu = gpu };
+    }
+
+    static byte[] Cut(byte[] main, byte[] gpu, byte[] stream, CopyResource copy)
+    {
+        if (copy.Cut == null && copy.Keep == null) return gpu;
+        if (stream.Length != 0) throw new InvalidDataException("the model streams part of itself; HellForge cannot cut its meshes yet.");
+        var (cut, keep) = (copy.Cut ?? [], copy.Keep ?? []);
+        var (result, taken) = UnitRig.Cut(main, gpu, cut, keep);
+        var empty = Array.FindIndex(taken, t => t == 0);
+        if (empty < 0) return result;
+        throw new InvalidDataException(empty < cut.Count ? $"cut[{empty}]'s box holds no whole piece of the unit's meshes."
+            : $"keep[{empty - cut.Count}]'s box holds no whole piece of the unit's meshes.");
     }
 
     // The warm (or with match any, all) colour curve keys recoloured, as many as the spec says when it says.
