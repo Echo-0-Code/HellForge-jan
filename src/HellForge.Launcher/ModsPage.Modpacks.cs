@@ -68,10 +68,14 @@ public partial class MainWindow
 
     void ModpackAction(Action action, string what)
     {
+        PlayModpackError.IsVisible = false;
         try { action(); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException)
         {
+            PlayModpackError.Text = $"Could not {what}: {error.Message}";
+            PlayModpackError.IsVisible = true;
             Append($"Could not {what}: {error.Message}", Red);
+            playModpacksDrawn = null; // the chooser shows the pick that failed: drawn again with the pack in use
         }
         DrawPlayModpacks();
         RefreshMods();

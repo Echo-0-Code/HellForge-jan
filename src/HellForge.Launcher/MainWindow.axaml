@@ -176,6 +176,7 @@
               <!-- The Mods page's modpack chooser, here too (ModsPage.Modpacks.cs) -->
               <TextBlock Text="MODPACK" Classes="h2" Margin="0" />
               <ComboBox x:Name="PlayModpackChooser" HorizontalAlignment="Stretch" />
+              <TextBlock x:Name="PlayModpackError" Foreground="#FF6054" FontSize="12" TextWrapping="Wrap" IsVisible="False" />
               <TextBlock Text="PROFILE" Classes="h2" Margin="0,6,0,0" />
               <Grid ColumnDefinitions="*,8,Auto">
                 <ComboBox x:Name="ProfileCombo" HorizontalAlignment="Stretch" VerticalAlignment="Stretch">

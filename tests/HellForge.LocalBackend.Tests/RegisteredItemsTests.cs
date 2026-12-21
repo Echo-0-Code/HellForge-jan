@@ -27,6 +27,12 @@ static class RegisteredItemsTests
         File.WriteAllText(file, $$"""{"format":1,"items":[{"mixId":{{Gold}},"copyOf":{{Liberator}},"mod":"test","unit":"test/gold"}]}""");
         var items = new RegisteredItems(file) { Source = path => fixtures.TryGetValue(path, out var body) ? body : null };
 
+        bool Listed() => ((JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).Any(i => (uint)i!["mixId"]! == Gold);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) items.Apply("/Progression/items", fixtures["/Progression/items"]);
+        check(Listed(), "A session file locked during the first read hides the registered weapon after the lock is gone.");
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow);
+        using (new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None)) check(Listed(), "A locked session file hides the registered weapon read before.");
+
         var catalogue = (JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!;
         var baseChildren = catalogue.OfType<JsonObject>().Where(i => (uint?)i["parentId"] == Liberator).Select(i => (uint)i["mixId"]!).ToList();
         var at = catalogue.Select((item, index) => (item, index)).First(x => (uint)x.item!["mixId"]! == Gold).index;

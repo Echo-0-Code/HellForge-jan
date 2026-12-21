@@ -238,9 +238,10 @@ public sealed partial class RegisteredItems(string path)
     // seconds (write times can be coarse), is not read again: one request asks for the session hundreds of times.
     (long Length, DateTime Written) fileSeen = (-1, default);
 
-    // The session read last, when the file is as it was then; null to read it again.
-    Session? Unchanged()
+    // The session read last, when the file is as it was then; null to read it again, with the stamp to keep once read.
+    Session? Unchanged(out (long Length, DateTime Written) stamp)
     {
+        stamp = (-1, default);
         try
         {
             var info = new FileInfo(path);
@@ -248,8 +249,8 @@ public sealed partial class RegisteredItems(string path)
             lock (gate)
             {
                 if (session != null && now == fileSeen && DateTime.UtcNow - now.Item2 > TimeSpan.FromSeconds(2)) return session;
-                fileSeen = now;
             }
+            stamp = now;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         return null;
@@ -257,31 +258,41 @@ public sealed partial class RegisteredItems(string path)
 
     Session Current()
     {
-        if (Unchanged() is { } same) return same;
-        var bytes = ReadFile();
+        if (Unchanged(out var stamp) is { } same) return same;
+        var read = ReadFile();
         lock (gate)
         {
+            // A file another program holds is read again at the next request; until then the last session stands.
+            if (read == null && session != null) return session;
+            var bytes = read ?? [];
+            fileSeen = read == null ? (-1, default) : stamp;
             if (session != null && bytes.AsSpan().SequenceEqual(session.File)) return session;
-            var loaded = Based(Parse(bytes));
-            var keeps = Keeps(bytes);
-            var admitted = Admitted(Prioritized(Checked(loaded)), keeps);
-            Dictionary<uint, MasteryTrack> tracks = [], byWeapon = [];
-            if (Game() is { } game)
-                foreach (var item in admitted.Where(i => i.IsWeapon))
-                    if (game.Mastery.TryGetValue(item.Base, out var basePackage) && WeaponMastery.Definition(basePackage) is { } definition)
-                    {
-                        var track = new MasteryTrack(WeaponIds.PackageFor(basePackage, item.Base, item.MixId), definition,
-                            id => game.Parents.TryGetValue(id, out var parent) && parent == item.Base ? Rehome(id, item.Base, item.MixId) : id, item);
-                        tracks[track.Package] = track;
-                        byWeapon[item.MixId] = track;
-                    }
-            // Attachments before the paints: a mod asked for them, and the paints go on every listed weapon unasked.
-            var attachments = PlanAttachments(Checked(Attachments(bytes), admitted), admitted, keeps, out var attachmentItems);
-            var patterns = Checked(Patterns(bytes), admitted);
-            var painted = PlanPaints(PaintItems(bytes), admitted, keeps, attachmentItems, patterns, out var paintItems);
-            return session = new Session(bytes, loaded, admitted, tracks, byWeapon, keeps,
-                PlanPatterns(patterns, admitted, keeps, paintItems + attachmentItems, PatternsPerWeaponIn(bytes), painted), attachments, painted);
+            return session = Build(bytes);
         }
+    }
+
+    // The session a file's bytes make.
+    Session Build(byte[] bytes)
+    {
+        var loaded = Based(Parse(bytes));
+        var keeps = Keeps(bytes);
+        var admitted = Admitted(Prioritized(Checked(loaded)), keeps);
+        Dictionary<uint, MasteryTrack> tracks = [], byWeapon = [];
+        if (Game() is { } game)
+            foreach (var item in admitted.Where(i => i.IsWeapon))
+                if (game.Mastery.TryGetValue(item.Base, out var basePackage) && WeaponMastery.Definition(basePackage) is { } definition)
+                {
+                    var track = new MasteryTrack(WeaponIds.PackageFor(basePackage, item.Base, item.MixId), definition,
+                        id => game.Parents.TryGetValue(id, out var parent) && parent == item.Base ? Rehome(id, item.Base, item.MixId) : id, item);
+                    tracks[track.Package] = track;
+                    byWeapon[item.MixId] = track;
+                }
+        // Attachments before the paints: a mod asked for them, and the paints go on every listed weapon unasked.
+        var attachments = PlanAttachments(Checked(Attachments(bytes), admitted), admitted, keeps, out var attachmentItems);
+        var patterns = Checked(Patterns(bytes), admitted);
+        var painted = PlanPaints(PaintItems(bytes), admitted, keeps, attachmentItems, patterns, out var paintItems);
+        return new Session(bytes, loaded, admitted, tracks, byWeapon, keeps,
+            PlanPatterns(patterns, admitted, keeps, paintItems + attachmentItems, PatternsPerWeaponIn(bytes), painted), attachments, painted);
     }
 
     // The catalogue items left after the game's own, the admitted items and those reserved for others; no limit without
@@ -391,7 +402,8 @@ public sealed partial class RegisteredItems(string path)
         Log($"{(pattern.Mod.Length > 0 ? pattern.Mod + "'s " : "")}pattern {pattern.MixId} (a copy of {pattern.CopyOf}): {why}.");
     }
 
-    byte[] ReadFile()
+    // The file's bytes: empty when there is none, null when it could not be read.
+    byte[]? ReadFile()
     {
         try
         {
@@ -401,7 +413,7 @@ public sealed partial class RegisteredItems(string path)
             stream.CopyTo(copy);
             return copy.ToArray();
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return []; }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
     static List<Item> Parse(byte[] file)

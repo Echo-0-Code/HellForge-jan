@@ -14,8 +14,9 @@ public static class ModDataBuilder
     // 2: a unit copy takes its base's physics under its own name; 3: and the physics names that unit inside it too;
     // 4: material colours land where the values are (no 16-byte rounding), and resources can come from Steam's install
     // (a spec without a past build's resources builds the same bytes as with 4, so the version stays);
-    // 5: four-joint skin weights, the BC7 start axis, and edits read from the patch archive's copy
-    public const int Version = 5;
+    // 5: four-joint skin weights, the BC7 start axis, and edits read from the patch archive's copy;
+    // 6: sound stop events, model lights, unit meshes and the joint slots their clips follow
+    public const int Version = 6;
 
     // Where a physics resource names its unit (after the type hash at +0): the havok layer files physics by the name at
     // +0x08, not the archive's, and a unit finds its bodies by its own name there (exe 0x7EDE60, 0x788E90); +0x38 and
