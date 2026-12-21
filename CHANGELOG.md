@@ -382,6 +382,11 @@ On `dev`, since 0.5.0-beta.
   writes. `set_weapon_pick` refuses a game item the weapon does not offer. Mods' attachments get catalogue room before
   the automatic paints, and without the larger arrays only weapons a pattern names are painted. A skinned vertex with
   no weight no longer fails the build.
+- **Adding several mod zips at once no longer closes the launcher.** Add mods... and the Mods page read the mods folder
+  at the same time and could delete each other's unpacked copies, so an update went in beside the mod it updates. A
+  zip replaced during that reading no longer breaks the page, and an error while adding is a line in the log (#635).
+- **The Mods list stays where it was when a mod changes.** Switching, moving, removing or updating a mod draws the list
+  again. The rows in view now stay in place, and the switch or button that had the keyboard focus keeps it (#635).
 
 ### For mod makers
 
@@ -394,23 +399,13 @@ On `dev`, since 0.5.0-beta.
 - **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
   Incinerator FRV can load its base's package, which holds the vehicle's models and animations. Without it the copy
   showed a purple "?" and crashed as it landed. Package ids read by Yui Astin (#555).
-
 - **11 UI element functions by name, to build your own UI.** `hf_fn_` now reaches the game's calls that set up a UI
   element or a text element and add it to a parent. Others set its position, size, pivot, anchor, opacity and layer,
   and lay it out ([SDK reference](docs/sdk-reference.md#functions)). They are for calling, not hooking (#570).
-
 - **Every mapped function resolves by name.** The loader kept only the first 512 of the 559 functions mapped for
   game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
   `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
   the build, for mapped globals too (#597, #604).
-- **Adding several mod zips at once no longer closes the launcher.** Add mods... and the Mods page read the mods folder
-  at the same time and could delete each other's unpacked copies, so an update went in beside the mod it updates. A
-  zip replaced during that reading no longer breaks the page, and an error while adding is a line in the log (#635).
-- **The Mods list stays where it was when a mod changes.** Switching, moving, removing or updating a mod draws the list
-  again. The rows in view now stay in place, and the switch or button that had the keyboard focus keeps it (#635).
-
-### For mod makers
-
 - **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
   loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
   found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
