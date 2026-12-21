@@ -10,6 +10,7 @@
 #define WH_SMOOTH_S 0.15f   /* seconds: speed and turning read from the pose are smoothed this much */
 #define WH_TYRES_S 1.0      /* the live tyre values are checked this often (the game may write its own back) */
 #define WH_LOCK_DEG 40.0f   /* the FRV's VRS steering lock */
+#define WH_HELD 0.3f        /* m/s: a held vehicle slower than this stands */
 #define WH_MARGIN_DEG 4.0f  /* the cut lock's margin while the tyres' own slip angle is unknown */
 #define WH_UNIT_API SDK_GLOBAL_EngineUnitApi /* slot 0 (unit, mask 0x10, out[16]) -> out[4] the vehicle handle */
 #define WH_VEHICLE_API 0x3326320u /* game.dll vehicle API: +0x40 get wheel (vehicle, wheel, float[16]), +0x48 set wheel */
@@ -39,6 +40,12 @@ static void WhInputs(const MvUnit* m, const MvDef* def, float in[3], float speed
         in[0] = MvClamp(-m->steer, -1, 1);
         in[1] = MvClamp(m->throttle, 0, 1);
         in[2] = MvClamp(-m->throttle, 0, 1);
+    }
+    if (m->hold)
+    {   /* braked against its roll only: S held at a stop would shift the game's automatic lever to reverse */
+        in[0] = 0;
+        in[1] = speed < -WH_HELD ? MvClamp(-speed, 0, 1) : 0;
+        in[2] = speed > WH_HELD ? MvClamp(speed, 0, 1) : 0;
     }
     const float fade = d->wheels.governor_fade; /* SDK 62: was a fixed 1 m/s */
     if (d->speed > 0 && speed > d->speed - fade) in[1] *= MvClamp((d->speed - speed) / fade, 0, 1);
@@ -170,7 +177,7 @@ static void WhSeat(MvUnit* m, uintptr_t input, const float raw[3])
     m->seatSteer = MvClamp(-in[0], -1, 1);
     if (fabsf(in[1]) > 0.02f || fabsf(in[2]) > 0.02f || fabsf(in[0]) > 0.02f) m->seatAge = 0;
     WhInputs(m, def, in, m->speed);
-    m->whOut = in[0]; m->whOutOk = 1;
+    m->whOut = in[0]; m->whOutOk = !m->hold; /* held: the 0 written says nothing about the driver's steer */
     if (in[0] != raw[0] || in[1] != raw[1] || in[2] != raw[2]) memcpy((void*)input, in, 12);
 }
 #endif

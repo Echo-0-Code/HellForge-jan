@@ -143,7 +143,7 @@ In any mode, a `control.drive` function replaces HellForge's push from the input
 every update, before it moves the unit. Fill `HfMoverPush` with `forward` and `side` in m/s² and `turn` in radians a second. HellForge keeps the ground, steps,
 water and top speeds.
 
-Don't call these from it; HellForge refuses them there: `mover_*`, `add_fixed_gun`, `add_damage_zone`,
+Don't call these from it; HellForge refuses them there: `mover_*`, `legs_*`, `add_fixed_gun`, `add_damage_zone`,
 `fixed_gun_state`, `fixed_gun_refill`, `zone_state` and `repair_zones`.
 
 ```c
@@ -439,7 +439,7 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
   gun that may fire only braced, cooled or unstowed. `fixed_gun_rate(entity, gun, rpm)` changes its rate live (1 .. 6000; 0 = its
   own `fire_rate`), for a rate that follows power or crew. Both run on the host and are not saved.
 - SDK 66: `mover_hold(entity, 1)` keeps a mover where it is: every input (driver, mod, AI) reads as none, so it brakes at its
-  own rate and stays. 0 frees it. Host. For an anchored (braced) walker or a stowed vehicle.
+  own rate and stays. 0 frees it. Host; not `HF_MOVE_GAME`. For a braced walker or a stowed vehicle.
 - `fixed_gun_set_rounds` (SDK 67) sets them, at most `rounds`. A gun fed from a battery sets what the charge left
   allows, and it stops at 0.
 

@@ -108,7 +108,8 @@ static void MvEngine(MvUnit* m)
     const float dt = m->engAt ? fminf((float)(now - m->engAt) / 1000.0f, 0.25f) : 0.0f;
     m->engAt = now;
     const float lift = m->flThrust > 0 ? MvClamp(m->flThrust / 1.5f, 0, 1) : 0;
-    const float own = m->remote ? fminf(fabsf(m->speed) / 15.0f, 1.0f) : fmaxf(fabsf(m->throttle), fabsf(m->lift));
+    const float keys = fmaxf(fabsf(m->throttle), fabsf(m->lift));
+    const float own = m->status == HF_MOVER_REMOTE ? fmaxf(keys, fminf(fabsf(m->speed) / 15.0f, 1.0f)) : keys;
     m->engPower += (fmaxf(own, lift) - m->engPower) * (1.0f - expf(-dt / 0.6f));
     MvEngineOn(m, dt);
     SkEngineParameters(m->entity, MvClamp(m->engPower, 0, 1), fabsf(m->speed));

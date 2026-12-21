@@ -359,7 +359,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 - `fixed_gun_lock`: `int (HfMod* mod, uint32_t entity, uint32_t gun, uint32_t locked)`. fixed_gun_lock: locked 1 makes the gun ignore its trigger (rounds kept, spool and aim go on), 0 frees it. gun 0: every gun of the unit. Host, game thread. 0 done, 1 not a mover's unit or no such gun. Not saved: a gun is free at a mission's start. For a gun that may fire only braced, overheated or stowed.
 - `fixed_gun_rate`: `int (HfMod* mod, uint32_t entity, uint32_t gun, float rounds_a_minute)`. fixed_gun_rate: rounds a minute from now on (1 .. 6000); 0 back to the gun's own fire_rate. gun 0: every gun. Host. 0 done, 1 refused. For a gun whose rate follows its power or its crew.
-- `mover_hold`: `int (HfMod* mod, uint32_t entity, uint32_t hold)`. mover_hold: hold 1 keeps the mover where it is: every input (a driver's, a mod's, the AI's) reads as none, so it brakes at its own rate and stays; its gun seats and its guns are not touched. 0 frees it. Host. 0 done, 1 not a mover's unit. For a walker that is anchored (braced) or a vehicle that is stowed.
+- `mover_hold`: `int (HfMod* mod, uint32_t entity, uint32_t hold)`. mover_hold: hold 1 keeps the mover where it is: every input (a driver's, a mod's, the AI's) reads as none, so it brakes at its own rate and stays; its gun seats and its guns are not touched. 0 frees it. Host. 0 done, 1 not a mover's unit, or one the game moves (HF_MOVE_GAME). For a walker that is anchored (braced) or a vehicle that is stowed.
 
 ### SDK 67: a fixed gun fed from the mod's own store, such as a battery (docs/modding/movers.md; check hf->size)
 
@@ -377,7 +377,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 72: ride heights and model lights (docs/modding/movers.md "Ride height", models.md "Lights")
 
-- `mover_height`: `int (HfMod* mod, uint32_t entity, float metres)`. mover_height: one spawned unit's (entity: its HfSpawnEvent.entity) height over the ground, 0 .. 25 m: a ride mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's. Host (the machine that moves it). 0 done, 1 not a ride mover's or hover's unit here.
+- `mover_height`: `int (HfMod* mod, uint32_t entity, float metres)`. mover_height: one spawned unit's (entity: its HfSpawnEvent.entity) height over the ground, 0 .. 25 m: a ride mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's. Host (the machine that moves it). 0 done, 1 not a ride mover's (or one raised before) or hover's unit here.
 - `supply_rack`: `int (HfMod* mod, uint64_t entity_resource, const HfSupplyRack* per_box)`. supply_rack (docs/modding/world.md "Supply racks"): each box from a supply rack of this entity resource (an add_entity copy of a resupply entity) gives `per_box` instead of a full box. Main thread, at init; the host decides, as the game does. 0 done, 1 refused (logged).
 - `entity_remove`: `int (HfMod* mod, uint32_t entity)`. SDK 75 entity_remove (world.md): ends a spawned entity now (game thread, host; 0 asked, 1 refused). SDK 76 damage_penetration: in an hf_on_damage(_pre) callback, the hit's armour penetration, or HF_PENETRATION_UNKNOWN.
 - `damage_penetration`: `uint32_t (HfMod* mod)`

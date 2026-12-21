@@ -463,11 +463,17 @@ static void HvLog(MvUnit* m, const MvDef* def, float dt)
         (double)m->speed, (double)m->throttle, (double)m->steer, m->driver, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2], (double)m->vz);
 }
 
-/* Another machine moves it: the engine's copy here, whose flier thrust (SDK 56) is read from how it climbs. */
+static void MvReadPose(MvUnit* m, float dt); /* movers_sync.c */
+/* Another machine moves it: the engine's copy here. Its speed and heading, and a flier's thrust (SDK 56), are read from
+ * how it moves, and its sounds follow them. */
 static void HvCopy(MvUnit* m, const MvDef* def, float dt)
 {
+    const float vz = m->vz;
+    MvReadPose(m, dt);
     m->status = HF_MOVER_REMOTE; m->engaged = 0;
-    if (MvFlier(def->def.mode)) FlCopyClimb(m, dt);
+    m->throttle = m->lift = 0; m->driver = HF_DRIVER_NONE; /* left from when this machine moved it */
+    if (MvFlier(def->def.mode)) { m->vz = vz; FlCopyClimb(m, dt); } /* it eases vz itself, for the thrust */
+    MvSounds(m, &def->def.sounds);
 }
 
 static void HvUnitTick(MvUnit* m, const MvDef* def, float dt)

@@ -1830,7 +1830,7 @@ typedef struct HfApi
     int (*fixed_gun_rate)(HfMod* mod, uint32_t entity, uint32_t gun, float rounds_a_minute);
     /* mover_hold: hold 1 keeps the mover where it is: every input (a driver's, a mod's, the AI's) reads as none, so it
      * brakes at its own rate and stays; its gun seats and its guns are not touched. 0 frees it. Host. 0 done, 1 not a
-     * mover's unit. For a walker that is anchored (braced) or a vehicle that is stowed. */
+     * mover's unit, or one the game moves (HF_MOVE_GAME). For a walker that is anchored (braced) or a vehicle that is stowed. */
     int (*mover_hold)(HfMod* mod, uint32_t entity, uint32_t hold);
     /* ---- SDK 67: a fixed gun fed from the mod's own store, such as a battery (docs/modding/movers.md; check hf->size) */
     /* Sets a gun's (0: every gun's) rounds on one unit, at most its def's: host, 0 done, 1 not a mover's unit or gun.
@@ -1854,7 +1854,7 @@ typedef struct HfApi
     /* ---- SDK 72: ride heights and model lights (docs/modding/movers.md "Ride height", models.md "Lights") ---------- */
     /* mover_height: one spawned unit's (entity: its HfSpawnEvent.entity) height over the ground, 0 .. 25 m: a ride
      * mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's.
-     * Host (the machine that moves it). 0 done, 1 not a ride mover's or hover's unit here. */
+     * Host (the machine that moves it). 0 done, 1 not a ride mover's (or one raised before) or hover's unit here. */
     int (*mover_height)(HfMod* mod, uint32_t entity, float metres);
     /* supply_rack (docs/modding/world.md "Supply racks"): each box from a supply rack of this entity resource (an
      * add_entity copy of a resupply entity) gives `per_box` instead of a full box. Main thread, at init; the host

@@ -151,8 +151,33 @@ static void MoversLegsFixture(void)
     assert(s.fold == 1 && fabsf(foot[2] - d.fold[0][2]) < 1e-5f); /* folded: the feet at their fold points */
 }
 
+/* A full-circle turret crosses astern the short way, a tail gun's aim survives the co-op wire, and a held vehicle brakes. */
+static void MoversAimHoldFixture(void)
+{
+    static MvUnit m;
+    memset(&m, 0, sizeof m);
+    HfFixedGunDef full = {.aim = HF_GUN_AIM_VIEW, .aim_yaw = 180, .aim_speed = 25, .aim_pitch_min = -10, .aim_pitch_max = 10};
+    const float past[2] = {-179, 0};
+    m.gunYaw[0] = 179;
+    KitSlew(&m, &full, 0, past, 0, 0.04f);
+    assert(fabsf(fabsf(m.gunYaw[0]) - 180) < 1e-3f);
+    KitSlew(&m, &full, 0, past, 0, 1.0f);
+    assert(fabsf(m.gunYaw[0] + 179) < 1e-3f);
+    const HfFixedGunDef tail = {.aim = HF_GUN_AIM_VIEW, .aim_center = 180, .aim_yaw = 120};
+    assert(fabsf(KitArcYaw(&tail, remainderf(240, 360)) - 240) < 1e-3f && fabsf(KitArcYaw(&tail, remainderf(70, 360)) - 70) < 1e-3f);
+    MvDef def = {0};
+    def.def.wheels.governor_fade = 1;
+    m.hold = 1;
+    float in[3] = {1, 1, 0};
+    WhInputs(&m, &def, in, 10);
+    assert(in[0] == 0 && in[1] == 0 && in[2] == 1);
+    WhInputs(&m, &def, in, 0);
+    assert(in[1] == 0 && in[2] == 0);
+}
+
 static void MoversFixture(void)
 {
+    MoversAimHoldFixture();
     MoversModesFixture();
     MoversRefusalFixture();
     MoversMathFixture();

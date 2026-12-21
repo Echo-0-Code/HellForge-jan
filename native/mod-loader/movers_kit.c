@@ -247,8 +247,9 @@ static void KitAskHost(MvUnit* m, uint32_t slot, uint32_t seat, int held, const 
     if (same && (!seat || m->gunSent[slot] > 0) && !(moved && m->gunSent[slot] <= KIT_ASK_S - KIT_ASK_AIM_S)) return;
     uint32_t unit = 0, network = WC_NO_NETWORK;
     if (!WcEntity(m->entity, &unit, &network) || network == WC_NO_NETWORK) return; /* no network id yet: asked again next update */
+    /* wrapped, not clamped: a tail gun's yaw runs past 180, and the host's KitArcYaw turns it back into the arc */
     const KitAsk ask = {KIT_ASK_VERSION, (uint8_t)slot, (uint8_t)seat, (uint8_t)(held != 0), network,
-        (int16_t)lroundf(MvClamp(aim[0], -180, 180) * 100), (int16_t)lroundf(MvClamp(aim[1], -90, 90) * 100)};
+        (int16_t)lroundf(remainderf(aim[0], 360.0f) * 100), (int16_t)lroundf(MvClamp(aim[1], -90, 90) * 100)};
     char hex[sizeof ask * 2 + 1], line[64 + sizeof hex];
     ChannelHex((const uint8_t*)&ask, sizeof ask, hex);
     snprintf(line, sizeof line, "send\t%s\thost\t%s", KIT_CHANNEL, hex);
@@ -379,7 +380,9 @@ static void KitSlew(MvUnit* m, const HfFixedGunDef* d, uint32_t s, const float w
     if (d->aim == HF_GUN_AIM_VIEW)
     {
         const float step = (d->aim_speed > 0 ? d->aim_speed : 120.0f) * dt;
-        m->gunYaw[s] = MvToward(m->gunYaw[s], KitArcYaw(d, want[0]), step);
+        const float yaw = KitArcYaw(d, want[0]);
+        if (d->aim_yaw < 180) m->gunYaw[s] = MvToward(m->gunYaw[s], yaw, step);
+        else m->gunYaw[s] = KitArcYaw(d, m->gunYaw[s] + MvClamp(remainderf(yaw - m->gunYaw[s], 360.0f), -step, step)); /* no stop astern: the short way */
         m->gunPitch[s] = MvToward(m->gunPitch[s], MvClamp(want[1], d->aim_pitch_min, d->aim_pitch_max), step);
     }
     const int turning = held && m->gunBurst[s] > 0 && KitLoaded(m, d, s);
@@ -477,6 +480,25 @@ static int ZnBump(MvUnit* m, const KitZone* z, const float hub[3], const HfSight
     return 1;
 }
 
+/* The strikes' explosions of one update, spawned once MvTick has let go of g_mvLock (ZnBlasts). Game thread. */
+#define ZN_BLASTS 32
+static struct { HfMod* mod; uint32_t type; float at[3]; } g_znBlasts[ZN_BLASTS];
+static uint32_t g_znBlastCount;
+
+static void ZnBlast(const KitZone* z, const float at[3])
+{
+    if (!z->def.strike_explosion || g_znBlastCount >= ZN_BLASTS) return;
+    g_znBlasts[g_znBlastCount].mod = z->mod;
+    g_znBlasts[g_znBlastCount].type = z->def.strike_explosion;
+    memcpy(g_znBlasts[g_znBlastCount++].at, at, 12);
+}
+
+static void ZnBlasts(void)
+{
+    for (uint32_t i = 0; i < g_znBlastCount; i++) ApiSpawnExplosion(g_znBlasts[i].mod, g_znBlasts[i].type, g_znBlasts[i].at);
+    g_znBlastCount = 0;
+}
+
 /* One zone's sweep: a strike takes `strike` of its health; a unit touched with strike_speed set is bumped instead. */
 static void ZnSweep(MvUnit* m, const KitZone* z, const float w[16], const uint32_t riders[3], float swept)
 {
@@ -491,7 +513,7 @@ static void ZnSweep(MvUnit* m, const KitZone* z, const float w[16], const uint32
     {
         if (ZnBump(m, z, hub, &hit)) { m->znContact[s] = 0; return; }
         take = m->znHealth[s];
-        if (z->def.strike_explosion) ApiSpawnExplosion(z->mod, z->def.strike_explosion, hit.position);
+        ZnBlast(z, hit.position);
     }
     else if (!fresh) return;
     m->znHealth[s] = m->znHealth[s] > take ? m->znHealth[s] - take : 0;
@@ -642,7 +664,7 @@ static void ZnDamage(uint8_t* event)
     memcpy(&target, event, 4); memcpy(&amount, event + 0x2C, 4); memcpy(p, event + 0x50, 12);
     MvUnit* m = MvUnitOf(target);
     const KitZone* z = NULL;
-    if (m != NULL && !m->remote && m->unit && amount > 0 && ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w))
+    if (m != NULL && m->unit && amount > 0 && ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w))
     {
         KitInit(m);
         KitToLocal(w, p, local);

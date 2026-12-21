@@ -219,7 +219,8 @@ static void MvEngine(MvUnit* m); /* movers_view.c (SDK 69): its engine sound's p
 static void MvSounds(MvUnit* m, const HfMoverSounds* s)
 {
     MvEngine(m);
-    const uint32_t moving = fabsf(m->speed) > 0.3f || fabsf(m->side) > 0.3f, blocked = m->status == HF_MOVER_BLOCKED;
+    const uint32_t moving = fabsf(m->speed) > 0.3f || fabsf(m->side) > 0.3f;
+    const uint32_t blocked = (m->remote && m->synced ? m->sync.status : m->status) == HF_MOVER_BLOCKED; /* a copy's own status is REMOTE */
     if (!m->sounded) { m->sounded = 1; m->wasMoving = moving; MvSound(m->entity, moving ? s->moving : s->idle); }
     else if (moving != m->wasMoving)
     {
@@ -684,22 +685,11 @@ static void MvDriverRead(MvUnit* m, const MvDef* def, float dt)
     else { m->driver = HF_DRIVER_NONE; m->throttle = 0; m->steer = 0; }
 }
 
-/* SDK 66, mover_hold: whoever drives it, the inputs read as none. */
+/* SDK 66, mover_hold: whoever drives it, the inputs read as none, the view's nose asks among them. */
 static void MvDriver(MvUnit* m, const MvDef* def, float dt)
 {
     MvDriverRead(m, def, dt);
-    if (m->hold) { m->throttle = m->steer = m->strafe = m->lift = m->boost = 0; }
-}
-
-static int ApiMoverHold(HfMod* mod, uint32_t entity, uint32_t hold)
-{
-    int done = 1;
-    if (!WcGameThread(mod, "mover_hold") || g_mvPushThread == GetCurrentThreadId()) return 1;
-    AcquireSRWLockExclusive(&g_mvLock);
-    MvUnit* m = MvUnitOf(entity);
-    if (m != NULL && !m->remote) { m->hold = hold ? 1 : 0; done = 0; }
-    ReleaseSRWLockExclusive(&g_mvLock);
-    return done;
+    if (m->hold) { m->throttle = m->steer = m->strafe = m->lift = m->boost = m->viewPitch = 0; m->flCyclicOn = 0; }
 }
 
 #include "movers_hover.c" /* SDK 36: hover vehicles (MvUnit, MvRay, MvWaterAt, MvPush, MvRate) */
@@ -775,6 +765,7 @@ static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 
 static void KitTick(MvUnit* m, float dt); /* movers_kit.c */
 static void KitTake(void);               /* movers_kit.c */
+static void ZnBlasts(void);              /* movers_kit.c */
 
 /* Twice a second: the moving units near it, whether the game moved it, whether its body takes over. 1: its update ends. */
 static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
@@ -925,6 +916,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     MvSyncSend(dt);
     ViewCenteringBack(); /* movers_view.c: the player's camera setting, once nobody flies by mouse here */
     ReleaseSRWLockExclusive(&g_mvLock);
+    ZnBlasts(); /* movers_kit.c: listeners run inside each explosion and may call mover_state */
 }
 
 static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)

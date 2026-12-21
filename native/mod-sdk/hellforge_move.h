@@ -112,7 +112,7 @@ typedef struct HfMoverPush
 } HfMoverPush;
 
 struct HfMoverState;
-/* Called on the host's game thread each update, before HellForge moves the unit. Don't call mover_* from it. */
+/* Called on the host's game thread each update, before HellForge moves the unit. Don't call mover_* or legs_* from it. */
 typedef void (*HfMoverDriveFn)(HfMod* mod, uint32_t entity, const struct HfMoverState* state, float dt, HfMoverPush* push, void* user);
 
 /* Every mode: who drives it and how. */

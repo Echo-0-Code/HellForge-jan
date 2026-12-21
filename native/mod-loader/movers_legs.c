@@ -160,7 +160,7 @@ static int LgSet(HfMod* mod, const char* what, uint32_t entity, int leg, uint32_
 static int ApiLegsPose(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s)
 {
     if (pose > HF_LEGS_FOLD || !(blend_s >= 0 && blend_s <= 30)) { ApiLog(mod, "legs_pose: refused: pose 0, 1 or 2, blend 0 .. 30 s"); return 1; }
-    return LgSet(mod, "legs_pose", entity, -1, pose, blend_s);
+    return MvInDrive(mod, "legs_pose") || LgSet(mod, "legs_pose", entity, -1, pose, blend_s);
 }
 
 
@@ -169,7 +169,7 @@ static int ApiLegsPose(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s
 static int ApiLegsDisable(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled)
 {
     if (leg >= HF_LEGS_MAX) { ApiLog(mod, "legs_disable: refused: leg 0 .. 7"); return 1; }
-    return LgSet(mod, "legs_disable", entity, (int)leg, disabled, 0);
+    return MvInDrive(mod, "legs_disable") || LgSet(mod, "legs_disable", entity, (int)leg, disabled, 0);
 }
 
 #define MV_LEGS_API ApiAddLegs, ApiLegsPose, ApiLegsDisable /* SDK 68, at the end of the table */

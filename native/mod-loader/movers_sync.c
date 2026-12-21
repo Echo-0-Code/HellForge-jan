@@ -10,6 +10,7 @@
 #define MV_SYNC_PER 13u        /* records in one message (HF_MESSAGE_MAX) */
 #define MV_SYNC_MATCH 60.0f    /* metres: the farthest a copy's start may be from the sender's to be matched by it */
 #define MV_SYNC_SNAP 15.0f     /* metres: a copy further off than this jumps instead of gliding */
+#define MV_SYNC_QUIET 1.0      /* seconds without a pose after which a copy's own root is read instead */
 #define MV_SYNC_AHEAD 0.3f     /* seconds: the most a pose is carried forward along its speed */
 
 typedef struct MvWireHead { uint8_t version, count; uint16_t pad; uint32_t pad2; } MvWireHead;
@@ -147,15 +148,35 @@ static void MvSyncTake(void)
     }
 }
 
-/* One update of another machine's mover: its last pose carried forward along its speed, glided toward. */
+static void WhRead(MvUnit* m, const float w[16], float dt); /* movers_wheels.c */
+/* A copy's position, heading, speed and turning from its root as the game shows it (pos is under its ride height). */
+static void MvReadPose(MvUnit* m, float dt)
+{
+    float w[16];
+    if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) return;
+    m->pos[2] += m->rideOff;
+    WhRead(m, w, dt);
+    m->pos[2] -= m->rideOff;
+    m->status = HF_MOVER_REMOTE;
+}
+
+/* One update of another machine's mover: its last pose carried forward along its speed, glided toward. With no pose for
+ * MV_SYNC_QUIET its body moves it there, which the engine replicates: its root is read, never written. */
 static void MvSyncTick(MvUnit* m, float dt)
 {
     m->status = HF_MOVER_REMOTE;
     if (!m->started) { if (!MvParent(m)) return; m->started = 1; memcpy(m->start, m->pos, 12); }
     if ((m->sinceSolid += dt) >= MV_SOLID_S) { m->sinceSolid = 0; float w[16]; if (!MvFrame(m, w)) { m->started = 0; return; } }
-    if (!m->synced) return;
+    const HfMoverSounds* sounds = &g_mvDefs[m->def - 1].def.sounds;
+    if ((m->syncAge += dt) > MV_SYNC_QUIET || !m->synced)
+    {
+        MvReadPose(m, dt);
+        m->sync.status = HF_MOVER_REMOTE;
+        MvSounds(m, sounds);
+        return;
+    }
     const MvWire* s = &m->sync;
-    const float ahead = (float)fmin(m->syncAge += dt, MV_SYNC_AHEAD) * s->speed;
+    const float ahead = (float)fmin(m->syncAge, MV_SYNC_AHEAD) * s->speed;
     const float goal[3] = {s->pos[0] - sinf(s->yaw) * ahead, s->pos[1] + cosf(s->yaw) * ahead, s->pos[2]};
     const float d[3] = {goal[0] - m->pos[0], goal[1] - m->pos[1], goal[2] - m->pos[2]};
     const float k = d[0] * d[0] + d[1] * d[1] + d[2] * d[2] > MV_SYNC_SNAP * MV_SYNC_SNAP ? 1.0f : 1.0f - expf(-8.0f * dt);
@@ -164,7 +185,8 @@ static void MvSyncTick(MvUnit* m, float dt)
     m->pitch += (s->pitch - m->pitch) * k; m->roll += (s->roll - m->roll) * k;
     if (isfinite(s->pad) && s->pad >= 0 && s->pad <= 30) m->rideOff += (s->pad - m->rideOff) * k; /* SDK 72: the host's ride height */
     m->speed = s->speed; m->turning = s->turning; m->grade = s->grade;
+    if (s->boosting && !m->boosting) MvSound(m->entity, sounds->boost);
     m->driver = s->driver; m->driven = s->driven; m->boosting = s->boosting;
-    MvEngine(m);
+    MvSounds(m, sounds);
     MvSetRoot(m);
 }

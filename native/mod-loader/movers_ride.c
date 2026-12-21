@@ -29,7 +29,7 @@ static int ApiMoverHeight(HfMod* mod, uint32_t entity, float metres)
         m->targetHeight = metres < 0 ? d->hover.height : MvClamp(metres, d->hover.height_min, d->hover.height_max);
         done = 1;
     }
-    else if (d != NULL && !MvPhysical(d->mode) && (d->ride_height > 0 || metres > 0))
+    else if (d != NULL && !MvPhysical(d->mode) && (d->ride_height > 0 || metres > 0 || m->rideWant >= 0)) /* one raised before may go back to 0 */
     {
         m->rideWant = metres < 0 ? -1.0f : MvClamp(metres, 0, 25);
         done = 1;
@@ -38,3 +38,14 @@ static int ApiMoverHeight(HfMod* mod, uint32_t entity, float metres)
     return !done;
 }
 
+/* SDK 66. A vehicle the game moves (HF_MOVE_GAME) takes no inputs from HellForge, so there is nothing to hold. */
+static int ApiMoverHold(HfMod* mod, uint32_t entity, uint32_t hold)
+{
+    int done = 1;
+    if (!WcGameThread(mod, "mover_hold") || g_mvPushThread == GetCurrentThreadId()) return 1;
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    if (m != NULL && !m->remote && g_mvDefs[m->def - 1].def.mode != HF_MOVE_GAME) { m->hold = hold ? 1 : 0; done = 0; }
+    ReleaseSRWLockExclusive(&g_mvLock);
+    return done;
+}
