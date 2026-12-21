@@ -180,24 +180,7 @@ static void OwnUnitRecord(uint8_t* state, const Weapon* w, uint64_t baseEntity)
     else ApiLog(w->mod, "%s: could not give it its own unit record; it uses the base's model", w->name);
 }
 
-/* Its own customization record, naming its own mastery package; NULL when it has none. */
-static uint8_t* OwnCustomization(uint8_t* state, const Weapon* w, uint64_t baseEntity)
-{
-    uint8_t* customizationTable = StatePointer(state, REG_TABLES + 8 * REG_CUSTOMIZATION);
-    if (w->plain || customizationTable == NULL || FindRow(customizationTable, SlotsOf(REG_CUSTOMIZATION), 16, baseEntity) == NULL) return NULL;
-    uint8_t* customization = OwnRecord(state, REG_CUSTOMIZATION, REG_CUSTOMIZATION_STRIDE, baseEntity, w->entity);
-    uint32_t package = 0;
-    if (customization != NULL) memcpy(&package, customization + REG_MASTERY_PACKAGE_AT, 4);
-    if (customization != NULL && package != 0)
-    {
-        uint32_t own = Rehome(package, w->base, w->id);
-        memcpy(customization + REG_MASTERY_PACKAGE_AT, &own, 4);
-        ApiLog(w->mod, "%s: its own customization record (mastery package %u, the base's %u)", w->name, own, package);
-    }
-    else if (customization == NULL) ApiLog(w->mod, "%s: could not give it its own customization record; customizing it may crash", w->name);
-    return customization;
-}
-
+#include "registry_customization.c" /* its own customization record */
 #include "registry_throwable_paints.c" /* a throwable copy's paint slot (HfWeapon.paints) */
 
 /* Its own ProjectileWeapon record, for its own projectile or sounds; NULL when it needs none or its base has none. */
@@ -349,13 +332,13 @@ static void GiveOwnRecords(WeaponLoad* L, Weapon* w, uint64_t baseEntity, const 
     if (!w->plain || w->unit != 0) OwnUnitRecord(state, w, Donor(w, REG_UNIT, baseEntity));
     uint8_t* customization = OwnCustomization(state, w, baseEntity);
     if (customization == NULL) customization = OwnThrowablePaints(L, w, baseEntity);
-    uint8_t* fireRecord = OwnFireRecord(state, w, baseEntity);
+    uint8_t* fireRecord = OwnFireRecord(state, w, Donor(w, REG_PROJECTILE_WEAPON, baseEntity));
     if (fireRecord != NULL && w->soundFrom != 0) TakeSounds(L, w, fireRecord);
     if (fireRecord != NULL && w->projectile != 0) OwnProjectile(w, fireRecord, customization);
     OwnAmmunition(w, customization);
-    OwnBeamArc(state, w, baseEntity, &kFiredBeam, BeamTypeUsable(w->beam), w->beam);
-    OwnBeamArc(state, w, baseEntity, &kFiredArc, ArcTypeUsable(w->arc), w->arc);
-    OwnSpray(state, w, baseEntity);
+    OwnBeamArc(state, w, Donor(w, REG_BEAM_WEAPON, baseEntity), &kFiredBeam, BeamTypeUsable(w->beam), w->beam);
+    OwnBeamArc(state, w, Donor(w, REG_ARC_WEAPON, baseEntity), &kFiredArc, ArcTypeUsable(w->arc), w->arc);
+    OwnSpray(state, w, Donor(w, REG_SPRAY_WEAPON, baseEntity));
     if (w->text[0] != 0 || w->text[2] != 0 || w->text[3] != 0) OwnTextRecord(state, w, Donor(w, REG_TEXT_COMPONENT, baseEntity));
     if (w->modelFrom != 0 && !KeepsGroundModel(state, w, baseEntity)) TakeModel(state, w, baseEntity);
     if (w->behaviour != 0) OwnBehaviour(state, w, Donor(w, REG_BEHAVIOUR, baseEntity));

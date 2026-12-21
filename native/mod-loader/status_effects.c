@@ -594,8 +594,13 @@ static void SeRemoteLevel(const SeWire* wire)
     SeTarget* t = SeTargetOf(entity, wire->level > 0);
     SeSlot* s = t ? SeSlotOf(t, effect, wire->level > 0) : NULL;
     if (s == NULL) return;
+    const int held = s->remote || s->level > 0; /* else a meter this machine is still building, which a 0 leaves alone */
     s->remote = 1;
     if (s->level != wire->level) SeLevelChanged(t, s, wire->level);
+    if (wire->level > 0) return;
+    /* over on the machine that owned it: this machine's gains count again, from nothing */
+    s->remote = 0;
+    if (held) s->meter = 0;
 }
 
 static void SeTakeInbox(void)

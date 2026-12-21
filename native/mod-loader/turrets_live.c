@@ -57,6 +57,7 @@ static int TrMoverOwns(uint32_t entity)
 /* Who called it in: the Helldiver nearest it when it spawns, still in the air over its beacon. */
 static void TrCaller(TrUnit* t, const float pos[3])
 {
+    if (!g_aiGame) g_aiGame = ApiModuleBase("game.dll", NULL); /* set by the AI's update, which only runs with orders in use */
     t->caller = AiNearestPlayer(pos);
     if (t->caller && AiWhere(t->caller, t->callerAt)) return;
     t->caller = 0;

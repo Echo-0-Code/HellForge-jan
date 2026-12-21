@@ -10,7 +10,7 @@
 typedef struct AcDef { uint64_t entity; HfAiDrive fight; } AcDef;
 typedef struct AcUnit
 {
-    uint32_t entity, foe, retreating, reversing, placed;
+    uint32_t entity, foe, retreating, reversing, placed, spacing; /* spacing: stepping off a friend */
     uint64_t owner;      /* HF_OWNER_CALLER: its caller's player */
     float home[3];       /* with no order: where it stood when it came */
     double inRange;      /* how long an enemy has stayed in engage range */
@@ -154,13 +154,23 @@ static void AcEngage(AiUnit* u, AcUnit* a, const AcDef* d, AiCtx* c, const float
     AcGo(u, c, pos, want);
 }
 
-/* Standing (no order, or there): it steps off friendly units closer than its spacing. 1 when it moves. */
-static int AcIdleSpace(AiUnit* u, const AcDef* d, AiCtx* c, const float pos[3])
+/* Whether its order's point still lies where it may stand: a step off a friend goes on only while it does. */
+static int AcAtOrder(const AiUnit* u, const float pos[3], float spacing)
+{
+    float at[3];
+    if (u->order != HF_ORDER_FOLLOW) return AiFlat(pos, u->point) <= u->hold + spacing;
+    return AiWhere(u->target, at) && AiFlat(pos, at) <= u->follow + 2.0f + spacing;
+}
+
+/* Standing (no order, or there): it steps off friendly units closer than its spacing, until it is that far from them.
+ * 1 when it moves. */
+static int AcIdleSpace(AiUnit* u, AcUnit* a, const AcDef* d, AiCtx* c, const float pos[3])
 {
     float spaced[3];
     memcpy(spaced, pos, 12);
-    if (u->status != HF_AI_THERE && u->order != HF_ORDER_NONE) return 0;
-    if (!AcSpace(u, d->fight.spacing, spaced)) return 0;
+    const int stands = u->status == HF_AI_THERE || u->order == HF_ORDER_NONE || (a->spacing && AcAtOrder(u, pos, d->fight.spacing));
+    a->spacing = stands && AcSpace(u, d->fight.spacing, spaced);
+    if (!a->spacing) return 0;
     AiSteer(u, c, pos, spaced);
     return 1;
 }
@@ -187,7 +197,7 @@ static int AcStep(AiUnit* u, AiCtx* c, const float pos[3])
     if (a->inRange >= d->fight.react_time && seen && AiFlat(anchor, foes->position) <= d->fight.leash + d->fight.keep_distance)
     { AcEngage(u, a, d, c, pos, foes, anchor); return 1; }
     if (a->foe) { AiLog(u, "back to its orders"); a->foe = 0; u->issued = 0; }
-    return AcIdleSpace(u, d, c, pos);
+    return AcIdleSpace(u, a, d, c, pos);
 }
 
 /* movers.c's ai_drive: the fighting fields, defaults filled in. An SDK 35 HfAiDrive has none (it never fights). */
