@@ -910,7 +910,7 @@ static DWORD WINAPI Watch(void* parameter)
     Note("watch thread %lu", GetCurrentThreadId()); /* the crash notes name their thread: is it this one? */
     for (;;)
     {
-        HooksBatchBegin(), WatchLoaded(); /* hooks.c: the pass's hooks go live together at its end */
+        HooksBatchBegin(), ItemsFlush(), WatchLoaded(); /* hooks.c: the pass's hooks go live together at its end */
         WatchProjectiles();
         WatchStratagems();
         WatchDifficulty();
@@ -1179,7 +1179,7 @@ __declspec(dllexport) int hellforge_loader_start(const wchar_t* plan)
     HookRoomStart(); /* hooks_room.c: before a mod makes a D3D12 device */
     g_modsSettingUp = 1, HooksBatchBegin(); /* hooks.c: the mods' hooks go live together, after the last set-up */
     for (int k = 0; k < g_modCount; k++) SetupMod(&g_mods[setupOrder[k]]);
-    HooksSetupEnd(), DataPaintsAdd(), g_modsSettingUp = 0; /* data_paints.c: the data mods' paints, then no mod is setting up */
+    HooksSetupEnd(), DataPaintsAdd(), g_modsSettingUp = 0, ItemsFlush(); /* data_paints.c: the data mods' paints, then no mod is setting up */
     StatsResolveAll(); /* stats.c: the plan's names of mods' content, now that the mods added it */
     FinishSetupEdits(); /* fields.c: the edits queued while the mods set up, reported and applied in load order */
     CoopDiagStart(); /* coop_diag.c: before the event sources install (they hook the kinds someone listens to) */

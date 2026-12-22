@@ -403,17 +403,26 @@ public sealed partial class RegisteredItems(string path)
     }
 
     // The file's bytes: empty when there is none, null when it could not be read.
+    // The mod loader shares the file with nobody while it writes, a millisecond or so: a few more tries wait that out, as
+    // the game asks for its catalogue only once.
     byte[]? ReadFile()
     {
-        try
+        for (var left = 5; ; left--)
         {
-            if (!File.Exists(path)) return [];
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var copy = new MemoryStream();
-            stream.CopyTo(copy);
-            return copy.ToArray();
+            try
+            {
+                if (!File.Exists(path)) return [];
+                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var copy = new MemoryStream();
+                stream.CopyTo(copy);
+                return copy.ToArray();
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                if (left == 0) return null;
+                Thread.Sleep(10);
+            }
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
     static List<Item> Parse(byte[] file)

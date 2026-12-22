@@ -256,6 +256,9 @@ On `dev`, since 0.5.0-beta.
 - **Status effect meters count what a weapon passes on.** The feeds ran before the mods' `ApplyStatus` hooks, so a hit a
   mod weakens for a big target filled the meter in full. They run after them now
   ([status effects](docs/modding/status-effects.md)).
+- **The backend hears of every mod item at each start.** The loader rewrote `registered-items.json` for each item, and a
+  rewrite while another program held the file was lost (`could not be created (32)`). It is written once the mods are set
+  up, and again until it is in ([weapons](docs/internals.md#weapons)).
 - **HellForge's hooks run after the mods' in four more places.** They came first, so a mod's change went unseen
   ([hook order](docs/modding/hooks.md#several-mods-one-function)):
   - A mod's `VehicleMotionUpdate` hook reads the driver's own input for a mover, and the mover follows what it writes.

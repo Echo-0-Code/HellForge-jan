@@ -33,6 +33,7 @@
 #include "mod_status_test.c"
 #include "functions_test.c"
 #include "hook_order_test.c"
+#include "registered_items_test.c"
 #include "game_map_test.c"
 #include "render_guards_test.c"
 #include "game_unload_test.c"
@@ -3925,7 +3926,7 @@ static void RegisteredItemsFixture(void)
     int size = 16384;
     char* text = NULL;
     int n = 0;
-    for (; size <= (1 << 24); size *= 2) /* as WriteRegisteredItems grows it */
+    for (; size <= (1 << 24); size *= 2) /* as ItemsText grows it */
     {
         free(text);
         text = (char*)malloc((size_t)size);
@@ -5597,6 +5598,7 @@ int main(int argc, char** argv)
     StatusFixture();
     FunctionsFixture();
     HookOrderFixture();
+    RegisteredItemsFileFixture();
     DifficultyFixture();
     GenerationCapacityFixture();
     ClusterRingsFixture();

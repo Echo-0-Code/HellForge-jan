@@ -487,34 +487,7 @@ static int RegisteredItemsText(char* text, int size)
     return n + snprintf(text + n, size - n, "}\n");
 }
 
-/* Every weapon, stratagem, difficulty and booster mods registered, for the backend (RegisteredItems.cs). The text grows until all
- * of it fits: a fixed 16 KiB stopped, unsaid, at about 150 weapons, and the backend never heard of the rest or of any
- * stratagem. */
-static void WriteRegisteredItems(void)
-{
-    if (g_logs[0] == 0) return;
-    for (int size = 16384; size <= (1 << 24); size *= 2)
-    {
-        char* text = (char*)malloc((size_t)size);
-        if (text == NULL) { Note("ERROR: registered-items.json not written: out of memory (%d bytes); the backend does not know the mods' items", size); return; }
-        int n = RegisteredItemsText(text, size);
-        if (n < size - REG_ITEM_ROOM)
-        {
-            HANDLE file = CreateSessionFile(L"registered-items.json");
-            if (file != INVALID_HANDLE_VALUE)
-            {
-                DWORD written;
-                WriteFile(file, text, (DWORD)n, &written, NULL);
-                CloseHandle(file);
-            }
-            else Note("ERROR: registered-items.json could not be created (%lu); the backend does not know the mods' items", GetLastError());
-            free(text);
-            return;
-        }
-        free(text);
-    }
-    Note("ERROR: registered-items.json not written: its text is over 16 MiB; the backend does not know the mods' items");
-}
+#include "registered_items.c" /* RegisteredItemsText into the session folder, when it may be written */
 
 /* The client's id of a weapon's child item (an attachment for that weapon), and its inverse (RegisteredItems.cs). */
 #define REG_CHILD_M 0x5BD1E995u
