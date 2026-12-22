@@ -4886,6 +4886,47 @@ static int CallChain(int x)
     g_trail[0] = 0;
     return ((volatile ChainFn)ChainTarget)(x);
 }
+/* A mod that scales a status down as a weapon does for a big target: the feeds count what it passes on, so a meter
+ * never holds more cold than the game was given. */
+static volatile float g_statusLanded;
+static __attribute__((noinline)) void StatusTarget(void* receivers, uint32_t entity, uint32_t type, uint32_t r9, float buildup, uint32_t s6, uint64_t s7)
+{
+    if (receivers == NULL && entity + type + r9 + s6 + s7 != 0) g_statusLanded = buildup;
+}
+static SeApplyStatusFn g_statusScaler, g_statusLate;
+static void StatusScaler(void* receivers, uint32_t entity, uint32_t type, uint32_t r9, float buildup, uint32_t s6, uint64_t s7)
+{
+    g_statusScaler(receivers, entity, type, r9, type == 39 ? buildup * 0.02f : buildup, s6, s7);
+}
+static void StatusLate(void* receivers, uint32_t entity, uint32_t type, uint32_t r9, float buildup, uint32_t s6, uint64_t s7)
+{
+    if (type == 39 && entity == 8) return; /* a target the weapon never freezes */
+    g_statusLate(receivers, entity, type, r9, buildup, s6, s7);
+}
+static void StatusFeedOrderFixture(void)
+{
+    const SeEffect kept = g_se[0];
+    const LONG count = g_seCount;
+    memset(&g_se[0], 0, sizeof g_se[0]);
+    g_se[0].mod = &g_mods[0];
+    g_se[0].def.feed_count = 1;
+    g_se[0].def.feeds[0] = (HfEffectFeed){39, 67, 1};
+    g_seCount = 1;
+    g_seQueued = 0;
+    assert(ApiHookEx(&g_mods[0], (uintptr_t)StatusTarget, (void*)StatusScaler, (void**)&g_statusScaler, 0) == 0);
+    assert(ApiHookEx(&g_mods[1], (uintptr_t)StatusTarget, (void*)StatusLate, (void**)&g_statusLate, -100) == 0);
+    assert(ApiHookEx(&g_seMod, (uintptr_t)StatusTarget, (void*)SeApplyStatusDetour, (void**)&g_seApplyStatus, SE_HOOK_PRIORITY) == 0);
+    void (*volatile apply)(void*, uint32_t, uint32_t, uint32_t, float, uint32_t, uint64_t) = StatusTarget;
+    apply(NULL, 7, 67, 0, 25.0f, 0, 0);
+    apply(NULL, 7, 39, 0, 25.0f, 0, 0);
+    assert(g_seQueued == 2 && g_seQueue[0].amount == 25.0f && fabsf(g_seQueue[1].amount - 0.5f) < 1e-5f);
+    assert(fabsf(SeFeedSum(&g_se[0].def.feeds[0], g_seQueue, 2) - 0.5f) < 1e-5f);
+    apply(NULL, 8, 39, 0, 25.0f, 0, 0);
+    assert(g_seQueued == 2 && fabsf(g_statusLanded - 0.5f) < 1e-5f);
+    g_seQueued = 0;
+    g_se[0] = kept;
+    g_seCount = count;
+}
 static void HookChainFixture(void)
 {
     uint8_t before[16], seen[16];
@@ -5360,6 +5401,7 @@ int main(int argc, char** argv)
     FarHookFixture();
     HookRoomFixture();
     HookChainFixture();
+    StatusFeedOrderFixture();
     EventsFixture();
     MovedFieldsFixture();
     ModWriteFixture();

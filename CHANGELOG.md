@@ -246,6 +246,9 @@ On `dev`, since 0.5.0-beta.
   starts none was free near it. Four hooks were then refused, so Enemy Shaders drew no frost and Frame Generation was
   incomplete. HellForge now keeps memory free there, and its fallback moves any usual function start
   ([how](docs/modding/hooks.md)).
+- **Status effect meters count what a weapon passes on.** The feeds ran before the mods' `ApplyStatus` hooks, so a hit a
+  mod weakens for a big target filled the meter in full. They run after them now
+  ([status effects](docs/modding/status-effects.md)).
 - **More than three mod weapons with a feed belt or hose.** The game's table for backpack belts and hoses had room for
   three copies, so a fourth weapon's backpack was left out (`component 252's table is full`). It grows now, and so do the
   jump packs' two tables ([how](docs/internals.md)).

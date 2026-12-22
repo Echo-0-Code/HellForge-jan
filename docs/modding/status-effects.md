@@ -164,4 +164,5 @@ starts where that level starts, holds for `hold_s`, then decays and is shared fr
 - An entity that dies or loses its unit gets its own textures and materials back while the unit still exists, then is
   forgotten.
 - A mod that is switched off loses its effects, and its looks are put back first.
-- One `ApplyStatus` hook serves every mod; it only notes the call and passes it on.
+- One `ApplyStatus` hook serves every mod; it only notes the call and passes it on. It runs after every mod's hook, so a
+  feed counts the buildup your detour passes on, and nothing for a call it stops.
