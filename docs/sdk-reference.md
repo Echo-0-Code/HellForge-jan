@@ -10992,6 +10992,10 @@ Group `spread` (the missile spread: its veer off the launch line, its curve and 
 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
+| `animation_speed_turn_range` | +0x1160 | f32 | now? | the turn value at which animation_speed_turning counts in full; 0 (the Harvester's) leaves the walk animation's speed as it is (unverified) |
+| `animation_speed_straight` | +0x1164 | f32 | now? | walk animation speed per m/s of movement while it goes straight; needs animation_speed_turn_range (unverified) |
+| `animation_speed_turning` | +0x1168 | f32 | now? | the same at a full turn; between the two it is blended (unverified) |
+| `animation_speed_max` | +0x116C | f32 | now? | the most the walk animation's speed can be after that (unverified) |
 | `acceleration` | +0x1170 | f32 | respawn? | acceleration (m/s^2; -1 the default) (unverified) |
 | `deceleration` | +0x1174 | f32 | respawn? | deceleration (m/s^2; -1 the default) (unverified) |
 

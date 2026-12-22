@@ -1343,6 +1343,10 @@ static const SdkField kSdkFieldsAiEnemy[] = {
     {"charge_tracking_angle", 300, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
 };
 static const SdkField kSdkFieldsLocomotion[] = {
+    {"animation_speed_turn_range", 4448, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
+    {"animation_speed_straight", 4452, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
+    {"animation_speed_turning", 4456, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
+    {"animation_speed_max", 4460, 4, HF_TYPE_F32, HF_APPLIES_NOW, REF_NONE},
     {"acceleration", 4464, 4, HF_TYPE_F32, HF_APPLIES_RESPAWN, REF_NONE},
     {"deceleration", 4468, 4, HF_TYPE_F32, HF_APPLIES_RESPAWN, REF_NONE},
 };
@@ -1681,7 +1685,7 @@ static const SdkComponent kSdkComponents[] = {
     {"Attachable", "AttachableComponentData", 25480438u, 64u, kSdkFieldsAttachable, 11, 0, 262},
     {"WeaponCustomization", "WeaponCustomizationComponentData", 25480438u, 4872u, kSdkFieldsWeaponCustomization, 10, 0, 271},
     {"AiEnemy", "AiEnemyComponentData", 25480438u, 732u, kSdkFieldsAiEnemy, 17, 0, 302},
-    {"Locomotion", "LocomotionComponentData", 25480438u, 4624u, kSdkFieldsLocomotion, 2, 0, 311},
+    {"Locomotion", "LocomotionComponentData", 25480438u, 4624u, kSdkFieldsLocomotion, 6, 0, 311},
     {"StatusEffectReceiver", "StatusEffectReceiverComponentData", 25480438u, 46600u, kSdkFieldsStatusEffectReceiver, 148, 0, 307},
     {"Interactable", "InteractableComponentData", 25480438u, 1104u, kSdkFieldsInteractable, 56, 0, 244},
     {"Vehicle", "VehicleComponentData", 25480438u, 3704u, kSdkFieldsVehicle, 36, 0, 91},

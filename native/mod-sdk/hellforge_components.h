@@ -4653,12 +4653,24 @@ HF_ASSERT_OFFSET(HfAiEnemy, charge_tracking_angle, 300);
 #define HfLocomotion_INFO "LocomotionComponentData", 25480438u
 typedef struct HfLocomotion
 {
-    uint8_t _unknown_00[4464];
+    uint8_t _unknown_00[4448];
+    float animation_speed_turn_range;            /* +0x1160 the turn value at which animation_speed_turning counts in full; 0 (the Harvester's) leaves the walk animation's speed as it is (unverified) [now?] */
+    float animation_speed_straight;              /* +0x1164 walk animation speed per m/s of movement while it goes straight; needs animation_speed_turn_range (unverified) [now?] */
+    float animation_speed_turning;               /* +0x1168 the same at a full turn; between the two it is blended (unverified) [now?] */
+    float animation_speed_max;                   /* +0x116C the most the walk animation's speed can be after that (unverified) [now?] */
     float acceleration;                          /* +0x1170 acceleration (m/s^2; -1 the default) (unverified) [respawn?] */
     float deceleration;                          /* +0x1174 deceleration (m/s^2; -1 the default) (unverified) [respawn?] */
     uint8_t _unknown_1178[152];
 } HfLocomotion;
 HF_ASSERT_SIZE(HfLocomotion, 4624);
+HF_ASSERT_OFFSET(HfLocomotion, animation_speed_turn_range, 4448);
+#define HF_TYPE_Locomotion_animation_speed_turn_range HF_TYPE_F32
+HF_ASSERT_OFFSET(HfLocomotion, animation_speed_straight, 4452);
+#define HF_TYPE_Locomotion_animation_speed_straight HF_TYPE_F32
+HF_ASSERT_OFFSET(HfLocomotion, animation_speed_turning, 4456);
+#define HF_TYPE_Locomotion_animation_speed_turning HF_TYPE_F32
+HF_ASSERT_OFFSET(HfLocomotion, animation_speed_max, 4460);
+#define HF_TYPE_Locomotion_animation_speed_max HF_TYPE_F32
 HF_ASSERT_OFFSET(HfLocomotion, acceleration, 4464);
 #define HF_TYPE_Locomotion_acceleration HF_TYPE_F32
 HF_ASSERT_OFFSET(HfLocomotion, deceleration, 4468);

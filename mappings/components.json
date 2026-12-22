@@ -9526,6 +9526,42 @@
           "meaning": "deceleration (m/s^2; -1 the default)",
           "source": "game.dll 0x9CD990 (copied at spawn), 0x9C77D0",
           "verified": false
+        },
+        "animation_speed_turn_range": {
+          "offset": 4448,
+          "type": "f32",
+          "meaning": "the turn value at which animation_speed_turning counts in full; 0 (the Harvester's) leaves the walk animation's speed as it is",
+          "source": "game.dll 0x9C94C0 (end of the locomotion update)",
+          "verified": false,
+          "applies": "now",
+          "appliesSource": "read from the type record at every locomotion update (0x9C94C0)"
+        },
+        "animation_speed_straight": {
+          "offset": 4452,
+          "type": "f32",
+          "meaning": "walk animation speed per m/s of movement while it goes straight; needs animation_speed_turn_range",
+          "source": "game.dll 0x9C94C0 (end of the locomotion update)",
+          "verified": false,
+          "applies": "now",
+          "appliesSource": "read from the type record at every locomotion update (0x9C94C0)"
+        },
+        "animation_speed_turning": {
+          "offset": 4456,
+          "type": "f32",
+          "meaning": "the same at a full turn; between the two it is blended",
+          "source": "game.dll 0x9C94C0 (end of the locomotion update)",
+          "verified": false,
+          "applies": "now",
+          "appliesSource": "read from the type record at every locomotion update (0x9C94C0)"
+        },
+        "animation_speed_max": {
+          "offset": 4460,
+          "type": "f32",
+          "meaning": "the most the walk animation's speed can be after that",
+          "source": "game.dll 0x9C94C0 (end of the locomotion update)",
+          "verified": false,
+          "applies": "now",
+          "appliesSource": "read from the type record at every locomotion update (0x9C94C0)"
         }
       }
     },

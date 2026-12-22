@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Walk animation speed.** `Locomotion` has `animation_speed_turn_range`, `animation_speed_straight`,
+  `animation_speed_turning` and `animation_speed_max`, so the legs of a resized enemy keep pace with its movement
+  ([reference](docs/sdk-reference.md#hflocomotion)).
 - **Thrust per craft (SDK 85).** `mover_thrust` sets one helicopter's share of its `thrust_max`, so a craft that lost
   engines is weaker on its own ([movers](docs/modding/movers.md#helicopters-and-planes)).
 - **Leg options (SDK 83).** For spider walkers, `add_legs` takes coxa and chained joints, an x-forward body, standing
