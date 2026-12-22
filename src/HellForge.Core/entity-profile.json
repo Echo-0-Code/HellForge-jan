@@ -46,6 +46,16 @@
    "stride": 80,
    "type": 3095112173
   },
+  "AttachableComponentData": {
+   "offset": 27357072,
+   "header": "1617f4bc4c444c44010000001617f4bc202d01000100000000000000",
+   "index": 262,
+   "indices": 1606,
+   "records": 803,
+   "recordOffset": 25696,
+   "stride": 64,
+   "type": 3170113302
+  },
   "AvatarComponentData": {
    "offset": 26015528,
    "header": "4c20ef404c444c44010000004c20ef40c80600000100000000000000",
