@@ -464,10 +464,11 @@ static int AttachmentItems(char* text, int n, int size); /* attachments.c */
 static int PatternItems(char* text, int n, int size);    /* patterns.c */
 static int PaintItems(char* text, int n, int size);      /* registry_paints.c */
 static int CustomizeCards(void);                         /* customize_list.c */
+static int g_itemsRevision; /* registered_items.c: which write of the file this is */
 static int RegisteredItemsText(char* text, int size)
 {
     char mod[6 * 80 + 1], name[6 * 192 + 1];
-    int n = snprintf(text, size, "{\"format\":1,");
+    int n = snprintf(text, size, "{\"format\":1,\"revision\":%d,", g_itemsRevision);
     if (g_gameItems != 0) n += snprintf(text + n, size - n, "\"capacity\":{\"items\":%u,\"packages\":%u},", g_gameItems, g_gamePackages);
     if (CustomizeCards()) n += snprintf(text + n, size - n, "\"customizeCards\":%d,", CustomizeCards());
     n += snprintf(text + n, size - n, "\"items\":[");
