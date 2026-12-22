@@ -434,7 +434,7 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
   order. Only the highest one with a Helldiver in it fires. With `seat` a gunner's and the driver's as
   `fallback_seats[0]`, the driver fires it alone and a gunner who climbs in takes it over. It stays one gun: one fire
   rate and one magazine, whichever seat fires it. `fixed_gun_state`'s `seat` says which seat fires it now.
-- Each round is a `spawn_projectile` shot, on the host and credited to the host's Helldiver.
+- Each round is a `spawn_projectile` shot, on the host and credited to its Helldiver, that passes through the mover itself.
 - `burst` fires that many rounds a press; 0 fires while held. `spread`, `converge` and `recoil` shape the shots.
 - Points are metres in the mover's frame: x right, y forward, z up.
 - `fixed_gun_state` reads a unit's rounds. `fixed_gun_refill` adds rounds, 0 for full.

@@ -240,6 +240,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A vehicle's fixed guns no longer hit the vehicle.** Their rounds pass through it, its other guns and its crew, as
+  the game's own mounted guns' do ([movers](docs/modding/movers.md#fixed-weapons)).
 - **`hf_fn_RemoveStatus` ends a status by entity and type.** It named the game function that takes a receiver and an
   entry index. That function is now `hf_fn_RemoveStatusEntry`.
 - **Copies of the Directional Shield's wall.** `register_entity` takes the SH-51's shield wall as a base; it refused every

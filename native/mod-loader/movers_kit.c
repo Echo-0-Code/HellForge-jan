@@ -210,7 +210,7 @@ static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
     }
     KitToWorld(w, muzzle, 1, at);
     KitToWorld(w, dir, 0, wd);
-    if (ApiSpawnProjectile(g->mod, d->projectile, at, wd) == 0) return 0;
+    if (ActSpawnProjectile(g->mod, d->projectile, at, wd, m->unit) == 0) return 0; /* past its own vehicle, as vanilla's guns */
     if (d->recoil > 0 && m->body && !m->remote) /* a copy's body is set from its sender's pose: no push here */
     {
         float back[3];

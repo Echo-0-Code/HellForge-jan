@@ -22,6 +22,7 @@
 #include "spawn_guards_test.c"
 #include "shots_test.c"
 #include "rounds_test.c"
+#include "own_shots_test.c"
 #include "deploys_test.c"
 #include "network_types_test.c"
 #include "table_growth_test.c"
@@ -5661,6 +5662,7 @@ int main(int argc, char** argv)
     PerfCorpseFreezeFixture();
     RenderJobCopiesFixture();
     RenderVersionRehashFixture();
+    OwnShotsFixture();
     VehicleBoxFixture();
     EdgeBatchFixture();
     MotionGridFixture();

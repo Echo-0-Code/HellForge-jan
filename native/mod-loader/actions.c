@@ -376,7 +376,10 @@ static int ActExplosionNow(HfMod* mod, uintptr_t game, uint32_t type, const floa
     return HF_ACT_REQUESTED;
 }
 
-static int ActProjectileNow(HfMod* mod, uintptr_t game, uint32_t type, const float* position, const float* direction)
+#include "own_shots.c"
+
+/* through: a unit the round flies on through, with what is attached to it (a vehicle's own shots); 0 none */
+static int ActProjectileNow(HfMod* mod, uintptr_t game, uint32_t type, const float* position, const float* direction, uint32_t through)
 {
     int host = 0;
     float d[3], length = 0;
@@ -390,19 +393,15 @@ static int ActProjectileNow(HfMod* mod, uintptr_t game, uint32_t type, const flo
     for (int k = 0; k < 3; k++) d[k] = direction[k] / length;
     if (!ActMission(game, &host, NULL) || !host) { ApiLog(mod, "spawn_projectile: only the host, in a mission"); return 0; }
     int ready = 1;
-    uintptr_t row = g_tableRow("ProjectileSettings", type, &ready), system;
+    uintptr_t row = g_tableRow("ProjectileSettings", type, &ready);
     if (!row || EvpU32(row, 0) != type) { ApiLog(mod, "spawn_projectile: no projectile %u", type); return 0; }
     int packages = ActPackages(mod, REF_PROJECTILE, type, "spawn_projectile");
     if (packages != HF_ACT_DONE) return packages;
     ActHealth h; const char* why;
     uint32_t avatar = ActLocalAvatar(game, 1, &h, &why);
     if (!avatar) { ApiLog(mod, "spawn_projectile: %s", why); return 0; }
-    uintptr_t fn = ActFunction(mod, game, &g_actProjectile, "spawn_projectile");
-    uint8_t active = 0;
-    if (!fn) return 0;
-    if (!EvpPtr(game + 0x347CEA8u, &system) || SafeRead(system + 0x28, &active, 1) || active != 1) { ApiLog(mod, "spawn_projectile: projectiles are not running"); return 0; }
-    ((void (*)(void*, uint32_t, const float*, const float*, uint32_t, uint32_t, uint64_t))fn)((void*)system, type, position, d, avatar, 0, 0);
-    return HF_ACT_REQUESTED;
+    OwnShot shot = {position, d, row, avatar, avatar, 0, 2, 0};
+    return ActFire(mod, game, type, &shot, through);
 }
 
 static int ActCreditNow(HfMod* mod, uintptr_t game, uint32_t entity)
@@ -986,7 +985,7 @@ static int ActRun(const ActCall* c, uint32_t* entity)
     case ACT_VELOCITY: return ActVelocityNow(c->mod, game, c->f);
     case ACT_RESUPPLY: return ActResupplyNow(c->mod, game);
     case ACT_EXPLOSION: return ActExplosionNow(c->mod, game, c->u[0], c->f);
-    case ACT_PROJECTILE: return ActProjectileNow(c->mod, game, c->u[0], c->f, c->f + 3);
+    case ACT_PROJECTILE: return ActProjectileNow(c->mod, game, c->u[0], c->f, c->f + 3, c->u[1]);
     case ACT_CREDIT: return ActCreditNow(c->mod, game, c->u[0]);
     case ACT_TIMER: return ActTimerNow(c->mod, game, c->i);
     case ACT_PELICAN: return ActPelicanNow(c->mod, game, c->f, entity);
@@ -1070,11 +1069,15 @@ static int ApiSpawnExplosion(HfMod* mod, uint32_t type, const float position[3])
     ActCall c = {ACT_EXPLOSION, mod, {type}, 0, {position[0], position[1], position[2]}};
     return ActDo(&c, NULL);
 }
+/* spawn_projectile, for a gun on `unit` (0: on none): its rounds pass through it (own_shots.c) */
+static int ActSpawnProjectile(HfMod* mod, uint32_t type, const float position[3], const float direction[3], uint32_t unit)
+{
+    ActCall c = {ACT_PROJECTILE, mod, {type, unit}, 0, {position[0], position[1], position[2], direction[0], direction[1], direction[2]}};
+    return ActDo(&c, NULL);
+}
 static int ApiSpawnProjectile(HfMod* mod, uint32_t type, const float position[3], const float direction[3])
 {
-    if (position == NULL || direction == NULL) return 0;
-    ActCall c = {ACT_PROJECTILE, mod, {type}, 0, {position[0], position[1], position[2], direction[0], direction[1], direction[2]}};
-    return ActDo(&c, NULL);
+    return position == NULL || direction == NULL ? 0 : ActSpawnProjectile(mod, type, position, direction, 0);
 }
 static int ApiCreditToPlayer(HfMod* mod, uint32_t entity) { ActCall c = {ACT_CREDIT, mod, {entity}, 0, {0}}; return ActDo(&c, NULL); }
 static int ApiFreezeTimer(HfMod* mod, int frozen) { ActCall c = {ACT_TIMER, mod, {0}, frozen != 0, {0}}; return ActDo(&c, NULL); }
