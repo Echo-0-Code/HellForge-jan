@@ -8,6 +8,7 @@
 #include "armory_diag_test.c"
 #include "armory_list_test.c"
 #include "loadout_record_test.c"
+#include "shield_filter_test.c"
 #include "live_sync_test.c"
 #include "channel_test.c"
 #include "handover_test.c" /* after channel_test.c: its synthetic game.dll */
@@ -5647,6 +5648,7 @@ int main(int argc, char** argv)
     ArmoryDiagFixture();
     ArmoryListFixture();
     LoadoutRecordFixture();
+    ShieldFilterFixture();
     ShieldBlockFixture();
     RenderGuardsFixture();
     GameUnloadFixture();
