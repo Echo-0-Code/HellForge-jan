@@ -1,0 +1,354 @@
+{
+ "build": "25480438",
+ "game_dll_sha256": "2E2C3B7C2500646DADD5F2B4C6E0504DBB7E7896139F64CDDC0D1813C718F51E",
+ "method": "Tables of 6 slots whose record address or default record is added as a signed byte, which stopped them at 7. Every instruction holding their offset in the entity state (252: +0xF12C58, 2; 264: +0xF12CB8, 4; 99: +0xF12790, 4) read in the decoded game.dll (22 Dec). The instructions around such a byte are rewritten together, in the same number of bytes, to forms that hold 32 (16) bits; no branch leads inside them.",
+ "tables": {
+  "99": {
+   "name": "RechargeComponentData",
+   "growable": true,
+   "replaces": true,
+   "slots": 6,
+   "records": 4,
+   "stride": 4,
+   "rules": {
+    "max_slots": 31,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x4fb850",
+     "what": "the lookup (entity -> record); 16*S/4 stays a signed byte, so 31 slots at most",
+     "constants": [
+      {
+       "rva": "0x4fb866",
+       "bytes": "48b8abaaaaaaaaaaaaaa",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x4fb873",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x4fb877",
+       "bytes": "8d045203c0",
+       "imm_offset": 0,
+       "imm_size": 5,
+       "formula": "imul8(S)"
+      },
+      {
+       "rva": "0x4fb8bb",
+       "bytes": "4183f906",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fb8b4",
+       "bytes": "83f805",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4fb8cc",
+       "bytes": "4883c018",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "16*S/m",
+       "divisor": 4
+      }
+     ]
+    },
+    {
+     "function": "0x4fbc10",
+     "what": "the default record's getter: add rax, imm8 and ret, into the padding after it",
+     "constants": [
+      {
+       "rva": "0x4fbc1e",
+       "bytes": "4883c06cc3cccccc",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "add32(default);ret"
+      }
+     ]
+    },
+    {
+     "function": "0x5740b0",
+     "what": "the default record, inlined after a lookup that gave 0 (rax is 0)",
+     "constants": [
+      {
+       "rva": "0x574b60",
+       "bytes": "488b8190",
+       "imm_offset": 0,
+       "imm_size": 4,
+       "formula": "mov16(default)"
+      },
+      {
+       "rva": "0x574b64",
+       "bytes": "27f1004883c06c",
+       "imm_offset": 0,
+       "imm_size": 7,
+       "formula": "add(table)",
+       "divisor": 15804304
+      }
+     ]
+    },
+    {
+     "function": "0x9eeea0",
+     "what": "the default record, inlined after a lookup that gave 0 (rax is 0)",
+     "constants": [
+      {
+       "rva": "0x9eef4a",
+       "bytes": "488b8190",
+       "imm_offset": 0,
+       "imm_size": 4,
+       "formula": "mov16(default)"
+      },
+      {
+       "rva": "0x9eef4e",
+       "bytes": "27f1004883c06c",
+       "imm_offset": 0,
+       "imm_size": 7,
+       "formula": "add(table)",
+       "divisor": 15804304
+      }
+     ]
+    }
+   ]
+  },
+  "252": {
+   "name": "TwoPointChainComponentData",
+   "growable": true,
+   "replaces": true,
+   "slots": 6,
+   "records": 3,
+   "stride": 136,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x50bca0",
+     "what": "the lookup (entity -> record)",
+     "constants": [
+      {
+       "rva": "0x50bcb6",
+       "bytes": "48b8abaaaaaaaaaaaaaa",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x50bcc3",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x50bcc7",
+       "bytes": "8d045203c0",
+       "imm_offset": 0,
+       "imm_size": 5,
+       "formula": "imul8(S)"
+      },
+      {
+       "rva": "0x50bd0b",
+       "bytes": "4183f906",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x50bd04",
+       "bytes": "83f805",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x50bd1c",
+       "bytes": "4869c1880000",
+       "imm_offset": 0,
+       "imm_size": 6,
+       "formula": "imul32(stride)"
+      },
+      {
+       "rva": "0x50bd22",
+       "bytes": "004883c0604903c2",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 42241353
+      }
+     ]
+    },
+    {
+     "function": "0x50bd30",
+     "what": "the lookup (entity pointer -> record)",
+     "constants": [
+      {
+       "rva": "0x50bd58",
+       "bytes": "48b8abaaaaaaaaaaaaaa",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x50bd65",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x50bd69",
+       "bytes": "8d045203c0",
+       "imm_offset": 0,
+       "imm_size": 5,
+       "formula": "imul8(S)"
+      },
+      {
+       "rva": "0x50bdab",
+       "bytes": "4183fa06",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x50bda4",
+       "bytes": "83f805",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x50bdbd",
+       "bytes": "4d8d4b604869",
+       "imm_offset": 0,
+       "imm_size": 6,
+       "formula": "imul32(stride)"
+      },
+      {
+       "rva": "0x50bdc3",
+       "bytes": "c1880000004c03c8",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 59542861
+      }
+     ]
+    }
+   ]
+  },
+  "264": {
+   "name": "JumppackComponentData",
+   "growable": true,
+   "replaces": true,
+   "slots": 6,
+   "records": 4,
+   "stride": 280,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x50d310",
+     "what": "the lookup (entity -> record)",
+     "constants": [
+      {
+       "rva": "0x50d326",
+       "bytes": "48b8abaaaaaaaaaaaaaa",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x50d333",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x50d337",
+       "bytes": "8d045203c0",
+       "imm_offset": 0,
+       "imm_size": 5,
+       "formula": "imul8(S)"
+      },
+      {
+       "rva": "0x50d37b",
+       "bytes": "4183f906",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x50d374",
+       "bytes": "83f805",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x50d38c",
+       "bytes": "4869c1180100",
+       "imm_offset": 0,
+       "imm_size": 6,
+       "formula": "imul32(stride)"
+      },
+      {
+       "rva": "0x50d392",
+       "bytes": "004883c0604903c2",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 42241353
+      }
+     ]
+    },
+    {
+     "function": "0x50d810, 0x5740b0, 0x9b95b0",
+     "what": "the default record",
+     "constants": [
+      {
+       "rva": "0x50d81e",
+       "bytes": "4805a8030000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S+(R-1)*stride"
+      },
+      {
+       "rva": "0x576236",
+       "bytes": "4805a8030000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S+(R-1)*stride"
+      },
+      {
+       "rva": "0x9b9668",
+       "bytes": "4805a8030000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S+(R-1)*stride"
+      }
+     ]
+    }
+   ]
+  }
+ }
+}

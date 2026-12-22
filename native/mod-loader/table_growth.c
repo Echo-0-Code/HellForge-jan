@@ -27,6 +27,13 @@ enum
     GROW_RECORD_FIELD,       /* 16 * S + k: where a field k bytes into record 0 is (k the constant's divisor) */
     GROW_IMUL8,              /* a product the compiler made of a lea and a shift (`lea eax,[rdx+rdx*4]; shl eax,2`), 5 or 6
                               * bytes rewritten as a whole: imul eax,edx,S (S below 128) and nops */
+    /* Code around a signed byte that only reaches 127, rewritten in the same number of bytes to hold more. The vanilla
+     * bytes are another instruction's, so they never match the value (mappings/table-growth-small.json). */
+    GROW_IMUL32,             /* the record's offset in 6 bytes, not 7: imul eax,ecx,stride (a record number is small) */
+    GROW_LEA32,              /* and its address in the 8 left: lea <reg>,[<table>+rax+16*S], k its first 4 bytes */
+    GROW_DEFAULT_RET,        /* add rax,<the default record>; ret; int3 */
+    GROW_DEFAULT_MOV16,      /* mov ax,<the default record>, where rax is 0 */
+    GROW_ADD_TABLE,          /* add rax,[rcx+k], after it: the table, k its place in the entity state */
 };
 
 /* The u64 magic number of division by d: x / d == (x * m) >> (64 + shift) for every 64-bit x, with m below 2^64 and the
@@ -64,7 +71,7 @@ static int Magic65(uint64_t d, uint64_t* magic, uint32_t* shift)
 /* The value a constant takes for a table of `slots` slots; 0 when the formula has none (stated by *ok). */
 static uint64_t GrowthValue(uint8_t formula, uint32_t slots, uint32_t stride, uint32_t records, uint32_t divisor, int* ok)
 {
-    uint64_t magic = 0;
+    uint64_t magic = 0, last = 16ull * slots + (uint64_t)(records - 1u) * stride; /* the default record */
     uint32_t shift = 0;
     *ok = 1;
     switch (formula)
@@ -73,7 +80,7 @@ static uint64_t GrowthValue(uint8_t formula, uint32_t slots, uint32_t stride, ui
     case GROW_S_MINUS_1: return slots - 1u;
     case GROW_MASK: *ok = slots != 0 && (slots & (slots - 1)) == 0; return slots - 1u;
     case GROW_INDEX_SCALED: *ok = divisor != 0 && 16ull * slots % divisor == 0; return divisor != 0 ? 16ull * slots / divisor : 0;
-    case GROW_DEFAULT_OFFSET: *ok = records != 0; return 16ull * slots + (uint64_t)(records - 1u) * stride;
+    case GROW_DEFAULT_OFFSET: *ok = records != 0; return last;
     case GROW_RECORDS: return records;
     case GROW_MAGIC: *ok = Magic64(slots, &magic, &shift); return magic;
     case GROW_SHIFT: *ok = Magic64(slots, &magic, &shift); return shift;
@@ -81,16 +88,21 @@ static uint64_t GrowthValue(uint8_t formula, uint32_t slots, uint32_t stride, ui
     case GROW_SHIFT65: *ok = Magic65(slots, &magic, &shift); return shift;
     case GROW_RECORD_FIELD: return 16ull * slots + divisor;
     case GROW_IMUL8: *ok = slots <= 0x7F; return 0x9090909000C26Bull | (uint64_t)slots << 16;
+    case GROW_IMUL32: return 0xC169u | (uint64_t)stride << 16;
+    case GROW_LEA32: *ok = slots <= 0x7FFFFFF; return divisor | 16ull * slots << 32;
+    case GROW_DEFAULT_RET: *ok = records != 0 && last <= 0x7FFFFFFF; return 0xCCC3000000000548ull | last << 16;
+    case GROW_DEFAULT_MOV16: *ok = records != 0 && last <= 0x7FFF; return 0xB866u | last << 16;
+    case GROW_ADD_TABLE: return 0x810348u | (uint64_t)divisor << 24;
     default: *ok = 0; return 0;
     }
 }
 
 /* Whether `value` fits an immediate of `size` bytes as the instruction reads it: imm8 and imm32 are sign-extended into
  * 64-bit operations (and compares), so a u32 compare against an imm8 reaches 127 and an imm32 0x7FFFFFFF; imm64 holds
- * anything, and so does a window of 5 or 6 bytes rewritten whole (GROW_IMUL8). */
+ * anything, and so does a window of 5 to 7 bytes rewritten whole (GROW_IMUL8 and those after it). */
 static int ImmediateFits(uint64_t value, uint8_t size)
 {
-    return size == 8 || size == 5 || size == 6 || (size == 4 && value <= 0x7FFFFFFFull) || (size == 1 && value <= 0x7Full);
+    return (size >= 5 && size <= 8) || (size == 4 && value <= 0x7FFFFFFFull) || (size == 1 && value <= 0x7Full);
 }
 
 /* One rewrite: the instruction at `at` (its reviewed `length` bytes in `original`), its immediate at `immOffset`, of

@@ -8,7 +8,8 @@ From the static passes in HD2Mods\\research\\table-growth (extract_priority.py, 
 research\\unlimited-weapons\\walls (scripts\\extract_weapons.py, growth-sites-weapons.json: the tables weapon bases have
 rows in, the matcher's gaps closed). Only tables the pass found growable are written; a table it did not cover, or
 refused, stays at its size and its entities are refused as before. Later sources add tables:
-mappings/table-growth-vehicles.json holds table 80 (the vehicles). The loader checks every instruction's bytes before
+mappings/table-growth-vehicles.json holds table 80 (the vehicles), and mappings/table-growth-small.json the tables of 6
+slots, in place of the pass's own rows for them ("replaces"). The loader checks every instruction's bytes before
 it writes anything, so a game build these were not made for grows nothing.
 """
 import json
@@ -18,7 +19,8 @@ FORMULAS = {
     'S': 'GROW_S', 'S-1': 'GROW_S_MINUS_1', 'S-1@mask': 'GROW_MASK', '16*S/m': 'GROW_INDEX_SCALED',
     '16*S+(R-1)*stride': 'GROW_DEFAULT_OFFSET', 'magic64(S)': 'GROW_MAGIC', 'shift(S)': 'GROW_SHIFT',
     'magic65(S)': 'GROW_MAGIC65', 'shift65(S)': 'GROW_SHIFT65', '16*S+k': 'GROW_RECORD_FIELD',
-    'imul8(S)': 'GROW_IMUL8',
+    'imul8(S)': 'GROW_IMUL8', 'imul32(stride)': 'GROW_IMUL32', 'lea32(16*S)': 'GROW_LEA32',
+    'add32(default);ret': 'GROW_DEFAULT_RET', 'mov16(default)': 'GROW_DEFAULT_MOV16', 'add(table)': 'GROW_ADD_TABLE',
 }
 
 
@@ -34,7 +36,7 @@ def load(sources):
         if part.get('game_dll_sha256') != data.get('game_dll_sha256'):
             raise SystemExit(f"{source} is for another game.dll")
         for component, t in part['tables'].items():
-            if data['tables'].get(component, {}).get('growable'):
+            if data['tables'].get(component, {}).get('growable') and not t.get('replaces'):
                 raise SystemExit(f"{source}: table {component} is in an earlier source")
             data['tables'][component] = t
     return data

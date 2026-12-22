@@ -240,6 +240,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **More than three mod weapons with a feed belt or hose.** The game's table for backpack belts and hoses had room for
+  three copies, so a fourth weapon's backpack was left out (`component 252's table is full`). It grows now, and so do the
+  jump packs' two tables ([how](docs/internals.md)).
 - **Mods can name every component of the entity profile.** The loader kept 64 of its 65, so a mod naming
   `WieldableComponentData` was refused. It keeps 128, and `modloader.log` says when one is left out.
 - **A helicopter that lands on rocks lies still.** It turned itself to the slope under its root while on its gear and to
