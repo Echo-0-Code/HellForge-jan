@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51127804370"
-          TAG: "test-c1cac73"
-          TARGET: "c1cac732326a6a5c82b352ead822bcbc2ddf5c11"
-          TITLE: "Test build c1cac73, 3b1cab4 + HellForge hooks after mods hooks (SDK 85) (run 51127804370)"
+          RUN_ID: "51161817308"
+          TAG: "test-8a11ba5"
+          TARGET: "8a11ba5e52c73def8ab2ccf3e33dfd785faab9d3"
+          TITLE: "Test build 8a11ba5, c1cac73 + registered items file fix (SDK 85) (run 51161817308)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
