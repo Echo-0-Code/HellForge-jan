@@ -107,7 +107,9 @@ static const uint8_t kBuilderPin[16] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89
  * and 215 (Encounter) have 2: every lookup masks with 1 and stops at 2 (game.dll+0x4FF151 `and r8d, 1`, +0x4FF199
  * `cmp r10d, 2`; +0x504B41, +0x504B89; +0x50676F, +0x5067AB; the entity-limit research's lookup-patch-manifest.md), where
  * the scan read 4, 20 and 4: a copy of an entity with one of them could take a row past the second, in the table's
- * records. */
+ * records. 194 (ShieldHitFilter: only the SH-51 Directional Shield's wall has one) has 2 as well, which the scan left out:
+ * its one lookup, game.dll+0x504500, masks with 1 (+0x504521 `and r8d, 1`) and stops at 2 (+0x504569 `cmp r10d, 2`). One
+ * vanilla row, so there is room for one copy of that wall in all. */
 typedef struct SlotCount { uint16_t component, slots; } SlotCount;
 static const SlotCount kSlots[] = {
     {0, 152}, {1, 114}, {3, 1122}, {5, 540}, {8, 38}, {12, 598}, {15, 58}, {22, 30}, {23, 154}, {25, 14}, {28, 1080},
@@ -129,7 +131,7 @@ static const SlotCount kSlots[] = {
     {10, 6}, {11, 10}, {18, 8}, {24, 16}, {31, 8}, {36, 4}, {45, 4}, {60, 12}, {68, 12}, {73, 6}, {74, 6}, {75, 18},
     {80, 18}, {85, 24}, {89, 96}, {95, 32}, {97, 12}, {98, 6}, {99, 6}, {108, 72}, {109, 4}, {114, 6}, {123, 16},
     {127, 4}, {130, 16}, {131, 32}, {135, 10}, {139, 4}, {140, 2}, {143, 4}, {144, 4}, {145, 12}, {153, 6}, {154, 4},
-    {166, 8}, {168, 8}, {169, 10}, {173, 10}, {176, 16}, {179, 8}, {186, 6}, {187, 4}, {190, 80}, {195, 8}, {199, 16},
+    {166, 8}, {168, 8}, {169, 10}, {173, 10}, {176, 16}, {179, 8}, {186, 6}, {187, 4}, {190, 80}, {194, 2}, {195, 8}, {199, 16},
     {201, 2}, {202, 6}, {204, 20}, {205, 16}, {215, 2}, {216, 4}, {219, 18}, {221, 12}, {222, 4}, {228, 4}, {229, 12},
     {242, 64}, {245, 18}, {246, 12}, {251, 6}, {252, 6}, {258, 10}, {264, 6}, {265, 20}, {267, 18}, {272, 6}, {281, 4},
     {291, 8}, {293, 4}, {300, 36}, {301, 16}, {308, 4}, {313, 10}, {314, 12}, {317, 6}, {320, 20}, {323, 20}};
