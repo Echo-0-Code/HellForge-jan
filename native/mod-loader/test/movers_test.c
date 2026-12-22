@@ -47,6 +47,14 @@ static void MoversRefusalFixture(void)
     /* a speed out of range is refused, not clamped */
     HfMoverDef fast = {.size = sizeof(HfMoverDef), .mode = HF_MOVE_DRIVE, .entity = 1, .drive.speed = 41};
     assert(MvRefusal(&fast, &d) != NULL);
+    /* a walking mine of a few kg is a mover too; half a kilogram is the least */
+    static const struct { float kg; int taken; } kMass[] = {{0.4f, 0}, {0.5f, 1}, {3.5f, 1}, {5000000, 1}, {5000004, 0}};
+    for (size_t i = 0; i < sizeof kMass / sizeof kMass[0]; i++)
+    {
+        HfMoverDef light = {.size = sizeof(HfMoverDef), .mode = HF_MOVE_WALK, .entity = 1, .body.mass = kMass[i].kg};
+        assert((MvRefusal(&light, &d) == NULL) == kMass[i].taken);
+        if (kMass[i].taken) assert(d.hover.mass == kMass[i].kg);
+    }
 }
 
 /* Drive share on a grade, and the tracks' turn limit. */
