@@ -4818,13 +4818,6 @@ static void RowCopyFixture(void)
     free(map); free(system); VirtualFree(game, 0, MEM_RELEASE);
 }
 
-/* FarHook (hellforge_modloader.c): code MinHook cannot reach. An overlay's jump stubs are taken over in place (their
- * address becomes the detour, the old one the original); plain code gets a far jump and a trampoline that still runs
- * it; a conditional branch in the first bytes is refused. */
-typedef int (*FarFn)(void);
-static FarFn g_farOriginal;
-static int FarTarget(void) { return 8; }
-static int FarDetour(void) { return g_farOriginal() + 100; }
 /* The sphere is solid: a grenade already inside keeps no pair with it, so it leaves freely; other shields keep none. */
 static void ShieldBlockFixture(void)
 {
@@ -4857,41 +4850,7 @@ static void ShieldBlockFixture(void)
     assert(ShieldBlockReaction(0xDE) == 0xE1 && ShieldBlockReaction(0x1D0) == 0x1D4 && ShieldBlockReaction(0xDC) == 0);
 }
 
-static void FarHookFixture(void)
-{
-    uint8_t* code = (uint8_t*)VirtualAlloc(NULL, 4096, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    assert(code);
-    const char* how = NULL;
-    void* original = NULL;
-    /* jmp [rip+0]; address */
-    uint64_t to = (uint64_t)(uintptr_t)FarTarget;
-    uint8_t stub[14] = {0xFF, 0x25, 0, 0, 0, 0};
-    memcpy(stub + 6, &to, 8);
-    memcpy(code, stub, 14);
-    assert(FarHook((uintptr_t)code, (void*)FarDetour, &original, &how) == 0 && original == (void*)FarTarget);
-    g_farOriginal = (FarFn)original;
-    assert(((FarFn)code)() == 108 && strstr(how, "swapped"));
-    /* mov rax, imm64; jmp rax */
-    uint8_t* stub2 = code + 64;
-    stub2[0] = 0x48; stub2[1] = 0xB8; memcpy(stub2 + 2, &to, 8); stub2[10] = 0xFF; stub2[11] = 0xE0;
-    assert(FarHook((uintptr_t)stub2, (void*)FarDetour, &original, &how) == 0 && original == (void*)FarTarget);
-    assert(((FarFn)stub2)() == 108);
-    /* plain code: mov eax, 7; add eax, 1; mov rax, rax; mov rax, rax; ret (8) */
-    static const uint8_t body[] = {0xB8, 7, 0, 0, 0, 0x83, 0xC0, 1, 0x48, 0x89, 0xC0, 0x48, 0x89, 0xC0, 0xC3};
-    uint8_t* fn = code + 128;
-    memcpy(fn, body, sizeof body);
-    assert(((FarFn)fn)() == 8);
-    assert(FarHook((uintptr_t)fn, (void*)FarDetour, &original, &how) == 0 && strstr(how, "trampoline"));
-    g_farOriginal = (FarFn)original;
-    assert(((FarFn)fn)() == 108 && g_farOriginal() == 8);
-    VirtualFree(original, 0, MEM_RELEASE);
-    /* a conditional branch first: refused, the code untouched */
-    static const uint8_t branchy[] = {0x74, 0x02, 0xB8, 7, 0, 0, 0, 0x83, 0xC0, 1, 0x48, 0x89, 0xC0, 0x48, 0x89, 0xC0, 0xC3};
-    uint8_t* fn2 = code + 256;
-    memcpy(fn2, branchy, sizeof branchy);
-    assert(FarHook((uintptr_t)fn2, (void*)FarDetour, &original, &how) == 1 && !memcmp(fn2, branchy, sizeof branchy) && strstr(how, "conditional"));
-    VirtualFree(code, 0, MEM_RELEASE);
-}
+#include "hooks_far_test.c"
 
 /* Managed hooks (hooks.c): one chain per function. Mods' hooks run first, the highest priority first, equal ones the
  * mod later in load order first; HellForge's own run last, the newest first; each calls the next through its original,
@@ -5399,6 +5358,7 @@ int main(int argc, char** argv)
     PodsFixture();
     RowCopyFixture();
     FarHookFixture();
+    HookRoomFixture();
     HookChainFixture();
     EventsFixture();
     MovedFieldsFixture();

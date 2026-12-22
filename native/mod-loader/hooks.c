@@ -2,7 +2,7 @@
  * (hook, hook_ex) or HellForge's own (event sources, the registry, the game thread...), goes into one chain per hooked
  * function, so any number of them coexist and none silently replaces another. Included by hellforge_modloader.c.
  *
- * A function is patched once: MinHook (or FarHook, where MinHook finds no room) sends it to a head stub, a jump through a
+ * A function is patched once: MinHook (or FarHook, hooks_far.c, where MinHook finds no room) sends it to a head stub, a jump through a
  * pointer to the first link's detour. Each link's original is the next link's detour; the last link's is a tail stub, a
  * jump through the pointer to the trampoline that runs the function's own code. Adding a link only changes pointers,
  * one 8-byte write each, the new link's own original first, so a call in flight always finds a whole chain. Detours of
@@ -19,54 +19,6 @@
  * call in flight through it finishes and later ones skip it; the function stays patched, its chain maybe empty. A mod
  * must call the original through the variable it passed: HellForge rewrites it when a hook goes in after it in the
  * chain. */
-
-/* Every other thread of the process suspended (0 none could be), to patch code they may run; FarResume undoes it. */
-#define FAR_THREADS 1024
-static HANDLE g_farThreads[FAR_THREADS];
-static int g_farThreadCount;
-static void FarSuspend(void)
-{
-    g_farThreadCount = 0;
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return;
-    THREADENTRY32 entry = {sizeof entry};
-    DWORD self = GetCurrentThreadId(), process = GetCurrentProcessId();
-    for (BOOL more = Thread32First(snapshot, &entry); more && g_farThreadCount < FAR_THREADS; more = Thread32Next(snapshot, &entry))
-    {
-        if (entry.th32OwnerProcessID != process || entry.th32ThreadID == self) continue;
-        HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, entry.th32ThreadID);
-        if (thread == NULL) continue;
-        if (SuspendThread(thread) == (DWORD)-1) { CloseHandle(thread); continue; }
-        g_farThreads[g_farThreadCount++] = thread;
-    }
-    CloseHandle(snapshot);
-}
-static int FarAnyIn(uintptr_t from, size_t size)
-{
-    for (int i = 0; i < g_farThreadCount; i++)
-    {
-        CONTEXT context = {0};
-        context.ContextFlags = CONTEXT_CONTROL;
-        if (GetThreadContext(g_farThreads[i], &context) && context.Rip >= from && context.Rip < from + size) return 1;
-    }
-    return 0;
-}
-static void FarResume(void)
-{
-    for (int i = 0; i < g_farThreadCount; i++) { ResumeThread(g_farThreads[i]); CloseHandle(g_farThreads[i]); }
-    g_farThreadCount = 0;
-}
-
-/* Appends an absolute jump (jmp [rip+0]; target), 14 bytes. */
-static size_t FarJump(uint8_t* at, uint64_t target)
-{
-    static const uint8_t jump[6] = {0xFF, 0x25, 0, 0, 0, 0};
-    memcpy(at, jump, 6);
-    memcpy(at + 6, &target, 8);
-    return 14;
-}
-
-#define FAR_CODE 32 /* the bytes FarHook reads at its target */
 
 /* MinHook freezes every thread of the process for each enable, about 20 ms with the game's threads up; a start puts in
  * some 300, and a freeze holds MinHook's lock, which every MH_CreateHook waits for. Inside a batch (per thread: the
@@ -141,119 +93,8 @@ static void HooksSetupEnd(void) { if (--t_hookBatch == 0) HooksFlush("set-up end
 /* A game-thread update's end: only its own hooks force an apply; the watch thread's wait for its timer. */
 static void HooksUpdateEnd(void) { if (--t_hookBatch == 0 && t_hookQueuedHere) HooksFlush("game-thread update"); }
 
-/* A relative jump at the target: its destination hooked with MinHook. */
-static int FarHookFollow(uintptr_t target, const uint8_t* code, void* detour, void** original, const char** how)
-{
-    int32_t rel = code[0] == 0xE9 ? 0 : (int8_t)code[1];
-    if (code[0] == 0xE9) memcpy(&rel, code + 1, 4);
-    uintptr_t next = target + (code[0] == 0xE9 ? 5 : 2) + (intptr_t)rel;
-    MakeExecutable(next);
-    MH_STATUS status = MH_CreateHook((void*)next, detour, original);
-    if (status == MH_OK) status = HookEnable((void*)next);
-    *how = status == MH_OK ? "a jump followed, its destination hooked" : "a jump followed, its destination not hookable either";
-    return status == MH_OK ? 0 : 1;
-}
-
-/* A target that jumps at once: an overlay's stub's address or the pointer swapped, or a relative jump followed. -1 when
- * it does not start with a jump. */
-static int FarHookJump(uintptr_t target, const uint8_t* code, void* detour, void** original, const char** how)
-{
-    if (code[0] == 0xFF && code[1] == 0x25) /* jmp [rip+disp32] */
-    {
-        int32_t disp; memcpy(&disp, code + 2, 4);
-        *how = disp == 0 ? "an overlay's jump stub, its address swapped" : "a jump through a pointer, the pointer swapped";
-        return SwapPointer(target + 6 + (intptr_t)disp, detour, original);
-    }
-    if (code[0] == 0x48 && code[1] == 0xB8 && code[10] == 0xFF && code[11] == 0xE0) /* mov rax, imm64; jmp rax */
-    {
-        *how = "an overlay's jump stub (mov rax), its address swapped";
-        return SwapPointer(target + 2, detour, original);
-    }
-    if (code[0] == 0xE9 || code[0] == 0xEB) return FarHookFollow(target, code, detour, original, how); /* a relative jump: hook where it goes */
-    return -1;
-}
-
-static int FarIsBranch(const hde64s* hs)
-{
-    return (hs->opcode >= 0x70 && hs->opcode <= 0x7F) || (hs->opcode >= 0xE0 && hs->opcode <= 0xE3) ||
-        (hs->opcode == 0x0F && hs->opcode2 >= 0x80 && hs->opcode2 <= 0x8F);
-}
-
-/* One of the target's first instructions (`length` bytes, at `bytes`; `next` the address after it) into the trampoline
- * at *out: a call rel32 made absolute, anything else copied, a jump, a conditional branch or a RIP-relative operand
- * refused (0, *how). */
-static int FarMoveInstruction(const hde64s* hs, const uint8_t* bytes, unsigned length, uintptr_t next, uint8_t* trampoline, size_t* out,
-    const char** how)
-{
-    if (hs->opcode == 0xE8) /* call rel32: call [rip+2]; jmp +8; address */
-    {
-        static const uint8_t call[8] = {0xFF, 0x15, 0x02, 0, 0, 0, 0xEB, 0x08};
-        uint64_t dest = next + (int64_t)(int32_t)hs->imm.imm32;
-        memcpy(trampoline + *out, call, 8); memcpy(trampoline + *out + 8, &dest, 8); *out += 16;
-    }
-    else if (hs->opcode == 0xE9 || hs->opcode == 0xEB) { *how = "code that jumps away in its first bytes"; return 0; }
-    else if (FarIsBranch(hs)) { *how = "a conditional branch in its first bytes"; return 0; }
-    else if ((hs->flags & F_MODRM) && hs->modrm_mod == 0 && hs->modrm_rm == 5) { *how = "a RIP-relative operand in its first bytes"; return 0; }
-    else { memcpy(trampoline + *out, bytes, length); *out += length; }
-    return 1;
-}
-
-/* The target's first instructions, 14 bytes or more, moved into the trampoline (*out: its length): the bytes they take,
- * or 0 refused (*how). */
-static size_t FarMove(uintptr_t target, const uint8_t code[FAR_CODE], uint8_t* trampoline, size_t* out, const char** how)
-{
-    size_t moved = 0;
-    while (moved < 14)
-    {
-        hde64s hs;
-        unsigned length = hde64_disasm(code + moved, &hs);
-        if ((hs.flags & F_ERROR) || length == 0 || moved + length > FAR_CODE - 8) { *how = "code it cannot read"; return 0; }
-        uintptr_t at = target + moved, next = at + length;
-        if (!FarMoveInstruction(&hs, code + moved, length, next, trampoline, out, how)) return 0;
-        moved += length;
-    }
-    return moved;
-}
-
-/* A hook where MinHook finds no memory within 2 GB of the target for its trampoline: code in allocated memory amid
- * the GPU driver's reservations, which is where overlays (RivaTuner, Discord, Overwolf...) put the stubs they send a
- * swap chain's methods through. A stub is taken over in place, as overlays chain: an absolute jump through a pointer
- * (jmp [rip+disp]; the common "FF 25 00000000 <address>") or mov rax, imm64; jmp rax gets the detour as its address,
- * the old address becoming the original (the call runs through the detour, then the overlay). A relative jump first
- * is followed and its destination hooked. Other code gets a 14-byte absolute jump and a trampoline anywhere, when the
- * instructions it moves can be moved (a relative jump or call is rewritten absolute; a conditional branch or another
- * RIP-relative operand refuses it); every other thread is suspended meanwhile and none may be in those bytes.
- * 0 when hooked, *how saying which. */
-static int FarHook(uintptr_t target, void* detour, void** original, const char** how)
-{
-    uint8_t code[FAR_CODE];
-    if (SafeRead(target, code, sizeof code)) { *how = "unreadable"; return 1; }
-    int jumped = FarHookJump(target, code, detour, original, how);
-    if (jumped >= 0) return jumped;
-    uint8_t* trampoline = (uint8_t*)VirtualAlloc(NULL, 256, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
-    if (trampoline == NULL) { *how = "no memory for a trampoline"; return 1; }
-    size_t out = 0, moved = FarMove(target, code, trampoline, &out, how);
-    if (moved == 0) goto refuse;
-    out += FarJump(trampoline + out, target + moved);
-    uint8_t patch[32];
-    size_t used = FarJump(patch, (uint64_t)(uintptr_t)detour);
-    memset(patch + used, 0x90, moved - used); /* the rest of the moved instructions: nops */
-    *original = trampoline; /* before the jump is written: a call may come through it at once */
-    FarSuspend();
-    if (FarAnyIn(target, moved)) { FarResume(); *how = "a thread is running the code it would move"; goto refuse; }
-    DWORD protect;
-    if (!VirtualProtect((void*)target, moved, PAGE_EXECUTE_READWRITE, &protect)) { FarResume(); *how = "the code cannot be made writable"; goto refuse; }
-    memcpy((void*)target, patch, moved);
-    VirtualProtect((void*)target, moved, protect, &protect);
-    FlushInstructionCache(GetCurrentProcess(), (void*)target, moved);
-    NoteRewrite(target, moved);
-    FarResume();
-    *how = "a far jump and a trampoline";
-    return 0;
-refuse:
-    VirtualFree(trampoline, 0, MEM_RELEASE);
-    return 1;
-}
+#include "hooks_room.c" /* memory kept near D3D12Core.dll for MinHook */
+#include "hooks_far.c"  /* a hook where MinHook finds none */
 
 #define HOOK_TARGETS 1024
 #define HOOK_LINKS 16
@@ -391,6 +232,15 @@ static void HookShared(HookTarget* h)
         if (h->links[i].mod != NULL && HookFirstOfOwner(h, i)) ApiLog(h->links[i].mod, "shared hook %s, first to last: %s", where, list);
 }
 
+/* MinHook's hook of a chain's function, enabled; where it finds no memory near it, given what HellForge kept there. */
+static MH_STATUS HookNear(HookTarget* h)
+{
+    MH_STATUS status = MH_CreateHook((void*)h->target, h->stubs, StubPointer(h->stubs + 16));
+    while (status == MH_ERROR_MEMORY_ALLOC && HookRoomGive(h->target))
+        status = MH_CreateHook((void*)h->target, h->stubs, StubPointer(h->stubs + 16));
+    return status == MH_OK ? HookEnable((void*)h->target) : status;
+}
+
 /* The function's first patch: MinHook, else FarHook, sending it to the head stub; the trampoline goes into the tail
  * stub's pointer. 0 when hooked. Under g_hookLock. */
 static int HookInstall(HookTarget* h, char* why, size_t whySize)
@@ -398,12 +248,12 @@ static int HookInstall(HookTarget* h, char* why, size_t whySize)
     if (!g_hooksReady) g_hooksReady = MH_Initialize() == MH_OK ? 1 : -1;
     if (g_hooksReady != 1) { snprintf(why, whySize, "MinHook did not start"); return 1; }
     MakeExecutable(h->target);
-    MH_STATUS status = MH_CreateHook((void*)h->target, h->stubs, StubPointer(h->stubs + 16));
-    if (status == MH_OK) status = HookEnable((void*)h->target);
+    MH_STATUS status = HookNear(h);
     if (status == MH_OK) { h->savedSize = HOOK_SAVED; return 0; }
     if (status == MH_ERROR_MEMORY_ALLOC)
     {
         const char* how = NULL;
+        HookRoomReport(h->target);
         if (FarHook(h->target, h->stubs, StubPointer(h->stubs + 16), &how) == 0)
         {
             snprintf(h->how, sizeof h->how, "no room near it for MinHook: %s", how);

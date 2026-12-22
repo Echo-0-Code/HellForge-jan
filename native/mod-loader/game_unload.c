@@ -15,16 +15,11 @@ static int GameUnloadSink(uintptr_t exe, uintptr_t base, size_t size)
     return 1;
 }
 
-typedef struct { USHORT length, capacity; const wchar_t* text; } GuString; /* UNICODE_STRING */
-typedef struct { ULONG flags; const GuString* full; const GuString* name; void* base; ULONG size; } GuDll;
-typedef LONG(NTAPI* GuRegisterFn)(ULONG flags, void(CALLBACK* fn)(ULONG reason, const GuDll* dll, void* context), void* context, void** cookie);
-
 /* Under the loader lock, as game.dll is unmapped: only flags and the one write. */
-static void CALLBACK GameUnloadNotice(ULONG reason, const GuDll* dll, void* context)
+static void CALLBACK GameUnloadNotice(ULONG reason, const DllNoticeData* dll, void* context)
 {
     (void)context;
-    if (reason != 2 || dll == NULL || dll->name == NULL || dll->name->text == NULL) return; /* 2: unloaded */
-    if (dll->name->length != 16 || _wcsnicmp(dll->name->text, L"game.dll", 8) != 0) return;
+    if (reason != DLL_UNLOADED || !DllNoticeIs(dll, L"game.dll")) return;
     InterlockedExchange(&g_gameUnloaded, 1);
     if (strcmp(g_build, "25480438") == 0 && GameUnloadSink((uintptr_t)GetModuleHandleW(NULL), (uintptr_t)dll->base, dll->size))
         Note("game.dll unloads: HellForge cleared its log sink in the exe, which the exe's web thread would call after it");
@@ -32,8 +27,5 @@ static void CALLBACK GameUnloadNotice(ULONG reason, const GuDll* dll, void* cont
 
 static void GameUnloadStart(void)
 {
-    static void* cookie;
-    HMODULE ntdll = GetModuleHandleW(L"ntdll.dll");
-    GuRegisterFn reg = ntdll ? (GuRegisterFn)(void*)GetProcAddress(ntdll, "LdrRegisterDllNotification") : NULL;
-    if (reg == NULL || reg(0, GameUnloadNotice, NULL, &cookie) != 0) Note("game.dll unloads: no DLL notice; its log sink stays");
+    if (!DllNoticeStart(GameUnloadNotice)) Note("game.dll unloads: no DLL notice; its log sink stays");
 }
