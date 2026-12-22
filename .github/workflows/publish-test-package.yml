@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51008110708"
-          TAG: "test-b5f2428"
-          TARGET: "b5f24284a51a1e39b88a08b17566a9e5af1bd474"
-          TITLE: "Test build b5f2428, Palisade walk speed fields + mover mass from 0.5 kg, SDK 85 (on 459387a) (run 51008110708)"
+          RUN_ID: "51022208188"
+          TAG: "test-c2c59ef"
+          TARGET: "c2c59ef64751325197d50e4b63b64b434e382ee2"
+          TITLE: "Test build c2c59ef, RemoveStatus mapping fix, SDK 85 (on b5f2428) (run 51022208188)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
