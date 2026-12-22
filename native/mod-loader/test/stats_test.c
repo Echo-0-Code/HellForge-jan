@@ -5551,13 +5551,20 @@ int main(int argc, char** argv)
     assert(ReadPlan(plan) == 0 && g_modCount == 1 && g_statsProbeCount == 20000 && g_statsProbesSkipped == 1);
     assert(g_mods[0].version[0] == 0); /* a plan without the line: no version */
     g_statsProbeCount = 0;
+    /* One component more than the loader holds: the rest load, and the one left out is named in the log. */
+    file = _wfopen(plan, L"wb"); assert(file);
+    for (int i = 0; i <= MAX_COMPONENTS; i++) fprintf(file, "component\tC%dData\t4\t%056d\t%d\t1\t1\t0\t4\n", i, 0, i);
+    fclose(file); g_modCount = g_componentCount = 0;
+    assert(ReadPlan(plan) == 0 && g_componentCount == MAX_COMPONENTS && g_componentsLeftOut == 1);
+    assert(!strcmp(g_components[MAX_COMPONENTS - 1].name, "C127Data") && !strcmp(g_componentLeftOut, "C128Data"));
+    g_componentCount = g_componentsLeftOut = 0;
     DeleteFileW(plan);
     if (argc == 3)
     {
         /* Cross-language contract: consume Core's complete plan and emit an actual native snapshot. */
         g_modCount = g_statCount = g_componentCount = g_statsProbeCount = g_pinCount = 0;
         Utf8ToWide(argv[1], plan, MAX_PATH);
-        assert(!ReadPlan(plan) && g_statsProbeCount > 10000 && g_componentCount > 35);
+        assert(!ReadPlan(plan) && g_statsProbeCount > 10000 && g_componentCount > 35 && g_componentsLeftOut == 0);
         Utf8ToWide(argv[2], g_logs, MAX_PATH);
         int observed = 0;
         for (int i = 0; i < g_statsProbeCount; i++)

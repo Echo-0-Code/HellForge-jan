@@ -32,7 +32,7 @@
 #include "../common/hf_log_header.h"
 
 #define MAX_MODS 192 /* code and stats mods from the plan, then Lua mods (lua_bridge.c) */
-#define MAX_COMPONENTS 64
+#define MAX_COMPONENTS 128
 #define MAX_CALLBACKS 256
 #define MAX_PINS 4
 #define STATUS_MAX 192 /* a mod's status line with its 0 (SDK 16, set_status: mod_status.c) */
@@ -1010,6 +1010,8 @@ static int PlanGame(char** f, int n)
     return 0;
 }
 
+#include "plan_components.c"
+
 /* The entity data's lines (its region, its components) and the mods. */
 static void PlanData(char** f, int n)
 {
@@ -1018,18 +1020,7 @@ static void PlanData(char** f, int n)
         g_regionSize = strtoull(f[1], NULL, 10);
         if (ParseHex(f[2], g_mapHeader, 28) != 28) g_regionSize = 0;
     }
-    else if (n == 9 && strcmp(f[0], "component") == 0 && g_componentCount < MAX_COMPONENTS)
-    {
-        Component* c = &g_components[g_componentCount];
-        snprintf(c->name, sizeof c->name, "%s", f[1]);
-        c->offset = strtoull(f[2], NULL, 10);
-        c->index = (uint32_t)strtoul(f[4], NULL, 10);
-        c->indices = (uint32_t)strtoul(f[5], NULL, 10);
-        c->records = (uint32_t)strtoul(f[6], NULL, 10);
-        c->recordOffset = (uint32_t)strtoul(f[7], NULL, 10);
-        c->stride = (uint32_t)strtoul(f[8], NULL, 10);
-        if (ParseHex(f[3], c->header, 28) == 28 && c->offset >= 4) g_componentCount++;
-    }
+    else if (n == 9 && strcmp(f[0], "component") == 0) PlanComponent(f);
     else if ((n == 4 || (n == 5 && !strcmp(f[4], "live"))) && strcmp(f[0], "mod") == 0 && g_modCount < MAX_MODS)
     {
         HfMod* mod = &g_mods[g_modCount];
@@ -1177,7 +1168,7 @@ __declspec(dllexport) int hellforge_loader_start(const wchar_t* plan)
         return 1;
     }
     g_log = OpenLog(L"modloader.log");
-    if (g_statsProbesSkipped) Note("stats: %d observation(s) in the plan could not be read and are not shown", g_statsProbesSkipped);
+    PlanReport(); /* plan_components.c */
     Note("HellForge mod loader, SDK %d, game build %s: %d code mod(s)", HF_MOD_SDK_VERSION, g_build, g_modCount);
     TlsLowReserve(), FnStart(); /* tls_low.c: before anything else takes a slot; functions.c: by name, before any mod asks */
     GlStart(); /* globals.c: and its globals */

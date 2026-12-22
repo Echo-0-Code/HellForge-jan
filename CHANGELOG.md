@@ -240,6 +240,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Mods can name every component of the entity profile.** The loader kept 64 of its 65, so a mod naming
+  `WieldableComponentData` was refused. It keeps 128, and `modloader.log` says when one is left out.
 - **A vehicle's fixed guns no longer hit the vehicle.** Their rounds pass through it, its other guns and its crew, as
   the game's own mounted guns' do ([movers](docs/modding/movers.md#fixed-weapons)).
 - **`hf_fn_RemoveStatus` ends a status by entity and type.** It named the game function that takes a receiver and an
