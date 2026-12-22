@@ -256,6 +256,12 @@ On `dev`, since 0.5.0-beta.
 - **Status effect meters count what a weapon passes on.** The feeds ran before the mods' `ApplyStatus` hooks, so a hit a
   mod weakens for a big target filled the meter in full. They run after them now
   ([status effects](docs/modding/status-effects.md)).
+- **HellForge's hooks run after the mods' in four more places.** They came first, so a mod's change went unseen
+  ([hook order](docs/modding/hooks.md#several-mods-one-function)):
+  - A mod's `VehicleMotionUpdate` hook reads the driver's own input for a mover, and the mover follows what it writes.
+  - A mod's `VehicleHudUpdate` hook runs while a mover hides the gear row.
+  - `damage_penetration` knows a hit whose target or penetration a mod changed.
+  - A comms wheel order a mod stops or swaps is not obeyed as first picked.
 - **More than three mod weapons with a feed belt or hose.** The game's table for backpack belts and hoses had room for
   three copies, so a fourth weapon's backpack was left out (`component 252's table is full`). It grows now, and so do the
   jump packs' two tables ([how](docs/internals.md)).

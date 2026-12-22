@@ -99,6 +99,10 @@ static void HooksUpdateEnd(void) { if (--t_hookBatch == 0 && t_hookQueuedHere) H
 #define HOOK_TARGETS 1024
 #define HOOK_LINKS 16
 #define HOOK_SAVED 32
+/* For the hooks the loader puts in as a mod of its own (g_mvMod, g_aiMod...). Such a mod counts as loaded last, so at
+ * priority 0 its hook would run before every mod's and miss what they change. */
+#define HOOK_AFTER_MODS INT32_MIN
+#define HOOK_BEFORE_MODS INT32_MAX
 
 typedef struct HookLink
 {

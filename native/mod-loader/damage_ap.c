@@ -24,10 +24,11 @@ static void DapProduceDetour(uint64_t unused, float* values, uint8_t* hit, uint3
     g_dapProduce(unused, values, hit, key);
 }
 
-/* Called from the drain (event_sources.c) as a mod first listens for damage, so hits made from then on are known. */
+/* Called from the drain (event_sources.c) as a mod first listens for damage, so hits made from then on are known. After
+ * the mods' hooks: a hit is kept under the key and target the game gets, or the drain would not find it. */
 static void DapStart(void)
 {
-    if (g_dapHooked == 0) g_dapHooked = ApiHookFunction(&g_wcMod, "ProduceDamage", (void*)DapProduceDetour, (void**)&g_dapProduce, 0) ? -1 : 1;
+    if (g_dapHooked == 0) g_dapHooked = ApiHookFunction(&g_wcMod, "ProduceDamage", (void*)DapProduceDetour, (void**)&g_dapProduce, HOOK_AFTER_MODS) ? -1 : 1;
 }
 
 static uint32_t ApiDamagePenetration(HfMod* mod)

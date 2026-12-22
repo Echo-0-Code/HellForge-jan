@@ -16,9 +16,6 @@
 #define SE_KID_SHOWN 8  /* textures one carried entity shows */
 #define SE_MOUNTS 0x3326438u /* game.dll: the Mount manager (its map at +0x20, records of 6 u32 at +0x48: children 0..4) */
 #define SE_QUEUE 2048
-/* After every mod's ApplyStatus hook: a meter counts the buildup a weapon's size limit passes on, and nothing it stops. The
- * loader's own mods (g_seMod) load after all others, so at equal priority this hook would run first. */
-#define SE_HOOK_PRIORITY INT32_MIN
 #define SE_CHANNEL "@hellforge.status" /* no mod can have it: mod ids start with a letter or digit */
 #define SE_WIRE_VERSION 1u
 
@@ -660,7 +657,7 @@ static void SeHook(void)
 {
     if (g_seHooked || !SeFeedsAny()) return;
     g_seHooked = 1;
-    if (ApiHookFunction(&g_seMod, "ApplyStatus", (void*)SeApplyStatusDetour, (void**)&g_seApplyStatus, SE_HOOK_PRIORITY))
+    if (ApiHookFunction(&g_seMod, "ApplyStatus", (void*)SeApplyStatusDetour, (void**)&g_seApplyStatus, HOOK_AFTER_MODS)) /* a meter counts what a weapon's size limit passes on */
         Note("status effects: ApplyStatus could not be hooked; only add_effect_buildup fills the meters");
 }
 

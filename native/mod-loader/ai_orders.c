@@ -823,7 +823,7 @@ static void AiListen(void)
     if (g_aiRuleCount > 0 && !g_aiSpawnsHeard) { g_aiSpawnsHeard = 1; ApiSubscribe(&g_aiMod, HF_ON_SPAWN, (HfListener)(void (*)(void))AiSpawned, NULL, 0); }
     if (!wanted || g_aiListening) return;
     g_aiListening = 1;
-    if (ApiHookFunction(&g_aiMod, "CommsWheelPick", (void*)AiWheelDetour, (void**)&g_aiWheelNext, 0))
+    if (ApiHookFunction(&g_aiMod, "CommsWheelPick", (void*)AiWheelDetour, (void**)&g_aiWheelNext, HOOK_AFTER_MODS)) /* the item the game gets */
         Note("ai: the comms wheel could not be hooked; orders come from the other machines only");
     else g_aiHooked = 1;
     ApiRpcListen(&g_aiMod, AI_RPC_COMMS, AiRpc, NULL, 0);

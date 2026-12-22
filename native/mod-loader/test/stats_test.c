@@ -32,6 +32,7 @@
 #include "mod_identity_test.c"
 #include "mod_status_test.c"
 #include "functions_test.c"
+#include "hook_order_test.c"
 #include "game_map_test.c"
 #include "render_guards_test.c"
 #include "game_unload_test.c"
@@ -4915,7 +4916,7 @@ static void StatusFeedOrderFixture(void)
     g_seQueued = 0;
     assert(ApiHookEx(&g_mods[0], (uintptr_t)StatusTarget, (void*)StatusScaler, (void**)&g_statusScaler, 0) == 0);
     assert(ApiHookEx(&g_mods[1], (uintptr_t)StatusTarget, (void*)StatusLate, (void**)&g_statusLate, -100) == 0);
-    assert(ApiHookEx(&g_seMod, (uintptr_t)StatusTarget, (void*)SeApplyStatusDetour, (void**)&g_seApplyStatus, SE_HOOK_PRIORITY) == 0);
+    assert(ApiHookEx(&g_seMod, (uintptr_t)StatusTarget, (void*)SeApplyStatusDetour, (void**)&g_seApplyStatus, HOOK_AFTER_MODS) == 0);
     void (*volatile apply)(void*, uint32_t, uint32_t, uint32_t, float, uint32_t, uint64_t) = StatusTarget;
     apply(NULL, 7, 67, 0, 25.0f, 0, 0);
     apply(NULL, 7, 39, 0, 25.0f, 0, 0);
@@ -5595,6 +5596,7 @@ int main(int argc, char** argv)
     ModIdentityFixture();
     StatusFixture();
     FunctionsFixture();
+    HookOrderFixture();
     DifficultyFixture();
     GenerationCapacityFixture();
     ClusterRingsFixture();

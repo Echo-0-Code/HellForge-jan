@@ -358,6 +358,9 @@ function, the hooks run in this order, each calling the next through its `origin
    mod that changes a hit's damage before calling `original` changes what `HF_ON_DAMAGE` reports.
 4. The game's code at the end.
 
+One HellForge hook runs before every mod's: with a [supply rack](world.md#supply-racks), your `SupplyWeapons` detour gets
+the rack's shares, and what you change in them counts.
+
 ```c
 /* run before other mods' hooks on this function (higher first) */
 if (hf->size >= offsetof(HfApi, hook_ex) + sizeof hf->hook_ex)

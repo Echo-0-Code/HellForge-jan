@@ -595,10 +595,11 @@ static void HvMotionDetour(void* manager, float dt)
     g_hvMotionNext(manager, dt);
 }
 
-/* The first mover hooks the vehicles' motion update for their seats (chained: mods may hook it too). */
+/* The first mover hooks the vehicles' motion update for their seats. After the mods' hooks: they read the driver's own
+ * input, which HvNoGears clears, and the mover follows what they write. */
 static void HvStart(void)
 {
     if (InterlockedExchange(&g_hvHooked, 1)) return;
-    if (ApiHookFunction(&g_mvMod, "VehicleMotionUpdate", (void*)HvMotionDetour, (void**)&g_hvMotionNext, 0))
+    if (ApiHookFunction(&g_mvMod, "VehicleMotionUpdate", (void*)HvMotionDetour, (void**)&g_hvMotionNext, HOOK_AFTER_MODS))
         Note("movers: vehicles can't be driven from their seats (VehicleMotionUpdate not hooked)");
 }

@@ -37,7 +37,8 @@ static int ApiSupplyRack(HfMod* mod, uint64_t resource, const HfSupplyRack* box)
     if (box == NULL || box->size < sizeof(HfSupplyRack) || resource == 0) { ApiLog(mod, "supply_rack: refused: an entity resource and an HfSupplyRack with its size"); return 1; }
     if (!AiIn(box->primary, 0, 4) || !AiIn(box->secondary, 0, 4) || !AiIn(box->support, 0, 4)) { ApiLog(mod, "supply_rack: refused: shares 0 .. 4"); return 1; }
     if (g_fired[HF_EVENT_GAME_LOADED] || g_srCount >= SR_RACKS) { ApiLog(mod, "supply_rack: refused: call it from hellforge_mod_init (%d racks at most)", SR_RACKS); return 1; }
-    if (g_srHooked == 0) g_srHooked = ApiHookFunction(&g_wcMod, "SupplyWeapons", (void*)SrDetour, (void**)&g_srNext, 0) ? -1 : 1; /* world_calls.c's mod */
+    /* world_calls.c's mod; before the mods' hooks: SrDetour replaces the scales, which would undo a change of theirs */
+    if (g_srHooked == 0) g_srHooked = ApiHookFunction(&g_wcMod, "SupplyWeapons", (void*)SrDetour, (void**)&g_srNext, HOOK_BEFORE_MODS) ? -1 : 1;
     if (g_srHooked < 0) { ApiLog(mod, "supply_rack: refused: SupplyWeapons could not be hooked (see modloader.log)"); return 1; }
     g_srRacks[g_srCount] = (SrRack){mod, resource, {box->primary, box->secondary, box->support}};
     InterlockedIncrement(&g_srCount);

@@ -212,7 +212,8 @@ static void ViewGearHud(void)
     g_vwGearSeen = GetTickCount64();
     if (g_vwHudHooked != 0) return;
     g_vwFade = (VwFadeFn)ApiFunction(&g_mvMod, "FadeElement");
-    const LONG ok = g_vwFade != NULL && !ApiHookFunction(&g_mvMod, "VehicleHudUpdate", (void*)ViewHudDetour, (void**)&g_vwHudNext, 0) ? 1 : -1;
+    /* after the mods' hooks: ViewHudDetour ends the call while the row is hidden, and theirs must still run */
+    const LONG ok = g_vwFade != NULL && !ApiHookFunction(&g_mvMod, "VehicleHudUpdate", (void*)ViewHudDetour, (void**)&g_vwHudNext, HOOK_AFTER_MODS) ? 1 : -1;
     InterlockedExchange(&g_vwHudHooked, ok);
     Note(ok > 0 ? "movers: a mover's driver sees no gear row (VehicleHudUpdate hooked)" : "movers: the gear row still shows in movers (VehicleHudUpdate or FadeElement missing)");
 }
