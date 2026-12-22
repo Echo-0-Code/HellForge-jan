@@ -243,7 +243,9 @@ if($LASTEXITCODE){throw 'Compiling the RPC test mod as C++ failed.'}
     (Join-Path $project 'native/mod-loader/test/stats_test.c') (Join-Path $minHook 'src/buffer.c') (Join-Path $minHook 'src/hook.c') `
     (Join-Path $minHook 'src/trampoline.c') (Join-Path $minHook 'src/hde/hde64.c') -o (Join-Path $testOut 'stats_test.exe')
 if($LASTEXITCODE){throw 'Compiling the stats fixture failed.'}
-if(-not $SkipSmoke){Push-Location $testOut;try{& (Join-Path $testOut 'stats_test.exe')}finally{Pop-Location};if($LASTEXITCODE){throw 'Stats fixture failed.'}}
+if(-not $SkipSmoke){Push-Location $testOut;try{& (Join-Path $testOut 'stats_test.exe')|Tee-Object -Variable statsLines}finally{Pop-Location};if($LASTEXITCODE){throw 'Stats fixture failed.'}
+    # Its last line: a fixture that ends the process with code 0 would otherwise skip the rest and pass.
+    if(-not ($statsLines -match '^PASS stats: ')){throw 'Stats fixture ended before its last test.'}}
 & $zig cc -target x86_64-windows-gnu -O1 -std=c11 -municode -Wall -Werror -Wno-unused-parameter (Join-Path $project 'native/steam-cloud/test/net_gate_test.c') -lws2_32 -ladvapi32 `
     -o (Join-Path $testOut 'net_gate_test.exe')
 if($LASTEXITCODE){throw 'Compiling the network gate test failed.'}

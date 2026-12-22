@@ -81,6 +81,7 @@ static void StatusFixture(void)
     assert(g_sessionEndsHeard == 0 && WaitForSingleObject(ended, 0) == WAIT_TIMEOUT);
     SetEvent(end);
     WatchPause(5000);
+    assert(InterlockedExchange(&g_sessionStopping, 0) == 1); /* left set, the render guards' stall test ends the process */
     assert(g_sessionEndsHeard == 1 && WaitForSingleObject(ended, 0) == WAIT_OBJECT_0 && g_sessionEnd == NULL);
     WatchPause(1);                                     /* a sleep again */
     SessionEnd("the game is quitting");                /* DllMain's: once only */
