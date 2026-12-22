@@ -216,9 +216,11 @@ static const GrowthConstant kGrowthConstants[] = {
     {0x4FB8BBu, 4, 3, 1, GROW_S, 0u, {0x41, 0x83, 0xf9, 0x06}},
     {0x4FB8B4u, 3, 2, 1, GROW_S_MINUS_1, 0u, {0x83, 0xf8, 0x05}},
     {0x4FB8CCu, 4, 3, 1, GROW_INDEX_SCALED, 4u, {0x48, 0x83, 0xc0, 0x18}},
-    {0x4FBC1Eu, 4, 3, 1, GROW_DEFAULT_OFFSET, 0u, {0x48, 0x83, 0xc0, 0x6c}},
-    {0x574B67u, 4, 3, 1, GROW_DEFAULT_OFFSET, 0u, {0x48, 0x83, 0xc0, 0x6c}},
-    {0x9EEF51u, 4, 3, 1, GROW_DEFAULT_OFFSET, 0u, {0x48, 0x83, 0xc0, 0x6c}},
+    {0x4FBC1Eu, 8, 0, 8, GROW_DEFAULT_RET, 0u, {0x48, 0x83, 0xc0, 0x6c, 0xc3, 0xcc, 0xcc, 0xcc}},
+    {0x574B60u, 4, 0, 4, GROW_DEFAULT_MOV16, 0u, {0x48, 0x8b, 0x81, 0x90}},
+    {0x574B64u, 7, 0, 7, GROW_ADD_TABLE, 15804304u, {0x27, 0xf1, 0x00, 0x48, 0x83, 0xc0, 0x6c}},
+    {0x9EEF4Au, 4, 0, 4, GROW_DEFAULT_MOV16, 0u, {0x48, 0x8b, 0x81, 0x90}},
+    {0x9EEF4Eu, 7, 0, 7, GROW_ADD_TABLE, 15804304u, {0x27, 0xf1, 0x00, 0x48, 0x83, 0xc0, 0x6c}},
     {0x4FBD06u, 10, 2, 8, GROW_MAGIC, 0u, {0x48, 0xb8, 0x07, 0x3a, 0x6d, 0xa0, 0xd3, 0x06, 0x3a, 0x6d}},
     {0x4FBD13u, 4, 3, 1, GROW_SHIFT, 0u, {0x48, 0xc1, 0xea, 0x06}},
     {0x4FBD17u, 6, 2, 4, GROW_S, 0u, {0x69, 0xc2, 0x96, 0x00, 0x00, 0x00}},
@@ -607,13 +609,15 @@ static const GrowthConstant kGrowthConstants[] = {
     {0x50BCC7u, 5, 0, 5, GROW_IMUL8, 0u, {0x8d, 0x04, 0x52, 0x03, 0xc0}},
     {0x50BD0Bu, 4, 3, 1, GROW_S, 0u, {0x41, 0x83, 0xf9, 0x06}},
     {0x50BD04u, 3, 2, 1, GROW_S_MINUS_1, 0u, {0x83, 0xf8, 0x05}},
-    {0x50BD23u, 4, 3, 1, GROW_INDEX_SCALED, 1u, {0x48, 0x83, 0xc0, 0x60}},
+    {0x50BD1Cu, 6, 0, 6, GROW_IMUL32, 0u, {0x48, 0x69, 0xc1, 0x88, 0x00, 0x00}},
+    {0x50BD22u, 8, 0, 8, GROW_LEA32, 42241353u, {0x00, 0x48, 0x83, 0xc0, 0x60, 0x49, 0x03, 0xc2}},
     {0x50BD58u, 10, 2, 8, GROW_MAGIC, 0u, {0x48, 0xb8, 0xab, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa, 0xaa}},
     {0x50BD65u, 4, 3, 1, GROW_SHIFT, 0u, {0x48, 0xc1, 0xea, 0x02}},
     {0x50BD69u, 5, 0, 5, GROW_IMUL8, 0u, {0x8d, 0x04, 0x52, 0x03, 0xc0}},
     {0x50BDABu, 4, 3, 1, GROW_S, 0u, {0x41, 0x83, 0xfa, 0x06}},
     {0x50BDA4u, 3, 2, 1, GROW_S_MINUS_1, 0u, {0x83, 0xf8, 0x05}},
-    {0x50BDBDu, 4, 3, 1, GROW_INDEX_SCALED, 1u, {0x4d, 0x8d, 0x4b, 0x60}},
+    {0x50BDBDu, 6, 0, 6, GROW_IMUL32, 0u, {0x4d, 0x8d, 0x4b, 0x60, 0x48, 0x69}},
+    {0x50BDC3u, 8, 0, 8, GROW_LEA32, 59542861u, {0xc1, 0x88, 0x00, 0x00, 0x00, 0x4c, 0x03, 0xc8}},
     {0x50BE76u, 10, 2, 8, GROW_MAGIC65, 0u, {0x48, 0xb8, 0x13, 0xad, 0xb0, 0x39, 0x90, 0x68, 0x85, 0xcd}},
     {0x50BE8Fu, 4, 3, 1, GROW_SHIFT65, 0u, {0x48, 0xc1, 0xe8, 0x07}},
     {0x50BE93u, 6, 2, 4, GROW_S, 0u, {0x69, 0xc0, 0x8e, 0x00, 0x00, 0x00}},
@@ -673,7 +677,8 @@ static const GrowthConstant kGrowthConstants[] = {
     {0x50D337u, 5, 0, 5, GROW_IMUL8, 0u, {0x8d, 0x04, 0x52, 0x03, 0xc0}},
     {0x50D37Bu, 4, 3, 1, GROW_S, 0u, {0x41, 0x83, 0xf9, 0x06}},
     {0x50D374u, 3, 2, 1, GROW_S_MINUS_1, 0u, {0x83, 0xf8, 0x05}},
-    {0x50D393u, 4, 3, 1, GROW_INDEX_SCALED, 1u, {0x48, 0x83, 0xc0, 0x60}},
+    {0x50D38Cu, 6, 0, 6, GROW_IMUL32, 0u, {0x48, 0x69, 0xc1, 0x18, 0x01, 0x00}},
+    {0x50D392u, 8, 0, 8, GROW_LEA32, 42241353u, {0x00, 0x48, 0x83, 0xc0, 0x60, 0x49, 0x03, 0xc2}},
     {0x50D81Eu, 6, 2, 4, GROW_DEFAULT_OFFSET, 0u, {0x48, 0x05, 0xa8, 0x03, 0x00, 0x00}},
     {0x576236u, 6, 2, 4, GROW_DEFAULT_OFFSET, 0u, {0x48, 0x05, 0xa8, 0x03, 0x00, 0x00}},
     {0x9B9668u, 6, 2, 4, GROW_DEFAULT_OFFSET, 0u, {0x48, 0x05, 0xa8, 0x03, 0x00, 0x00}},
@@ -853,62 +858,62 @@ static const GrowthTable kGrowthTables[] = {
     {91, 0, 40u, 21u, 3704u, {127u, 1u, 0, 1}, 181, 8}, /* component 91 (Vehicle) */
     {93, 0, 26u, 14u, 44u, {127u, 1u, 0, 1}, 189, 9}, /* MinefieldComponentData */
     {94, 0, 30u, 16u, 344u, {127u, 1u, 0, 1}, 198, 9}, /* ShieldComponentData */
-    {99, 0, 6u, 4u, 4u, {7u, 1u, 0, 1}, 207, 9}, /* RechargeComponentData */
-    {101, 0, 150u, 76u, 10424u, {134168865u, 1u, 0, 1}, 216, 9}, /* InteractableMinigameComponentData */
-    {104, 0, 1376u, 688u, 3912u, {134217727u, 1u, 0, 1}, 225, 6}, /* EffectReferenceComponentData */
-    {105, 0, 948u, 474u, 32u, {2147483647u, 2u, 0, 0}, 231, 12}, /* CollisionEventComponentData */
-    {107, 0, 712u, 356u, 104u, {134217727u, 1u, 0, 0}, 243, 18}, /* PhysicsImpactEffectComponentData */
-    {111, 0, 1010u, 505u, 32u, {2147483647u, 2u, 0, 0}, 261, 12}, /* WieldableComponentData */
-    {113, 0, 498u, 250u, 80u, {134216482u, 1u, 0, 1}, 273, 8}, /* WeaponReloadComponentData */
-    {114, 0, 6u, 4u, 12u, {95u, 3u, 0, 1}, 281, 9}, /* WeaponLinkerComponentData */
-    {117, 0, 50u, 26u, 136u, {127u, 1u, 0, 0}, 290, 8}, /* WeaponRoundsComponentData */
-    {125, 0, 1386u, 693u, 72u, {2147483647u, 9u, 0, 1}, 298, 6}, /* SpottableComponentData */
-    {155, 0, 140u, 71u, 568u, {134215242u, 1u, 0, 1}, 304, 8}, /* HellpodRackComponentData */
-    {156, 0, 146u, 73u, 100u, {134217727u, 1u, 0, 1}, 312, 6}, /* InteractableObjectiveTerminalComponentData */
-    {158, 0, 1520u, 760u, 112u, {134217727u, 1u, 0, 0}, 318, 12}, /* AnimationComponentData */
-    {159, 0, 388u, 194u, 4836u, {134217727u, 1u, 0, 0}, 330, 6}, /* HitReactComponentData */
-    {164, 0, 230u, 116u, 12u, {134217641u, 1u, 0, 0}, 336, 9}, /* HellpodPayloadComponentData */
-    {169, 0, 10u, 5u, 20u, {127u, 5u, 0, 1}, 345, 12}, /* CarryEffectComponentData */
-    {177, 0, 58u, 30u, 152u, {127u, 1u, 0, 0}, 357, 21}, /* DepositComponentData */
-    {184, 0, 90u, 45u, 12u, {95u, 3u, 0, 1}, 378, 12}, /* ObjectiveDynamicLinkComponentData */
-    {188, 0, 572u, 286u, 16u, {2147483647u, 1u, 0, 1}, 390, 18}, /* NetworkPhysicsComponentData */
-    {190, 0, 80u, 40u, 128u, {127u, 8u, 0, 1}, 408, 6}, /* ObjectiveCarryComponentData */
-    {191, 0, 626u, 314u, 44u, {134216867u, 1u, 0, 0}, 414, 9}, /* SensorEyeComponentData */
-    {198, 0, 544u, 272u, 640u, {134217727u, 1u, 0, 1}, 423, 6}, /* VisibilityMaskComponentData */
-    {204, 0, 20u, 11u, 216u, {127u, 1u, 0, 1}, 429, 9}, /* WeaponChargeComponentData */
-    {218, 0, 494u, 247u, 20u, {2147483647u, 1u, 0, 1}, 438, 12}, /* GroundCheckComponentData */
-    {219, 0, 18u, 10u, 124u, {127u, 1u, 0, 1}, 450, 9}, /* GuidanceTargetComponentData */
-    {224, 0, 1002u, 502u, 22096u, {133525846u, 1u, 0, 0}, 459, 8}, /* HealthComponentData */
-    {225, 0, 28u, 14u, 456u, {127u, 1u, 0, 0}, 467, 6}, /* component 225 (VehicleMotion) */
-    {231, 0, 26u, 13u, 2592u, {127u, 1u, 0, 1}, 473, 13}, /* component 231 (VehicleElectrics: FRVs, tanks, exosuits) */
-    {233, GROWTH_PROTECTED_MATCH, 688u, 345u, 232u, {134212739u, 1u, 0, 1}, 486, 15}, /* EquipmentComponentData */
-    {234, 0, 590u, 295u, 64u, {134217727u, 1u, 0, 1}, 501, 19}, /* TargetingComponentData */
-    {236, 0, 730u, 366u, 1232u, {134189622u, 1u, 0, 0}, 520, 8}, /* WeaponDataComponentData */
-    {244, 0, 1114u, 557u, 1104u, {134217727u, 1u, 0, 1}, 528, 32}, /* InteractableComponentData */
-    {246, 0, 12u, 7u, 56u, {127u, 1u, 0, 1}, 560, 9}, /* WeaponLinkedAmmoComponentData */
-    {247, 0, 38u, 19u, 76u, {127u, 19u, 0, 1}, 569, 12}, /* StickyComponentData */
-    {251, 0, 6u, 3u, 8u, {63u, 1u, 0, 1}, 581, 18}, /* TwoPointChainAttachTargetComponentData */
-    {252, 0, 6u, 3u, 136u, {7u, 1u, 0, 1}, 599, 12}, /* TwoPointChainComponentData */
-    {255, 0, 142u, 72u, 360u, {134216130u, 1u, 0, 0}, 611, 8}, /* ExplosiveComponentData */
-    {258, 0, 10u, 6u, 752u, {127u, 1u, 0, 1}, 619, 9}, /* ThrowerComponentData */
-    {259, 0, 92u, 46u, 360u, {127u, 1u, 0, 0}, 628, 6}, /* ThrowableComponentData */
-    {260, 0, 34u, 17u, 112u, {127u, 1u, 0, 1}, 634, 12}, /* WeatheringComponentData */
-    {262, 0, 1606u, 803u, 64u, {134217727u, 1u, 0, 1}, 646, 19}, /* AttachableComponentData */
-    {264, 0, 6u, 4u, 280u, {7u, 1u, 0, 1}, 665, 9}, /* JumppackComponentData */
-    {265, 0, 20u, 11u, 80u, {127u, 5u, 0, 1}, 674, 9}, /* ArcWeaponComponentData */
-    {266, 0, 58u, 30u, 592u, {127u, 1u, 0, 0}, 683, 8}, /* WeaponHeatComponentData */
-    {267, GROWTH_PROTECTED_MATCH, 18u, 9u, 88u, {127u, 1u, 0, 1}, 691, 6}, /* AbilityWeaponComponentData */
-    {268, 0, 22u, 11u, 192u, {127u, 1u, 0, 1}, 697, 6}, /* MeleeWeaponComponentData */
-    {270, 0, 46u, 24u, 120u, {127u, 1u, 0, 0}, 703, 8}, /* BeamWeaponComponentData */
-    {271, 0, 382u, 192u, 4872u, {134159568u, 1u, 0, 1}, 711, 14}, /* WeaponCustomizationComponentData */
-    {279, 0, 28u, 14u, 208u, {127u, 1u, 0, 0}, 725, 6}, /* component 279 (vehicles, 28 slots) */
-    {282, 0, 638u, 319u, 24u, {2147483647u, 1u, 0, 1}, 731, 12}, /* DetectorComponentData */
-    {284, 0, 2008u, 1005u, 12u, {134216974u, 1u, 0, 0}, 743, 9}, /* BehaviorComponentData */
-    {290, 0, 1968u, 984u, 32u, {2147483647u, 2u, 0, 0}, 752, 18}, /* AbilityComponentData */
-    {298, 0, 46u, 23u, 152u, {127u, 1u, 0, 0}, 770, 12}, /* BoidsComponentData */
-    {307, GROWTH_PROTECTED_MATCH, 648u, 325u, 46600u, {133274077u, 1u, 0, 0}, 782, 8}, /* StatusEffectReceiverComponentData */
-    {310, 0, 448u, 225u, 312u, {134213359u, 1u, 0, 0}, 790, 8}, /* RotationComponentData */
-    {315, 0, 46u, 24u, 224u, {127u, 1u, 0, 0}, 798, 9}, /* SprayWeaponComponentData */
-    {321, GROWTH_PROTECTED_MATCH, 542u, 272u, 616u, {134207294u, 1u, 0, 1}, 807, 8}, /* ProjectileWeaponComponentData */
-    {322, 0, 454u, 227u, 104u, {134217727u, 1u, 0, 1}, 815, 12}, /* TargetAimConstraintComponentData */
+    {99, 0, 6u, 4u, 4u, {31u, 1u, 0, 1}, 207, 11}, /* RechargeComponentData */
+    {101, 0, 150u, 76u, 10424u, {134168865u, 1u, 0, 1}, 218, 9}, /* InteractableMinigameComponentData */
+    {104, 0, 1376u, 688u, 3912u, {134217727u, 1u, 0, 1}, 227, 6}, /* EffectReferenceComponentData */
+    {105, 0, 948u, 474u, 32u, {2147483647u, 2u, 0, 0}, 233, 12}, /* CollisionEventComponentData */
+    {107, 0, 712u, 356u, 104u, {134217727u, 1u, 0, 0}, 245, 18}, /* PhysicsImpactEffectComponentData */
+    {111, 0, 1010u, 505u, 32u, {2147483647u, 2u, 0, 0}, 263, 12}, /* WieldableComponentData */
+    {113, 0, 498u, 250u, 80u, {134216482u, 1u, 0, 1}, 275, 8}, /* WeaponReloadComponentData */
+    {114, 0, 6u, 4u, 12u, {95u, 3u, 0, 1}, 283, 9}, /* WeaponLinkerComponentData */
+    {117, 0, 50u, 26u, 136u, {127u, 1u, 0, 0}, 292, 8}, /* WeaponRoundsComponentData */
+    {125, 0, 1386u, 693u, 72u, {2147483647u, 9u, 0, 1}, 300, 6}, /* SpottableComponentData */
+    {155, 0, 140u, 71u, 568u, {134215242u, 1u, 0, 1}, 306, 8}, /* HellpodRackComponentData */
+    {156, 0, 146u, 73u, 100u, {134217727u, 1u, 0, 1}, 314, 6}, /* InteractableObjectiveTerminalComponentData */
+    {158, 0, 1520u, 760u, 112u, {134217727u, 1u, 0, 0}, 320, 12}, /* AnimationComponentData */
+    {159, 0, 388u, 194u, 4836u, {134217727u, 1u, 0, 0}, 332, 6}, /* HitReactComponentData */
+    {164, 0, 230u, 116u, 12u, {134217641u, 1u, 0, 0}, 338, 9}, /* HellpodPayloadComponentData */
+    {169, 0, 10u, 5u, 20u, {127u, 5u, 0, 1}, 347, 12}, /* CarryEffectComponentData */
+    {177, 0, 58u, 30u, 152u, {127u, 1u, 0, 0}, 359, 21}, /* DepositComponentData */
+    {184, 0, 90u, 45u, 12u, {95u, 3u, 0, 1}, 380, 12}, /* ObjectiveDynamicLinkComponentData */
+    {188, 0, 572u, 286u, 16u, {2147483647u, 1u, 0, 1}, 392, 18}, /* NetworkPhysicsComponentData */
+    {190, 0, 80u, 40u, 128u, {127u, 8u, 0, 1}, 410, 6}, /* ObjectiveCarryComponentData */
+    {191, 0, 626u, 314u, 44u, {134216867u, 1u, 0, 0}, 416, 9}, /* SensorEyeComponentData */
+    {198, 0, 544u, 272u, 640u, {134217727u, 1u, 0, 1}, 425, 6}, /* VisibilityMaskComponentData */
+    {204, 0, 20u, 11u, 216u, {127u, 1u, 0, 1}, 431, 9}, /* WeaponChargeComponentData */
+    {218, 0, 494u, 247u, 20u, {2147483647u, 1u, 0, 1}, 440, 12}, /* GroundCheckComponentData */
+    {219, 0, 18u, 10u, 124u, {127u, 1u, 0, 1}, 452, 9}, /* GuidanceTargetComponentData */
+    {224, 0, 1002u, 502u, 22096u, {133525846u, 1u, 0, 0}, 461, 8}, /* HealthComponentData */
+    {225, 0, 28u, 14u, 456u, {127u, 1u, 0, 0}, 469, 6}, /* component 225 (VehicleMotion) */
+    {231, 0, 26u, 13u, 2592u, {127u, 1u, 0, 1}, 475, 13}, /* component 231 (VehicleElectrics: FRVs, tanks, exosuits) */
+    {233, GROWTH_PROTECTED_MATCH, 688u, 345u, 232u, {134212739u, 1u, 0, 1}, 488, 15}, /* EquipmentComponentData */
+    {234, 0, 590u, 295u, 64u, {134217727u, 1u, 0, 1}, 503, 19}, /* TargetingComponentData */
+    {236, 0, 730u, 366u, 1232u, {134189622u, 1u, 0, 0}, 522, 8}, /* WeaponDataComponentData */
+    {244, 0, 1114u, 557u, 1104u, {134217727u, 1u, 0, 1}, 530, 32}, /* InteractableComponentData */
+    {246, 0, 12u, 7u, 56u, {127u, 1u, 0, 1}, 562, 9}, /* WeaponLinkedAmmoComponentData */
+    {247, 0, 38u, 19u, 76u, {127u, 19u, 0, 1}, 571, 12}, /* StickyComponentData */
+    {251, 0, 6u, 3u, 8u, {63u, 1u, 0, 1}, 583, 18}, /* TwoPointChainAttachTargetComponentData */
+    {252, 0, 6u, 3u, 136u, {127u, 1u, 0, 1}, 601, 14}, /* TwoPointChainComponentData */
+    {255, 0, 142u, 72u, 360u, {134216130u, 1u, 0, 0}, 615, 8}, /* ExplosiveComponentData */
+    {258, 0, 10u, 6u, 752u, {127u, 1u, 0, 1}, 623, 9}, /* ThrowerComponentData */
+    {259, 0, 92u, 46u, 360u, {127u, 1u, 0, 0}, 632, 6}, /* ThrowableComponentData */
+    {260, 0, 34u, 17u, 112u, {127u, 1u, 0, 1}, 638, 12}, /* WeatheringComponentData */
+    {262, 0, 1606u, 803u, 64u, {134217727u, 1u, 0, 1}, 650, 19}, /* AttachableComponentData */
+    {264, 0, 6u, 4u, 280u, {127u, 1u, 0, 1}, 669, 10}, /* JumppackComponentData */
+    {265, 0, 20u, 11u, 80u, {127u, 5u, 0, 1}, 679, 9}, /* ArcWeaponComponentData */
+    {266, 0, 58u, 30u, 592u, {127u, 1u, 0, 0}, 688, 8}, /* WeaponHeatComponentData */
+    {267, GROWTH_PROTECTED_MATCH, 18u, 9u, 88u, {127u, 1u, 0, 1}, 696, 6}, /* AbilityWeaponComponentData */
+    {268, 0, 22u, 11u, 192u, {127u, 1u, 0, 1}, 702, 6}, /* MeleeWeaponComponentData */
+    {270, 0, 46u, 24u, 120u, {127u, 1u, 0, 0}, 708, 8}, /* BeamWeaponComponentData */
+    {271, 0, 382u, 192u, 4872u, {134159568u, 1u, 0, 1}, 716, 14}, /* WeaponCustomizationComponentData */
+    {279, 0, 28u, 14u, 208u, {127u, 1u, 0, 0}, 730, 6}, /* component 279 (vehicles, 28 slots) */
+    {282, 0, 638u, 319u, 24u, {2147483647u, 1u, 0, 1}, 736, 12}, /* DetectorComponentData */
+    {284, 0, 2008u, 1005u, 12u, {134216974u, 1u, 0, 0}, 748, 9}, /* BehaviorComponentData */
+    {290, 0, 1968u, 984u, 32u, {2147483647u, 2u, 0, 0}, 757, 18}, /* AbilityComponentData */
+    {298, 0, 46u, 23u, 152u, {127u, 1u, 0, 0}, 775, 12}, /* BoidsComponentData */
+    {307, GROWTH_PROTECTED_MATCH, 648u, 325u, 46600u, {133274077u, 1u, 0, 0}, 787, 8}, /* StatusEffectReceiverComponentData */
+    {310, 0, 448u, 225u, 312u, {134213359u, 1u, 0, 0}, 795, 8}, /* RotationComponentData */
+    {315, 0, 46u, 24u, 224u, {127u, 1u, 0, 0}, 803, 9}, /* SprayWeaponComponentData */
+    {321, GROWTH_PROTECTED_MATCH, 542u, 272u, 616u, {134207294u, 1u, 0, 1}, 812, 8}, /* ProjectileWeaponComponentData */
+    {322, 0, 454u, 227u, 104u, {134217727u, 1u, 0, 1}, 820, 12}, /* TargetAimConstraintComponentData */
 };
