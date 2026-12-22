@@ -64,7 +64,7 @@
 #define BHV_ENGINE_API 0x3326308u     /* the engine API: [+0x18] the scene graph, its +0x88 a node's world position */
 #define BHV_TARGETING 0x3326D30u      /* weapon targeting: map +0x150, records +0x178 stride 0xD0, network +0x180 stride 0x18 */
 #define BHV_MAGAZINES 0x3326648u      /* the magazines 0x76E080 refills: map +0x20 */
-#define BHV_TRANSPORTS 0x3326518u     /* TransportComponent: map +0x20, records +0x40 stride 0x40, +8 the cargo entity */
+#define BHV_TRANSPORTS SDK_GLOBAL_TransportManager /* TransportComponent: map +0x20, records +0x40 stride 0x40, +8 the cargo entity */
 #define BHV_BOIDS 0x3326460u          /* BoidsComponent: map +0x30, ignore lists +0x58 stride 0x184 (96 units, count +0x180) */
 
 typedef struct BehaviourCtx { uint8_t* entity; uint8_t* p; } BehaviourCtx;

@@ -234,8 +234,23 @@ static void MoversRestFixture(void)
     assert(n[1] == 0 && n[2] == 1);
 }
 
+/* A transport's cargo is carried until its record lets go of it; records past the count and a missing manager say nothing. */
+static void MoversCargoFixture(void)
+{
+    static uint8_t records[3 * 0x40], manager[0x48];
+    const uint32_t count = 2, tank = 598, none = 0x7FFFFFFFu;
+    const uint8_t* at = records;
+    memcpy(manager + 8, &count, 4); memcpy(manager + 0x40, &at, 8);
+    memcpy(records + 0x40 + 8, &tank, 4);
+    assert(MvCargoOf((uintptr_t)manager, tank) && !MvCargoOf((uintptr_t)manager, tank + 1) && !MvCargoOf(0, tank));
+    memcpy(records + 0x40 + 8, &none, 4);
+    memcpy(records + 0x80 + 8, &tank, 4); /* a freed record */
+    assert(!MvCargoOf((uintptr_t)manager, tank));
+}
+
 static void MoversFixture(void)
 {
+    MoversCargoFixture();
     MoversRestFixture();
     MoversChassisFixture();
     MoversAimHoldFixture();

@@ -240,6 +240,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A mover waits until its Pelican lets go.** Under a hovering Pelican a vehicle hangs still, which counted as landed, so
+  HellForge could start moving a walker or a tank in the air ([movers](docs/modding/movers.md#describe-how-it-moves)).
 - **More than three mod weapons with a feed belt or hose.** The game's table for backpack belts and hoses had room for
   three copies, so a fourth weapon's backpack was left out (`component 252's table is full`). It grows now, and so do the
   jump packs' two tables ([how](docs/internals.md)).

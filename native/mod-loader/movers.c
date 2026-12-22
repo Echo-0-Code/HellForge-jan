@@ -780,26 +780,7 @@ static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
     return m->physics;
 }
 
-/* A drop pod or Pelican still carries a unit after start_delay: roots written then fight its fall, and it falls through the
- * ground. A root-writing mover starts only once its root holds still between two samples. 0 while it still moves. */
-static int MvLanded(MvUnit* m, const MvDef* def, float dt)
-{
-    m->landWait += dt;
-    if (!m->landOk) { memcpy(m->landAt, m->pos, 12); m->landOk = 1; m->landAge = 0; return 0; }
-    if ((m->landAge += dt) < MV_LAND_S) return 0;
-    const float d[3] = {m->pos[0] - m->landAt[0], m->pos[1] - m->landAt[1], m->pos[2] - m->landAt[2]};
-    const float moved = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
-    memcpy(m->landAt, m->pos, 12);
-    m->landAge = 0;
-    if (moved < MV_LAND_M) return 1;
-    if (m->landWait > MV_LAND_MAX_S)
-    {
-        ApiLog(def->mod, "mover: unit %u still moves %.1f m in %.1f s after %.0f s; HellForge moves it anyway", m->entity, (double)moved, (double)MV_LAND_S, (double)m->landWait);
-        return 1;
-    }
-    if (!m->landTold++) ApiLog(def->mod, "mover: unit %u waits: the game still moves it (%.1f m in %.1f s, at %.1f %.1f %.1f)", m->entity, (double)moved, (double)MV_LAND_S, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
-    return 0;
-}
+#include "movers_land.c" /* MvLanded: when a carried or falling unit may be moved */
 
 /* One start-spot ray: each non-level unit other than its own that stops it is listed as one it stands inside. */
 static void MvInsideRay(MvUnit* m, const MvDef* def, const float from[3], const float to[3])

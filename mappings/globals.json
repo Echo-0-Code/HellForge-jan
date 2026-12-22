@@ -1145,6 +1145,19 @@
       },
       "source": "HD2Runtime 0.40.1 research vehicle-mech-components (lifecycle.managers); game.dll: VehicleComponent's growth function 0x703B40 names it and its add helpers load this cell; the world's constructor (0x568230) stores component world +0x1C6348 here"
     },
+    "TransportManager": {
+      "rva": "0x3326518",
+      "witnesses": [
+        {"rva": "0x52B8AA", "code": "48 8B 1D 67 AC DF 02 48 8B F9 44 8B"},
+        {"rva": "0x4A9E2B", "code": "48 8B 05 E6 C6 E7 02 45 33 C0 48 89"}
+      ],
+      "meaning": "The TransportComponent manager (component world +0x1C78B8): Pelicans that carry a vehicle. Its record count (u32) at +8, a map of entities to indexes at +0x20",
+      "fields": {
+        "map": {"offset": "0x20", "type": "ptr", "meaning": "the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it"},
+        "records": {"offset": "0x40", "type": "ptr", "meaning": "0x40 bytes per index: +8 the cargo's entity (u32; 0 or the game's no-entity id when it carries nothing)"}
+      },
+      "source": "game.dll: TransportComponent's growth function 0x6DC650 names it and its add helpers load this cell; the detach 0x6DAB90 reads the cargo and clears it"
+    },
     "SquadTransportManager": {
       "rva": "0x3326CC0",
       "witnesses": [

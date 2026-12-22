@@ -106,6 +106,7 @@ static const SdkGlobal kSdkGlobals[] = {
     {"BugholeManager", "game.dll", 0x33267B0u, {0x53BE2Au, 0x53BEBFu, 0}, {"48 8B 1D 7F A9 DE 02 48 8B F9 44 8B", "48 8B 1D EA A8 DE 02 48 8B FA 48 8B", NULL}},
     {"VehicleMotionManager", "game.dll", 0x3326458u, {0x13F9ABu, 0x4AA42Bu, 0}, {"48 8B 15 A6 6A 1E 03 33 C9 48 89 6C", "48 8B 05 26 C0 E7 02 45 33 C0 48 89", NULL}},
     {"VehicleManager", "game.dll", 0x3326668u, {0x45D304u, 0x4AA23Bu, 0}, {"4C 8B 1D 5D 93 EC 02 8B D5 45 8B 4B", "48 8B 05 26 C4 E7 02 45 33 C0 48 89", NULL}},
+    {"TransportManager", "game.dll", 0x3326518u, {0x52B8AAu, 0x4A9E2Bu, 0}, {"48 8B 1D 67 AC DF 02 48 8B F9 44 8B", "48 8B 05 E6 C6 E7 02 45 33 C0 48 89", NULL}},
     {"SquadTransportManager", "game.dll", 0x3326CC0u, {0x4C61F7u, 0x5254C4u, 0}, {"4C 8B 15 C2 0A E6 02 8B 40 08 3B 05", "48 8B 3D F5 17 E0 02 48 8B E9 8B 77", NULL}},
     {"SquadFormationManager", "game.dll", 0x3326A88u, {0x529B3Au, 0x529B9Au, 0}, {"48 8B 1D 47 CF DF 02 48 8B F9 44 8B", "48 8B 1D E7 CE DF 02 48 8B F9 8B 43", NULL}},
     {"GoreManager", "game.dll", 0x33264D0u, {0x131509u, 0x4CE583u, 0}, {"4C 8B 35 C0 4F 1F 03 8B 40 08 3B 05", "4C 8B 3D 46 7F E5 02 8B 40 08 3B 05", NULL}},
@@ -220,6 +221,7 @@ static const SdkGlobal kSdkGlobals[] = {
 #define SDK_GLOBAL_BugholeManager 0x33267B0u
 #define SDK_GLOBAL_VehicleMotionManager 0x3326458u
 #define SDK_GLOBAL_VehicleManager 0x3326668u
+#define SDK_GLOBAL_TransportManager 0x3326518u
 #define SDK_GLOBAL_SquadTransportManager 0x3326CC0u
 #define SDK_GLOBAL_SquadFormationManager 0x3326A88u
 #define SDK_GLOBAL_GoreManager 0x33264D0u

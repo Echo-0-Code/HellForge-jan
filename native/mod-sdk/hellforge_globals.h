@@ -1229,6 +1229,21 @@ typedef struct HfVehicleManager
 HF_ASSERT_OFFSET(HfVehicleManager, map, 0x38);
 static inline HfVehicleManager* hf_global_VehicleManager(HfMod* mod) { return (HfVehicleManager*)hf_global_object_(mod, "VehicleManager"); }
 
+/* TransportManager (game.dll+0x3326518, a pointer to it). The TransportComponent manager (component world +0x1C78B8):
+ * Pelicans that carry a vehicle. Its record count (u32) at +8, a map of entities to indexes at +0x20.
+ * From game.dll: TransportComponent's growth function 0x6DC650 names it and its add helpers load this cell; the detach
+ * 0x6DAB90 reads the cargo and clears it. */
+typedef struct HfTransportManager
+{
+    uint8_t _unknown_00[0x20];
+    void* map;                           /* +0x20 the entity map's entries, 8 bytes each (entity u32, index u32); the map's capacity (u32) is 8 bytes after this field, its empty key 0xC after it, its hash multiplier 0x10 after it */
+    uint8_t _unknown_28[0x18];
+    void* records;                       /* +0x40 0x40 bytes per index: +8 the cargo's entity (u32; 0 or the game's no-entity id when it carries nothing) */
+} HfTransportManager;
+HF_ASSERT_OFFSET(HfTransportManager, map, 0x20);
+HF_ASSERT_OFFSET(HfTransportManager, records, 0x40);
+static inline HfTransportManager* hf_global_TransportManager(HfMod* mod) { return (HfTransportManager*)hf_global_object_(mod, "TransportManager"); }
+
 /* SquadTransportManager (game.dll+0x3326CC0, a pointer to it). The SquadTransportComponent manager (component world
  * +0x1C6EB0): Squad transports (enemy dropships carrying a squad). At +0x20 a map of entities to indexes.
  * From game.dll: SquadTransportComponent's growth function 0x6887B0 names it and its add helpers load this cell; the
