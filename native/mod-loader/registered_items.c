@@ -62,6 +62,16 @@ static int ItemsCurrent(const wchar_t* path)
     return !strncmp(head, want, strlen(want));
 }
 
+/* Whether a write time is over a second old. Two writes in one tick of the system clock (up to 16 ms) have the same
+ * time, so an unchanged time says nothing before that. */
+static int ItemsSettled(const FILETIME* time)
+{
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    const ULONGLONG n = (ULONGLONG)now.dwHighDateTime << 32 | now.dwLowDateTime, t = (ULONGLONG)time->dwHighDateTime << 32 | time->dwLowDateTime;
+    return n > t && n - t > 10000000ull;
+}
+
 /* A file someone wrote since the last look: due again when an older list is back. Under g_itemsLock. */
 static void ItemsLook(void)
 {
@@ -71,7 +81,8 @@ static void ItemsLook(void)
     wchar_t path[MAX_PATH];
     ItemsPath(path, L"");
     WIN32_FILE_ATTRIBUTE_DATA is = {0};
-    if (GetFileAttributesExW(path, GetFileExInfoStandard, &is) && CompareFileTime(&is.ftLastWriteTime, &g_itemsCheck.seen) == 0) return;
+    if (GetFileAttributesExW(path, GetFileExInfoStandard, &is) && CompareFileTime(&is.ftLastWriteTime, &g_itemsCheck.seen) == 0 &&
+        ItemsSettled(&is.ftLastWriteTime)) return;
     g_itemsCheck.seen = is.ftLastWriteTime;
     if (ItemsCurrent(path)) return;
     InterlockedExchange(&g_itemsDue, 1);

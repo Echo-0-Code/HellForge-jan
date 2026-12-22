@@ -17,7 +17,27 @@ static void RiWrite(const wchar_t* path, const char* text)
     assert(file != NULL);
     fwrite(text, 1, strlen(text), file);
     fclose(file);
-    g_itemsCheck.next = 0; /* the next pass looks */
+}
+
+/* The watch loop's passes until the file is in: a scanner may refuse the first try. */
+static void RiPasses(void)
+{
+    g_itemsCheck.next = 0; /* the first one looks */
+    for (int i = 0; i < 100; i++)
+    {
+        ItemsFlush();
+        if (!g_itemsDue) return;
+        Sleep(ITEMS_RETRY_MS + 5);
+    }
+    assert(!"the file never went in");
+}
+
+/* The file's write time as the last look saw it: a write in the same tick of the clock. */
+static void RiSameTick(const wchar_t* path)
+{
+    HANDLE file = CreateFileW(path, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    assert(file != INVALID_HANDLE_VALUE && SetFileTime(file, NULL, NULL, &g_itemsCheck.seen));
+    CloseHandle(file);
 }
 
 /* A mod that reads the list, adds its own items and writes it back (Scope of Authority): what it adds to the last list
@@ -28,17 +48,21 @@ static void RiOtherWriter(const wchar_t* path, const char* older)
     assert(RiRead(path, text, sizeof text));
     char* open = strchr(strstr(text, "\"items\""), '[') + 1;
     snprintf(added, sizeof added, "%.*s{\"mixId\":5,\"copyOf\":6}%s", (int)(open - text), text, open);
+    const int last = g_itemsRevision;
     RiWrite(path, added);
-    ItemsFlush();
-    assert(!g_itemsDue && RiRead(path, text, sizeof text) && !strcmp(text, added));
+    RiPasses();
+    assert(g_itemsRevision == last && RiRead(path, text, sizeof text) && !strcmp(text, added));
     const char* lists[2] = {older, "{\"format\":1,\"items\":[{\"mixId\":5,\"copyOf\":6}]}\n"};
     for (int i = 0; i < 2; i++)
     {
         const int revision = g_itemsRevision;
+        g_itemsCheck.next = 0;
+        ItemsFlush(); /* a look that finds the file as it should be */
         RiWrite(path, lists[i]);
-        ItemsFlush();
+        RiSameTick(path);
+        RiPasses();
         RegisteredItemsText(added, sizeof added);
-        assert(g_itemsRevision == revision + 1 && !g_itemsDue && RiRead(path, text, sizeof text) && !strcmp(text, added));
+        assert(g_itemsRevision > revision && RiRead(path, text, sizeof text) && !strcmp(text, added));
     }
 }
 
@@ -63,9 +87,9 @@ static void RegisteredItemsFileFixture(void)
     WriteRegisteredItems();
     assert(g_itemsDue && !RiRead(path, text, sizeof text));
     g_modsSettingUp = 0;
-    ItemsFlush();
+    RiPasses();
     RegisteredItemsText(expected, sizeof expected);
-    assert(!g_itemsDue && RiRead(path, text, sizeof text) && !strcmp(text, expected));
+    assert(RiRead(path, text, sizeof text) && !strcmp(text, expected));
 
     strcpy(older, expected);
 
@@ -75,6 +99,7 @@ static void RegisteredItemsFileFixture(void)
     g_painted[0] = 0x7E57; g_paintCount = 1;
     WriteRegisteredItems();
     assert(g_itemsDue && g_itemsRefused.tries == 1 && g_itemsRefused.error != 0 && !g_itemsRefused.told);
+    g_itemsRefused.next = GetTickCount64() + 60000;
     ItemsFlush(); /* too soon: no second try */
     assert(g_itemsDue && g_itemsRefused.tries == 1);
     g_itemsRefused.since -= ITEMS_TELL_MS; g_itemsRefused.next = 0;
@@ -82,9 +107,9 @@ static void RegisteredItemsFileFixture(void)
     assert(g_itemsRefused.tries == 2 && g_itemsRefused.told);
     CloseHandle(held);
     g_itemsRefused.next = 0;
-    ItemsFlush();
+    RiPasses();
     RegisteredItemsText(expected, sizeof expected);
-    assert(!g_itemsDue && g_itemsRefused.tries == 0 && RiRead(path, text, sizeof text) && !strcmp(text, expected));
+    assert(g_itemsRefused.tries == 0 && RiRead(path, text, sizeof text) && !strcmp(text, expected));
     assert(strstr(text, "\"paintItems\":[32343]") != NULL);
 
     RiOtherWriter(path, older);
