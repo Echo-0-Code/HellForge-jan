@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51022208188"
-          TAG: "test-c2c59ef"
-          TARGET: "c2c59ef64751325197d50e4b63b64b434e382ee2"
-          TITLE: "Test build c2c59ef, RemoveStatus mapping fix, SDK 85 (on b5f2428) (run 51022208188)"
+          RUN_ID: "51026802230"
+          TAG: "test-f43304c"
+          TARGET: "f43304c35a15a8b3aa110e560fed2a7610b21466"
+          TITLE: "Test build f43304c, Scuttler keyframed body + Palisade wall + RemoveStatus, SDK 85 (on b5f2428) (run 51026802230)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
