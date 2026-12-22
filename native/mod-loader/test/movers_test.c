@@ -234,6 +234,26 @@ static void MoversRestFixture(void)
     assert(n[1] == 0 && n[2] == 1);
 }
 
+static void MoversWheelBrakeFixture(void)
+{
+    MvUnit m = {0};
+    MvConf d = {0};
+    d.brake = 4.0f;
+    m.holding = 1;
+    float p[2] = {10, 20}, v[3] = {0.5f, 0, 0}, a[2] = {0, 0};
+    FlWheelBrakes(&m, &d, p, v, a); /* still rolling: this is the spot so far */
+    assert(m.flSpot[0] == 10 && m.flSpot[1] == 20 && a[0] == 0);
+    v[0] = 0.01f; p[0] = 10.02f;
+    FlWheelBrakes(&m, &d, p, v, a); /* it stands and crept 2 cm */
+    assert(m.flSpot[0] == 10 && fabsf(a[0] + 0.5f) < 1e-3f && a[1] == 0);
+    p[0] = 12; a[0] = 0;
+    FlWheelBrakes(&m, &d, p, v, a);
+    assert(fabsf(a[0] + 4.0f) < 1e-3f); /* no harder than its brake */
+    m.holding = 0; a[0] = 1;
+    FlWheelBrakes(&m, &d, p, v, a); /* driven: free, and its spot goes with it */
+    assert(a[0] == 1 && m.flSpot[0] == 12);
+}
+
 /* A transport's cargo is carried until its record lets go of it; records past the count and a missing manager say nothing. */
 static void MoversCargoFixture(void)
 {
@@ -252,6 +272,7 @@ static void MoversFixture(void)
 {
     MoversCargoFixture();
     MoversRestFixture();
+    MoversWheelBrakeFixture();
     MoversChassisFixture();
     MoversAimHoldFixture();
     MoversModesFixture();

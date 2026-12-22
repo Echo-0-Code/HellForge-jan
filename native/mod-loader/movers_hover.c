@@ -17,6 +17,9 @@
 #define HV_PLAN_PAD 0.05f   /* metres over its hover height it plans to clear a rise by (it leans and rolls a little) */
 #define HV_PLAN_ACC 0.55f   /* the share of its 0.95 g climb push the plan counts on: the rest is margin */
 #define HV_SKIP 0.5f        /* metres: ray hits nearer its root are its own parts or crew */
+/* Seconds: the game's physics (exe 0x79EB10) takes at most 3 steps of 1/60 s a frame and drops the rest of a longer
+ * one. A push for the whole frame would outweigh the gravity of those steps, and the craft would climb. */
+#define HV_STEP_MOST 0.05f
 #define HV_EXE_ACTORS 0x27CD910u /* helldivers2.exe: the actor table, whose +0xC0 must hold ActorAddImpulse */
 #define HV_EXE_WORLDS 0x27BA8A8u /* the physics worlds, 0xB0 apart: a world's vtable +0x70 gives a body by its id */
 
@@ -498,9 +501,10 @@ static void HvUnitTick(MvUnit* m, const MvDef* def, float dt)
         m->started = 1;
     }
     MvDriver(m, def, dt);
-    if (MvFlier(def->def.mode)) FlControl(m, def, dt);
-    else if (MvVessel(def->def.mode)) BtControl(m, def, dt);
-    else HvControl(m, def, dt);
+    const float moved = fminf(dt, HV_STEP_MOST);
+    if (MvFlier(def->def.mode)) FlControl(m, def, moved);
+    else if (MvVessel(def->def.mode)) BtControl(m, def, moved);
+    else HvControl(m, def, moved);
     MvSounds(m, &def->def.sounds);
     HvLog(m, def, dt);
 }

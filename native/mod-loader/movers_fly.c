@@ -16,6 +16,8 @@
 /* Nobody has flown it for auto_land_s (negative: it never comes down by itself). */
 static int FlUnmanned(const MvUnit* m, const MvConf* d) { return d->auto_land_s >= 0 && m->flIdle > d->auto_land_s; }
 #define FL_SETTLE_S 1.0f /* seconds a helicopter sits low with its collective down before it flattens, bouncing or not */
+#define FL_STANDS 0.2f    /* m/s: slower than this on its gear, its wheel brakes hold the spot */
+#define FL_SPOT_PULL 25.0f /* m/s2 back to the spot per metre off it: 0.5 m/s2 of slope moves it 2 cm */
 #define FL_REST 2.0f      /* metres over height_min, its gear springs at full droop included, that count as resting */
 
 /* Rays reach past its highest height, so a cruise over hills keeps reading the ground. */
@@ -180,6 +182,20 @@ static void FlCyclic(MvUnit* m, const MvConf* d, const float fl[2], const float 
     a[1] = aTilt[1] - cd * vh * v[1];
 }
 
+/* A helicopter's wheel brakes. Cancelling its speed each update (HvDrive) leaves the bit gravity adds in between, so on
+ * a slope it creeps: once it stands, they also pull it back to its spot, together no harder than its brake. */
+static void FlWheelBrakes(MvUnit* m, const MvConf* d, const float* p, const float v[3], float a[2])
+{
+    if (!m->holding || v[0] * v[0] + v[1] * v[1] > FL_STANDS * FL_STANDS || (m->flSpot[0] == 0 && m->flSpot[1] == 0))
+    {
+        m->flSpot[0] = p[0]; m->flSpot[1] = p[1];
+        return;
+    }
+    a[0] += FL_SPOT_PULL * (m->flSpot[0] - p[0]); a[1] += FL_SPOT_PULL * (m->flSpot[1] - p[1]);
+    const float all = sqrtf(a[0] * a[0] + a[1] * a[1]);
+    if (all > d->brake) { a[0] *= d->brake / all; a[1] *= d->brake / all; }
+}
+
 /* A helicopter's horizontal push (a[0..1]) and what its rotor tilts by (a[2..3]): its cyclic while the view flies its
  * nose aloft (SDK 64), else HvDrive's push, which it tilts by whole. */
 static void FlHeliPush(MvUnit* m, const MvDef* def, const float fl[2], const float v[3], float dt, float a[4], float* yawRate)
@@ -187,6 +203,8 @@ static void FlHeliPush(MvUnit* m, const MvDef* def, const float fl[2], const flo
     const int onGround = m->height < def->def.hover.height_min + FL_GEAR;
     if (m->flCyclicOn && def->def.drive == NULL && !onGround) FlCyclic(m, &def->def, fl, v, a, a + 2, yawRate);
     else { HvDrive(m, def, fl, v, dt, a, yawRate); a[2] = a[0]; a[3] = a[1]; }
+    if (onGround) FlWheelBrakes(m, &def->def, m->pos, v, a);
+    else m->flSpot[0] = m->flSpot[1] = 0;
     m->flCyclicOn = 0; /* ViewSteer sets it again next update while the view flies it */
 }
 
@@ -217,8 +235,8 @@ static void FlLandUnmanned(MvUnit* m, const MvConf* d, int onGround, float vf)
 }
 
 /* The up a helicopter on its gear rights itself to: as it lies, up to tilt_limit off vertical (default 30 degrees), past
- * that back to it. The slope under its root (HvTargetUp) isn't how a long hull lies on rocks: turned to it on its gear and
- * to level a hand over it, the hull pried itself up and hopped 1.5 m for minutes (Garuda run 90). */
+ * that back to it. Not the slope under its root (HvTargetUp): a long hull on rocks lies otherwise, and turning it to that
+ * slope pries it up off them, so it hops. */
 static void FlRestUp(const MvUnit* m, const MvConf* d, const float* w, float n[3])
 {
     const float lim = (d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * MV_DEG, side = sqrtf(w[8] * w[8] + w[9] * w[9]);

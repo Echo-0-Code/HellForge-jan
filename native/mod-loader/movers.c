@@ -66,6 +66,7 @@ typedef struct MvUnit
     float flAoa;          /* a plane: its wing's angle of attack, radians: the nose over the flight path (movers_fly.c) */
     float flPitch;        /* a helicopter: its blades' share of their pitch, 0 flat on its gear to 1 flying */
     float flThrustCut;    /* SDK 85 mover_thrust: the share of its def's thrust_max this craft has lost (0: all of it left) */
+    float flSpot[2];      /* a helicopter on its gear: the spot its wheel brakes hold */
     float flLow;          /* a helicopter: seconds with its collective down within FL_REST of its gear */
     float pitchRate, rollRate; /* SDK 62: a walker's or driver's body tilt, settling to the ground (MvAlign) */
     uint32_t loggedDriver;
@@ -728,7 +729,7 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     const float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
     /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
     const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
-    const float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, dt)};
+    const float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, fminf(dt, HV_STEP_MOST))};
     g_hvImpulse(m->body, j, NULL);
     g_hvAngular(m->body, t);
     const float got = v[0] * fx + v[1] * fy;

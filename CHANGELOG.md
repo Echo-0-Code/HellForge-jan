@@ -240,6 +240,11 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Helicopters and hovercraft keep their height at a low frame rate.** The game's physics moves things at most 50 ms a
+  frame, but HellForge pushed for the whole frame, so below 20 FPS they climbed
+  ([movers](docs/modding/movers.md#helicopters-and-planes)).
+- **A landed helicopter no longer creeps down a slope.** Its wheel brakes hold its spot, up to `drive.brake`
+  ([movers](docs/modding/movers.md#helicopters-and-planes)).
 - **A mover waits until its Pelican lets go.** Under a hovering Pelican a vehicle hangs still, which counted as landed, so
   HellForge could start moving a walker or a tank in the air ([movers](docs/modding/movers.md#describe-how-it-moves)).
 - **Hooks in Direct3D go in at every start.** Windows can load `D3D12Core.dll` among the game's own memory, and at some
