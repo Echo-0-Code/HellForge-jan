@@ -304,8 +304,9 @@ if (hellforge->hook(mod, target, (void*)Detour, (void**)&original) == 0) hellfor
 ```
 
 `hook` writes `hooked game.dll+0x... (priority 0; 1 of 1 in its chain)` in your log, or why it could not: the
-function's first bytes, and what was tried. HellForge hooks with MinHook. Where there is no memory near the function
-(code behind an overlay's stub, for one), it takes over the overlay's stub or uses a far jump, and says so.
+function's first bytes, and what was tried. HellForge hooks with MinHook, which needs free memory within 1 GB of the
+function. HellForge keeps some free near `D3D12Core.dll`, which Windows can load among the game's own memory. Where none
+is left, HellForge takes over an overlay's stub or uses a far jump, and says so.
 
 HellForge puts hooks in together, so they do not each stop the game's threads:
 

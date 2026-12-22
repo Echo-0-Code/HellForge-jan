@@ -1176,6 +1176,7 @@ __declspec(dllexport) int hellforge_loader_start(const wchar_t* plan)
     int setupOrder[MAX_MODS];
     SetupOrder(setupOrder);
     if (g_modCount > 1) Note("code mods are set up in the order of their ids (the same on every machine); their edits apply in load order");
+    HookRoomStart(); /* hooks_room.c: before a mod makes a D3D12 device */
     g_modsSettingUp = 1, HooksBatchBegin(); /* hooks.c: the mods' hooks go live together, after the last set-up */
     for (int k = 0; k < g_modCount; k++) SetupMod(&g_mods[setupOrder[k]]);
     HooksSetupEnd(), DataPaintsAdd(), g_modsSettingUp = 0; /* data_paints.c: the data mods' paints, then no mod is setting up */
