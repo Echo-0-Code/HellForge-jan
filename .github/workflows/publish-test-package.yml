@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51115825414"
-          TAG: "test-35a5daa"
-          TARGET: "35a5daa3cee5b1367c0bfdc1ba9a26baf0fb5968"
-          TITLE: "Test build 35a5daa, Direct3D hooks at every start, status meters, Pelican wait, SDK 85 (run 51115825414)"
+          RUN_ID: "51119894505"
+          TAG: "test-3b1cab4"
+          TARGET: "3b1cab46d62bb71e09bc3e9174471e43e8d7db28"
+          TITLE: "Test build 3b1cab4, flyers hold height at low FPS, wheel brakes, keep scale, SDK 85 (run 51119894505)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
