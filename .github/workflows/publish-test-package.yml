@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "50996343748"
-          TAG: "test-459387a"
-          TARGET: "459387afc4fd934f202e4d6261ad0cbe222737b3"
-          TITLE: "Test build 459387a, SDK 85 mover thrust, joiner walker guns, AI hand-over (on da3b0f9) (run 50996343748)"
+          RUN_ID: "51008110708"
+          TAG: "test-b5f2428"
+          TARGET: "b5f24284a51a1e39b88a08b17566a9e5af1bd474"
+          TITLE: "Test build b5f2428, Palisade walk speed fields + mover mass from 0.5 kg, SDK 85 (on 459387a) (run 51008110708)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
