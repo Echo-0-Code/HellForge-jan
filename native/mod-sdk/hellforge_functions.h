@@ -2558,16 +2558,31 @@ static inline int hf_hook_HasStatus(HfMod* mod, HfFn_HasStatus detour, HfFn_HasS
     return hf_hook_function_(mod, "HasStatus", (void*)detour, (void**)original, priority);
 }
 
-/* RemoveStatus (game.dll+0x69AB60; hook or call). Ends a status on an entity: the type's handler runs with apply = 0.
- *   receivers  the status receivers
+/* RemoveStatus (game.dll+0x69AEC0; hook or call). Ends a status on an entity: finds the entity's receiver (map +0x12C0)
+ * and calls RemoveStatusEntry for each of its entries of this type, so the type's handler runs with apply = 0. The game
+ * ends bleeding this way when a stim lands.
+ *   receivers  the status receivers (StatusReceivers global)
  *   entity     the entity
  *   type       the status type
- * From HD2Runtime 0.40.1 research acid-storm-attachment. */
-typedef void (*HfFn_RemoveStatus)(void* receivers, uint32_t entity, uint32_t type);
+ * From HellForge trace: game.dll 0x69AEC0 disassembled (it calls RemoveStatusEntry at 0x69AF69). */
+typedef void (*HfFn_RemoveStatus)(void* receivers, uint32_t entity, int32_t type);
 static inline HfFn_RemoveStatus hf_fn_RemoveStatus(HfMod* mod) { return (HfFn_RemoveStatus)hf_function_(mod, "RemoveStatus"); }
 static inline int hf_hook_RemoveStatus(HfMod* mod, HfFn_RemoveStatus detour, HfFn_RemoveStatus* original, int32_t priority)
 {
     return hf_hook_function_(mod, "RemoveStatus", (void*)detour, (void**)original, priority);
+}
+
+/* RemoveStatusEntry (game.dll+0x69AB60; hook or call). Ends one status entry of one receiver, by index: the type's
+ * handler runs with apply = 0. RemoveStatus calls it for each entry of a type.
+ *   receivers  the status receivers (StatusReceivers global)
+ *   receiver   the receiver's index (records at +0x12E0, stride 0xDD8)
+ *   entry      the status entry's index in that receiver (+0x530 its type, stride 0x30)
+ * From HellForge trace: game.dll 0x69AB60 disassembled. */
+typedef void (*HfFn_RemoveStatusEntry)(void* receivers, uint32_t receiver, uint32_t entry);
+static inline HfFn_RemoveStatusEntry hf_fn_RemoveStatusEntry(HfMod* mod) { return (HfFn_RemoveStatusEntry)hf_function_(mod, "RemoveStatusEntry"); }
+static inline int hf_hook_RemoveStatusEntry(HfMod* mod, HfFn_RemoveStatusEntry detour, HfFn_RemoveStatusEntry* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "RemoveStatusEntry", (void*)detour, (void**)original, priority);
 }
 
 /* AddStat (game.dll+0x62C930; hook or call). Adds amount to one of a player's mission stats, overall and under its

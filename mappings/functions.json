@@ -3066,17 +3066,30 @@
       "source": "HD2Runtime 0.40.1 research acid-storm-attachment"
     },
     "RemoveStatus": {
+      "rva": "0x69AEC0",
+      "code": "48 89 5C 24 08 48 89 6C 24 18 48 89 74 24 20 57 41 56 41 57 48 83 EC 20 3B 15 42 8D DE 02 8B FA 4D 63 F8 4C",
+      "returns": "void",
+      "params": [
+        {"name": "receivers", "type": "void*", "meaning": "the status receivers (StatusReceivers global)"},
+        {"name": "entity", "type": "uint32_t", "meaning": "the entity"},
+        {"name": "type", "type": "int32_t", "meaning": "the status type"}
+      ],
+      "hook": true,
+      "meaning": "Ends a status on an entity: finds the entity's receiver (map +0x12C0) and calls RemoveStatusEntry for each of its entries of this type, so the type's handler runs with apply = 0. The game ends bleeding this way when a stim lands",
+      "source": "HellForge trace: game.dll 0x69AEC0 disassembled (it calls RemoveStatusEntry at 0x69AF69)"
+    },
+    "RemoveStatusEntry": {
       "rva": "0x69AB60",
       "code": "48 89 5C 24 10 55 56 57 41 56 41 57 48 83 EC 70 0F 29 74 24 60 48 8B 05 94 14 FA 01 48 33 C4 48 89 44 24 50",
       "returns": "void",
       "params": [
-        {"name": "receivers", "type": "void*", "meaning": "the status receivers"},
-        {"name": "entity", "type": "uint32_t", "meaning": "the entity"},
-        {"name": "type", "type": "uint32_t", "meaning": "the status type"}
+        {"name": "receivers", "type": "void*", "meaning": "the status receivers (StatusReceivers global)"},
+        {"name": "receiver", "type": "uint32_t", "meaning": "the receiver's index (records at +0x12E0, stride 0xDD8)"},
+        {"name": "entry", "type": "uint32_t", "meaning": "the status entry's index in that receiver (+0x530 its type, stride 0x30)"}
       ],
       "hook": true,
-      "meaning": "Ends a status on an entity: the type's handler runs with apply = 0",
-      "source": "HD2Runtime 0.40.1 research acid-storm-attachment"
+      "meaning": "Ends one status entry of one receiver, by index: the type's handler runs with apply = 0. RemoveStatus calls it for each entry of a type",
+      "source": "HellForge trace: game.dll 0x69AB60 disassembled"
     },
     "AddStat": {
       "rva": "0x62C930",
