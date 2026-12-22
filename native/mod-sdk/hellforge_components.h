@@ -4158,7 +4158,7 @@ HF_ASSERT_OFFSET(HfEnemyComposition, maximum_players, 248);
 typedef struct HfUnit
 {
     uint64_t unit;                               /* +0x00 its unit resource (name hash); add_weapon sets it from HfWeapon.unit [respawn?] */
-    float scale_min;                             /* +0x08 Scale min (unverified) [respawn?] */
+    float scale_min;                             /* +0x08 the size it is made at, body and collision; lost when it is attached to another unit, unless Attachable keep_scale is 1 (unverified) [respawn?] */
     uint8_t _unknown_0C[4];
     float radius;                                /* +0x10 Radius (unverified) [respawn?] */
     uint8_t _unknown_14[116];
@@ -4508,7 +4508,8 @@ typedef struct HfAttachable
     uint32_t parent_attach_animation;            /* +0x2C the parent's animation event on attach (unverified) [respawn?] */
     uint32_t detach_animation;                   /* +0x30 its animation event on detach (unverified) [respawn?] */
     uint32_t parent_detach_animation;            /* +0x34 the parent's animation event on detach (unverified) [respawn?] */
-    uint8_t _unknown_38[2];
+    uint8_t keep_scale;                          /* +0x38 1: keeps its own size while attached (its scale / the parent's). 0: attaching sets its scale to 1, so a unit made with Unit scale_min loses that size when a hellpod or Pelican carries it (unverified) [respawn?] */
+    uint8_t _unknown_39[1];
     uint8_t inherit_angular_momentum;            /* +0x3A 1: keeps the parent's spin when it comes loose [respawn?] */
     uint8_t _unknown_3B[5];
 } HfAttachable;
@@ -4533,6 +4534,8 @@ HF_ASSERT_OFFSET(HfAttachable, detach_animation, 48);
 #define HF_TYPE_Attachable_detach_animation HF_TYPE_U32
 HF_ASSERT_OFFSET(HfAttachable, parent_detach_animation, 52);
 #define HF_TYPE_Attachable_parent_detach_animation HF_TYPE_U32
+HF_ASSERT_OFFSET(HfAttachable, keep_scale, 56);
+#define HF_TYPE_Attachable_keep_scale HF_TYPE_U8
 HF_ASSERT_OFFSET(HfAttachable, inherit_angular_momentum, 58);
 #define HF_TYPE_Attachable_inherit_angular_momentum HF_TYPE_U8
 
