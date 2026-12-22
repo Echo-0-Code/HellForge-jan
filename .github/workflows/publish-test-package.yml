@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "50939242324"
-          TAG: "test-da3b0f9"
-          TARGET: "da3b0f90b12315ef37f0f8f31be80d170710af18"
-          TITLE: "Test build da3b0f9, Review fixes HF1-HF21 + HF25, SDK 84 (on 6597219) (run 50939242324)"
+          RUN_ID: "50996343748"
+          TAG: "test-459387a"
+          TARGET: "459387afc4fd934f202e4d6261ad0cbe222737b3"
+          TITLE: "Test build 459387a, SDK 85 mover thrust, joiner walker guns, AI hand-over (on da3b0f9) (run 50996343748)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
