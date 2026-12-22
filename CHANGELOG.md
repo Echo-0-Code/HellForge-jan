@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Thrust per craft (SDK 85).** `mover_thrust` sets one helicopter's share of its `thrust_max`, so a craft that lost
+  engines is weaker on its own ([movers](docs/modding/movers.md#helicopters-and-planes)).
 - **Leg options (SDK 83).** For spider walkers, `add_legs` takes coxa and chained joints, an x-forward body, standing
   and folded feet (`HF_LEGS_FOLD`), a second gait by speed and a rising body ([legs](docs/modding/legs.md#sdk-83-options)).
   Movers take 256 units at once (was 64).
@@ -235,6 +237,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A walker a joiner moves fires its guns.** The host fires them from the seats' triggers, and `fixed_gun_lock` and
+  `fixed_gun_rate` work on it.
+- **Units that obey the comms wheel keep obeying when the host leaves.** The machine that inherits one takes it over
+  with the last order it heard ([AI](docs/modding/ai.md#co-op)).
 - **Updating or switching a mod during a session leaves nothing of the old one behind.** Its vehicles, turrets, status
   effects, menu tabs, WEAPONRY boxes, texts, tips, preview fits and trait lines go or pass to the new version. A
   refused update leaves the running version whole ([live mods](docs/modding/live.md#a-code-mod-that-opts-in)).

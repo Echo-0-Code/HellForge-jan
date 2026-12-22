@@ -49,3 +49,18 @@ static int ApiMoverHold(HfMod* mod, uint32_t entity, uint32_t hold)
     ReleaseSRWLockExclusive(&g_mvLock);
     return done;
 }
+
+/* SDK 85, mover_thrust: one helicopter's share of its def's thrust_max (engines lost), 0 .. 1; 1 gives it all back. Its
+ * own unit only: add_mover's def stays the same for every craft of the kind. Any machine (the one that flies it reads it). */
+static int ApiMoverThrust(HfMod* mod, uint32_t entity, float share)
+{
+    if (!WcGameThread(mod, "mover_thrust") || g_mvPushThread == GetCurrentThreadId()) return 1;
+    if (!(share >= 0 && share <= 1)) { ApiLog(mod, "mover_thrust(%u): refused: share 0 .. 1", entity); return 1; }
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    const int done = m != NULL && g_mvDefs[m->def - 1].def.mode == HF_MOVE_HELI;
+    if (done) m->flThrustCut = 1.0f - share;
+    ReleaseSRWLockExclusive(&g_mvLock);
+    if (!done) ApiLog(mod, "mover_thrust(%u): refused: not a helicopter mover's unit here", entity);
+    return !done;
+}

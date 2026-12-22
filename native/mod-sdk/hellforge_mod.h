@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 84
+#define HF_MOD_SDK_VERSION 85
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1892,6 +1892,10 @@ typedef struct HfApi
     /* 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war
      * grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread. */
     int (*booster_active)(HfMod* mod, uint32_t booster);
+    /* SDK 85 (movers.md "Fly"): mover_thrust: one helicopter's share of its def's thrust_max, 0 .. 1 (1: all of it), as
+     * when it loses engines: only that craft is weaker and its ceiling falls. Game thread; call it on every machine (it
+     * is not sent). 0 done, 1 refused (logged): not a HF_MOVE_HELI mover's unit here. */
+    int (*mover_thrust)(HfMod* mod, uint32_t entity, float share);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

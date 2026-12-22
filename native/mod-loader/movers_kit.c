@@ -211,7 +211,7 @@ static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
     KitToWorld(w, muzzle, 1, at);
     KitToWorld(w, dir, 0, wd);
     if (ApiSpawnProjectile(g->mod, d->projectile, at, wd) == 0) return 0;
-    if (d->recoil > 0 && m->body)
+    if (d->recoil > 0 && m->body && !m->remote) /* a copy's body is set from its sender's pose: no push here */
     {
         float back[3];
         const float b[3] = {0, -d->recoil * period, 0};
@@ -587,7 +587,8 @@ static void KitTick(MvUnit* m, float dt)
     if (g_kitZoneCount > 0 && ZnArmed(m, dt) && !m->remote && ApiIsAuthority(&g_mvMod, m->entity) != 0) ZnStrikes(m, w, dt);
     if (g_kitGunCount == 0) return;
     const int joiner = MvRole() == HF_SESSION_JOINER;
-    if (m->remote && !joiner) return; /* a host's copy of a joiner's walker: its guns are asked for, never this machine's */
+    /* A host's copy of a walker a joiner moves fires too: only the host spawns rounds, and the seats come from its own
+     * player and the joiners' asks (KitTake), as on a unit the host moves. The joiner's machine counts and asks only. */
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
     for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource && !g_kitGuns[i].orphan) KitFire(m, &g_kitGuns[i], w, dt, joiner);
 }
@@ -875,14 +876,14 @@ static int KitGunApply(const MvUnit* m, MvUnit* mm, const KitGun* g, uint32_t gu
     return 1;
 }
 
-/* SDK 66: one setting on a unit's gun. Host, game thread. 0 done. */
+/* SDK 66: one setting on a unit's gun. Host, game thread (also for a walker a joiner moves: the host fires it). 0 done. */
 static int KitGunSet(HfMod* mod, uint32_t entity, uint32_t gun, const char* what, uint32_t locked, float rate, int isLock)
 {
     int done = 1;
     if (!WcGameThread(mod, what) || g_mvPushThread == GetCurrentThreadId()) return 1;
     AcquireSRWLockExclusive(&g_mvLock);
     MvUnit* m = MvUnitOf(entity);
-    for (LONG i = 0; m != NULL && !m->remote && i < g_kitGunCount; i++)
+    for (LONG i = 0; m != NULL && i < g_kitGunCount; i++)
         if (KitGunApply(m, m, &g_kitGuns[i], gun, locked, rate, isLock)) done = 0;
     ReleaseSRWLockExclusive(&g_mvLock);
     if (done) ApiLog(mod, "%s: unit %u has no such gun", what, entity);

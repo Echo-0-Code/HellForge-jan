@@ -482,6 +482,9 @@ static const char* AiDeaf(const AiUnit* u, const AiRule* r, const float from[3],
     return AcObeys(u, peer) ? NULL : "";
 }
 
+static void AiWatchHeard(uint32_t order, uint32_t speaker, uint64_t peer, const float from[3]); /* ai_adopt.c */
+static void AiWatchAdd(uint32_t entity, uint64_t resource, uint32_t order, uint32_t speaker, uint64_t peer);
+
 /* The game thread: an order from a speaker (a Helldiver), raised once and handed to the units that obey. */
 static void AiHeardOrder(uint32_t order, uint32_t speaker, uint64_t peer, int local, const char* route)
 {
@@ -493,6 +496,7 @@ static void AiHeardOrder(uint32_t order, uint32_t speaker, uint64_t peer, int lo
     if (AnyListener(HF_ON_ORDER)) Raise(&e.info);
     if (!placed || order == HF_ORDER_SUPPLY) return; /* a call for the mods' code: no unit walks to it by itself */
     AcquireSRWLockExclusive(&g_aiLock);
+    AiWatchHeard(order, speaker, peer, e.position);
     for (int i = 0; i < AI_UNITS; i++)
     {
         AiUnit* u = &g_aiUnits[i];
@@ -593,9 +597,13 @@ static void AiPend(uint32_t entity, uint64_t resource, double wait)
 static void AiSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
 {
     (void)mod; (void)user;
-    if (!e->authority) return;
     for (LONG r = 0; r < g_aiRuleCount; r++)
-        if (g_aiRules[r].def.entity == e->resource && !ModGone(g_aiRules[r].mod)) { AiPend(e->entity, e->resource, 1.0); return; }
+    {
+        if (g_aiRules[r].def.entity != e->resource || ModGone(g_aiRules[r].mod)) continue;
+        if (e->authority) AiPend(e->entity, e->resource, 1.0);
+        else AiWatchAdd(e->entity, e->resource, HF_ORDER_NONE, 0, 0); /* taken if this machine inherits it (ai_adopt.c) */
+        return;
+    }
 }
 
 /* The nearest living Helldiver to a point, 0 none. */
@@ -698,6 +706,8 @@ static void AiSettled(uint32_t entity, uint64_t resource)
     AiLog(u, "obeys the comms wheel (behaviour %u, %s, rider %u)", brain ? AiBehaviour(&c) : 0, AiHowWalked(u), u->rider);
     AiStartOrder(u, rule, pos);
 }
+
+#include "ai_adopt.c" /* units inherited from a machine that left */
 
 /* ---- friendly fire ---- */
 
@@ -833,6 +843,7 @@ static void AiTick(HfMod* mod, float dt, void* user)
         if (g_aiPending[i].entity && g_aiClock >= g_aiPending[i].at) { AiSettled(g_aiPending[i].entity, g_aiPending[i].resource); g_aiPending[i].entity = 0; }
     for (int i = 0; i < AI_UNITS; i++)
         if (g_aiUnits[i].entity && !AiUnitStep(&g_aiUnits[i])) AiForget(&g_aiUnits[i]);
+    AiAdoptStep(AI_STEP_S);
     ReleaseSRWLockExclusive(&g_aiLock);
 }
 

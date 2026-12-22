@@ -393,6 +393,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 - `add_booster`: `uint32_t (HfMod* mod, const HfBooster* booster)`. Adds a booster (see HfBooster). Call it from hellforge_mod_init. Returns its Booster value (22 .. 31), or 0 (the mod's log says why). All mods share 10: the game sends a booster to the other players in 5 bits.
 - `booster_active`: `int (HfMod* mod, uint32_t booster)`. 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread.
+- `mover_thrust`: `int (HfMod* mod, uint32_t entity, float share)`. SDK 85 (movers.md "Fly"): mover_thrust: one helicopter's share of its def's thrust_max, 0 .. 1 (1: all of it), as when it loses engines: only that craft is weaker and its ceiling falls. Game thread; call it on every machine (it is not sent). 0 done, 1 refused (logged): not a HF_MOVE_HELI mover's unit here.
 
 ## Functions
 

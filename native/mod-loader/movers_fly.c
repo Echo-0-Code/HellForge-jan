@@ -107,7 +107,10 @@ static float FlHeliHeave(MvUnit* m, const MvConf* d, const float p[3], float gap
     const int flatten = m->flParked || (down && low && (fabsf(vz) < 0.25f || m->flLow > FL_SETTLE_S || m->flPitch < 1.0f));
     m->flPitch = MvClamp(m->flPitch + (flatten ? -dt : dt) / d->spool_time, 0, 1);
     if (m->flPitch <= 0 && down && low && m->driver == HF_DRIVER_NONE) m->flParked = 1;
-    const float thrust = m->flPitch * fminf(expf((m->flWant - alt) / scale), d->thrust_max); /* times its weight */
+    /* SDK 85 mover_thrust: a craft that lost engines has less of thrust_max; its ceiling, where the thinner air leaves
+     * it no more than its weight, falls to H ln(share x thrust_max), and under share 1 / thrust_max it can't hover. */
+    const float most = d->thrust_max * (1.0f - m->flThrustCut);
+    const float thrust = m->flPitch * fminf(expf((m->flWant - alt) / scale), most); /* times its weight */
     m->flThrust = thrust * (1.0f - h->carried); /* SDK 56: mover_state's thrust, the share its rotor carries */
     float az = (1.0f - h->carried) * MV_G * thrust - 2 * h->damping * wn * vz;
     if (m->znSink > 0) az = fmaxf(fminf(az, (1.0f - h->carried) * MV_G + 2.0f * (-m->znSink - vz)), 0); /* sinks at znSink */

@@ -316,6 +316,8 @@ How a helicopter climbs:
   around them or climb over them.
 - Thrust thins with altitude like air, which slows the climb near `heli.ceiling`.
 - `thrust_max` is its rotor's most thrust over its weight. A higher one climbs harder at full lift.
+- SDK 85: `mover_thrust(entity, share)` gives one craft `share` (0 to 1) of `thrust_max`, as when it loses engines.
+  Only that craft is weaker, and its ceiling falls. Call it on every machine.
 - `body.damping` sets how fast its climb settles.
 - When nobody has driven it for `control.auto_land_s` (its crew dead or gone), it lowers the collective at
   `control.land_rate` and lands.
@@ -426,7 +428,8 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
 ```
 
 - It fires while a Helldiver sits within 1.2 m of `seat` and holds `trigger`: the fire button (left mouse) or the
-  aim button (right mouse). Any player can: a joiner's machine tells the host, which fires the shot.
+  aim button (right mouse). Any player can: a joiner's machine tells the host, which fires the shot. That holds when a
+  joiner moves the walker, too.
 - SDK 53: `fallback_seats` (up to 3, `fallback_count`) are more seats that may fire it, after `seat` in priority
   order. Only the highest one with a Helldiver in it fires. With `seat` a gunner's and the driver's as
   `fallback_seats[0]`, the driver fires it alone and a gunner who climbs in takes it over. It stays one gun: one fire

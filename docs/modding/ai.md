@@ -140,6 +140,8 @@ A following unit more than 16 m past its follow distance walks the speaker's tra
 - An order from any player reaches every machine. The game sends its own comms message in some missions only, so
   HellForge sends the wheel's orders on the mod channel too. Each order is raised once.
 - `ai_order` on a machine that does not simulate the unit is refused: send the request to the host with `send`.
+- When the host leaves, the machine that inherits an `ai_obey` unit takes it over within a second. It keeps the last
+  wheel order it heard for the unit, else the rule's `start_order`.
 
 ## Which units can be ordered
 
