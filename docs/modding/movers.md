@@ -60,7 +60,7 @@ field is 0 by default, which takes the default below. The blocks every vehicle h
 
 | `body.` field | Default | What it does |
 |---|---|---|
-| `mass` | walker, driver, hover 3000 kg; heli 2500; plane 1100; boat 4000 | Its physics body's mass. Pushes scale with it |
+| `mass` | walker, driver, hover 3000 kg; heli 2500; plane 1100; boat 4000 | Its physics body's mass, 0.5 to 5,000,000 kg. Pushes scale with it |
 | `unit_inertia[3]` | 0: the FRV's | Its physics data's chassis unit inertia, yaw / roll / pitch ([Helicopters and planes](#helicopters-and-planes)) |
 | `buoyancy` | 0 | The share of its weight something else holds up, 0 to 0.99: a lift craft's gas, or the physics file's extraGravity |
 | `stiffness` | ground 3 Hz; hover, flier 1.2; boat 0.6 | How fast it settles: a hover's height and level, a boat's float, a flier into its bank or climb, a walker's or driver's tilt to the ground |

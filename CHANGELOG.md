@@ -240,6 +240,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Movers take bodies from half a kilogram.** `add_mover` refused a `body.mass` under 50 kg, so a walking mine stayed
+  still ([movers](docs/modding/movers.md)).
 - **A walker a joiner moves fires its guns.** The host fires them from the seats' triggers, and `fixed_gun_lock` and
   `fixed_gun_rate` work on it.
 - **Units that obey the comms wheel keep obeying when the host leaves.** The machine that inherits one takes it over
