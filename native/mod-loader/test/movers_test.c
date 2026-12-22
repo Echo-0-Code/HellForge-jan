@@ -216,8 +216,27 @@ static void MoversChassisFixture(void)
     g_hvActors = actors; g_hvResolves = resolves; g_hvUnit = owner; g_hvRecord = record;
 }
 
+/* A helicopter lying on its gear is left as it lies up to tilt_limit, and past it asked back to that tilt, no further. */
+static void MoversRestFixture(void)
+{
+    MvUnit m = {0};
+    MvConf d = {0};
+    d.tilt_limit = 15.0f;
+    const float lies = 10 * MV_DEG, tips = 40 * MV_DEG;
+    float n[3], w[16] = {1, 0, 0, 0, 0, cosf(lies), -sinf(lies), 0, 0, sinf(lies), cosf(lies), 0, 0, 0, 0, 1};
+    FlRestUp(&m, &d, w, n);
+    assert(n[0] == w[8] && n[1] == w[9] && n[2] == w[10]); /* nothing to push it round with, whatever it lies on */
+    w[9] = sinf(tips); w[10] = cosf(tips);
+    FlRestUp(&m, &d, w, n);
+    assert(fabsf(n[1] - sinf(15 * MV_DEG)) < 1e-4f && fabsf(n[2] - cosf(15 * MV_DEG)) < 1e-4f && n[0] == 0);
+    m.waterDepth = 1; /* afloat: level */
+    FlRestUp(&m, &d, w, n);
+    assert(n[1] == 0 && n[2] == 1);
+}
+
 static void MoversFixture(void)
 {
+    MoversRestFixture();
     MoversChassisFixture();
     MoversAimHoldFixture();
     MoversModesFixture();

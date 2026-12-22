@@ -216,6 +216,18 @@ static void FlLandUnmanned(MvUnit* m, const MvConf* d, int onGround, float vf)
     m->throttle = onGround ? (vf > 1.5f ? -1.0f : 0.0f) : MvClamp((d->landing_speed - vf) / 5.0f, -1, 1);
 }
 
+/* The up a helicopter on its gear rights itself to: as it lies, up to tilt_limit off vertical (default 30 degrees), past
+ * that back to it. The slope under its root (HvTargetUp) isn't how a long hull lies on rocks: turned to it on its gear and
+ * to level a hand over it, the hull pried itself up and hopped 1.5 m for minutes (Garuda run 90). */
+static void FlRestUp(const MvUnit* m, const MvConf* d, const float* w, float n[3])
+{
+    const float lim = (d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * MV_DEG, side = sqrtf(w[8] * w[8] + w[9] * w[9]);
+    n[0] = n[1] = 0; n[2] = 1;
+    if (m->waterDepth > 0) return;
+    if (w[10] >= cosf(lim)) { memcpy(n, w + 8, 12); return; }
+    if (side > 1e-4f) { n[0] = w[8] / side * sinf(lim); n[1] = w[9] / side * sinf(lim); n[2] = cosf(lim); }
+}
+
 /* One update of a flier on the machine that simulates it. */
 static void FlControl(MvUnit* m, const MvDef* def, float dt)
 {
@@ -243,7 +255,8 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
     yawRate += m->znSpin; /* a broken tail rotor's torque turns it whatever the pedals do */
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt};
     g_hvImpulse(m->body, j, NULL);
-    if (plane ? onGround && m->flThrust < 0.95f * (1.0f - d->hover.carried) : onGround && m->targetHeight <= FL_GEAR) HvTargetUp(m, d, w, n);
+    if (plane && onGround && m->flThrust < 0.95f * (1.0f - d->hover.carried)) HvTargetUp(m, d, w, n);
+    else if (!plane && (m->flParked || (onGround && m->targetHeight <= FL_GEAR))) FlRestUp(m, d, w, n);
     else FlUp(m, d, fl, v, plane ? a : a + 2, yawRate, n);
     HvAttitude(m, d, w, om, n, yawRate, dt);
     m->speed = vf;

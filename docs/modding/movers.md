@@ -323,6 +323,7 @@ How a helicopter climbs:
   `control.land_rate` and lands.
 - Resting on its gear with the collective down, it flattens its blades in `spool_time`. Its whole weight then settles it on
   its gear springs. Raising the collective brings the pitch back.
+- On its gear it stays as it lies, up to `body.tilt_limit`. Past that it rights itself back to it.
 
 How a plane takes off and lands:
 
