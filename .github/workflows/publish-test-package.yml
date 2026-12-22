@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51026802230"
-          TAG: "test-f43304c"
-          TARGET: "f43304c35a15a8b3aa110e560fed2a7610b21466"
-          TITLE: "Test build f43304c, Scuttler keyframed body + Palisade wall + RemoveStatus, SDK 85 (on b5f2428) (run 51026802230)"
+          RUN_ID: "51032081373"
+          TAG: "test-0a27aaa"
+          TARGET: "0a27aaad199da7212a65b1ffca505689b500c80d"
+          TITLE: "Test build 0a27aaa, fixed gun rounds pass through their own vehicle, SDK 85 (run 51032081373)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
