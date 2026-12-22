@@ -61,9 +61,10 @@ static int ItTagOf(uint32_t id)
     return -1;
 }
 
+/* The lines that count for a type: the ones set last. */
 static const ItCard* ItCardOf(uint32_t type)
 {
-    for (uint32_t i = 0; i < g_itCardCount; i++) if (g_itCards[i].type == type) return &g_itCards[i];
+    for (uint32_t i = g_itCardCount; i-- > 0;) if (g_itCards[i].type == type) return &g_itCards[i];
     return NULL;
 }
 
@@ -263,19 +264,37 @@ static int ItRoom(void)
     return 1;
 }
 
-/* A type's override set, replaced or (count 0) taken out: 1 done, 0 no room; *other: the mod whose lines it replaced. */
+/* The overrides of `mod` (NULL: any) for a type (0: every type) taken out; under g_itLock. */
+static void ItDrop(const HfMod* mod, uint32_t type)
+{
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < g_itCardCount; i++)
+        if ((mod && g_itCards[i].mod != mod) || (type && g_itCards[i].type != type)) g_itCards[kept++] = g_itCards[i];
+    g_itCardCount = kept;
+}
+
+/* A mod taken out live: its lines go, and those they were set over show again. */
+static void ItForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_itLock);
+    ItDrop(mod, 0);
+    ReleaseSRWLockExclusive(&g_itLock);
+}
+
+/* A mod's override of a type set over the others', or (count 0) all taken out: 1 done, 0 no room; *other: the mod whose
+ * lines it covers. */
 static int ItStore(HfMod* mod, uint32_t type, const uint32_t* traits, uint32_t count, const char** other)
 {
     AcquireSRWLockExclusive(&g_itLock);
-    ItCard* card = (ItCard*)ItCardOf(type);
+    const ItCard* card = ItCardOf(type);
     *other = card != NULL && card->mod != mod ? card->mod->id : NULL;
     int done = 1;
-    if (count == 0) { if (card != NULL) *card = g_itCards[--g_itCardCount]; }
-    else if (card != NULL || (done = ItRoom()) != 0)
+    ItDrop(count ? mod : NULL, type);
+    if (count != 0 && (done = ItRoom()) != 0)
     {
-        if (card == NULL) card = &g_itCards[g_itCardCount++];
-        *card = (ItCard){mod, type, count, {0}};
-        memcpy(card->ids, traits, count * 4);
+        ItCard* set = &g_itCards[g_itCardCount++];
+        *set = (ItCard){mod, type, count, {0}};
+        memcpy(set->ids, traits, count * 4);
     }
     ReleaseSRWLockExclusive(&g_itLock);
     return done;

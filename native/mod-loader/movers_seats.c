@@ -37,25 +37,32 @@ static void SeatsClose(const MvUnit* m)
     }
 }
 
+/* The entity's row, made when it closes a seat for the first time. */
+static void SeatsSet(HfMod* mod, uint64_t entity, uint32_t seats)
+{
+    static SRWLOCK addLock = SRWLOCK_INIT;
+    AcquireSRWLockExclusive(&addLock);
+    LONG at = 0;
+    while (at < g_seatsCount && g_seats[at].entity != entity) at++;
+    if (at == g_seatsCount && seats && at < MV_DEFS) /* a row a mover: there are never more */
+    {
+        g_seats[at] = (SeatsRow){mod, entity, 0};
+        InterlockedExchange(&g_seatsCount, at + 1);
+    }
+    if (at < g_seatsCount) InterlockedExchange((volatile LONG*)&g_seats[at].closed, (LONG)seats);
+    ReleaseSRWLockExclusive(&addLock);
+}
+
 /* SDK 82, mover_closed_seats: bit N of seats closes seat N of every unit of this mover to the switch-seat key; 0 opens
  * them all again. 0 done, 1 refused (no add_mover of this mod for that entity, logged). */
 static int ApiMoverClosedSeats(HfMod* mod, uint64_t entity, uint32_t seats)
 {
     if (MvInDrive(mod, "mover_closed_seats")) return 1;
-    static SRWLOCK addLock = SRWLOCK_INIT;
-    AcquireSRWLockExclusive(&addLock);
-    const LONG def = MvSlotOf(entity, g_mvDefCount);
-    LONG at = -1;
-    for (LONG i = 0; i < g_seatsCount && at < 0; i++) if (g_seats[i].entity == entity) at = i;
-    if (def >= 0 && g_mvDefs[def].mod == mod && at < 0 && g_seatsCount < MV_DEFS)
-    {
-        at = g_seatsCount;
-        g_seats[at] = (SeatsRow){mod, entity, 0};
-        InterlockedExchange(&g_seatsCount, at + 1);
-    }
-    const int ok = def >= 0 && g_mvDefs[def].mod == mod && at >= 0;
-    if (ok) InterlockedExchange((volatile LONG*)&g_seats[at].closed, (LONG)seats);
-    ReleaseSRWLockExclusive(&addLock);
+    const LONG slot = MvSlotOf(entity, g_mvDefCount);
+    MvDef* def = slot >= 0 ? MvDefFor(mod, slot) : NULL;
+    const int ok = def != NULL && def->mod == mod;
+    if (ok && def != &g_mvDefs[slot]) def->seats = seats; /* closed once the version before is out (MvDefsForget) */
+    else if (ok) SeatsSet(mod, entity, seats);
     if (!ok) ApiLog(mod, "mover_closed_seats(%016llx): refused: add_mover it first, from this mod", (unsigned long long)entity);
     else ApiLog(mod, "mover_closed_seats(%016llx): seats %08X closed to the switch-seat key", (unsigned long long)entity, seats);
     return !ok;

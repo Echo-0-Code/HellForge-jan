@@ -14,7 +14,8 @@ static SRWLOCK g_tipsLock = SRWLOCK_INIT;
 static uint32_t g_tipsVanilla[TIPS_VANILLA]; /* the game's list, read once at the install */
 static uint32_t g_tipsAdded[TIPS_MAX], g_tipsAddedCount;
 static const HfMod* g_tipsOwner[TIPS_MAX]; /* who added each of g_tipsAdded */
-static uint32_t g_tipsRemoved[TIPS_VANILLA], g_tipsRemovedCount;
+static uint32_t g_tipsRemoved[TIPS_MAX], g_tipsRemovedCount; /* a tip once for each mod that took it out */
+static const HfMod* g_tipsRemover[TIPS_MAX];
 static uint32_t g_tipsLast;
 static uint64_t g_tipsRandom;
 static uintptr_t g_tipsGame;
@@ -82,7 +83,7 @@ static void InstallTips(void)
 static int ApiSetText(HfMod* mod, uint32_t id, const char* text)
 {
     if (mod == NULL || id == 0 || text == NULL || text[0] == 0) { ApiLog(mod, "set_text: it needs an id and a text"); return 1; }
-    if (AddTextAs(text, id) == 0) { ApiLog(mod, "set_text(%08x): no room for more mod texts", id); return 1; }
+    if (AddTextAs(mod, text, id) == 0) { ApiLog(mod, "set_text(%08x): no room for more mod texts", id); return 1; }
     HookText();
     return 0;
 }
@@ -90,14 +91,16 @@ static int ApiSetText(HfMod* mod, uint32_t id, const char* text)
 static uint32_t TipTakeOut(HfMod* mod, uint32_t id)
 {
     AcquireSRWLockExclusive(&g_tipsLock);
-    const int room = TipsIsRemoved(id) || g_tipsRemovedCount < TIPS_VANILLA;
-    if (room && !TipsIsRemoved(id)) g_tipsRemoved[g_tipsRemovedCount++] = id;
+    uint32_t at = 0;
+    while (at < g_tipsRemovedCount && (g_tipsRemoved[at] != id || g_tipsRemover[at] != mod)) at++;
+    const int room = at < TIPS_MAX;
+    if (room && at == g_tipsRemovedCount) { g_tipsRemoved[at] = id; g_tipsRemover[at] = mod; g_tipsRemovedCount++; }
     ReleaseSRWLockExclusive(&g_tipsLock);
-    if (!room) ApiLog(mod, "add_tip: refused: every vanilla tip is out already");
+    if (!room) ApiLog(mod, "add_tip: refused: mods have taken out 1024 tips already");
     return room ? id : 0;
 }
 
-/* A mod taken out live: the tips it added leave the pool. */
+/* A mod taken out live: the tips it added leave the pool, those it took out are back, and its texts go. */
 static void TipsForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_tipsLock);
@@ -105,7 +108,12 @@ static void TipsForget(const HfMod* mod)
     for (uint32_t i = 0; i < g_tipsAddedCount; i++)
         if (g_tipsOwner[i] != mod) { g_tipsOwner[kept] = g_tipsOwner[i]; g_tipsAdded[kept++] = g_tipsAdded[i]; }
     g_tipsAddedCount = kept;
+    kept = 0;
+    for (uint32_t i = 0; i < g_tipsRemovedCount; i++)
+        if (g_tipsRemover[i] != mod) { g_tipsRemover[kept] = g_tipsRemover[i]; g_tipsRemoved[kept++] = g_tipsRemoved[i]; }
+    g_tipsRemovedCount = kept;
     ReleaseSRWLockExclusive(&g_tipsLock);
+    TextsForget(mod);
 }
 
 /* SDK 51, add_tip: a new tip (its text id), a vanilla tip's new text (replaces), or a vanilla tip taken out. 0 refused. */

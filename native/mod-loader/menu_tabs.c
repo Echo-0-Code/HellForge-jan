@@ -181,6 +181,21 @@ static void AtForget(const HfMod* mod)
     ReleaseSRWLockExclusive(&g_atLock);
 }
 
+/* The place for a mod's new tab on a bar with room for so many: the next, or once the table is full one a tab of the same
+ * mod id left (a handle is a place in the table, so another mod's may not take it). AT_TABS when there is none. Under
+ * g_atLock. */
+static uint32_t AtPlace(const HfMod* mod, uint32_t kind, uint32_t room)
+{
+    uint32_t taken = 0, at = g_atCount;
+    for (uint32_t i = g_atCount; i-- > 0;)
+    {
+        /* the tabs of the version this one replaces leave with it */
+        taken += g_atTabs[i].kind == kind && !SlotWaits(g_atTabs[i].mod, mod);
+        if (g_atCount >= AT_TABS && g_atTabs[i].kind == AT_KIND_GONE && !strcmp(g_atTabs[i].mod->id, mod->id)) at = i;
+    }
+    return taken < room ? at : AT_TABS;
+}
+
 /* The callbacks when a bar's selection moved onto or off a mod's tab (at 0: no bar of ours is shown). */
 static void AtFollow(int bar, uintptr_t at)
 {
@@ -441,14 +456,15 @@ static uint32_t ApiAddMenuTab(HfMod* mod, uint32_t kind, const char* label, HfAr
     snprintf(key, sizeof key, "%s/%u/%s", armory ? "armory_tab" : "menu_tab", kind, label);
     if (kind == HF_MENU_TABS_ARMORY_SKINS && AtSkinsCategory() == 0)
     { ApiLog(mod, "%s(%s): refused: the categories bar has no room for SKINS", call, label); return 0; }
-    uint32_t text = ApiAddText(mod, key, label), handle = 0, taken = 0, room = AT_LABELS - AtVanilla(kind);
+    uint32_t text = ApiAddText(mod, key, label), handle = 0;
     if (text == 0) return 0;
     AcquireSRWLockExclusive(&g_atLock);
-    for (uint32_t i = 0; i < g_atCount; i++) taken += g_atTabs[i].kind == kind;
-    if (g_atCount < AT_TABS && taken < room)
+    const uint32_t at = AtPlace(mod, kind, AT_LABELS - AtVanilla(kind));
+    if (at < AT_TABS)
     {
-        handle = g_atCount + 1;
-        g_atTabs[g_atCount++] = (AtTab){mod, on_select, user, kind, text, handle};
+        handle = at + 1;
+        g_atTabs[at] = (AtTab){mod, on_select, user, kind, text, handle};
+        if (at == g_atCount) g_atCount++;
     }
     ReleaseSRWLockExclusive(&g_atLock);
     if (handle == 0) { ApiLog(mod, "%s(%s): refused: that bar holds %u labels, and mods took the rest", call, label, AT_LABELS); return 0; }

@@ -130,10 +130,11 @@ a source mod's sources, not a DLL, so friends who play together build identical 
 
 ### Prebuilt DLLs
 
-A mod can ship its DLL instead: closed source, or built with other tools and libraries. If it ships sources as well, it
+A mod can ship its DLL instead: closed source, or built with other tools. If it ships sources as well, it
 sets `"prebuilt": true` in `code` so that HellForge loads the DLL rather than building it. A prebuilt mod names the game
 build it was built for, `"game": "25480438"`. One built for another build is refused with a message saying so. Without
-`"game"`, a prebuilt DLL still loads (mods from before this rule).
+`"game"`, a prebuilt DLL still loads (older mods). After SDK 20 it also
+[names this HellForge](modding/tools.md#prebuilt-mods).
 
 ## The load chain
 

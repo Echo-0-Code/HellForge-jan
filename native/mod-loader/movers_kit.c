@@ -19,8 +19,8 @@
 #define ZN_RIDER_R 4.0f      /* metres from the unit's root within which another Helldiver counts as riding it */
 
 /* slot: its index on its mover. orphan: its mod was taken out live, so the next add for that mover takes its slot. */
-typedef struct KitGun { HfMod* mod; HfFixedGunDef def; uint32_t slot; int orphan; } KitGun;
-typedef struct KitZone { HfMod* mod; HfDamageZoneDef def; uint32_t slot; int orphan; } KitZone;
+typedef struct KitGun { HfMod* mod; HfFixedGunDef def; uint32_t slot; int orphan; struct KitGun* next; } KitGun; /* orphan: its mod was taken out; next: live_slots.c */
+typedef struct KitZone { HfMod* mod; HfDamageZoneDef def; uint32_t slot; int orphan; struct KitZone* next; } KitZone;
 
 static KitGun g_kitGuns[KIT_GUNS];
 static volatile LONG g_kitGunCount;
@@ -570,7 +570,7 @@ static void ZnStrikes(MvUnit* m, const float w[16], float dt)
     for (LONG i = 0; i < g_kitZoneCount; i++)
     {
         const KitZone* z = &g_kitZones[i];
-        if (z->def.entity == resource && z->def.strike_damage > 0 && m->znHealth[z->slot] > 0) ZnSweep(m, z, w, riders, swept);
+        if (z->def.entity == resource && !z->orphan && z->def.strike_damage > 0 && m->znHealth[z->slot] > 0) ZnSweep(m, z, w, riders, swept);
     }
 }
 
@@ -589,14 +589,14 @@ static void KitTick(MvUnit* m, float dt)
     const int joiner = MvRole() == HF_SESSION_JOINER;
     if (m->remote && !joiner) return; /* a host's copy of a joiner's walker: its guns are asked for, never this machine's */
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
-    for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource) KitFire(m, &g_kitGuns[i], w, dt, joiner);
+    for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource && !g_kitGuns[i].orphan) KitFire(m, &g_kitGuns[i], w, dt, joiner);
 }
 
 /* SDK 56: whether the mover carries a gun aimed by the camera (HF_GUN_AIM_VIEW): mouse_steer then leaves the view's
  * pitch to the gun, and a helicopter's collective to Space and Control (movers_view.c). */
 static int KitViewGun(uint64_t resource)
 {
-    for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource && g_kitGuns[i].def.aim == HF_GUN_AIM_VIEW) return 1;
+    for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource && !g_kitGuns[i].orphan && g_kitGuns[i].def.aim == HF_GUN_AIM_VIEW) return 1;
     return 0;
 }
 
@@ -626,7 +626,7 @@ static const KitZone* ZnAt(const MvUnit* m, const float local[3])
 {
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
     for (LONG i = 0; i < g_kitZoneCount; i++)
-        if (g_kitZones[i].def.entity == resource && ZnInside(&g_kitZones[i].def, local)) return &g_kitZones[i];
+        if (g_kitZones[i].def.entity == resource && !g_kitZones[i].orphan && ZnInside(&g_kitZones[i].def, local)) return &g_kitZones[i];
     return NULL;
 }
 
@@ -681,20 +681,27 @@ static void ZnDamage(uint8_t* event)
 
 static int ZnWantsDamage(void) { return g_kitZoneCount > 0; }
 
-/* The first gun or zone on that mover whose mod was taken out, or -1: a mod set up again takes its slots back in order. */
-static LONG KitOrphan(uint64_t entity, int zones)
+/* 1 for a gun or zone `mod` may take: its mod was taken out, or it is the version before's and nothing waits for it. */
+static int KitFree(const HfMod* owner, int orphan, const void* next, const HfMod* mod) { return orphan || (next == NULL && SlotWaits(owner, mod)); }
+
+/* The first such gun or zone on that mover, or -1: a mod set up again takes its slots back in order. */
+static LONG KitOrphan(const HfMod* mod, uint64_t entity, int zones)
 {
     const LONG count = zones ? g_kitZoneCount : g_kitGunCount;
     for (LONG i = 0; i < count; i++)
-        if (zones ? g_kitZones[i].orphan && g_kitZones[i].def.entity == entity : g_kitGuns[i].orphan && g_kitGuns[i].def.entity == entity) return i;
+    {
+        const KitGun* g = &g_kitGuns[zones ? 0 : i];
+        const KitZone* z = &g_kitZones[zones ? i : 0];
+        if (zones ? z->def.entity == entity && KitFree(z->mod, z->orphan, z->next, mod) : g->def.entity == entity && KitFree(g->mod, g->orphan, g->next, mod)) return i;
+    }
     return -1;
 }
 
 /* Its slot on its mover (an orphan's, else one past the last), or its cap (MV_KIT_SLOTS, MV_ZONE_SLOTS) when that mover is full. */
-static uint32_t KitSlot(uint64_t entity, int zones)
+static uint32_t KitSlot(const HfMod* mod, uint64_t entity, int zones)
 {
     uint32_t slot = 0;
-    const LONG count = zones ? g_kitZoneCount : g_kitGunCount, orphan = KitOrphan(entity, zones);
+    const LONG count = zones ? g_kitZoneCount : g_kitGunCount, orphan = KitOrphan(mod, entity, zones);
     const uint32_t cap = zones ? MV_ZONE_SLOTS : MV_KIT_SLOTS;
     if (orphan >= 0) return zones ? g_kitZones[orphan].slot : g_kitGuns[orphan].slot;
     for (LONG i = 0; i < count; i++) if ((zones ? g_kitZones[i].def.entity : g_kitGuns[i].def.entity) == entity) slot++;
@@ -733,7 +740,7 @@ static const char* KitSeatRefusal(const HfFixedGunDef* d)
     return NULL;
 }
 
-static const char* KitGunRefusal(const HfFixedGunDef* in, HfFixedGunDef* d)
+static const char* KitGunRefusal(const HfMod* mod, const HfFixedGunDef* in, HfFixedGunDef* d)
 {
     if (in == NULL || in->size < offsetof(HfFixedGunDef, fallback_seats) || in->entity == 0) return "no HfFixedGunDef, its size or its entity";
     memset(d, 0, sizeof *d);
@@ -752,7 +759,7 @@ static const char* KitGunRefusal(const HfFixedGunDef* in, HfFixedGunDef* d)
     if (where) return where;
     where = KitPointsRefusal(d);
     if (where) return where;
-    return KitSlot(d->entity, 0) >= MV_KIT_SLOTS ? "8 guns on that mover already" : NULL;
+    return KitSlot(mod, d->entity, 0) >= MV_KIT_SLOTS ? "8 guns on that mover already" : NULL;
 }
 
 /* The gun in its mover's next slot, or in the slot a mod taken out left. Readers walk the guns up to the count with no
@@ -760,14 +767,16 @@ static const char* KitGunRefusal(const HfFixedGunDef* in, HfFixedGunDef* d)
 static uint32_t KitGunPut(HfMod* mod, const HfFixedGunDef* d, int* full, int* taken)
 {
     AcquireSRWLockExclusive(&g_kitAddLock);
-    const uint32_t slot = KitSlot(d->entity, 0);
-    const LONG at = g_kitGunCount, orphan = KitOrphan(d->entity, 0);
+    const uint32_t slot = KitSlot(mod, d->entity, 0);
+    const LONG at = g_kitGunCount, orphan = KitOrphan(mod, d->entity, 0);
     *full = orphan < 0 && at >= KIT_GUNS;
     *taken = slot >= MV_KIT_SLOTS;
     if (orphan >= 0)
     {
+        const KitGun gun = {mod, *d, slot, 0, NULL};
         AcquireSRWLockExclusive(&g_mvLock);
-        g_kitGuns[orphan] = (KitGun){mod, *d, slot, 0};
+        if (g_kitGuns[orphan].orphan) g_kitGuns[orphan] = gun;
+        else *full = (g_kitGuns[orphan].next = (KitGun*)SlotKeep(NULL, &gun, sizeof gun)) == NULL;
         ReleaseSRWLockExclusive(&g_mvLock);
     }
     else if (!*full && !*taken)
@@ -784,7 +793,7 @@ static uint32_t KitGunPut(HfMod* mod, const HfFixedGunDef* d, int* full, int* ta
 static uint32_t ApiAddFixedGun(HfMod* mod, const HfFixedGunDef* in)
 {
     HfFixedGunDef d;
-    const char* why = KitGunRefusal(in, &d);
+    const char* why = KitGunRefusal(mod, in, &d);
     if (why) { ApiLog(mod, "add_fixed_gun: refused: %s", why); return 0; }
     if (MvInDrive(mod, "add_fixed_gun")) return 0;
     int full, taken;
@@ -913,7 +922,7 @@ static int ApiFixedGunSetRounds(HfMod* mod, uint32_t entity, uint32_t gun, uint3
     return done;
 }
 
-static const char* ZnRefusal(const HfDamageZoneDef* in, HfDamageZoneDef* d)
+static const char* ZnRefusal(const HfMod* mod, const HfDamageZoneDef* in, HfDamageZoneDef* d)
 {
     if (in == NULL || in->size < sizeof(HfDamageZoneDef) || in->entity == 0) return "no HfDamageZoneDef, its size or its entity";
     *d = *in;
@@ -926,24 +935,27 @@ static const char* ZnRefusal(const HfDamageZoneDef* in, HfDamageZoneDef* d)
     if (d->effect > HF_ZONE_CONTROL || !AiIn(d->radius, 0.05f, 20) || d->health < 1 || d->health > 1000000 || !AiIn(d->scale, -1, 10) ||
         !AiIn(d->sink, 0.5f, 30) || !AiIn(d->spin, -720, 720) || !AiIn(d->strike_damage, 0, 1) || !AiIn(d->strike_speed, 0, 50))
         return "effect PLAIN, ENGINE or CONTROL, radius 0.05 .. 20, health 1 .. 1000000, scale -1 .. 10, sink 0.5 .. 30, spin -720 .. 720, strike_damage 0 .. 1, strike_speed 0 .. 50";
-    return KitSlot(d->entity, 1) >= MV_ZONE_SLOTS ? "24 zones on that mover already" : NULL;
+    return KitSlot(mod, d->entity, 1) >= MV_ZONE_SLOTS ? "24 zones on that mover already" : NULL;
 }
 
 /* SDK 47, add_damage_zone: the zone's id (1 and up), or 0 refused (the log says why). */
 static uint32_t ApiAddDamageZone(HfMod* mod, const HfDamageZoneDef* in)
 {
     HfDamageZoneDef d;
-    const char* why = ZnRefusal(in, &d);
+    const char* why = ZnRefusal(mod, in, &d);
     if (why) { ApiLog(mod, "add_damage_zone: refused: %s", why); return 0; }
     if (MvInDrive(mod, "add_damage_zone")) return 0;
     AcquireSRWLockExclusive(&g_kitAddLock);
-    const uint32_t slot = KitSlot(d.entity, 1);
-    const LONG at = g_kitZoneCount, orphan = KitOrphan(d.entity, 1);
-    const int full = orphan < 0 && at >= KIT_ZONES, taken = slot >= (1 ? MV_ZONE_SLOTS : MV_KIT_SLOTS);
+    const uint32_t slot = KitSlot(mod, d.entity, 1);
+    const LONG at = g_kitZoneCount, orphan = KitOrphan(mod, d.entity, 1);
+    int full = orphan < 0 && at >= KIT_ZONES;
+    const int taken = slot >= (1 ? MV_ZONE_SLOTS : MV_KIT_SLOTS);
     if (orphan >= 0)
     {
+        const KitZone zone = {mod, d, slot, 0, NULL};
         AcquireSRWLockExclusive(&g_mvLock);
-        g_kitZones[orphan] = (KitZone){mod, d, slot, 0};
+        if (g_kitZones[orphan].orphan) g_kitZones[orphan] = zone;
+        else full = (g_kitZones[orphan].next = (KitZone*)SlotKeep(NULL, &zone, sizeof zone)) == NULL;
         ReleaseSRWLockExclusive(&g_mvLock);
     }
     else if (!full && !taken)
@@ -1003,6 +1015,35 @@ static int ApiRepairZones(HfMod* mod, uint32_t entity, uint32_t zone)
     ReleaseSRWLockExclusive(&g_mvLock);
     if (!found) ApiLog(mod, "repair_zones: unit %u has no such zone", entity);
     return !found;
+}
+
+static void ZnForget(const HfMod* mod)
+{
+    for (LONG i = 0; i < g_kitZoneCount; i++)
+    {
+        KitZone* z = &g_kitZones[i];
+        KitZone* next = z->next;
+        if (next != NULL && next->mod == mod) { free(next); z->next = next = NULL; }
+        if (z->mod != mod || z->orphan) continue;
+        z->orphan = 1;
+        if (next != NULL) { *z = *next; free(next); }
+    }
+}
+
+/* MvForget's part for the guns and zones: a waiting definition moves in; else they stop, and keep their slots for the
+ * mod set up again. Under g_mvLock. */
+static void KitForget(const HfMod* mod)
+{
+    for (LONG i = 0; i < g_kitGunCount; i++)
+    {
+        KitGun* g = &g_kitGuns[i];
+        KitGun* next = g->next;
+        if (next != NULL && next->mod == mod) { free(next); g->next = next = NULL; }
+        if (g->mod != mod || g->orphan) continue;
+        g->orphan = 1;
+        if (next != NULL) { *g = *next; free(next); }
+    }
+    ZnForget(mod);
 }
 
 #define MV_KIT_API ApiAddFixedGun, ApiFixedGunState, ApiFixedGunRefill, ApiAddDamageZone, ApiZoneState, ApiRepairZones

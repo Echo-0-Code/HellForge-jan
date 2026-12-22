@@ -235,6 +235,11 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Updating or switching a mod during a session leaves nothing of the old one behind.** Its vehicles, turrets, status
+  effects, menu tabs, WEAPONRY boxes, texts, tips, preview fits and trait lines go or pass to the new version. A
+  refused update leaves the running version whole ([live mods](docs/modding/live.md#a-code-mod-that-opts-in)).
+- **Mod camouflage keeps its pattern when another camouflage mod is switched during a session.** The paints of the mods
+  that stay are sent again with the new layer numbers.
 - **A HellForge-driven vehicle's engine sound plays.** Its driver's keys go to HellForge, so the game's engine often
   never started and its start sound never played. While a driver sits in a mover, HellForge now turns the game's own
   engine on, and off 3 s after the seat empties.
@@ -390,6 +395,9 @@ On `dev`, since 0.5.0-beta.
 
 ### For mod makers
 
+- **A prebuilt DLL for an SDK after 20 must name this HellForge.** Upstream's later SDKs use the same numbers for other
+  functions, so its manifest needs `"fork": "hellforge-jan"` ([prebuilt mods](docs/modding/tools.md#prebuilt-mods)).
+  Mods that ship their sources are unaffected.
 - **Supply racks (SDK 72).** `supply_rack` sets what one box from a mod's supply rack gives, such as half a box of
   ammo ([world](docs/modding/world.md#supply-racks)).
 - **`HF_ON_ORDER` is event kind 19 (was 18).** Upstream's `HF_ON_ANIMATION` (#573) took 18. A mod built with an older

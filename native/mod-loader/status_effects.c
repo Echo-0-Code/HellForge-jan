@@ -28,6 +28,8 @@ typedef struct SeEffect
     HfEffectLook* looks;
     uint32_t lookCount;
     uint64_t package;
+    int gone;              /* its mod was taken out */
+    struct SeEffect* next; /* a new version's, waiting (live_slots.c) */
 } SeEffect;
 /* unsent: its level has still to reach the other machines (the send budget was spent) */
 typedef struct SeSlot { uint32_t effect, level; float meter; double lastGain, levelSince; int remote, unsent; } SeSlot;
@@ -91,9 +93,11 @@ typedef struct SeDamageRow { uint32_t entity; float scale; } SeDamageRow;
 static SeDamageRow g_seDamage[SE_TARGETS];
 static volatile LONG g_seDamageCount;
 
+static int SeGone(const SeEffect* e) { return e->gone || ModGone(e->mod); }
+
 static int SeFeedsAny(void)
 {
-    for (LONG i = 0; i < g_seCount; i++) if (g_se[i].def.feed_count && !ModGone(g_se[i].mod)) return 1;
+    for (LONG i = 0; i < g_seCount; i++) if (g_se[i].def.feed_count && !SeGone(&g_se[i])) return 1;
     return 0;
 }
 
@@ -220,7 +224,7 @@ static uint64_t SeWanted(const SeTarget* t, uint64_t name, uint32_t material, ui
     for (int i = 0; i < SE_SLOTS; i++)
     {
         const SeSlot* s = &t->slots[i];
-        if (s->effect == 0 || s->level <= bestLevel || ModGone(g_se[s->effect - 1].mod)) continue;
+        if (s->effect == 0 || s->level <= bestLevel || SeGone(&g_se[s->effect - 1])) continue;
         const HfEffectLook* row = SeLookRow(&g_se[s->effect - 1], name, material, texture);
         if (row == NULL || row->level[s->level - 1] == 0 || !SeResident(&g_se[s->effect - 1])) continue;
         best = row->level[s->level - 1];
@@ -443,7 +447,7 @@ static void SeLevelChanged(SeTarget* t, SeSlot* s, uint32_t level)
     t->dirty = 1;
     if (level && (e->def.levels[level - 1].flags & HF_EFFECT_SPEND)) s->meter = 0;
     if (!s->remote && (s->unsent = !SeShare(e, t, level)) != 0) InterlockedIncrement(&g_seDrops[SE_DROP_LATE]);
-    if (e->def.on_level && !ModGone(e->mod)) e->def.on_level(e->mod, s->effect, t->entity, from, level, s->remote, e->def.user);
+    if (e->def.on_level && !SeGone(e)) e->def.on_level(e->mod, s->effect, t->entity, from, level, s->remote, e->def.user);
 }
 
 /* The level the meter makes now: up as soon as an enter is reached; down one level an update, only below the level's
@@ -467,7 +471,7 @@ static void SeGain(uint32_t entity, uint32_t effect, float amount)
     const SeEffect* e = &g_se[effect - 1];
     SeTarget* t = SeTargetOf(entity, amount > 0);
     SeSlot* s = t ? SeSlotOf(t, effect, amount > 0) : NULL;
-    if (s == NULL || s->remote || ModGone(e->mod) || SeSpending(e, s)) return;
+    if (s == NULL || s->remote || SeGone(e) || SeSpending(e, s)) return;
     s->meter = s->meter + amount > e->def.full ? e->def.full : s->meter + amount < 0 ? 0 : s->meter + amount;
     if (amount > 0) s->lastGain = g_seClock;
 }
@@ -555,7 +559,7 @@ static int SeTargetTick(SeTarget* t, float dt)
         SeSlot* s = &t->slots[i];
         if (s->effect == 0) continue;
         const SeEffect* e = &g_se[s->effect - 1];
-        if (ModGone(e->mod)) { s->effect = 0; t->dirty = 1; continue; }
+        if (SeGone(e)) { s->effect = 0; t->dirty = 1; continue; }
         SeAdopt(e, t, s);
         SeDecay(e, s, dt);
         uint32_t level = s->remote ? s->level : SeLevelFor(e, s);
@@ -583,7 +587,7 @@ static float SeDamageScale(const SeTarget* t)
 
 static uint32_t SeEffectOfKey(uint32_t key)
 {
-    for (LONG k = 0; k < g_seCount; k++) if (g_se[k].key == key && !ModGone(g_se[k].mod)) return (uint32_t)k + 1;
+    for (LONG k = 0; k < g_seCount; k++) if (g_se[k].key == key && !SeGone(&g_se[k])) return (uint32_t)k + 1;
     return 0;
 }
 
@@ -767,6 +771,70 @@ static const char* SeRedefine(SeEffect* e, const HfStatusEffect* effect)
     return NULL;
 }
 
+/* An effect's slot filled with a new version's. Under g_seTargetLock. */
+static void SeReplace(SeEffect* e, const SeEffect* fresh)
+{
+    free(e->looks);
+    *e = *fresh;
+    e->def.name = e->name;
+    for (int i = 0; i < SE_TARGETS; i++) if (g_seTargets[i].entity) g_seTargets[i].dirty = 1; /* its looks shown anew */
+}
+
+/* The effect of a mod taken out, or of the version before the one being set up, taken by a new version. NULL, or why not. */
+static const char* SeTake(SeEffect* e, const SeEffect* fresh)
+{
+    if (SeOnTickThread()) return "redefined from an on_level callback";
+    const char* why = NULL;
+    AcquireSRWLockExclusive(&g_seTargetLock);
+    if (SeGone(e)) SeReplace(e, fresh);
+    else if (!SlotWaits(e->mod, fresh->mod)) why = "the mod has an effect of that name";
+    else if (e->def.level_count != fresh->def.level_count) why = "a redefinition keeps level_count";
+    else
+    {
+        if (e->next != NULL) free(e->next->looks);
+        SeEffect* next = (SeEffect*)SlotKeep(e->next, fresh, sizeof *fresh);
+        if (next != NULL) { e->next = next; next->def.name = next->name; }
+        else why = "out of memory";
+    }
+    ReleaseSRWLockExclusive(&g_seTargetLock);
+    return why;
+}
+
+/* A mod taken out live, on the game thread: a new version's waiting effects move in, else they show and feed nothing.
+ * The handles stay. */
+static void SeModForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_seTargetLock);
+    for (LONG i = 0; i < g_seCount; i++)
+    {
+        SeEffect* e = &g_se[i];
+        SeEffect* next = e->next;
+        if (next != NULL && next->mod == mod) { free(next->looks); free(next); e->next = next = NULL; }
+        if (e->mod != mod || e->gone) continue;
+        e->gone = 1;
+        if (next != NULL) { SeReplace(e, next); free(next); }
+    }
+    ReleaseSRWLockExclusive(&g_seTargetLock);
+}
+
+/* The effect of that key, or a new slot filled with `fresh` (*added). NULL: no room. */
+static SeEffect* SeSlotFor(const SeEffect* fresh, int* added)
+{
+    SeEffect* e = NULL;
+    AcquireSRWLockExclusive(&g_seLock);
+    for (LONG i = 0; i < g_seCount && !e; i++) if (g_se[i].key == fresh->key) e = &g_se[i];
+    *added = !e && g_seCount < SE_EFFECTS;
+    if (*added)
+    {
+        e = &g_se[g_seCount];
+        *e = *fresh;
+        e->def.name = e->name;
+        InterlockedIncrement(&g_seCount);
+    }
+    ReleaseSRWLockExclusive(&g_seLock);
+    return e;
+}
+
 /* SDK 29, add_status_effect: the handle (1 ..), or 0 refused. SDK 54: the same name again replaces its numbers. */
 static uint32_t ApiAddStatusEffect(HfMod* mod, const HfStatusEffect* effect)
 {
@@ -774,25 +842,16 @@ static uint32_t ApiAddStatusEffect(HfMod* mod, const HfStatusEffect* effect)
     if (why) { ApiLog(mod, "add_status_effect: refused: %s", why); return 0; }
     char key[160];
     snprintf(key, sizeof key, "%s/%s", mod->id, effect->name);
-    uint32_t handle = 0, hash = (uint32_t)(Murmur64A(key, strlen(key)) >> 32);
-    SeEffect* again = NULL;
-    AcquireSRWLockExclusive(&g_seLock);
-    for (LONG i = 0; i < g_seCount && !why && !again; i++)
-        if (g_se[i].key == hash && g_se[i].mod == mod) again = &g_se[i];
-        else if (g_se[i].key == hash && !ModGone(g_se[i].mod)) why = "the mod has an effect of that name";
-    if (!why && !again && g_seCount >= SE_EFFECTS) why = "64 effects in all";
-    if (!why && !again)
-    {
-        SeEffect* e = &g_se[g_seCount];
-        *e = (SeEffect){mod, *effect, {0}, hash, NULL, 0, 0};
-        snprintf(e->name, sizeof e->name, "%s", effect->name);
-        e->def.name = e->name;
-        handle = (uint32_t)InterlockedIncrement(&g_seCount);
-    }
-    ReleaseSRWLockExclusive(&g_seLock);
-    if (again) { why = SeRedefine(again, effect); handle = (uint32_t)(again - g_se) + 1; } /* after g_seLock: the tick takes it inside */
+    SeEffect fresh = {mod, *effect, {0}, (uint32_t)(Murmur64A(key, strlen(key)) >> 32), NULL, 0, 0, 0, NULL};
+    snprintf(fresh.name, sizeof fresh.name, "%s", effect->name);
+    int added = 0;
+    SeEffect* e = SeSlotFor(&fresh, &added);
+    /* after g_seLock: the tick takes it inside the target lock */
+    if (e == NULL) why = "64 effects in all";
+    else if (!added) why = e->mod == mod && !SeGone(e) ? SeRedefine(e, effect) : SeTake(e, &fresh);
     if (why) { ApiLog(mod, "add_status_effect(%s): refused: %s", effect->name, why); return 0; }
-    if (again)
+    const uint32_t handle = (uint32_t)(e - g_se) + 1;
+    if (!added)
     {
         ApiLog(mod, "status effect %s: redefined (handle %u): full %g, hold %g s, decay %g/s, half-life %g s, level 1 enters at %g", effect->name, handle,
             (double)effect->full, (double)effect->hold_s, (double)effect->decay_per_s, (double)effect->half_life_s, (double)effect->levels[0].enter);
@@ -803,9 +862,12 @@ static uint32_t ApiAddStatusEffect(HfMod* mod, const HfStatusEffect* effect)
     return handle;
 }
 
+/* The mod's effect of that handle: a new version's own while it waits. */
 static SeEffect* SeOwn(HfMod* mod, uint32_t effect, const char* call)
 {
-    if (effect >= 1 && effect <= (uint32_t)g_seCount && g_se[effect - 1].mod == mod) return &g_se[effect - 1];
+    SeEffect* e = effect >= 1 && effect <= (uint32_t)g_seCount ? &g_se[effect - 1] : NULL;
+    if (e != NULL && e->next != NULL && e->next->mod == mod) return e->next;
+    if (e != NULL && e->mod == mod) return e;
     ApiLog(mod, "%s: refused: %u is not one of the mod's status effects", call, effect);
     return NULL;
 }

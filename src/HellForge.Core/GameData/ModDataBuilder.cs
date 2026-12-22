@@ -651,6 +651,24 @@ public static class ModDataCache
         return LayerStack.Of(specs);
     }
 
+    // The mods that stay in a live change but whose data must be sent again: those built with stacked layers' numbers, when
+    // the change may move them. What a replaced version added is not known any more, so its data counts as layers.
+    public static IReadOnlyList<string> Restacked(LiveModPlan plan)
+    {
+        static DataSpec? Spec(string folder, out bool known)
+        {
+            known = Directory.Exists(folder);
+            try { return known ? DataSpecs.Load(folder) : null; }
+            catch (Exception error) when (error is InvalidDataException or IOException or UnauthorizedAccessException or JsonException) { known = false; return null; }
+        }
+        static bool Adds(string folder) => Spec(folder, out var known) is { } spec ? LayerStack.Adds(spec) : !known;
+        var moved = plan.Changes.Any(c => (c.Mod is { HasDataSpec: true } mod && Adds(mod.Folder)) ||
+            (c.Was is { Data: true } was && (c.Action == LiveModAction.Replace || Adds(was.Folder))));
+        if (!moved) return [];
+        var changing = plan.Changes.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        return [.. plan.Target.Where(m => m.HasDataSpec && !changing.Contains(m.Id) && Spec(m.Folder, out _) is { } spec && LayerStack.Uses(spec)).Select(m => m.Id)];
+    }
+
     // The folder of a mod's generated patches, built first when there is none for the current key. loaded: the mods whose
     // own patches the spec may edit; Notes: the patches left out, and why. layers: the session's (LayerStack); without
     // it, the mod's own layers only.

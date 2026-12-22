@@ -275,6 +275,8 @@ static int LiveOnGameThreadLocked(void (*fn)(void*), void* arg)
 /* The native fixture runs it in place. */
 static int (*g_liveOnGameThread)(void (*fn)(void*), void* arg) = LiveOnGameThreadNow;
 
+#include "live_slots.c" /* what an old and a new version hold in turn */
+
 /* ---- what a mod made through the API, taken away ------------------------------------------------------------------- */
 
 static void VisForget(const HfMod* mod); /* visibility.c */
@@ -282,6 +284,11 @@ static void LfForget(const HfMod* mod);  /* list_filter.c */
 static void AtForget(const HfMod* mod);  /* menu_tabs.c */
 static void UiForget(const HfMod* mod);  /* ui.c */
 static void MvForget(const HfMod* mod);  /* movers.c */
+static void TrForget(const HfMod* mod);  /* turrets.c */
+static void SeModForget(const HfMod* mod); /* status_effects.c */
+static void JpForget(const HfMod* mod);  /* joint_poses.c */
+static void LbForget(const HfMod* mod);  /* loadout_boxes.c */
+static void ItForget(const HfMod* mod);  /* item_traits.c */
 
 /* On the game thread: its game-thread callbacks, listeners, queued actions and shot rules, its visibility scales, and
  * its list rules, filters and bands. */
@@ -294,7 +301,13 @@ static void ForgetOnGameThread(void* arg)
     TipsForget(mod);
     BrowseForget(mod);
     UiForget(mod);
+    JpForget(mod);
     MvForget(mod);
+    TrForget(mod);
+    SeModForget(mod);
+    LbForget(mod);
+    ItForget(mod);
+    PreviewFitForget(mod);
     /* in place: TickDetour, which reads the table without the lock, runs on this thread and not now */
     AcquireSRWLockExclusive(&g_lock);
     TickTable* ticks = g_ticks;

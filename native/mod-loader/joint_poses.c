@@ -33,6 +33,7 @@ static JpQueued g_jpQueue[JP_QUEUE], g_jpTaken[JP_QUEUE];
 static uint32_t g_jpQueued;
 static uint32_t g_jpTouched[JP_TOUCHED], g_jpTouchedCount;
 static SRWLOCK g_jpLock = SRWLOCK_INIT;
+static SRWLOCK g_jpRunLock = SRWLOCK_INIT; /* held while a frame's callbacks run (JpForget waits for them) */
 static TcamStepFn g_jpStep;
 static int g_jpState;           /* 0 not installed, 1 hooked, -1 off (logged) */
 static int g_jpCodeState;       /* the unit calls: 0 not checked, 1 as reviewed, -1 not */
@@ -74,7 +75,11 @@ static int JpApply(uint32_t unit, uint32_t node, const HfJointPose* pose)
 /* The frame's poses: the queued ones, then the callbacks', then one update of each unit they touched. */
 static void JpFrame(void)
 {
+    static JpCallback callbacks[JP_CALLBACKS];
+    AcquireSRWLockExclusive(&g_jpRunLock);
     AcquireSRWLockExclusive(&g_jpLock);
+    const LONG count = g_jpCallbackCount;
+    memcpy(callbacks, g_jpCallbacks, sizeof callbacks[0] * (size_t)count);
     uint32_t n = g_jpQueued;
     memcpy(g_jpTaken, g_jpQueue, sizeof g_jpQueue[0] * n);
     g_jpQueued = 0;
@@ -82,10 +87,10 @@ static void JpFrame(void)
     g_jpTouchedCount = 0;
     for (uint32_t i = 0; i < n; i++) JpApply(g_jpTaken[i].unit, g_jpTaken[i].node, &g_jpTaken[i].pose);
     g_jpRenderThread = GetCurrentThreadId();
-    LONG count = g_jpCallbackCount;
-    for (LONG i = 0; i < count && i < JP_CALLBACKS; i++)
-        if (!ModGone(g_jpCallbacks[i].mod)) g_jpCallbacks[i].callback(g_jpCallbacks[i].mod, g_jpCallbacks[i].user);
+    for (LONG i = 0; i < count; i++)
+        if (!ModGone(callbacks[i].mod)) callbacks[i].callback(callbacks[i].mod, callbacks[i].user);
     g_jpRenderThread = 0;
+    ReleaseSRWLockExclusive(&g_jpRunLock);
     uintptr_t world = g_jpTouchedCount ? g_tcamWorld() : 0;
     for (uint32_t i = 0; i < g_jpTouchedCount && world; i++)
     {
@@ -145,6 +150,18 @@ static int ApiOnRender(HfMod* mod, HfRenderCallback callback, void* user)
     if (at >= JP_CALLBACKS) { ApiLog(mod, "on_render: refused: %d render callbacks are taken", JP_CALLBACKS); return 0; }
     InterlockedExchange(&g_jpWanted, 1);
     return 1;
+}
+
+/* A mod taken out live: its render callbacks go, and any the render thread is running has returned. */
+static void JpForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_jpLock);
+    LONG kept = 0;
+    for (LONG i = 0; i < g_jpCallbackCount; i++) if (g_jpCallbacks[i].mod != mod) g_jpCallbacks[kept++] = g_jpCallbacks[i];
+    InterlockedExchange(&g_jpCallbackCount, kept);
+    ReleaseSRWLockExclusive(&g_jpLock);
+    AcquireSRWLockExclusive(&g_jpRunLock);
+    ReleaseSRWLockExclusive(&g_jpRunLock);
 }
 
 /* Why a pose can't be set, or NULL. */

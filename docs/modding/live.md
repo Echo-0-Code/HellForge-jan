@@ -48,7 +48,8 @@ Then your mod may be set up after the game has started, and taken out before it 
 - **Taking out.** HellForge removes everything you made through the API: game-thread callbacks, event listeners, queued
   actions, shot rules, hooks (`unhook` takes one out yourself), `api->write` changes, stats and field edits. It puts
   `api->write` changes back newest first, and leaves alone bytes someone changed since. What you started outside the
-  API, stop it in the optional export:
+  API, stop it in the optional export below. The render callbacks, movers, turrets, status effects, tabs, texts, tips,
+  preview fits and trait lines you set stop or come off too.
 
   ```c
   HF_MOD_EXPORT int hellforge_mod_unload(const HfApi* api, HfMod* mod, uint32_t reason); /* HF_UNLOAD_REMOVE or _REPLACE */
@@ -58,6 +59,11 @@ Then your mod may be set up after the game has started, and taken out before it 
   game's. Return 0 once your threads and timers are stopped. Without the export, HellForge takes the mod out only when none of
   its own threads still runs. Your DLL is never unloaded (a thread may still be returning into it), so a new version is
   a new file (HellForge loads each build from its own path).
+- **An update sets up what the version before holds.** Call `add_mover`, `add_fixed_gun`, `add_damage_zone`, `add_legs`,
+  `add_turret` and `add_status_effect` as at boot. The new definitions take over, under the same handles, once the old
+  version is out. A mover keeps its mode and an effect its `level_count`; to change those, restart.
+- **A WEAPONRY box needs a restart to appear.** An update keeps a box with the same label. After its mod is taken out,
+  the box stays without the mod's tab until the next session.
 - **What the game has already built stays.** `add_pattern`, `place_stratagem`, `place_mod_stratagem` and
   `set_stratagem_icon` take, in a live set-up, what this mod's earlier load asked: those stay as they were, now yours.
   A new or changed one shows after a restart. Taking a mod out also takes its list rules, filters and bands away.

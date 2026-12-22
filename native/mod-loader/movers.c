@@ -29,7 +29,8 @@ typedef void (*MvPosFn)(uint32_t unit, int32_t node, const float* position);
 typedef void* (*MvLevelFn)(uint32_t unit);
 typedef float (*MvWaterFn)(void* state, const float* position, void* level);
 
-typedef struct MvDef { HfMod* mod; MvConf def; int ai; float arrive, slopeTan; uint32_t axles, asked; } MvDef; /* axles: HF_AXLE_ bits; asked: its mode */
+typedef struct MvDef { HfMod* mod; MvConf def; int ai; float arrive, slopeTan; uint32_t axles, asked, seats; int gone; struct MvDef* next; } MvDef; /* axles: HF_AXLE_ bits; asked: its mode;
+ * gone: its mod was taken out; next, and next's closed seats: movers_live.c */
 
 /* A mover's pose as the machine that moves it sends it to the others (movers_sync.c). */
 typedef struct MvWire
@@ -495,7 +496,7 @@ static void MvSnapshot(const MvUnit* m, HfMoverState* s);
 static HfMoverPush MvPush(MvUnit* m, const MvDef* def, float dt)
 {
     HfMoverPush push = {sizeof push, 0, 0, 0};
-    if (def->def.drive == NULL) return push;
+    if (def->def.drive == NULL || ModGone(def->mod)) return push;
     HfMoverState s;
     MvSnapshot(m, &s);
     g_mvPushThread = GetCurrentThreadId();
@@ -925,7 +926,7 @@ static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
     for (LONG d = 0; d < g_mvDefCount; d++)
     {
         /* every machine follows it: a hover where it is simulated (a client may drive it), the others as copies */
-        if (g_mvDefs[d].def.entity != e->resource) continue;
+        if (g_mvDefs[d].def.entity != e->resource || g_mvDefs[d].gone) continue;
         AcquireSRWLockExclusive(&g_mvLock);
         for (int i = 0; i < MV_UNITS; i++)
             if (!g_mvUnits[i].entity)
@@ -994,70 +995,7 @@ static int MvSettling(uint32_t entity)
 
 #include "movers_conf.c" /* SDK 62: HfMoverDef blocks -> MvConf, defaults, refusals */
 
-/* SDK 54: what a redefinition changed, as "speed 12 -> 14, hover.height 2 -> 3" (or "nothing"). */
-static void MvChanges(const MvConf* was, const MvConf* now, char* out, size_t size)
-{
-    static const struct { const char* name; size_t at; } kFields[] = {
-        {"drive.speed", offsetof(MvConf, speed)}, {"drive.reverse_speed", offsetof(MvConf, reverse_speed)},
-        {"drive.acceleration", offsetof(MvConf, acceleration)}, {"drive.brake", offsetof(MvConf, brake)},
-        {"turn.rate", offsetof(MvConf, turn_rate)}, {"turn.radius", offsetof(MvConf, turn_radius)}, {"turn.rate_top", offsetof(MvConf, turn_rate_top)},
-        {"ground.grip", offsetof(MvConf, grip)}, {"ground.max_slope", offsetof(MvConf, max_slope)}, {"body.tilt_limit", offsetof(MvConf, tilt_limit)},
-        {"drive.boost_speed", offsetof(MvConf, boost_speed)}, {"drive.strafe_speed", offsetof(MvConf, strafe_speed)},
-        {"plane.stall_speed", offsetof(MvConf, stall_speed)}, {"plane.takeoff_speed", offsetof(MvConf, takeoff_speed)},
-        {"plane.landing_speed", offsetof(MvConf, landing_speed)}, {"plane.wheel_brake", offsetof(MvConf, wheel_brake)},
-        {"plane.bank_max", offsetof(MvConf, bank_max)}, {"heli.thrust_max", offsetof(MvConf, thrust_max)},
-        {"body.side_grip", offsetof(MvConf, side_grip)}, {"hover.vent_tilt", offsetof(MvConf, vent_tilt)}, {"hover.nose_follow", offsetof(MvConf, nose_follow)},
-        {"body.unit_inertia yaw", offsetof(MvConf, unit_inertia[0])}, {"body.unit_inertia roll", offsetof(MvConf, unit_inertia[1])},
-        {"body.unit_inertia pitch", offsetof(MvConf, unit_inertia[2])}, {"hover.height", offsetof(MvConf, hover.height)},
-        {"gear_height / hover.height_min", offsetof(MvConf, hover.height_min)}, {"ceiling / hover.height_max", offsetof(MvConf, hover.height_max)},
-        {"climb_rate", offsetof(MvConf, hover.climb_rate)}, {"body.mass", offsetof(MvConf, hover.mass)}, {"body.buoyancy", offsetof(MvConf, hover.carried)},
-        {"body.stiffness", offsetof(MvConf, hover.stiffness)}, {"body.damping", offsetof(MvConf, hover.damping)},
-        {"control.auto_land_s", offsetof(MvConf, auto_land_s)}, {"control.land_rate", offsetof(MvConf, land_rate)},
-        {"tracks.tread", offsetof(MvConf, tread)}, {"tracks.contact", offsetof(MvConf, contact)},
-        {"tracks.side_friction", offsetof(MvConf, side_mu)}, {"tracks.power", offsetof(MvConf, power)}, {"tracks.rolling", offsetof(MvConf, crr)}};
-    size_t n = 0;
-    out[0] = 0;
-    for (size_t i = 0; i < sizeof kFields / sizeof kFields[0] && n + 1 < size; i++)
-    {
-        float a = *(const float*)((const char*)was + kFields[i].at), b = *(const float*)((const char*)now + kFields[i].at);
-        if (a == b) continue;
-        int w = snprintf(out + n, size - n, "%s%s %g -> %g", n ? ", " : "", kFields[i].name, (double)a, (double)b);
-        n = w > 0 && (size_t)w < size - n ? n + (size_t)w : size - 1;
-    }
-    if (n == 0) snprintf(out, size, "nothing it logs");
-}
-
-/* SDK 54: add_mover again for an entity the mod moves already, on the game thread: its definition replaced in its slot,
- * so its units keep their state. Its mode stays (a hover's body and a walker's steps are not swapped live). Under the
- * add lock. NULL done, else why refused. */
-static const char* MvRedefine(HfMod* mod, LONG slot, const MvConf* d, uint32_t asked, uint32_t axles, char* changes, size_t size)
-{
-    MvDef* m = &g_mvDefs[slot];
-    if (m->mod != mod && !ModGone(m->mod)) return "it has a mover already (another mod's)";
-    if (g_gameThread == 0 || GetCurrentThreadId() != g_gameThread) return "it has a mover already (redefine it on the game thread)";
-    if (m->asked != asked) return "a redefinition keeps its mode";
-    MvChanges(&m->def, d, changes, size);
-    m->mod = mod;
-    m->def = *d;
-    m->slopeTan = d->max_slope >= 89.9f ? 1e9f : tanf(d->max_slope * MV_DEG);
-    m->axles = axles;
-    return NULL;
-}
-
-/* The slot of the entity's mover among the first count, or -1. */
-static LONG MvSlotOf(uint64_t entity, LONG count)
-{
-    for (LONG i = 0; i < count; i++) if (g_mvDefs[i].def.entity == entity) return i;
-    return -1;
-}
-
-/* add_mover's answer to a redefinition, logged: 0 done, 1 refused. */
-static int MvRedefined(HfMod* mod, uint64_t entity, const char* why, const char* changes)
-{
-    if (why) { ApiLog(mod, "add_mover(%016llx): refused: %s", (unsigned long long)entity, why); return 1; }
-    ApiLog(mod, "add_mover(%016llx): redefined: %s", (unsigned long long)entity, changes);
-    return 0;
-}
+#include "movers_live.c" /* a mover defined again, or its mod updated while the game runs */
 
 /* SDK 35, add_mover: HellForge moves the entity's units (hellforge_move.h). Any time, best from hellforge_mod_init.
  * SDK 54: again on the game thread, it replaces the definition. 0 done, 1 refused (the log says why). */
@@ -1089,11 +1027,17 @@ static int ApiAddMover(HfMod* mod, const HfMoverDef* in)
     const LONG at = g_mvDefCount, dup = MvSlotOf(d.entity, at);
     if (dup < 0 && at < MV_DEFS)
     {
-        g_mvDefs[at] = (MvDef){mod, d, 0, 3.0f, d.max_slope >= 89.9f ? 1e9f : tanf(d.max_slope * MV_DEG), axles, asked};
+        g_mvDefs[at] = MvMade(mod, &d, asked, axles);
         InterlockedExchange(&g_mvDefCount, at + 1);
     }
-    const char* again = dup >= 0 ? MvRedefine(mod, dup, &d, asked, axles, changes, sizeof changes) : NULL;
+    const int take = dup >= 0 && MvTakeable(&g_mvDefs[dup], mod);
+    const char* again = dup >= 0 && !take ? MvRedefine(mod, dup, &d, asked, axles, changes, sizeof changes) : NULL;
     ReleaseSRWLockExclusive(&addLock);
+    if (take)
+    {
+        const MvDef fresh = MvMade(mod, &d, asked, axles);
+        return MvRedefined(mod, d.entity, MvTake(mod, dup, &fresh), "taken over from the version before");
+    }
     if (dup >= 0) return MvRedefined(mod, d.entity, again, changes);
     if (at >= MV_DEFS) { ApiLog(mod, "add_mover: refused: %d movers already", MV_DEFS); return 1; }
     MvAddLog(mod, &d, asked);
@@ -1162,16 +1106,17 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
     LONG d = 0;
     while (d < g_mvDefCount && g_mvDefs[d].def.entity != entity) d++;
     if (d == g_mvDefCount) { ApiLog(mod, "ai_drive(%016llx): refused: add_mover it first", (unsigned long long)entity); return 1; }
-    if (g_mvDefs[d].def.mode == HF_MOVE_WHEELS) { ApiLog(mod, "ai_drive(%016llx): refused: an empty wheeled vehicle ignores inputs", (unsigned long long)entity); return 1; }
-    if (g_mvDefs[d].def.mode == HF_MOVE_GAME) { ApiLog(mod, "ai_drive(%016llx): refused: the game moves an HF_MOVE_GAME vehicle", (unsigned long long)entity); return 1; }
+    MvDef* m = MvDefFor(mod, d);
+    if (m->def.mode == HF_MOVE_WHEELS) { ApiLog(mod, "ai_drive(%016llx): refused: an empty wheeled vehicle ignores inputs", (unsigned long long)entity); return 1; }
+    if (m->def.mode == HF_MOVE_GAME) { ApiLog(mod, "ai_drive(%016llx): refused: the game moves an HF_MOVE_GAME vehicle", (unsigned long long)entity); return 1; }
     HfAiObey obey;
     memset(&obey, 0, sizeof obey);
     obey.size = sizeof obey; obey.entity = entity; obey.range = in->range; obey.follow_distance = in->follow_distance;
     obey.hold_radius = in->hold_radius; obey.start_order = in->start_order; obey.nav_preset = in->nav_preset;
     if (ApiAiObey(mod, &obey)) return 1;
-    g_mvDefs[d].arrive = in->arrive_distance > 0 ? in->arrive_distance : 3.0f;
-    g_mvDefs[d].ai = 1;
-    ApiLog(mod, "ai_drive(%016llx): the custom AI drives it (slows within %.1f m)", (unsigned long long)entity, (double)g_mvDefs[d].arrive);
+    m->arrive = in->arrive_distance > 0 ? in->arrive_distance : 3.0f;
+    m->ai = 1;
+    ApiLog(mod, "ai_drive(%016llx): the custom AI drives it (slows within %.1f m)", (unsigned long long)entity, (double)m->arrive);
     return 0;
 }
 
@@ -1179,13 +1124,13 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
 #include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
 
-/* A mod taken out live, on the game thread: its guns and zones stay (its movers keep them) until the mod set up again
- * takes their slots. */
+/* A mod taken out live, on the game thread: its movers, guns, zones and legs keep their slots for the mod set up again. */
 static void MvForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_mvLock);
-    for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].mod == mod) g_kitGuns[i].orphan = 1;
-    for (LONG i = 0; i < g_kitZoneCount; i++) if (g_kitZones[i].mod == mod) g_kitZones[i].orphan = 1;
+    MvDefsForget(mod);
+    KitForget(mod);
+    LgForget(mod);
     ReleaseSRWLockExclusive(&g_mvLock);
 }
 

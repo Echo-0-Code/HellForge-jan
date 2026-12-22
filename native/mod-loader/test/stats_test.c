@@ -58,6 +58,7 @@
 #include "customize_list_test.c"
 #include "list_search_test.c"
 #include "preview_fit_test.c"
+#include "live_slots_test.c"
 #include "perf_heap_trim_test.c"
 #include "perf_scatter_cameras_test.c"
 #include "perf_knn_grid_test.c"
@@ -5669,6 +5670,8 @@ int main(int argc, char** argv)
     CustomizeListFixture();
     ListSearchFixture();
     PreviewFitFixture();
+    LiveTakeoverFixture();
+    LiveTextsForgetFixture();
     HeapTrimFixture();
     PerfScatterCamerasFixture();
     KnnGridFixture();

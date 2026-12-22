@@ -11,6 +11,8 @@ typedef struct LgDef
     HfMod* mod;
     uint32_t body, rise, coxa[HF_LEGS_MAX], femur[HF_LEGS_MAX], tibia[HF_LEGS_MAX], beats[2];
     float bend[HF_LEGS_MAX][3], c0[HF_LEGS_MAX][9], f0[HF_LEGS_MAX][9], t0[HF_LEGS_MAX][9]; /* rest axes in the body frame */
+    int gone;            /* its mod was taken out */
+    struct LgDef* next;  /* a new version's, waiting (live_slots.c) */
 } LgDef;
 typedef struct LgUnit
 {

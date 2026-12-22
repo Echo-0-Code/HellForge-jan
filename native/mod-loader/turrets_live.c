@@ -130,7 +130,7 @@ static void TrSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
     (void)mod; (void)user;
     for (LONG d = 0; d < g_trDefCount && d < TR_DEFS; d++)
     {
-        if (g_trDefs[d].def.entity != e->resource || ModGone(g_trDefs[d].mod)) continue;
+        if (g_trDefs[d].def.entity != e->resource || TrGone(&g_trDefs[d])) continue;
         static const char* faces[] = {"keeps the game's facing", "will face away from its caller"};
         ApiLog(g_trDefs[d].mod, "add_turret: unit %u of %016llx spawned%s; it %s", e->entity, (unsigned long long)e->resource,
             e->authority ? "" : " (another machine simulates it)", faces[g_trDefs[d].def.face]);

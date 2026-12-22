@@ -182,7 +182,9 @@ typedef struct Weapon
 #define REG_STRATAGEM_TEXTS (1024 * 3)
 /* three for each attachment or weapon pattern and one for each unit pattern (attachments.c asserts ATT_MAX and PAT_MAX fit) */
 #define REG_ATTACHMENT_TEXTS (1024 * 3 + 128)
-typedef struct ModText { uint32_t id; char* text; } ModText;
+/* setter: the mod whose set_text it is (NULL: HellForge's own, a mod's name or title). was: its id once that mod was taken
+ * out (id is 0 then, which no lookup finds): the place is taken again when the id is set again. */
+typedef struct ModText { uint32_t id; char* text; const HfMod* setter; uint32_t was; } ModText;
 /* + four for each mod warbond (warbonds.c: its name and the line above it, each in two cases), 99 at most, and two for
  * each booster (boosters.c: its title and description), 10 at most */
 #define REG_TEXT_CEILING ((size_t)REG_WEAPON_CEILING * 4 + REG_STRATAGEM_TEXTS + REG_ATTACHMENT_TEXTS + 2 + 4 * 99 + 2 * 10)
@@ -1189,15 +1191,33 @@ static void HookText(void)
     Note("registry: engine text function hooked (%d mod text(s), exe+0x%llx)", g_textCount, (unsigned long long)(current - exe));
 }
 
-/* A mod text served under the given id (a game text's id: that text is the mod's from then on). 0 refused. */
-static uint32_t AddTextAs(const char* text, uint32_t id)
+/* The entry the id's text goes in again, or -1: the setter's newest (a text set every update adds no entries), but not
+ * while a live change holds its texts back, which must stay unseen until it is made; else one a mod taken out left. */
+static int TextAgain(const HfMod* setter, uint32_t id)
+{
+    for (int i = g_textCount - 1; !g_textsHeld && i >= 0; i--) if (g_texts[i].id == id && g_texts[i].setter == setter) return i;
+    for (int i = g_textCount - 1; i >= 0; i--) if (g_texts[i].id == 0 && g_texts[i].was == id) return i;
+    return -1;
+}
+
+/* A mod taken out live: the game's texts it set (set_text) are the ones under them again. */
+static void TextsForget(const HfMod* mod)
+{
+    for (int i = 0; i < g_textCount; i++)
+        if (g_texts[i].setter == mod && g_texts[i].id != 0)
+        {
+            g_texts[i].was = g_texts[i].id;
+            InterlockedExchange((volatile LONG*)&g_texts[i].id, 0);
+        }
+}
+
+/* A mod text served under the given id (a game text's id: that text is the mod's from then on). setter: ModText's. 0
+ * refused. */
+static uint32_t AddTextAs(const HfMod* setter, const char* text, uint32_t id)
 {
     if (text == NULL || text[0] == 0 || id == 0) return 0;
-    /* The same id again takes its newest entry, so a text set every update adds no entries. Not while a live change
-     * holds its texts back: those must stay unseen until it is made. */
-    int again = -1;
-    for (int i = g_textCount - 1; !g_textsHeld && i >= 0 && again < 0; i--) if (g_texts[i].id == id) again = i;
-    if (again >= 0 && !strcmp(g_texts[again].text, text)) return id;
+    const int again = TextAgain(setter, id);
+    if (again >= 0 && g_texts[again].id == id && !strcmp(g_texts[again].text, text)) return id;
     if (again < 0 && !StableRoom(&g_textStore, (size_t)g_textCount + 1)) return 0;
     g_texts = (ModText*)g_textStore.base;
     size_t length = strlen(text);
@@ -1208,9 +1228,11 @@ static uint32_t AddTextAs(const char* text, uint32_t id)
     {
         /* the old text is not freed: the game may still hold the pointer a lookup gave it */
         InterlockedExchangePointer((void* volatile*)&g_texts[again].text, copy);
+        g_texts[again].setter = setter;
+        InterlockedExchange((volatile LONG*)&g_texts[again].id, (LONG)id);
         return id;
     }
-    g_texts[g_textCount] = (ModText){id, copy};
+    g_texts[g_textCount] = (ModText){id, copy, setter, 0};
     MemoryBarrier(); /* the game thread looks texts up while a live change adds them (TextDetour) */
     g_textCount++;
     if (!g_textsHeld) TextsPublish();
@@ -1220,7 +1242,7 @@ static uint32_t AddTextAs(const char* text, uint32_t id)
 static uint32_t AddText(const char* text, const char* key, uint32_t salt)
 {
     uint32_t id = (uint32_t)(Murmur64A(key, strlen(key)) >> 32) ^ salt;
-    return AddTextAs(text, id == 0 ? salt : id);
+    return AddTextAs(NULL, text, id == 0 ? salt : id);
 }
 
 /* The key's text into its entry, or a new entry; NULL, or why not. Under g_apiTextLock. */

@@ -103,6 +103,15 @@ build the DLL was built for, so that another build refuses it with a message ins
 "code": { "dll": "my_mod.dll", "sdk": 16, "prebuilt": true, "game": "25480438" }
 ```
 
+After SDK 20 this HellForge's SDK and upstream HellForge's give the same numbers to different functions. A prebuilt DLL
+with a higher `sdk` therefore loads only when it says it was built with this one's headers:
+
+```json
+"code": { "dll": "my_mod.dll", "sdk": 84, "prebuilt": true, "game": "25480438", "fork": "hellforge-jan" }
+```
+
+A mod that ships its sources needs no `fork`: every player's HellForge builds it with its own headers.
+
 Friends then compare the DLL itself, so everyone needs the identical file.
 
 ## Releasing a mod

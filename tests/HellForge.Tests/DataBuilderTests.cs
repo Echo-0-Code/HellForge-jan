@@ -1211,6 +1211,15 @@ static class DataBuilderTests
             // the other load order moves the numbers, and each mod is rebuilt for it
             var (swapped, _) = ModDataCache.Prepare(install, [order[1], order[0]]);
             check(Alpha(Built(swapped[1]), "test.a") == 4f && Alpha(Built(swapped[0]), "test.bb") == 3f, "Another load order kept the old layer numbers.");
+            // a live change that may move the layers sends the staying mods' paints again
+            void Restacks(IReadOnlyList<ModManifest> running, IReadOnlyList<ModManifest> target, string expected, string why)
+            {
+                var again = string.Join(",", ModDataCache.Restacked(LiveModPlan.Make(SessionMods.Of(running, running, ""), target)));
+                check(again == expected, $"{why}: {again}");
+            }
+            Restacks([order[1]], order, "test.bb", "A layer mod switched on before another does not send that one again");
+            Restacks(order, [order[1]], "test.bb", "A layer mod switched off does not send the one after it again");
+            Restacks([order[0]], [order[0]], "", "No change sends a mod again");
             Mod("b", "test.bb", "two.png,three.png", """[216.625, -1, 1.2, "test.a:camo/one.png"]""");
             check(Alpha(Built(ModDataCache.Prepare(install, ModCatalog.Load(mods).Mods.OrderBy(m => m.Id, StringComparer.Ordinal).ToList()).Mods[1]), "test.bb") == 2f,
                 "A layer of another mod, named with its id, has the wrong number.");

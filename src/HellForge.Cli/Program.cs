@@ -568,7 +568,9 @@ try
                     catch (Exception error) when (error is InvalidDataException or IOException or System.Text.Json.JsonException) { return null; } /* gone: nothing to restore by */
                 }).OfType<LiveData.ModData>().ToList();
                 var keeps = withData.Where(m => !changing.Contains(m.Id) && LiveModPlan.HasData(m)).Select(Data).ToList();
-                var adds = liveBuilt.Where(LiveModPlan.HasData).Select(Data).ToList();
+                // in load order, with the mods that stay but whose paints hold the layers' old numbers
+                var restacked = ModDataCache.Restacked(livePlan);
+                var adds = withData.Where(m => (changing.Contains(m.Id) || restacked.Contains(m.Id)) && LiveModPlan.HasData(m)).Select(Data).ToList();
                 liveData = LiveData.Build(Path.Combine(liveInstall.Game, "data"), keeps, adds, removed, Required("--seed"));
                 ModStaging.RecordLive(liveInstall, liveData.Files);
             }

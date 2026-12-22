@@ -21,8 +21,8 @@
 #define PREVIEW_FIT_LOGS 160
 
 typedef void (*PreviewFitUpdateFn)(uint8_t* preview, uint32_t unit, float dt);
-typedef struct PreviewFitRow { uint32_t item; float scale; float offset[3]; float thumb; float thumbOffset[3]; } PreviewFitRow;
-static PreviewFitRow g_previewFits[PREVIEW_FIT_MAX];
+typedef struct PreviewFitRow { const HfMod* mod; uint32_t item; float scale; float offset[3]; float thumb; float thumbOffset[3]; } PreviewFitRow;
+static PreviewFitRow g_previewFits[2 * PREVIEW_FIT_MAX]; /* a mod's fit of an item once, the one that counts last; twice the room while a mod is updated */
 static uint32_t g_previewFitCount;
 static SRWLOCK g_previewFitLock = SRWLOCK_INIT;
 static PreviewFitUpdateFn g_previewFitOriginal;
@@ -45,7 +45,7 @@ static int PreviewFitFind(uint32_t item, PreviewFitRow* out)
 {
     int found = 0;
     AcquireSRWLockShared(&g_previewFitLock);
-    for (uint32_t i = 0; i < g_previewFitCount; i++)
+    for (uint32_t i = g_previewFitCount; i-- > 0;)
         if (g_previewFits[i].item == item) { *out = g_previewFits[i]; found = 1; break; }
     ReleaseSRWLockShared(&g_previewFitLock);
     return found;
@@ -275,23 +275,28 @@ static const char* PreviewFitInvalid(uint32_t weapon, const HfPreviewFit* fit)
     return NULL;
 }
 
-/* Under the lock: the row for weapon set, or cleared with a NULL fit. 0 done, 1 the table is full. */
-static int PreviewFitStore(uint32_t weapon, const HfPreviewFit* fit)
+/* Under the lock: the rows of `mod` (NULL: any) for weapon (0: every item) go. */
+static void PreviewFitDrop(const HfMod* mod, uint32_t weapon)
 {
-    uint32_t i = 0;
-    while (i < g_previewFitCount && g_previewFits[i].item != weapon) i++;
-    if (!fit)
-    {
-        if (i < g_previewFitCount) g_previewFits[i] = g_previewFits[--g_previewFitCount];
-        return 0;
-    }
-    if (i == PREVIEW_FIT_MAX) return 1;
+    uint32_t kept = 0;
+    for (uint32_t i = 0; i < g_previewFitCount; i++)
+        if ((mod && g_previewFits[i].mod != mod) || (weapon && g_previewFits[i].item != weapon)) g_previewFits[kept++] = g_previewFits[i];
+    g_previewFitCount = kept;
+}
+
+/* Under the lock: the mod's row for weapon set, over other mods', or all cleared with a NULL fit. 0 done, 1 the table is
+ * full. */
+static int PreviewFitStore(const HfMod* mod, uint32_t weapon, const HfPreviewFit* fit)
+{
+    PreviewFitDrop(fit ? mod : NULL, weapon);
+    if (!fit) return 0;
+    const int updating = g_liveSetup != NULL && g_liveSetup == mod;
+    if (g_previewFitCount >= (updating ? 2 * PREVIEW_FIT_MAX : PREVIEW_FIT_MAX)) return 1;
     const float thumb = fit->size >= offsetof(HfPreviewFit, thumb_offset) && fit->thumb_scale > 0 ? fit->thumb_scale : fit->scale;
     const int moved = fit->size >= sizeof(HfPreviewFit);
-    PreviewFitRow row = {weapon, fit->scale, {fit->offset[0], fit->offset[1], fit->offset[2]}, thumb, {0, 0, 0}};
+    PreviewFitRow row = {mod, weapon, fit->scale, {fit->offset[0], fit->offset[1], fit->offset[2]}, thumb, {0, 0, 0}};
     for (int k = 0; moved && k < 3; k++) row.thumbOffset[k] = fit->thumb_offset[k];
-    g_previewFits[i] = row;
-    if (i == g_previewFitCount) g_previewFitCount++;
+    g_previewFits[g_previewFitCount++] = row;
     return 0;
 }
 
@@ -301,12 +306,25 @@ static int ApiSetPreviewFit(HfMod* mod, uint32_t weapon, const HfPreviewFit* fit
     const char* why = PreviewFitInvalid(weapon, fit);
     if (why) { ApiLog(mod, "set_preview_fit: refused: %s", why); return 1; }
     AcquireSRWLockExclusive(&g_previewFitLock);
-    int full = PreviewFitStore(weapon, fit && fit->scale > 0 ? fit : NULL);
+    int full = PreviewFitStore(mod, weapon, fit && fit->scale > 0 ? fit : NULL);
     ReleaseSRWLockExclusive(&g_previewFitLock);
     for (uint32_t i = 0; i < g_previewFitSeenCount; i++)
         if (g_previewFitSeen[i].item == weapon) g_previewFitSeen[i].size = 0; /* its last boxes had the old fit */
     g_previewFitRefits = PREVIEW_FIT_REFITS; /* the shown item takes it now */
     if (full) ApiLog(mod, "set_preview_fit: refused: %u fits already", PREVIEW_FIT_MAX);
     return full;
+}
+
+/* A mod taken out live, on the game thread: its fits go, and the shown item is fitted anew. */
+static void PreviewFitForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_previewFitLock);
+    for (uint32_t i = 0; i < g_previewFitCount; i++)
+        for (uint32_t k = 0; k < g_previewFitSeenCount && g_previewFits[i].mod == mod; k++)
+            if (g_previewFitSeen[k].item == g_previewFits[i].item) g_previewFitSeen[k].size = 0;
+    const uint32_t before = g_previewFitCount;
+    PreviewFitDrop(mod, 0);
+    if (g_previewFitCount != before) g_previewFitRefits = PREVIEW_FIT_REFITS;
+    ReleaseSRWLockExclusive(&g_previewFitLock);
 }
 #define PF_API ApiSetPreviewFit

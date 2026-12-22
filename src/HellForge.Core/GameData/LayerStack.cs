@@ -35,6 +35,8 @@ public sealed class LayerStack
         return stack;
     }
 
+    public static bool Adds(DataSpec spec) => spec.Patches.SelectMany(p => p.Resources).Any(r => r is EditResource { Layers: not null });
+
     // Whether a spec adds layers or names one, so its build depends on the other mods' layers.
     public static bool Uses(DataSpec spec) => spec.Patches.SelectMany(p => p.Resources)
         .Any(r => r is EditResource { Layers: not null } || r is CopyResource { Lut.Layers.Count: > 0 });

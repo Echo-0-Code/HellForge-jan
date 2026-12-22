@@ -25,7 +25,8 @@ static const LgDef* LgDefOf(uint32_t entity)
  * holds its spawned entity id, so look the def up through the unit's mover def. */
 static const LgDef* LgDefOfUnit(const MvUnit* m)
 {
-    return m->entity && m->def ? LgDefOf((uint32_t)g_mvDefs[m->def - 1].def.entity) : NULL;
+    const LgDef* g = m->entity && m->def ? LgDefOf((uint32_t)g_mvDefs[m->def - 1].def.entity) : NULL;
+    return g != NULL && !g->gone ? g : NULL;
 }
 
 /* One unit's poses for this frame (kept in s): the body bobbing, braced low or lifted by its rise joint, each leg. */
@@ -64,6 +65,7 @@ static void LgSceneUnit(int i, float dt)
 {
     const MvUnit* m = &g_mvUnits[i];
     const LgDef* g = m->unit ? LgDefOfUnit(m) : NULL;
+    if (g == NULL) g_lgUnits[i].count = 0; /* nothing for LgRender to pose again */
     if (g == NULL || JpNodeOf(m->unit, 0) < 0) return;
     LgUnit* s = LgUnitAt(i, m, g);
     LgPose(s, g, dt);
@@ -105,13 +107,9 @@ static void LgRender(HfMod* mod, void* user)
     ReleaseSRWLockExclusive(&g_lgLock);
 }
 
-/* SDK 68, add_legs (SDK 83 fields when the def is that size): 0 added, 1 refused (logged). Strings are hashed here. */
-static int ApiAddLegs(HfMod* mod, const HfLegsDef* in)
+/* A definition from add_legs's. Strings are hashed here. */
+static void LgMake(HfMod* mod, const HfLegsDef* in, LgDef* g)
 {
-    const char* why = LgRefusal(in, LgNode);
-    if (why) { ApiLog(mod, "add_legs: refused: %s", why); return 1; }
-    if (LgDefOf(in->entity) || g_lgDefCount >= MV_DEFS) { ApiLog(mod, "add_legs: refused: entity %u has legs, or %d entities do", in->entity, MV_DEFS); return 1; }
-    LgDef* g = &g_lgDefs[g_lgDefCount];
     memset(g, 0, sizeof *g);
     memcpy(&g->def, in, in->size < sizeof *in ? in->size : sizeof *in);
     g->mod = mod;
@@ -127,10 +125,71 @@ static int ApiAddLegs(HfMod* mod, const HfLegsDef* in)
     if (!(g->def.turn_reach > 0)) g->def.turn_reach = 8.0f;
     LgRest(g);
     g->beats[0] = LgBeats(&g->def, 0); g->beats[1] = LgBeats(&g->def, 1);
-    InterlockedIncrement(&g_lgDefCount); /* readers walk up to the count without a lock, so the slot is whole first */
+}
+
+/* A slot's definition replaced (g_lgLock held): a new body joint's rest is read again. */
+static void LgReplace(LgDef* g, const LgDef* fresh)
+{
+    const int body = g->body != fresh->body;
+    *g = *fresh;
+    for (int i = 0; i < MV_UNITS && body; i++) g_lgUnits[i].bodyRead = 0;
+}
+
+/* The legs of a mod taken out, or of the version before the one being set up, taken by `mod`. NULL, or why not. */
+static const char* LgTake(const HfMod* mod, LgDef* g, const LgDef* fresh)
+{
+    const char* why = NULL;
+    AcquireSRWLockExclusive(&g_lgLock);
+    if (g->gone || ModGone(g->mod)) LgReplace(g, fresh);
+    else if (!SlotWaits(g->mod, mod)) why = "that entity has legs";
+    else
+    {
+        LgDef* next = (LgDef*)SlotKeep(g->next, fresh, sizeof *fresh);
+        if (next != NULL) g->next = next;
+        else why = "out of memory";
+    }
+    ReleaseSRWLockExclusive(&g_lgLock);
+    return why;
+}
+
+/* MvForget's part for the legs: a waiting definition moves in, else the legs stay as the clips pose them. */
+static void LgForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_lgLock);
+    for (LONG i = 0; i < g_lgDefCount; i++)
+    {
+        LgDef* g = &g_lgDefs[i];
+        LgDef* next = g->next;
+        if (next != NULL && next->mod == mod) { free(next); g->next = next = NULL; }
+        if (g->mod != mod || g->gone) continue;
+        g->gone = 1;
+        if (next != NULL) { LgReplace(g, next); free(next); }
+    }
+    ReleaseSRWLockExclusive(&g_lgLock);
+}
+
+/* SDK 68, add_legs (SDK 83 fields when the def is that size): 0 added, 1 refused (logged). */
+static int ApiAddLegs(HfMod* mod, const HfLegsDef* in)
+{
+    LgDef fresh;
+    const char* why = LgRefusal(in, LgNode);
+    if (!why)
+    {
+        LgMake(mod, in, &fresh);
+        LgDef* has = (LgDef*)LgDefOf(in->entity);
+        if (has != NULL) why = LgTake(mod, has, &fresh);
+        else if (g_lgDefCount >= MV_DEFS) why = "32 entities have legs already";
+        else
+        {
+            g_lgDefs[g_lgDefCount] = fresh;
+            InterlockedIncrement(&g_lgDefCount); /* readers walk up to the count without a lock, so the slot is whole first */
+        }
+    }
+    if (why) { ApiLog(mod, "add_legs: refused: %s", why); return 1; }
     InterlockedExchange(&g_jpWanted, 1);
-    if (!ApiOnRender(&g_mvMod, LgRender, NULL)) { ApiLog(mod, "add_legs: joint poses are off (modloader.log says why): legs stay still"); return 1; }
-    ApiLog(mod, "add_legs: entity %u, %u legs, %u beats a cycle, flags %X%s", in->entity, in->leg_count, g->beats[0], g->def.flags, g->def.gait2.duty > 0 ? ", two gaits" : "");
+    static int posed; /* one render step serves every entity's legs */
+    if (!posed && !(posed = ApiOnRender(&g_mvMod, LgRender, NULL))) { ApiLog(mod, "add_legs: joint poses are off (modloader.log says why): legs stay still"); return 1; }
+    ApiLog(mod, "add_legs: entity %u, %u legs, %u beats a cycle, flags %X%s", in->entity, in->leg_count, fresh.beats[0], fresh.def.flags, fresh.def.gait2.duty > 0 ? ", two gaits" : "");
     return 0;
 }
 

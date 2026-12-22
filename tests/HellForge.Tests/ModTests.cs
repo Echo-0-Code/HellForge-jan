@@ -55,11 +55,14 @@ static class ModTests
             }
             Write("good", """{"format":1,"id":"test.code","name":"Code","version":"1","code":{"dll":"mod.dll","sdk":1}}""");
             Write("future", """{"format":1,"id":"test.future","name":"Future","version":"1","code":{"dll":"mod.dll","sdk":99}}""");
+            Write("upstream", """{"format":1,"id":"test.upstream","name":"Upstream","version":"1","code":{"dll":"mod.dll","sdk":21}}""");
+            Write("fork", """{"format":1,"id":"test.fork","name":"Fork","version":"1","code":{"dll":"mod.dll","sdk":21,"fork":"hellforge-jan"}}""");
             Write("unbuilt", """{"format":1,"id":"test.unbuilt","name":"Unbuilt","version":"1","code":{"dll":"mod.dll","sdk":1}}""", dll: false);
             Write("escape", """{"format":1,"id":"test.escape","name":"Escape","version":"1","code":{"dll":"..\\mod.dll","sdk":1}}""");
             var (loaded, problems) = ModCatalog.Load(mods);
-            check(loaded.Count == 1 && loaded[0].HasCode && loaded[0].CodeDll == "mod.dll", "Only the built mod for this SDK loads.");
-            check(problems.Count == 3 && problems.Any(p => p.Contains($"SDK {ModCatalog.SdkVersion}")) && problems.Any(p => p.Contains("no sources")), "Refusals: " + string.Join(" | ", problems));
+            check(loaded.Select(m => m.Id).SequenceEqual(["test.code", "test.fork"]) && loaded[0].HasCode && loaded[0].CodeDll == "mod.dll", "Only the built mods for this SDK load.");
+            check(problems.Count(p => p.Contains("upstream HellForge")) == 1, "A DLL built for upstream's SDK 21 loads.");
+            check(problems.Count == 4 && problems.Any(p => p.Contains($"SDK {ModCatalog.SdkVersion}")) && problems.Any(p => p.Contains("no sources")), "Refusals: " + string.Join(" | ", problems));
             var plan = ModLoaderPlan.Text(loaded, Path.Combine(root, "session"), EntityProfile.Current, "25480438").Split('\n');
             check(plan.Contains("build\t25480438") && plan.Contains("network_config\thelldivers2.exe\t1a10268") &&
                 plan.Any(l => l.StartsWith("component\tDepositComponentData\t7287344\t", StringComparison.Ordinal)) &&

@@ -27,7 +27,7 @@ static void LstStratagemNames(void)
     const uint32_t title = LST_TITLE, mg = LST_MG, sentry = LST_SENTRY, three = 3, one = 1, none = 0;
     const uint64_t carried = 0xC3;
     const uint64_t* list = payload;
-    assert(AddTextAs("Machine Gun", LST_TITLE) && AddTextAs("MG-43", LST_MG) && AddTextAs("A/MG-43", LST_SENTRY));
+    assert(AddTextAs(NULL, "Machine Gun", LST_TITLE) && AddTextAs(NULL, "MG-43", LST_MG) && AddTextAs(NULL, "A/MG-43", LST_SENTRY));
     g_stratagemTable = (uint8_t*)rows;
     memcpy(row + 0x2C, &title, 4);
     memcpy(row + 0x98, &list, 8);

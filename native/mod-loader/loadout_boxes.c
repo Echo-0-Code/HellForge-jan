@@ -87,7 +87,7 @@ typedef void (*LbAlphaFn)(uintptr_t widget, float alpha);
 typedef void (*LbFreeFn)(uintptr_t renderer, uint32_t slot);
 typedef void (*LbSubmitFn)(uint64_t unused, uint32_t slot);
 
-typedef struct LbBox { HfMod* mod; HfLoadoutBoxItem itemFn; void* user; uint32_t tab, text, handle; } LbBox;
+typedef struct LbBox { HfMod* mod; HfLoadoutBoxItem itemFn; void* user; uint32_t tab, text, handle; struct LbBox* next; } LbBox; /* next: live_slots.c */
 
 static _Alignas(16) uint8_t g_lbMem[LB_BOXES][LB_BOX];
 static _Alignas(16) uint8_t g_lbCells[LB_BOXES][LB_CELL];
@@ -476,21 +476,66 @@ static void LbTick(HfMod* mod, float dt, void* user)
     if (g_lbState == 0 && g_atState != 0) LbInstall();
 }
 
+/* The box of that label (its text id holds the mod's id) taken by a mod set up while the game runs: the boxes are built
+ * once, so it keeps its place. Its handle, or 0. */
+static uint32_t LbTake(const LbBox* fresh)
+{
+    uint32_t handle = 0;
+    AcquireSRWLockExclusive(&g_lbLock);
+    for (uint32_t k = 0; k < g_lbCount && !handle; k++)
+    {
+        LbBox* b = &g_lbBoxes[k];
+        if (b->text != fresh->text) continue;
+        LbBox box = *fresh;
+        box.handle = b->handle;
+        if (!SlotWaits(b->mod, fresh->mod)) *b = box;
+        else if ((b->next = (LbBox*)SlotKeep(b->next, &box, sizeof box)) == NULL) return ReleaseSRWLockExclusive(&g_lbLock), 0;
+        handle = box.handle;
+    }
+    ReleaseSRWLockExclusive(&g_lbLock);
+    return handle;
+}
+
+/* A mod taken out live, on the game thread: a new version's waiting box moves in, else the box stays with no item. */
+static void LbForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_lbLock);
+    for (uint32_t k = 0; k < g_lbCount; k++)
+    {
+        LbBox* b = &g_lbBoxes[k];
+        LbBox* next = b->next;
+        if (next != NULL && next->mod == mod) { free(next); b->next = next = NULL; }
+        if (b->mod != mod) continue;
+        b->itemFn = NULL;
+        b->tab = 0;
+        if (next != NULL) { *b = *next; free(next); }
+    }
+    ReleaseSRWLockExclusive(&g_lbLock);
+}
+
 /* SDK 42, add_loadout_box: the box's handle (1 and up), or 0 refused (logged). */
 static uint32_t ApiAddLoadoutBox(HfMod* mod, const HfLoadoutBoxDef* def)
 {
     if (mod == NULL || def == NULL || def->size < sizeof(HfLoadoutBoxDef) || def->label == NULL || def->label[0] == 0 || def->tab == 0)
     { ApiLog(mod, "add_loadout_box: refused: it needs its size, a label and an add_armory_tab handle"); return 0; }
-    if (g_lbState != 0 || g_fired[HF_EVENT_GAME_LOADED]) { ApiLog(mod, "add_loadout_box: too late; call it from hellforge_mod_init"); return 0; }
+    const int late = g_lbState != 0 || g_fired[HF_EVENT_GAME_LOADED];
+    if (late && !SlotSetup(mod)) { ApiLog(mod, "add_loadout_box: too late; call it from hellforge_mod_init"); return 0; }
     char key[96];
     snprintf(key, sizeof key, "loadout_box/%s", def->label);
     uint32_t text = ApiAddText(mod, key, def->label), handle = 0;
     if (text == 0) return 0;
+    if (late)
+    {
+        const LbBox fresh = {mod, def->item_fn, def->user, def->tab, text, 0, NULL};
+        handle = LbTake(&fresh);
+        ApiLog(mod, handle ? "add_loadout_box(%s): box %u again" : "add_loadout_box(%s): refused: a new box shows from the next session", def->label, handle);
+        return handle;
+    }
     AcquireSRWLockExclusive(&g_lbLock);
     if (g_lbCount < LB_BOXES)
     {
         handle = g_lbCount + 1;
-        g_lbBoxes[g_lbCount++] = (LbBox){mod, def->item_fn, def->user, def->tab, text, handle};
+        g_lbBoxes[g_lbCount++] = (LbBox){mod, def->item_fn, def->user, def->tab, text, handle, NULL};
     }
     ReleaseSRWLockExclusive(&g_lbLock);
     if (handle == 0) { ApiLog(mod, "add_loadout_box(%s): refused: mods have all %u boxes", def->label, LB_BOXES); return 0; }
@@ -511,6 +556,8 @@ static int ApiSetLoadoutLayout(HfMod* mod, const HfLoadoutLayout* layout)
 {
     if (mod == NULL || layout == NULL || layout->size < sizeof(HfLoadoutLayout) || (layout->columns && (layout->columns < 3 || layout->columns > 6)))
     { ApiLog(mod, "set_loadout_layout: refused: it needs its size, and columns 0 or 3 to 6"); return 1; }
+    /* a live mod's new version, or the mod back: the layout stays as this session has it */
+    if (SlotSetup(mod) && !memcmp(&g_lbLayout, layout, sizeof g_lbLayout)) return 0;
     if (g_lbState != 0 || g_fired[HF_EVENT_GAME_LOADED]) { ApiLog(mod, "set_loadout_layout: too late; call it from hellforge_mod_init"); return 1; }
     g_lbLayout = *layout;
     ApiLog(mod, "set_loadout_layout: %u columns, boxes %.0f x %.0f (selected %.0f wide), gap %.0f", layout->columns,

@@ -16,7 +16,8 @@ public static class LiveData
     // A mod's patches in load order: each a patch's main file (its .gpu_resources and .stream beside it).
     public sealed record ModData(string Id, IReadOnlyList<string> Patches);
 
-    // keeps: the session's data mods that stay; adds: the change's (added and new versions); removes: the mods it takes out
+    // keeps: the session's data mods that stay; adds: the change's (added and new versions) and those of keeps built anew
+    // (ModDataCache.Restacked); removes: the mods it takes out
     // (and replaced mods' old versions), each in load order. seed: unique to the change (its package's id comes from it).
     public static Result Build(string gameData, IReadOnlyList<ModData> keeps, IReadOnlyList<ModData> adds, IReadOnlyList<ModData> removes, string seed)
     {

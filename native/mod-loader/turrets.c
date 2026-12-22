@@ -5,10 +5,11 @@
 
 #define TR_DEFS 64
 
-typedef struct TrDef { HfMod* mod; HfTurretDef def; int gunDone; } TrDef;
+typedef struct TrDef { HfMod* mod; HfTurretDef def; int gunDone, gone; struct TrDef* next; } TrDef; /* gone: its mod was taken out; next: live_slots.c */
 static TrDef g_trDefs[TR_DEFS];
 static volatile LONG g_trDefCount;
 static void TrLiveStart(void); /* turrets_live.c */
+static int TrGone(const TrDef* t) { return t->gone || ModGone(t->mod); }
 
 /* One field edit by the mappings' names: 0 queued, 1 refused (set_field logs why). */
 static int TrSet(HfMod* mod, uint64_t entity, const char* component, const char* name, uint16_t element, uint32_t type, double value)
@@ -160,7 +161,7 @@ static void TrGunEdits(TrDef* t)
 static void TrGunReady(void)
 {
     for (LONG i = 0; i < g_trDefCount && i < TR_DEFS; i++)
-        if (g_trDefs[i].def.entity && !g_trDefs[i].gunDone && !ModGone(g_trDefs[i].mod)) TrGunEdits(&g_trDefs[i]);
+        if (g_trDefs[i].def.entity && !g_trDefs[i].gunDone && !TrGone(&g_trDefs[i])) TrGunEdits(&g_trDefs[i]);
 }
 
 /* SDK 54: add_turret again for an entity the mod made a turret, on the game thread: the definition replaced in its slot
@@ -168,11 +169,10 @@ static void TrGunReady(void)
 static const char* TrRedefine(HfMod* mod, LONG slot, const HfTurretDef* d)
 {
     TrDef* t = &g_trDefs[slot];
-    if (t->mod != mod && !ModGone(t->mod)) return "it is a turret already (another mod's)";
+    if (t->mod != mod) return "it is a turret already (another mod's)";
     if (g_gameThread == 0 || GetCurrentThreadId() != g_gameThread) return "it is a turret already (redefine it on the game thread)";
     if (t->def.host != d->host || t->def.mount_slot != d->mount_slot || t->def.attach_node != d->attach_node || t->def.trigger != d->trigger)
         return "a redefinition keeps host, mount_slot, attach_node and trigger";
-    t->mod = mod;
     t->def = *d;
     t->gunDone = 0;
     return NULL;
@@ -189,6 +189,54 @@ static int TrRedone(HfMod* mod, LONG slot, const HfTurretDef* d, const char* why
     return 0;
 }
 
+/* The turret of a mod taken out, or of the version before the one being set up, taken by `fresh`'s mod: at once, or once
+ * that version is out. The old edits go with their mod, so all of them are made anew. NULL, or why not. */
+static const char* TrTake(LONG slot, const TrDef* fresh)
+{
+    TrDef* t = &g_trDefs[slot];
+    if (TrGone(t)) return SlotPut(fresh->mod, t, fresh, sizeof *t, NULL);
+    TrDef* next = (TrDef*)SlotKeep(t->next, fresh, sizeof *fresh);
+    if (next == NULL) return "out of memory";
+    t->next = next;
+    return NULL;
+}
+
+/* A mod taken out live, on the game thread: a new version's waiting definition moves in, else its units turn no more. */
+static void TrForget(const HfMod* mod)
+{
+    for (LONG i = 0; i < g_trDefCount && i < TR_DEFS; i++)
+    {
+        TrDef* t = &g_trDefs[i];
+        TrDef* next = t->next;
+        if (next != NULL && next->mod == mod) { free(next); t->next = next = NULL; }
+        if (t->mod != mod || t->gone) continue;
+        t->gone = 1;
+        if (next != NULL) { *t = *next; free(next); }
+    }
+}
+
+/* `fresh` in its entity's slot: a new one, one TrTake takes over, or the mod's own redefined (*redone its place, else
+ * -1). NULL, or why not. */
+static const char* TrPut(const TrDef* fresh, LONG* redone)
+{
+    /* Readers walk g_trDefs up to the count without a lock, so a slot is written whole before the count covers it. */
+    static SRWLOCK addLock = SRWLOCK_INIT;
+    AcquireSRWLockExclusive(&addLock);
+    const LONG count = g_trDefCount;
+    LONG at = 0;
+    while (at < count && g_trDefs[at].def.entity != fresh->def.entity) at++;
+    const int mine = at < count && !TrGone(&g_trDefs[at]) && !SlotWaits(g_trDefs[at].mod, fresh->mod);
+    const char* why = mine ? TrRedefine(fresh->mod, at, &fresh->def) : at >= TR_DEFS ? "mods have every turret there is room for" : NULL;
+    if (at == count && !why)
+    {
+        g_trDefs[at] = *fresh;
+        InterlockedExchange(&g_trDefCount, at + 1);
+    }
+    ReleaseSRWLockExclusive(&addLock);
+    *redone = mine ? at : -1;
+    return at < count && !mine ? TrTake(at, fresh) : why;
+}
+
 /* SDK 37 and 39, add_turret: the turret's settings, as deferred edits of its records (hellforge_turret.h). From
  * hellforge_mod_init, so a mod's own entity gets records of its own to edit. SDK 54: again on the game thread, it
  * replaces them (a 0 keeps the value set before). 0 done, 1 refused (the log says why). */
@@ -197,23 +245,12 @@ static int ApiAddTurret(HfMod* mod, const HfTurretDef* in)
     HfTurretDef d;
     const char* why = TrRefusal(in, &d);
     if (why) { ApiLog(mod, "add_turret: refused: %s", why); return 1; }
-    /* Readers walk g_trDefs up to the count without a lock, so a slot is written whole before the count covers it. */
-    static SRWLOCK addLock = SRWLOCK_INIT;
-    AcquireSRWLockExclusive(&addLock);
-    const LONG at = g_trDefCount;
-    LONG dup = -1;
-    for (LONG i = 0; i < at && dup < 0; i++) if (g_trDefs[i].def.entity == d.entity) dup = i;
-    if (dup < 0 && at < TR_DEFS)
-    {
-        g_trDefs[at] = (TrDef){mod, d, 0};
-        InterlockedExchange(&g_trDefCount, at + 1);
-    }
-    const char* again = dup >= 0 ? TrRedefine(mod, dup, &d) : NULL;
-    ReleaseSRWLockExclusive(&addLock);
-    if (dup >= 0) return TrRedone(mod, dup, &d, again);
-    if (at >= TR_DEFS) { ApiLog(mod, "add_turret: refused: %d turrets already", TR_DEFS); return 1; }
+    TrDef fresh = {mod, d, g_fired[HF_EVENT_ENTITIES_READY] != 0, 0, NULL};
+    LONG redone;
+    why = TrPut(&fresh, &redone);
+    if (why || redone >= 0) return TrRedone(mod, redone, &d, why);
     TrLiveStart();
-    if (g_fired[HF_EVENT_ENTITIES_READY]) TrGunEdits(&g_trDefs[at]);
+    if (g_fired[HF_EVENT_ENTITIES_READY]) TrGunEdits(&fresh);
     const int failed = TrMount(mod, &d) | TrAim(mod, &d) | TrSight(mod, &d) | TrGun(mod, &d);
     static const char* aimers[] = {"the game's AI", "the seated player", "the seated player, else the AI", "the mod's code"};
     ApiLog(mod, "add_turret(%016llx): aimed by %s, turns %.0f / %.0f deg/s, sees %.0f m (0 = the game's), %.0f a minute%s%s",

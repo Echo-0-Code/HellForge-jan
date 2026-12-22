@@ -7,6 +7,9 @@ This page is for code mod authors who want a booster of their own in the loadout
 `add_booster` (SDK 84) adds a booster: a row of its own in the game's booster table, with its own name, description and
 icon. Players own it and pick it in the loadout like a vanilla booster. It returns the booster's value (22 to 31), or 0.
 
+Upstream HellForge has boosters as SDK 21. A mod built for that loads here from its sources, not from its DLL
+([prebuilt mods](tools.md#prebuilt-mods)).
+
 `examples/mods/booster-example` adds two:
 
 ```c

@@ -513,6 +513,7 @@ public static partial class ModCatalog
         if (!source)
         {
             if (!File.Exists(Path.Combine(folder, dll))) throw new InvalidDataException($"{dll} is missing, and the mod has no sources (src/*.c or *.cpp) to build it from.");
+            ModFork.Check(codeElement, dll, sdk);
             // A prebuilt DLL names the game build it was made for; one made for another build is refused.
             if (codeElement.TryGetProperty("game", out var game) && game.ValueKind == JsonValueKind.String && game.GetString() != SupportedBuild.Current.BuildId)
                 throw new InvalidDataException($"{dll} was built for game build {game.GetString()}; HellForge runs build {SupportedBuild.Current.BuildId}. Ask its author for a new build.");
