@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "48970142819"
-          TAG: "test-6597219"
-          TARGET: "6597219c44d93f4cc7f35de64dd8a3a29760a3da"
-          TITLE: "Test build 6597219, SDK 84 upstream sync + lint split (on 962effc) (run 48970142819)"
+          RUN_ID: "50939242324"
+          TAG: "test-da3b0f9"
+          TARGET: "da3b0f90b12315ef37f0f8f31be80d170710af18"
+          TITLE: "Test build da3b0f9, Review fixes HF1-HF21 + HF25, SDK 84 (on 6597219) (run 50939242324)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
