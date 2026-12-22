@@ -8535,9 +8535,9 @@
         "scale_min": {
           "offset": 8,
           "type": "f32",
-          "meaning": "Scale min",
+          "meaning": "the size it is made at, body and collision; lost when it is attached to another unit, unless Attachable keep_scale is 1",
           "verified": false,
-          "source": "HD2Runtime enemy catalogue unit.scale_min"
+          "source": "game.dll 0x6E6AC0 (unit spawn); HD2Runtime enemy catalogue unit.scale_min"
         },
         "radius": {
           "offset": 16,
@@ -9272,6 +9272,13 @@
           "meaning": "the parent's animation event on detach",
           "verified": false,
           "source": "dl typelib (25988413; the record size is the same in 25480438), field name from filediver"
+        },
+        "keep_scale": {
+          "offset": 56,
+          "type": "u8",
+          "meaning": "1: keeps its own size while attached (its scale / the parent's). 0: attaching sets its scale to 1, so a unit made with Unit scale_min loses that size when a hellpod or Pelican carries it",
+          "source": "game.dll 0x812540 (attach); helldivers2.exe 0x1AF240 (linking resets the scale)",
+          "verified": false
         },
         "inherit_angular_momentum": {
           "offset": 58,

@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Size of carried units.** `Attachable` has `keep_scale`: a unit made smaller or bigger with `Unit` `scale_min` keeps
+  that size when a hellpod or Pelican delivers it ([reference](docs/sdk-reference.md#hfattachable)).
 - **Walk animation speed.** `Locomotion` has `animation_speed_turn_range`, `animation_speed_straight`,
   `animation_speed_turning` and `animation_speed_max`, so the legs of a resized enemy keep pace with its movement
   ([reference](docs/sdk-reference.md#hflocomotion)).

@@ -1309,6 +1309,7 @@ static const SdkField kSdkFieldsAttachable[] = {
     {"parent_attach_animation", 44, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
     {"detach_animation", 48, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
     {"parent_detach_animation", 52, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
+    {"keep_scale", 56, 1, HF_TYPE_U8, HF_APPLIES_RESPAWN, REF_NONE},
     {"inherit_angular_momentum", 58, 1, HF_TYPE_U8, HF_APPLIES_RESPAWN, REF_NONE},
 };
 static const SdkField kSdkFieldsWeaponCustomization[] = {
@@ -1682,7 +1683,7 @@ static const SdkComponent kSdkComponents[] = {
     {"EnemyLimits", "EnemyLimits", 25480438u, 24u, kSdkFieldsEnemyLimits, 6, 1, -1},
     {"Equipment", "EquipmentComponentData", 25480438u, 232u, kSdkFieldsEquipment, 35, 0, 233},
     {"Wieldable", "WieldableComponentData", 25480438u, 32u, kSdkFieldsWieldable, 6, 0, 111},
-    {"Attachable", "AttachableComponentData", 25480438u, 64u, kSdkFieldsAttachable, 11, 0, 262},
+    {"Attachable", "AttachableComponentData", 25480438u, 64u, kSdkFieldsAttachable, 12, 0, 262},
     {"WeaponCustomization", "WeaponCustomizationComponentData", 25480438u, 4872u, kSdkFieldsWeaponCustomization, 10, 0, 271},
     {"AiEnemy", "AiEnemyComponentData", 25480438u, 732u, kSdkFieldsAiEnemy, 17, 0, 302},
     {"Locomotion", "LocomotionComponentData", 25480438u, 4624u, kSdkFieldsLocomotion, 6, 0, 311},

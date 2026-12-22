@@ -10831,7 +10831,7 @@ Group `spread` (the missile spread: its veer off the launch line, its curve and 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
 | `unit` | +0x00 | u64 | respawn? | its unit resource (name hash); add_weapon sets it from HfWeapon.unit |
-| `scale_min` | +0x08 | f32 | respawn? | Scale min (unverified) |
+| `scale_min` | +0x08 | f32 | respawn? | the size it is made at, body and collision; lost when it is attached to another unit, unless Attachable keep_scale is 1 (unverified) |
 | `radius` | +0x10 | f32 | respawn? | Radius (unverified) |
 
 ### HfSquadTransportFormation
@@ -10966,6 +10966,7 @@ Group `spread` (the missile spread: its veer off the launch line, its curve and 
 | `parent_attach_animation` | +0x2C | u32 | respawn? | the parent's animation event on attach (unverified) |
 | `detach_animation` | +0x30 | u32 | respawn? | its animation event on detach (unverified) |
 | `parent_detach_animation` | +0x34 | u32 | respawn? | the parent's animation event on detach (unverified) |
+| `keep_scale` | +0x38 | u8 | respawn? | 1: keeps its own size while attached (its scale / the parent's). 0: attaching sets its scale to 1, so a unit made with Unit scale_min loses that size when a hellpod or Pelican carries it (unverified) |
 | `inherit_angular_momentum` | +0x3A | u8 | respawn? | 1: keeps the parent's spin when it comes loose |
 
 ### HfWeaponCustomization
