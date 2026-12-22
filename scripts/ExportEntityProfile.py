@@ -107,6 +107,10 @@ EXTRA = {
     # Helldivers' side from its spawn. Its type is the DL type library's hash of the name (filediver datalib.Sum).
     'FactionComponentData': {'offset': 1288648, 'header': '91ea53564c444c440100000091ea5356187c01000100000000000000', 'index': 90,
                              'indices': 1056, 'records': 529, 'record_offset': 16896, 'stride': 152, 'type': 1448340113},
+    # The same way: how an entity rides on another (keep_scale), so a copy made smaller with Unit scale_min can keep its
+    # size through a hellpod's drop.
+    'AttachableComponentData': {'offset': 27357072, 'header': '1617f4bc4c444c44010000001617f4bc202d01000100000000000000', 'index': 262,
+                                'indices': 1606, 'records': 803, 'record_offset': 25696, 'stride': 64, 'type': 3170113302},
 }
 for name, c in EXTRA.items():
     components.setdefault(name, c)
