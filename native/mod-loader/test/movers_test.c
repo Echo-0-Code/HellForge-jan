@@ -183,8 +183,42 @@ static void MoversAimHoldFixture(void)
     assert(in[1] == 0 && in[2] == 0);
 }
 
+/* A unit's actors as the engine lists them, and which of them HvChassis asked the body of. */
+static uint32_t g_testActors[2], g_testActorAsked;
+static uint64_t TestUnitActors(uint32_t unit, uint32_t mask, uint64_t* out)
+{
+    (void)unit; (void)mask;
+    const uint32_t count = 2;
+    out[0] = (uint64_t)(uintptr_t)g_testActors;
+    memcpy((uint8_t*)out + 0x38, &count, 4);
+    return 1;
+}
+static uint8_t TestActorResolves(uint32_t actor) { (void)actor; return 1; }
+static uint32_t TestActorUnit(uint32_t actor) { (void)actor; return 77; }
+static const uint8_t* TestActorRecord(uint32_t actor) { g_testActorAsked = actor; return NULL; }
+
+/* A keyframed actor (kind 1 in its handle) never drives its unit: the engine drops pushes on it, so a walking mine
+ * taken over by one stood still. A simulated one (kind 2) is still asked for its body. */
+static void MoversChassisFixture(void)
+{
+    const HvActorsFn actors = g_hvActors;
+    const HvResolvesFn resolves = g_hvResolves;
+    const HvUnitFn owner = g_hvUnit;
+    const HvRecordFn record = g_hvRecord;
+    MvUnit m = {0};
+    m.unit = 77;
+    g_hvActors = TestUnitActors; g_hvResolves = TestActorResolves; g_hvUnit = TestActorUnit; g_hvRecord = TestActorRecord;
+    g_testActors[0] = 0x9000805Fu; g_testActors[1] = 0x80008060u; /* keyframed, static */
+    g_testActorAsked = 0;
+    assert(HvChassis(&m) == 0 && g_testActorAsked == 0);
+    g_testActors[1] = 0xA0008060u; /* dynamic */
+    assert(HvChassis(&m) == 0 && g_testActorAsked == 0xA0008060u);
+    g_hvActors = actors; g_hvResolves = resolves; g_hvUnit = owner; g_hvRecord = record;
+}
+
 static void MoversFixture(void)
 {
+    MoversChassisFixture();
     MoversAimHoldFixture();
     MoversModesFixture();
     MoversRefusalFixture();

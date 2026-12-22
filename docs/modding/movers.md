@@ -752,4 +752,4 @@ SDK 54: call `add_mover` again for the same entity, on the game thread, to repla
 5. When no step works, `status` is `HF_MOVER_BLOCKED` and the speed drops to 0.
 6. It writes the root's position and heading only when it moved or turned; standing still, its parent holds it.
 7. When the game moves it, such as a Pelican drop or a push, it goes on from there.
-8. A unit with a physics body snaps its root back to the body, so HellForge pushes the body instead (`body.mass`) once nothing carries it. Ground, walls and height stay the body's.
+8. A unit with a simulated physics body snaps its root back to the body, so HellForge pushes the body instead (`body.mass`) once nothing carries it. Ground, walls and height stay the body's. A keyframed body follows the root, so such a unit is moved by its root.

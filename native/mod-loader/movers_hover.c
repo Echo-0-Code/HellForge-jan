@@ -75,7 +75,11 @@ static int64_t HvBodyFlags(uint32_t actor)
     return body == NULL || SafeRead((uintptr_t)body + 0x44, &flags, 4) ? -1 : (int64_t)flags;
 }
 
-/* The chassis: the unit's own actor whose body takes impulses (hknp flags bit 1). 0 when it has none. */
+/* The engine's kind of actor, in its handle's bits 28-29: 0 static, 1 keyframed, 2 dynamic, 3 ragdoll. ActorAddImpulse
+ * drops a push on any handle without this bit. A keyframed body follows its joint, though hknp flags it as dynamic too. */
+#define HV_ACTOR_SIMULATED 0x20000000u
+
+/* The chassis: the unit's own simulated actor whose body takes impulses (hknp flags bit 1). 0 when it has none. */
 static uint32_t HvChassis(const MvUnit* m)
 {
     uint64_t out[12] = {0};
@@ -85,7 +89,8 @@ static uint32_t HvChassis(const MvUnit* m)
     for (uint32_t k = 0; k < count && k < 64; k++)
     {
         uint32_t a;
-        if (SafeRead((uintptr_t)out[0] + 4u * k, &a, 4) || a == 0xFFFFFFFFu || !g_hvResolves(a) || g_hvUnit(a) != m->unit) continue;
+        if (SafeRead((uintptr_t)out[0] + 4u * k, &a, 4) || a == 0xFFFFFFFFu || !(a & HV_ACTOR_SIMULATED)) continue;
+        if (!g_hvResolves(a) || g_hvUnit(a) != m->unit) continue;
         const int64_t f = HvBodyFlags(a);
         if (f >= 0 && (f & 2)) return a;
     }

@@ -240,6 +240,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A mover made with `entity_spawn` walks.** With keyframed collision, such as a mine's or a sentry's, HellForge pushed
+  its body, which the engine ignores, so it stood still ([movers](docs/modding/movers.md#what-hellforge-does-each-update)).
 - **Movers take bodies from half a kilogram.** `add_mover` refused a `body.mass` under 50 kg, so a walking mine stayed
   still ([movers](docs/modding/movers.md)).
 - **A walker a joiner moves fires its guns.** The host fires them from the seats' triggers, and `fixed_gun_lock` and
