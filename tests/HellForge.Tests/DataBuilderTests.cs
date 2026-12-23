@@ -310,6 +310,15 @@ static class DataBuilderTests
                 $"Corners shared by parts are a vertex of each part: {parted.Positions.Count} vertices.");
             check(parted.Joints![0] == null && parted.Joints[3] == "l_front_rotation" && parted.Joints.Count(j => j == "l_front_rotation") == 4
                 && parted.Joints.Count(j => j == "hood") == 3, "Each part's vertices name its joint, l_front_rotation.001 is l_front_rotation.");
+            var plain = UnitMesh.ReadObj("v 40 0 0\nv 42 0 0\nv 42 2 0\nv 42 0 2\nvt 0.5 0.5\nf 1/1 2/1 3/1\nf 1/1 4/1 2/1\n", 1, false);
+            var detailed = UnitMesh.WithDetailUvs(plain, 0.25);
+            check(plain.DetailUv(0) == plain.Uvs[0], "Without a second UV set the first is written in its place.");
+            check(detailed.Triangles.Count == 6 && detailed.Positions.Count == 6 && plain.Positions.Count == 6 - 2 + (plain.Normals.Count - 4), "A corner shared by two planes is a vertex of each.");
+            check(detailed.DetailUv(0).SequenceEqual([2.0, 0.0]) && detailed.DetailUv(1).SequenceEqual([2.5, 0.0]) && detailed.DetailUv(2).SequenceEqual([2.5, 0.5])
+                && detailed.Uvs.All(uv => uv[0] == 0.5), "The second UV set is world size, less whole repeats; the first stays.");
+            var ridden = UnitMesh.WithDetailUvs(parted, 1);
+            check(Enumerable.Range(0, ridden.Triangles.Count).All(k => ridden.Joints![ridden.Triangles[k]] == parted.Joints![parted.Triangles[k]]
+                && ridden.Positions[ridden.Triangles[k]].SequenceEqual(parted.Positions[parted.Triangles[k]])), "Its vertices keep their places and joints.");
             check(UnitMesh.ReadObj(partsObj, 1, false).Joints == null && UnitMesh.ReadObj(partsObj, 1, false).Positions.Count == 4,
                 "Without parts, object names are ignored as before.");
 
@@ -328,10 +337,12 @@ static class DataBuilderTests
             check(DataSpecs.Load(folder)!.Patches[0].Resources[0] is CopyResource { Mesh: { Parts: true, CullMargin: 0 } }, "parts is read.");
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), Spec("""{"obj":"models/cube.obj","parts":true,"cullMargin":45}"""));
             check(DataSpecs.Load(folder)!.Patches[0].Resources[0] is CopyResource { Mesh: { CullMargin: 45 } }, "A mesh's cullMargin is read.");
+            File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), Spec("""{"obj":"models/cube.obj","detailUv":0.25}"""));
+            check(DataSpecs.Load(folder)!.Patches[0].Resources[0] is CopyResource { Mesh: { DetailUv: 0.25 } }, "A mesh's detailUv is read.");
             foreach (var (bad, why) in new[] { (Spec("""{"obj":"../cube.obj"}"""), "an .obj file in the mod folder"), (Spec("""{"obj":"models/none.obj"}"""), "is missing"),
                 (Spec("""{"obj":"models/cube.obj"}""", "material"), "mesh is for a unit copy"), (Spec("""{"obj":"models/cube.obj","scale":0}"""), "scale is a positive number"),
                 (Spec("""{"obj":"models/cube.obj","unitSpace":1}"""), "unitSpace is true or false"), (Spec("""{"obj":"models/cube.obj","parts":"yes"}"""), "parts is true or false"),
-                (Spec("""{"obj":"models/cube.obj","cullMargin":45}"""), "cullMargin is for a mesh in parts"), (Spec("""{"obj":"models/cube.obj","parts":true,"cullMargin":51}"""), "cullMargin is the metres") })
+                (Spec("""{"obj":"models/cube.obj","detailUv":0}"""), "detailUv is the second UV set"), (Spec("""{"obj":"models/cube.obj","cullMargin":45}"""), "cullMargin is for a mesh in parts"), (Spec("""{"obj":"models/cube.obj","parts":true,"cullMargin":51}"""), "cullMargin is the metres") })
             {
                 File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), bad);
                 try { DataSpecs.Load(folder); throw new Exception("Accepted: " + bad); }
