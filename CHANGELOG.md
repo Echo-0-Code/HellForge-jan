@@ -315,6 +315,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A walker no longer climbs buildings.** Its feet took a low roof for ground and its body leaned with it. Now they step round
+  what is too tall for a leg, and at a wall, a building or a deep drop it stops, level
+  ([legs](docs/modding/legs.md#walls-and-tall-rocks)).
+- **Rocks under a walker's hidden wheels don't lift it.** Their springs go slack while its feet carry it.
 - **A walker's body and a wheeled mover's tyres reach the game's wheels.** HellForge looked for the engine's vehicle calls in
   the wrong module and refused them. So a walker stayed on its springs instead of its feet, a mod's tyre grip was never set,
   and a wheeled vehicle's steering was cut more at speed than meant.

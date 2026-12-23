@@ -125,38 +125,53 @@ static uintptr_t WhInstance(uintptr_t pools, uint32_t vehicle)
     return inst;
 }
 
-/* A vehicle's wheel springs `cut` metres shorter than its file has them, WH_SPRING_LEFT at least. Havok reads the lengths afresh
- * each step, for the cast (0xDA0560) and the push (0xD9EEB0), and every vehicle has its own. 0 when they don't read as reviewed, and
- * springs.fault says what didn't. */
-static int WhCut(MvUnit* m, uint32_t vehicle, uintptr_t inst, uintptr_t reviewed, float cut)
+/* Where a vehicle's wheels hold their springs: the lengths (0x30 a wheel, at +0x20) and the strengths (12 a wheel). */
+typedef struct WhSpringsAt { uintptr_t wheels, pushes; uint32_t count; float length[WH_WHEELS_MAX], strength[WH_WHEELS_MAX]; } WhSpringsAt;
+
+/* They read as reviewed: NULL, else what didn't. */
+static const char* WhSpringsRead(uintptr_t inst, uintptr_t reviewed, WhSpringsAt* a)
 {
-    uintptr_t spring, vtable, wheels;
-    uint32_t count;
-    float now[WH_WHEELS_MAX];
-    m->springs.fault = "its handle is not in the vehicle pools";
-    if (!inst) return 0;
-    m->springs.fault = "not the reviewed suspension";
-    if (!EvpPtr(inst + 0x68, &spring) || !EvpPtr(spring, &vtable) || vtable != reviewed) return 0;
-    m->springs.fault = "its wheels or a length";
-    if (!EvpPtr(spring + 0x18, &wheels) || SafeRead(spring + 0x20, &count, 4) || count == 0 || count > WH_WHEELS_MAX) return 0;
-    for (uint32_t i = 0; i < count; i++)
-        if (SafeRead(wheels + 0x30u * i + 0x20, &now[i], 4) || !(now[i] > 0.01f && now[i] < 50.0f)) return 0;
-    if (m->springs.of != vehicle) { m->springs.of = vehicle; memcpy(m->springs.length, now, count * sizeof now[0]); }
-    for (uint32_t i = 0; i < count; i++)
+    uintptr_t spring, vtable;
+    if (!inst) return "its handle is not in the vehicle pools";
+    if (!EvpPtr(inst + 0x68, &spring) || !EvpPtr(spring, &vtable) || vtable != reviewed) return "not the reviewed suspension";
+    if (!EvpPtr(spring + 0x18, &a->wheels) || !EvpPtr(spring + 0x28, &a->pushes) || SafeRead(spring + 0x20, &a->count, 4) ||
+        a->count == 0 || a->count > WH_WHEELS_MAX) return "its wheels";
+    for (uint32_t i = 0; i < a->count; i++)
+        if (SafeRead(a->wheels + 0x30u * i + 0x20, &a->length[i], 4) || !(a->length[i] > 0.01f && a->length[i] < 50.0f) ||
+            SafeRead(a->pushes + 12u * i, &a->strength[i], 4) || !(a->strength[i] >= 0 && a->strength[i] < 10000.0f)) return "a length or a strength";
+    return NULL;
+}
+
+/* A vehicle's wheel springs `cut` metres shorter than its file has them, WH_SPRING_LEFT at least, and `slack` (0 .. 1) weaker.
+ * Havok reads the lengths and strengths afresh each step, for the cast (0xDA0560) and the push (0xD9EEB0: strength x how far it
+ * is pressed in, its damping no more than that), and every vehicle has its own. 0 when they don't read as reviewed, and
+ * springs.fault says what didn't. */
+static int WhCut(MvUnit* m, uint32_t vehicle, uintptr_t inst, uintptr_t reviewed, float cut, float slack)
+{
+    WhSpringsAt a = {0};
+    m->springs.fault = WhSpringsRead(inst, reviewed, &a);
+    if (m->springs.fault != NULL) return 0;
+    if (m->springs.of != vehicle)
     {
-        const float want = fmaxf(m->springs.length[i] - cut, fminf(m->springs.length[i], WH_SPRING_LEFT));
-        if (now[i] != want) *(float*)(wheels + 0x30u * i + 0x20) = want;
+        m->springs.of = vehicle;
+        memcpy(m->springs.length, a.length, sizeof a.length); memcpy(m->springs.strength, a.strength, sizeof a.strength);
+    }
+    for (uint32_t i = 0; i < a.count; i++)
+    {
+        const float want = fmaxf(m->springs.length[i] - cut, fminf(m->springs.length[i], WH_SPRING_LEFT)), strong = m->springs.strength[i] * (1 - slack);
+        if (a.length[i] != want) *(float*)(a.wheels + 0x30u * i + 0x20) = want;
+        if (a.strength[i] != strong) *(float*)(a.pushes + 12u * i) = strong;
     }
     return 1;
 }
 
-static int WhSprings(MvUnit* m, float cut)
+static int WhSprings(MvUnit* m, float cut, float slack)
 {
     const uintptr_t exe = ApiModuleBase("helldivers2.exe", NULL);
     uint32_t vehicle;
     WhWheelFn get, set;
     m->springs.fault = "no vehicle handle";
-    return WhVehicle(m, &vehicle, &get, &set) && WhCut(m, vehicle, WhInstance(exe + WH_EXE_VEHICLES, vehicle), exe + WH_EXE_SUSPENSION, cut);
+    return WhVehicle(m, &vehicle, &get, &set) && WhCut(m, vehicle, WhInstance(exe + WH_EXE_VEHICLES, vehicle), exe + WH_EXE_SUSPENSION, cut, slack);
 }
 
 /* One wheel's live block toward the wheels. tyre values ([3], [5], [6]: VRW words 13, 14, 16; byte 0x24 its Havok

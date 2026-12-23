@@ -712,9 +712,10 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     MvSpeedTurn(m, def, top, dt);
     MvLateral(m, d, dt);
     if (d->drive == NULL) m->side = d->mode == HF_MOVE_WALK ? m->strafe * d->strafe_speed : 0;
+    const int barred = LgBar(m, def, w, dt);
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
-    if (RsSetDown(m, w, v, om, mass, dt)) { m->status = HF_MOVER_MOVING; MvSounds(m, &d->sounds); MvTrace(m, def, dt); return; }
+    if (RsSetDown(m, w, v, om, mass, dt)) { LgUnride(m, dt); m->status = HF_MOVER_MOVING; MvSounds(m, &d->sounds); MvTrace(m, def, dt); return; }
     RsStand(m, def, w, v, dt);
     float back[2];
     RsParked(m, v, back);
@@ -726,7 +727,7 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     LgPushBody(m, def, w, v, mass, fminf(dt, HV_STEP_MOST), j);
     LgTurnBody(m, d, w, om, mass, fminf(dt, HV_STEP_MOST), t);
     const float got = v[0] * fx + v[1] * fy;
-    m->status = fabsf(m->speed) > 0.5f && fabsf(got) < 0.1f * fabsf(m->speed) ? HF_MOVER_BLOCKED : HF_MOVER_MOVING;
+    m->status = barred || (fabsf(m->speed) > 0.5f && fabsf(got) < 0.1f * fabsf(m->speed)) ? HF_MOVER_BLOCKED : HF_MOVER_MOVING;
     MvSounds(m, &d->sounds);
     MvTrace(m, def, dt);
 }

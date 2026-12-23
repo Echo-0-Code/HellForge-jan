@@ -41,6 +41,11 @@ typedef struct LgUnit
     float ground[HF_LEGS_MAX], from[HF_LEGS_MAX]; /* m each foot stands over its level point, and stood as it lifted off */
     float way[3];                          /* grounded: the body's speed ahead, to its right (m/s) and turn rate (rad/s, + left), smoothed */
     float step[HF_LEGS_MAX][2], off[HF_LEGS_MAX][2]; /* grounded: each foot from its standing point (root frame), and as it lifted off */
+    float dodge[HF_LEGS_MAX][2], dodgeTo[HF_LEGS_MAX][2]; /* its step's shift off what stands there (root frame): now, and as it comes down */
+    uint32_t picking;                      /* a bit for each foot whose swing began */
+    int bar, barSign[3], barTold;          /* LgBar: 1 no foothold ahead, 2 none in the turn; for the way it looked */
+    uint32_t barLeg, boxed;                /* boxed: the ways found barred, from boxAt (LgBoxed) */
+    float barAge, boxAt[3];
     float listAge;                         /* since the moving units round it were listed for its feet's rays */
     float leanSum[2];                      /* level: the held turn, 1/s2 about world x and y */
     float leanMost;                        /* and the most of it */
