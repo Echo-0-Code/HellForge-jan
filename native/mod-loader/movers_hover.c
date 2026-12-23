@@ -17,9 +17,12 @@
 #define HV_PLAN_PAD 0.05f   /* metres over its hover height it plans to clear a rise by (it leans and rolls a little) */
 #define HV_PLAN_ACC 0.55f   /* the share of its 0.95 g climb push the plan counts on: the rest is margin */
 #define HV_SKIP 0.5f        /* metres: ray hits nearer its root are its own parts or crew */
+#define HV_REST 1.2f        /* metres more, set down: a 35 degree slope rises 1.05 m to the point HvTargetUp reads ahead */
+#define HV_DIP 0.25f        /* metres more, not held yet */
 /* Seconds: the game's physics (exe 0x79EB10) takes at most 3 steps of 1/60 s a frame and drops the rest of a longer
  * one. A push for the whole frame would outweigh the gravity of those steps, and the craft would climb. */
 #define HV_STEP_MOST 0.05f
+#define HV_RIGHT_MOST 3.7f  /* 2 x its damping x dt + its stiffness x dt^2: at 4 an update overshoots by all it corrected */
 #define HV_EXE_ACTORS 0x27CD910u /* helldivers2.exe: the actor table, whose +0xC0 must hold ActorAddImpulse */
 #define HV_EXE_WORLDS 0x27BA8A8u /* the physics worlds, 0xB0 apart: a world's vtable +0x70 gives a body by its id */
 
@@ -168,6 +171,15 @@ static int HvFirstSurface(HfSight* how, const float from[3], const float to[3], 
     return 0;
 }
 
+/* Metres over its root its rays down start: HV_SKIP, whose skipped stretch ends at the root. Set down (movers_rest.c)
+ * its root is at the ground or a little in it, and the slope beside it is higher: then HV_REST more. One that can set
+ * down may stand so before HellForge has hold of it (its host just left): HV_DIP more. */
+static float HvEye(const MvUnit* m)
+{
+    if (m->engaged) return HV_SKIP + HV_REST * m->down;
+    return HV_SKIP + (m->def && g_mvDefs[m->def - 1].def.rest_height > 0 ? HV_DIP : 0);
+}
+
 /* The surface under p: the ground (rays pass characters, its crew among them, not props) or the water over it, the
  * higher. -1e9 none.
  * SDK 64: the ray starts HV_SKIP over p, so its skipped stretch ends at p itself: from p it skipped ground nearer than
@@ -176,7 +188,7 @@ static int HvFirstSurface(HfSight* how, const float from[3], const float to[3], 
 static float HvSurface(MvUnit* m, const float p[3], float reach)
 {
     HfSight how = {sizeof how, {m->unit, 0, 0, 0}, HV_SKIP, 0};
-    const float from[3] = {p[0], p[1], p[2] + HV_SKIP}, to[3] = {p[0], p[1], p[2] - reach};
+    const float from[3] = {p[0], p[1], p[2] + HvEye(m)}, to[3] = {p[0], p[1], p[2] - reach};
     float ground = -1e9f;
     HvFirstSurface(&how, from, to, &ground);
     const float w = MvWaterAt(p[0], p[1], p[2]);
@@ -336,7 +348,7 @@ static void HvTargetUp(const MvUnit* m, const MvConf* d, const float* w, float n
     n[0] = n[1] = 0; n[2] = 1;
     if (d->tilt_limit <= 0 || m->waterDepth > 0) return;
     const float* r = w, * f = w + 4, * p = w + 12, here = p[2] - m->height;
-    const float zf = HvGroundAt(m, p[0] + f[0] * 1.5f, p[1] + f[1] * 1.5f, p[2] + HV_SKIP, here), zr = HvGroundAt(m, p[0] + r[0], p[1] + r[1], p[2] + HV_SKIP, here);
+    const float zf = HvGroundAt(m, p[0] + f[0] * 1.5f, p[1] + f[1] * 1.5f, p[2] + HvEye(m), here), zr = HvGroundAt(m, p[0] + r[0], p[1] + r[1], p[2] + HvEye(m), here);
     const float sf = (zf - here) / 1.5f, sr = zr - here; /* rise per metre ahead and to the right */
     const float lim = tanf(d->tilt_limit * MV_DEG), gf = MvClamp(sf, -lim, lim), gr = MvClamp(sr, -lim, lim);
     /* the normal of a plane rising gf along f and gr along r (both level-projected) */
@@ -354,9 +366,12 @@ static void HvAttitude(MvUnit* m, const MvConf* d, const float* w, const float o
 {
     const float* up = w + 8;
     const float wn = MV_TAU * d->hover.stiffness, zeta = fminf(d->hover.damping + 0.1f, 2.0f);
-    const float past = up[2] < cosf((d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * MV_DEG) ? 3.0f : 1.0f, k = wn * wn * past;
+    const float past = up[2] < cosf((d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * MV_DEG) ? 3.0f : 1.0f;
+    /* in long updates a stiff one would overshoot more each time and flip (a 3 Hz one under 23 FPS): it rights softer */
+    const float full = 4 * zeta * wn * dt + wn * wn * past * dt * dt, soft = full > HV_RIGHT_MOST ? HV_RIGHT_MOST / full : 1.0f;
+    const float k = soft * wn * wn * past;
     const float ex = up[1] * n[2] - up[2] * n[1], ey = up[2] * n[0] - up[0] * n[2];
-    const float c = 2 * zeta * wn, mass = d->hover.mass;
+    const float c = soft * 2 * zeta * wn, mass = d->hover.mass;
     /* the spin change wanted this update, rad/s, world frame */
     const float r = m->vented ? 0.0f : 1.0f; /* a vented cushion rights nothing */
     const float a[3] = {r * (k * ex - c * om[0]) * dt, r * (k * ey - c * om[1]) * dt, (yawRate - om[2]) / 0.4f * dt};

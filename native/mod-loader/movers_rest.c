@@ -64,7 +64,7 @@ static float RsAlong(const MvUnit* m, const float p[3], const float v[3])
 {
     if (m->down <= 0 || v[0] * v[0] + v[1] * v[1] < RS_STILL * RS_STILL) return 0;
     const float here = p[2] - m->height;
-    const float next = HvGroundAt(m, p[0] + v[0] * RS_AHEAD, p[1] + v[1] * RS_AHEAD, p[2] + HV_SKIP, here);
+    const float next = HvGroundAt(m, p[0] + v[0] * RS_AHEAD, p[1] + v[1] * RS_AHEAD, p[2] + HvEye(m), here);
     return m->down * MvClamp((next - here) / RS_AHEAD, -RS_FALL, 0.5f * RS_FALL);
 }
 

@@ -295,7 +295,7 @@ static const char* MvRestRefusal(const MvConf* d)
 {
     const char* why = MvHoverRefusal(&d->hover, MvFlier(d->mode));
     if (why) return why;
-    if (d->rest_height != 0 && !AiIn(d->rest_height, 0.2f, d->hover.height)) return "hover.rest_height 0 (it hovers on) or 0.2 .. hover.height";
+    if (d->rest_height != 0 && !AiIn(d->rest_height, 0.02f, d->hover.height)) return "hover.rest_height 0 (it hovers on) or 0.02 .. hover.height";
     return AiIn(d->rest_friction, 0.05f, 2) ? NULL : "hover.rest_friction 0.05 .. 2";
 }
 

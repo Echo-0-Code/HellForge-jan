@@ -548,7 +548,8 @@ static void MoversSkirtFixture(void)
     assert(m->down == 0 && HvWant(m, &d) == 0.95f && a[0] == 1);
 
     in.hover.rest_height = 1.0f; assert(MvRefusal(&in, &d) != NULL);
-    in.hover.rest_height = 0.1f; assert(MvRefusal(&in, &d) != NULL);
+    in.hover.rest_height = 0.01f; assert(MvRefusal(&in, &d) != NULL);
+    in.hover.rest_height = 0.02f; assert(MvRefusal(&in, &d) == NULL && RsLowest(&d) == 0.02f); /* skids: its root is their bottom */
     in.hover.rest_height = 0.42f; in.hover.rest_friction = 3; assert(MvRefusal(&in, &d) != NULL);
     in.hover.rest_friction = 0; assert(MvRefusal(&in, &d) == NULL && d.rest_friction == 0.6f && RsLowest(&d) == 0.42f);
 
@@ -581,6 +582,45 @@ static void MoversSkirtFixture(void)
     m->targetHeight = 0.6f;
     for (int i = 0; i < 130; i++) RsFan(m, &d, 0.6f, dt);
     assert(m->down == 0 && HvWant(m, &d) == 0.6f);
+
+    /* its rays down: from HV_SKIP over its root in flight, higher set down, or standing before it is held */
+    const MvDef was = g_mvDefs[0];
+    m->def = 1; g_mvDefs[0].def = d;
+    assert(HvEye(m) == HV_SKIP);
+    m->down = 1; assert(HvEye(m) == HV_SKIP + HV_REST);
+    m->engaged = 0; assert(HvEye(m) == HV_SKIP + HV_DIP);
+    g_mvDefs[0].def.rest_height = 0; assert(HvEye(m) == HV_SKIP);
+    g_mvDefs[0] = was;
+}
+
+/* HvAttitude in long updates: a stiff craft's righting must settle, not flip it, and 60 FPS stays as it was. */
+static float g_rightSpin[3];
+static void RightAngular(uint32_t body, const float* t) { (void)body; for (int k = 0; k < 3; k++) g_rightSpin[k] = t[k]; }
+static void MoversRightingFixture(void)
+{
+    MvConf d = {0};
+    d.hover.stiffness = 3; d.hover.damping = 0.9f; d.hover.mass = 1; d.tilt_limit = 20;
+    for (int k = 0; k < 3; k++) d.unit_inertia[k] = 1;
+    const float n[3] = {0, 0, 1};
+    const HvAngularFn was = g_hvAngular;
+    g_hvAngular = RightAngular;
+    for (int fps = 20; fps <= 60; fps += 5)
+    {
+        MvUnit unit;
+        memset(&unit, 0, sizeof unit);
+        const float dt = 1.0f / fps;
+        float roll = 0.1f, spin = 0; /* about its forward axis (world y) */
+        for (int i = 0; i < 4 * fps; i++)
+        {
+            const float c = cosf(roll), s = sinf(roll), w[16] = {c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1}, om[3] = {0, spin, 0};
+            HvAttitude(&unit, &d, w, om, n, 0, dt);
+            if (fps == 60 && i == 0) assert(fabsf(g_rightSpin[1] + s * (MV_TAU * 3) * (MV_TAU * 3) * dt) < 1e-3f);
+            spin += g_rightSpin[1]; roll += spin * dt;
+            assert(fabsf(roll) < 0.35f);
+        }
+        assert(fabsf(roll) < 0.001f && fabsf(spin) < 0.01f);
+    }
+    g_hvAngular = was;
 }
 
 static void MoversFixture(void)
@@ -598,6 +638,7 @@ static void MoversFixture(void)
     MoversLockFixture();
     MoversCargoFixture();
     MoversRestFixture();
+    MoversRightingFixture();
     MoversSkirtFixture();
     MoversWheelBrakeFixture();
     MoversChassisFixture();
