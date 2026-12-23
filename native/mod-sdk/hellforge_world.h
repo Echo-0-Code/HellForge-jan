@@ -297,6 +297,21 @@ typedef struct HfOption
 #define HF_OPTION_SIZE_30 ((uint32_t)offsetof(HfOption, flags)) /* an SDK 30 .. 53 mod's HfOption, still taken */
 #include "hellforge_options.h" /* SDK 54: HfOptionInfo, any mod's option (option_info) */
 
+/* HfPing.type: the game's own marker number. A ping on a unit is 1 .. 8, one on the ground 0 or 16 .. 18; go by entity,
+ * not by type, to tell them apart. */
+#define HF_PING_GROUND 0u
+
+/* A Helldiver's newest ping that still shows (get_ping, SDK 89). */
+typedef struct HfPing
+{
+    uint32_t size;        /* sizeof(HfPing), set before the call */
+    uint32_t type;        /* HF_PING_GROUND, or the game's number of another kind */
+    uint32_t entity;      /* the pinged unit's entity; 0: a point on the ground */
+    float position[3];    /* m, world: the pinged unit's own position now, or the point */
+    float age;            /* seconds since the ping, or since a squad member last answered it */
+    float seconds_left;   /* until its marker goes; thousands when it stays as long as the unit does */
+} HfPing;
+
 /* A transport Pelican called in (spawn_pelican): it flies in from the approach point, hovers over the position and
  * leaves after hover_seconds once released (0: at once). Host; solo for the hover. */
 typedef struct HfPelicanCall

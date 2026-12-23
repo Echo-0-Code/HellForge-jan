@@ -19,6 +19,10 @@ static const SdkPin kSdkPins[] = {
     {"SeaterAddLoad", "game.dll", 0x549A7Au, "48 8B 1D"},
     {"SeaterGotoNode", "game.dll", 0x63A68Eu, "48 8B 41 48 4C 8B C9 41 8B E8 44 8B C2 8B D2 48 C1 E2 06 89 6C 10 18"},
     {"SeaterGroundTest", "game.dll", 0x63C004u, "49 8B 40 48 48 6B D1 3C 44 38 64 02 38"},
+    {"MarkerRingAdd", "game.dll", 0x13D11C5u, "48 83 C6 10 8D 78 FF 8B C7 83 E7 7F 83 E0 7F 48 6B C0 58 48 03 F0 0F 84 5D 05 00 00 4C 8B 4D 4F 8B 45 47 89 06 89 5E 20 F2 41 0F 10 01 41 8B 41 08 F2 0F 11 46 04 89 46 0C 44 89 7E 14"},
+    {"MarkerRingPinger", "game.dll", 0x13D1229u, "44 89 6E 18 66 0F 5A C0 8B CB C7 46 1C 00 43 00 00 44 89 7E 28 4C 89 7D 9F 48"},
+    {"MarkerRingAnswer", "game.dll", 0x13D114Eu, "0F BA E2 09 0F 92 C0 84 C8 0F 84 E1 05 00 00 0F BA EA 08 C7 44 33 24 00 00 00 C1 0F BA F2 09 89 54 33 2C"},
+    {"MarkerRingShown", "game.dll", 0x13CF9C2u, "48 6B C2 58 F3 0F 10 44 18 20 0F 2F 44 18 24 77 2B 48"},
     {"DesertionBorder", "game.dll", 0x12A9406u, "48 8B 46 10 0F 57 F6 48 85 C0 74 78 48 83 38 00 75 72 F3 0F 10 80 E0 01 00 00 F3 0F 10 0D A8 D6 11 01 48 8B 80 A8 02 00 00 F3 0F 10 64 24 38 F3 0F 10 5C 24 3C F3 0F 59 C1 48 8B 88 10 B0 19 00 F3 0F 58 E0 8B 41 2C"},
     {"DesertionRadius", "game.dll", 0x12A945Cu, "F3 0F 59 C1 F3 0F 59 51 50"},
     {"SeaterStepNode", "game.dll", 0x639E49u, "45 8B 4E 14 44 8B C0 8B 4C 37 04"},
@@ -84,49 +88,53 @@ static const SdkPin kSdkPins[] = {
 #define SDK_PIN_SeaterAddLoad 14
 #define SDK_PIN_SeaterGotoNode 15
 #define SDK_PIN_SeaterGroundTest 16
-#define SDK_PIN_DesertionBorder 17
-#define SDK_PIN_DesertionRadius 18
-#define SDK_PIN_SeaterStepNode 19
-#define SDK_PIN_TraitsCardBuild 20
-#define SDK_PIN_TraitsKeysLea 21
-#define SDK_PIN_TraitsItemList 22
-#define SDK_PIN_ItemStratagemType 23
-#define SDK_PIN_PreviewUpdate 24
-#define SDK_PIN_PreviewBlend 25
-#define SDK_PIN_PreviewZeroRefit 26
-#define SDK_PIN_PreviewPickItem 27
-#define SDK_PIN_ThumbCamera 28
-#define SDK_PIN_ThumbBoxQuery 29
-#define SDK_PIN_PreviewDespawn 30
-#define SDK_PIN_PreviewPageClose 31
-#define SDK_PIN_EntityPackageRecord 32
-#define SDK_PIN_CustomizationPackage 33
-#define SDK_PIN_LogSinkSet 34
-#define SDK_PIN_LogSinkCall 35
-#define SDK_PIN_TipsNext 36
-#define SDK_PIN_TipsPick 37
-#define SDK_PIN_WeaponEquip 38
-#define SDK_PIN_VisibilityGet 39
-#define SDK_PIN_PathAgentCreate 40
-#define SDK_PIN_PathAgentAsk 41
-#define SDK_PIN_PathAgentRoute 42
-#define SDK_PIN_PathAgentPosition 43
-#define SDK_PIN_PathAgentDestroy 44
-#define SDK_PIN_MenuSetTabLabels 45
-#define SDK_PIN_MenuSelectCategory 46
-#define SDK_PIN_MenuSetContentHidden 47
-#define SDK_PIN_MenuRowReset 48
-#define SDK_PIN_MenuRowRelease 49
-#define SDK_PIN_MenuRowInit 50
-#define SDK_PIN_MenuSetVisible 51
-#define SDK_PIN_MenuSetStringArg 52
-#define SDK_PIN_MenuClearArgs 53
-#define SDK_PIN_MenuSetChoice 54
-#define SDK_PIN_MenuSetSlider 55
-#define SDK_PIN_MenuFinishSimple 56
-#define SDK_PIN_MenuFinishAccess 57
-#define SDK_PIN_MenuScrollThumb 58
-#define SDK_PIN_MenuScrollExtent 59
-#define SDK_PIN_MenuScrollReset 60
-#define SDK_PIN_MenuOptionsVisual 61
-#define SDK_PIN_MenuHideDescription 62
+#define SDK_PIN_MarkerRingAdd 17
+#define SDK_PIN_MarkerRingPinger 18
+#define SDK_PIN_MarkerRingAnswer 19
+#define SDK_PIN_MarkerRingShown 20
+#define SDK_PIN_DesertionBorder 21
+#define SDK_PIN_DesertionRadius 22
+#define SDK_PIN_SeaterStepNode 23
+#define SDK_PIN_TraitsCardBuild 24
+#define SDK_PIN_TraitsKeysLea 25
+#define SDK_PIN_TraitsItemList 26
+#define SDK_PIN_ItemStratagemType 27
+#define SDK_PIN_PreviewUpdate 28
+#define SDK_PIN_PreviewBlend 29
+#define SDK_PIN_PreviewZeroRefit 30
+#define SDK_PIN_PreviewPickItem 31
+#define SDK_PIN_ThumbCamera 32
+#define SDK_PIN_ThumbBoxQuery 33
+#define SDK_PIN_PreviewDespawn 34
+#define SDK_PIN_PreviewPageClose 35
+#define SDK_PIN_EntityPackageRecord 36
+#define SDK_PIN_CustomizationPackage 37
+#define SDK_PIN_LogSinkSet 38
+#define SDK_PIN_LogSinkCall 39
+#define SDK_PIN_TipsNext 40
+#define SDK_PIN_TipsPick 41
+#define SDK_PIN_WeaponEquip 42
+#define SDK_PIN_VisibilityGet 43
+#define SDK_PIN_PathAgentCreate 44
+#define SDK_PIN_PathAgentAsk 45
+#define SDK_PIN_PathAgentRoute 46
+#define SDK_PIN_PathAgentPosition 47
+#define SDK_PIN_PathAgentDestroy 48
+#define SDK_PIN_MenuSetTabLabels 49
+#define SDK_PIN_MenuSelectCategory 50
+#define SDK_PIN_MenuSetContentHidden 51
+#define SDK_PIN_MenuRowReset 52
+#define SDK_PIN_MenuRowRelease 53
+#define SDK_PIN_MenuRowInit 54
+#define SDK_PIN_MenuSetVisible 55
+#define SDK_PIN_MenuSetStringArg 56
+#define SDK_PIN_MenuClearArgs 57
+#define SDK_PIN_MenuSetChoice 58
+#define SDK_PIN_MenuSetSlider 59
+#define SDK_PIN_MenuFinishSimple 60
+#define SDK_PIN_MenuFinishAccess 61
+#define SDK_PIN_MenuScrollThumb 62
+#define SDK_PIN_MenuScrollExtent 63
+#define SDK_PIN_MenuScrollReset 64
+#define SDK_PIN_MenuOptionsVisual 65
+#define SDK_PIN_MenuHideDescription 66

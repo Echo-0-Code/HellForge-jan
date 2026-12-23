@@ -118,6 +118,7 @@ The SDK 28 calls (`world_sight.c`, `joint_poses.c`) replace reads and hooks that
 | --- | --- |
 | `line_of_sight` | the exe's world id (0x79F860) of the physics world (game.dll+0x346BFA0), then its raycast (0x7F4590) |
 | `find_projectiles`, `set_projectile` | the projectile pool (game.dll+0x347CEA8): flags +0x203C, flights +0x3040, sources +0x3B040, hits +0x4D040, types +0xE5040 |
+| `get_ping` (`pings.c`) | the marker system (game.dll+0x347CE30): 128 entries of 0x58 bytes at +0x10, oldest +8, end +0xC |
 | `faction_of`, `side_of`, `find_entities` | the faction and health managers, as `find_enemies` reads them |
 | `on_render`, `pose_joint`, `joint_pose` | the engine's script render step (exe 0x689BC0), set_local_pose (0x1FCAD0), update_unit (0x1B2DC0) and the Unit calls |
 
@@ -130,6 +131,9 @@ The SDK 28 calls (`world_sight.c`, `joint_poses.c`) replace reads and hooks that
 - A hit record is 44 bytes: the distance at +24, the unit at +28.
 - A pool slot is in flight when its flags read 2 (in use, not ended) and its hit record's impact flag (+0xB9) is 0.
   The hit record's +0 is the peer credited.
+- The marker ring is in the order of the first pings. A unit pinged again after its marker went keeps its place and
+  restarts at age 0. A squad member's first answer sets the age to -8 s and clears flag 0x200, so an answered ping's age
+  does not tell when it was made.
 - Sides follow the AI's perception gather (0x887270): a mask sharing a bit with the seer's is friendly, no mask is
   neutral, and any other mask is hostile.
 - The render step is where the game has animated every unit and the frame has not rendered yet. The terminal camera

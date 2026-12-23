@@ -15,6 +15,7 @@ includes.
 - [Enemies near a point](#enemies-near-a-point)
 - [The weapon in the armory](#the-weapon-in-the-armory)
 - [Line of sight](#line-of-sight)
+- [Where a player pings](#where-a-player-pings)
 - [Projectiles near a point](#projectiles-near-a-point)
 - [Friend or foe](#friend-or-foe)
 - [Posing joints](#posing-joints)
@@ -31,7 +32,7 @@ includes.
 - The manifest needs `"sdk": 21` (28 for the SDK 28 calls), and the code checks `hf->size` before each call.
 - `play_effect` and `stop_effect` run on the game thread only: in a game event, or in an `on_game_thread` callback
   ([the game thread](runtime.md#the-game-thread)). Elsewhere they are refused, and your log says so.
-- `line_of_sight` and `set_projectile` run on the game thread only too.
+- `line_of_sight`, `get_ping` and `set_projectile` run on the game thread only too.
 - `find_enemies`, `find_entities`, `find_projectiles`, `faction_of`, `side_of` and `armory_weapon` may be called from
   any thread.
 - `joint_pose` reads on the game thread or in an `on_render` callback.
@@ -152,6 +153,31 @@ if (seen == HF_SIGHT_BLOCKED) hf->log(mod, "blocked %.1f m out by unit %u", hit.
 
 `HF_SIGHT_UNKNOWN` comes most often while the AI's own rays are being cast, which share the scene. Ask again next
 update, or decide what an unknown answer means for your mod: a point-defence turret may fire anyway.
+
+## Where a player pings
+
+`get_ping` gives a Helldiver's newest ping that still shows, on every machine. It needs `"sdk": 89`. A gun can aim at
+what its gunner pinged:
+
+```c
+HfPing ping = {sizeof ping};
+if (hf->get_ping(mod, gunner, &ping) == 0) AimAt(ping.position); /* gunner: the player's entity */
+else AimAlongTheView();
+```
+
+| Field | Meaning |
+| --- | --- |
+| `position` | where the pinged unit is now, or the point on the ground |
+| `entity` | the pinged unit's entity, 0 for a point on the ground |
+| `type` | the game's own number for the kind of ping |
+| `age` | seconds since the ping, or since a squad member last answered it |
+| `seconds_left` | until its marker goes; thousands when it stays as long as the unit does |
+
+- It answers 1 when there is no ping: none was made, its 8 seconds are over, the player took it back, or the unit died.
+- Pings on items do not count, nor do squad marks and stratagem beacons. The newest ping on a unit or the ground does.
+- The position is the unit's root, at its feet. Check `line_of_sight` before a gun that fires straight.
+- It only reads, so it sends nothing. The squad's games tell each other about pings, and another player's ping arrives
+  a moment later than on their own machine.
 
 ## Projectiles near a point
 

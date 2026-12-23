@@ -143,6 +143,22 @@ HF_ASSERT_OFFSET(HfHealthManager, records, 0x1058);
 HF_ASSERT_OFFSET(HfHealthManager, ext, 0x1060);
 static inline HfHealthManager* hf_global_HealthManager(HfMod* mod) { return (HfHealthManager*)hf_global_object_(mod, "HealthManager"); }
 
+/* MarkerSystem (game.dll+0x347CE30, a pointer to it). The markers players put into the world: pings, squad marks,
+ * stratagem beacons. This machine's own, filled by rpc_add_teammate_marker. Byte +0 set while the HUD shows them; at
+ * +0x10 a ring of 128 entries of 0x58 bytes. An entry: type +0, position +4 (3 floats), lifetime +0x10 and age +0x14 in
+ * seconds (it shows while age < lifetime), the pinger's entity +0x18, flags +0x1C, the marked entity +0x20.
+ * From Ghidra and disassembly: marker_add (0x13D0A90), the markers' update (0x13CF940); HellForge's get_ping (pings.c).
+ * */
+typedef struct HfMarkerSystem
+{
+    uint8_t _unknown_00[0x8];
+    uint32_t oldest;                     /* +0x8 the ring index of the oldest entry */
+    uint32_t end;                        /* +0xC the ring index after the newest entry; the ring is empty when it equals oldest */
+} HfMarkerSystem;
+HF_ASSERT_OFFSET(HfMarkerSystem, oldest, 0x8);
+HF_ASSERT_OFFSET(HfMarkerSystem, end, 0xC);
+static inline HfMarkerSystem* hf_global_MarkerSystem(HfMod* mod) { return (HfMarkerSystem*)hf_global_object_(mod, "MarkerSystem"); }
+
 /* GroundCheckManager (game.dll+0x3326440, a pointer to it). Whether each walking entity has ground under its feet. At
  * +0x28 a hash map of entity ids to indexes; an index's row in +0x48 is 0x3C bytes, its byte +0x38 set over ground, by
  * a short ray down each update.

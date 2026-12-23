@@ -515,6 +515,7 @@ static void WorldCallsStart(void)
 #include "hangar.c"    /* SDK 41: after menu_tabs.c (ActPins, the game-thread tick) */
 #include "loadout_boxes.c" /* SDK 42: after menu_tabs.c (its bar pick and follow) */
 #include "world_sight.c"  /* SDK 28: after this file (its scan of the health records) */
+#include "pings.c"        /* SDK 89: after event_polls.c (EvpUnitPosition) and abilities.c (ABL_HANDLE_NONE) */
 #include "joint_poses.c"  /* SDK 28: after terminal_camera.c (the render step's pins) */
 #include "status_effects.c" /* SDK 29: after this file (WcEntity and the channel's lines) */
 #include "nav_routes.c"    /* SDK 32: after world_sight.c (ApiLineOfSight), before ai_orders.c (its routes for units with no agent) */

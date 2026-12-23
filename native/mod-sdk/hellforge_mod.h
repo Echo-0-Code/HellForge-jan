@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 88
+#define HF_MOD_SDK_VERSION 89
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1917,6 +1917,10 @@ typedef struct HfApi
     /* mover_border: for the riders of every unit of this mod's mover `entity`. On every machine, after add_mover. */
     int (*mover_border)(HfMod* mod, uint64_t entity, const HfMoverBorder* border);
     int (*border_state)(HfMod* mod, HfBorderState* state); /* any thread; refused before the first mover_border */
+    /* ---- SDK 89 (world.md, hellforge_world.h) ---- */
+    /* get_ping: the newest ping on units or the ground of the Helldiver `player` (its avatar entity) that still shows, on
+     * any machine. 0 with *ping filled, 1 when there is none. Game thread. */
+    int (*get_ping)(HfMod* mod, uint32_t player, HfPing* ping);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

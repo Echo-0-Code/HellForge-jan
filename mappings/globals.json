@@ -103,6 +103,19 @@
       },
       "source": "HD2Runtime 0.40.1 research event-combat; HellForge's HF_ON_HEAL poll (event_polls.c) and heal (actions.c)"
     },
+    "MarkerSystem": {
+      "rva": "0x347CE30",
+      "witnesses": [
+        {"rva": "0x13D0890", "code": "4C 8B 0D 99 C5 0A 02 41 8B 49 08 45 8B 51 0C"},
+        {"rva": "0x13D08E0", "code": "4C 8B 05 49 C5 0A 02 41 8B 48 08 41 3B 48 0C 74"}
+      ],
+      "meaning": "The markers players put into the world: pings, squad marks, stratagem beacons. This machine's own, filled by rpc_add_teammate_marker. Byte +0 set while the HUD shows them; at +0x10 a ring of 128 entries of 0x58 bytes. An entry: type +0, position +4 (3 floats), lifetime +0x10 and age +0x14 in seconds (it shows while age < lifetime), the pinger's entity +0x18, flags +0x1C, the marked entity +0x20",
+      "fields": {
+        "oldest": {"offset": "0x8", "type": "u32", "meaning": "the ring index of the oldest entry"},
+        "end": {"offset": "0xC", "type": "u32", "meaning": "the ring index after the newest entry; the ring is empty when it equals oldest"}
+      },
+      "source": "Ghidra and disassembly: marker_add (0x13D0A90), the markers' update (0x13CF940); HellForge's get_ping (pings.c)"
+    },
     "GroundCheckManager": {
       "rva": "0x3326440",
       "witnesses": [

@@ -22,6 +22,8 @@ On `dev`, since 0.5.0-beta.
 - **Walk animation speed.** `Locomotion` has `animation_speed_turn_range`, `animation_speed_straight`,
   `animation_speed_turning` and `animation_speed_max`, so the legs of a resized enemy keep pace with its movement
   ([reference](docs/sdk-reference.md#hflocomotion)).
+- **Aim at pings (SDK 89).** `get_ping` gives a player's newest ping and where the pinged enemy is now
+  ([world](docs/modding/world.md#where-a-player-pings)).
 - **Ejecting (SDK 88).** `mover_eject` throws a rider out of a craft with its speed and brings them down on a parachute
   ([jets](docs/modding/jets.md#ejecting)).
 - **Past the mission border (SDK 88).** `mover_border` gives a mover's riders more time past the border, and
