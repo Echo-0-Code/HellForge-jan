@@ -11,6 +11,7 @@ static const SdkGlobal kSdkGlobals[] = {
     {"SeatManager", "game.dll", 0x3326D88u, {0x6364FFu, 0x4A878Bu, 0}, {"4C 8B 1D 82 08 CF 02 75 13 BA FF FF", "48 8B 05 F6 E5 E7 02 45 33 C0 48 89", NULL}},
     {"InteractableManager", "game.dll", 0x3326D68u, {0x978AD4u, 0x97B7F8u, 0}, {"48 8B 1D 8D E2 9A 02 45 8B E0 0F 84", "4C 8B 1D 69 B5 9A 02 4D 63 F1 75 07", NULL}},
     {"HealthManager", "game.dll", 0x3326688u, {0x4A441Au, 0x38AF95u, 0}, {"4C 8B 15 67 22 E8 02 75 07 B8 FF FF", "48 8B 0D EC B6 F9 02 45 33 C0 48 89", NULL}},
+    {"GroundCheckManager", "game.dll", 0x3326440u, {0x63BE63u, 0x4A64DAu, 0}, {"4C 8B 05 D6 A5 CE 02 41 8B CC 45 8B 48 30", "4C 8B 15 5F FF E7 02 75 14 B8 FF FF FF", NULL}},
     {"MotionManager", "game.dll", 0x3326558u, {0xBAD7Cu, 0xBAEE4u, 0}, {"48 8B 0D D5 B7 26 03 45 33 C9 45 33", "48 8B 0D 6D B6 26 03 41 B0 01 8B 50", NULL}},
     {"ExplosionQueue", "game.dll", 0x346D558u, {0x4C8A2Du, 0x6939F5u, 0}, {"4C 8B 25 24 4B FA 02 F2 0F 10 00 44", "48 8B 0D 5C 9B DD 02 44 8B C8 44 89", NULL}},
     {"ProjectileSystem", "game.dll", 0x347CEA8u, {0x5F5E03u, 0x612F0Bu, 0}, {"48 8B 0D 9E 70 E8 02 4C 89 75 00 C7", "48 8B 05 96 9F E6 02 F2 0F 11 B5 E0", NULL}},
@@ -134,6 +135,7 @@ static const SdkGlobal kSdkGlobals[] = {
 #define SDK_GLOBAL_SeatManager 0x3326D88u
 #define SDK_GLOBAL_InteractableManager 0x3326D68u
 #define SDK_GLOBAL_HealthManager 0x3326688u
+#define SDK_GLOBAL_GroundCheckManager 0x3326440u
 #define SDK_GLOBAL_MotionManager 0x3326558u
 #define SDK_GLOBAL_ExplosionQueue 0x346D558u
 #define SDK_GLOBAL_ProjectileSystem 0x347CEA8u

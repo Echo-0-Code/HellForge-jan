@@ -18,6 +18,9 @@ static const SdkPin kSdkPins[] = {
     {"PickerGroupTexts", "game.dll", 0x18D8D27u, "83 F8 05 73 0F 48 8D 15 CD 72 72 FE 44 8B A4 82 C8 8E 2A 03"},
     {"SeaterAddLoad", "game.dll", 0x549A7Au, "48 8B 1D"},
     {"SeaterGotoNode", "game.dll", 0x63A68Eu, "48 8B 41 48 4C 8B C9 41 8B E8 44 8B C2 8B D2 48 C1 E2 06 89 6C 10 18"},
+    {"SeaterGroundTest", "game.dll", 0x63C004u, "49 8B 40 48 48 6B D1 3C 44 38 64 02 38"},
+    {"DesertionBorder", "game.dll", 0x12A9406u, "48 8B 46 10 0F 57 F6 48 85 C0 74 78 48 83 38 00 75 72 F3 0F 10 80 E0 01 00 00 F3 0F 10 0D A8 D6 11 01 48 8B 80 A8 02 00 00 F3 0F 10 64 24 38 F3 0F 10 5C 24 3C F3 0F 59 C1 48 8B 88 10 B0 19 00 F3 0F 58 E0 8B 41 2C"},
+    {"DesertionRadius", "game.dll", 0x12A945Cu, "F3 0F 59 C1 F3 0F 59 51 50"},
     {"SeaterStepNode", "game.dll", 0x639E49u, "45 8B 4E 14 44 8B C0 8B 4C 37 04"},
     {"TraitsCardBuild", "game.dll", 0x14D97B0u, "48 89 4C 24 08 55 56 41 54"},
     {"TraitsKeysLea", "game.dll", 0x14D97E1u, "4C 8D 05 68 4E E1 01"},
@@ -80,47 +83,50 @@ static const SdkPin kSdkPins[] = {
 #define SDK_PIN_PickerGroupTexts 13
 #define SDK_PIN_SeaterAddLoad 14
 #define SDK_PIN_SeaterGotoNode 15
-#define SDK_PIN_SeaterStepNode 16
-#define SDK_PIN_TraitsCardBuild 17
-#define SDK_PIN_TraitsKeysLea 18
-#define SDK_PIN_TraitsItemList 19
-#define SDK_PIN_ItemStratagemType 20
-#define SDK_PIN_PreviewUpdate 21
-#define SDK_PIN_PreviewBlend 22
-#define SDK_PIN_PreviewZeroRefit 23
-#define SDK_PIN_PreviewPickItem 24
-#define SDK_PIN_ThumbCamera 25
-#define SDK_PIN_ThumbBoxQuery 26
-#define SDK_PIN_PreviewDespawn 27
-#define SDK_PIN_PreviewPageClose 28
-#define SDK_PIN_EntityPackageRecord 29
-#define SDK_PIN_CustomizationPackage 30
-#define SDK_PIN_LogSinkSet 31
-#define SDK_PIN_LogSinkCall 32
-#define SDK_PIN_TipsNext 33
-#define SDK_PIN_TipsPick 34
-#define SDK_PIN_WeaponEquip 35
-#define SDK_PIN_VisibilityGet 36
-#define SDK_PIN_PathAgentCreate 37
-#define SDK_PIN_PathAgentAsk 38
-#define SDK_PIN_PathAgentRoute 39
-#define SDK_PIN_PathAgentPosition 40
-#define SDK_PIN_PathAgentDestroy 41
-#define SDK_PIN_MenuSetTabLabels 42
-#define SDK_PIN_MenuSelectCategory 43
-#define SDK_PIN_MenuSetContentHidden 44
-#define SDK_PIN_MenuRowReset 45
-#define SDK_PIN_MenuRowRelease 46
-#define SDK_PIN_MenuRowInit 47
-#define SDK_PIN_MenuSetVisible 48
-#define SDK_PIN_MenuSetStringArg 49
-#define SDK_PIN_MenuClearArgs 50
-#define SDK_PIN_MenuSetChoice 51
-#define SDK_PIN_MenuSetSlider 52
-#define SDK_PIN_MenuFinishSimple 53
-#define SDK_PIN_MenuFinishAccess 54
-#define SDK_PIN_MenuScrollThumb 55
-#define SDK_PIN_MenuScrollExtent 56
-#define SDK_PIN_MenuScrollReset 57
-#define SDK_PIN_MenuOptionsVisual 58
-#define SDK_PIN_MenuHideDescription 59
+#define SDK_PIN_SeaterGroundTest 16
+#define SDK_PIN_DesertionBorder 17
+#define SDK_PIN_DesertionRadius 18
+#define SDK_PIN_SeaterStepNode 19
+#define SDK_PIN_TraitsCardBuild 20
+#define SDK_PIN_TraitsKeysLea 21
+#define SDK_PIN_TraitsItemList 22
+#define SDK_PIN_ItemStratagemType 23
+#define SDK_PIN_PreviewUpdate 24
+#define SDK_PIN_PreviewBlend 25
+#define SDK_PIN_PreviewZeroRefit 26
+#define SDK_PIN_PreviewPickItem 27
+#define SDK_PIN_ThumbCamera 28
+#define SDK_PIN_ThumbBoxQuery 29
+#define SDK_PIN_PreviewDespawn 30
+#define SDK_PIN_PreviewPageClose 31
+#define SDK_PIN_EntityPackageRecord 32
+#define SDK_PIN_CustomizationPackage 33
+#define SDK_PIN_LogSinkSet 34
+#define SDK_PIN_LogSinkCall 35
+#define SDK_PIN_TipsNext 36
+#define SDK_PIN_TipsPick 37
+#define SDK_PIN_WeaponEquip 38
+#define SDK_PIN_VisibilityGet 39
+#define SDK_PIN_PathAgentCreate 40
+#define SDK_PIN_PathAgentAsk 41
+#define SDK_PIN_PathAgentRoute 42
+#define SDK_PIN_PathAgentPosition 43
+#define SDK_PIN_PathAgentDestroy 44
+#define SDK_PIN_MenuSetTabLabels 45
+#define SDK_PIN_MenuSelectCategory 46
+#define SDK_PIN_MenuSetContentHidden 47
+#define SDK_PIN_MenuRowReset 48
+#define SDK_PIN_MenuRowRelease 49
+#define SDK_PIN_MenuRowInit 50
+#define SDK_PIN_MenuSetVisible 51
+#define SDK_PIN_MenuSetStringArg 52
+#define SDK_PIN_MenuClearArgs 53
+#define SDK_PIN_MenuSetChoice 54
+#define SDK_PIN_MenuSetSlider 55
+#define SDK_PIN_MenuFinishSimple 56
+#define SDK_PIN_MenuFinishAccess 57
+#define SDK_PIN_MenuScrollThumb 58
+#define SDK_PIN_MenuScrollExtent 59
+#define SDK_PIN_MenuScrollReset 60
+#define SDK_PIN_MenuOptionsVisual 61
+#define SDK_PIN_MenuHideDescription 62

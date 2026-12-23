@@ -17,6 +17,10 @@ On `dev`, since 0.5.0-beta.
 - **Walk animation speed.** `Locomotion` has `animation_speed_turn_range`, `animation_speed_straight`,
   `animation_speed_turning` and `animation_speed_max`, so the legs of a resized enemy keep pace with its movement
   ([reference](docs/sdk-reference.md#hflocomotion)).
+- **Ejecting (SDK 87).** `mover_eject` throws a rider out of a craft with its speed and brings them down on a parachute
+  ([jets](docs/modding/jets.md#ejecting)).
+- **Past the mission border (SDK 87).** `mover_border` gives a mover's riders more time past the border, and
+  `border_state` gives the seconds left ([jets](docs/modding/jets.md#past-the-mission-border)).
 - **Jets (SDK 86).** Planes fly up to 200 m/s, take off from a launch sled (`plane.launch`) and hover on swivelling
   nozzles (`plane.vtol`, `mover_nozzles`). `mover_nose` snaps the nose off the flight path. `mover_thrust` takes planes
   and hovers, and `mover_speed` slows one craft ([jets](docs/modding/jets.md)).

@@ -346,8 +346,76 @@ static void MoversEmptyFixture(void)
     free(m);
 }
 
+/* Out of a jet at `speed` along x and `climb` m/s up, under the game's gravity: the time down from `height`, the
+ * fastest fall after the first second, and the speed it lands with. */
+static void MoversFall(const float start[3], float height, float dt, float* time, float* fastest, float* landing)
+{
+    HfMoverEject d;
+    assert(EjRefusal(NULL, &d) == NULL);
+    HfEjectState s = {sizeof s, HF_EJECT_RISING, 0, 0, {0, 0, 0}};
+    float v[3] = {start[0], start[1], start[2]};
+    for (*fastest = 0; height > 0 && s.time < 200; )
+    {
+        v[2] -= 9.82f * dt;
+        EjDrag(&s, &d, v, dt);
+        height += v[2] * dt;
+        if (s.time > 1) *fastest = fmaxf(*fastest, -v[2]);
+    }
+    assert(s.phase == HF_EJECT_CHUTE && s.open == 1);
+    *time = s.time; *landing = -v[2];
+}
+
+static void MoversEjectFixture(void)
+{
+    HfMoverEject in = {sizeof in, 0, 0, 0}, d;
+    assert(EjRefusal(&in, &d) == NULL && d.up_speed == 15 && d.fall_speed == 6 && d.chute_delay == 1);
+    in.fall_speed = 12; /* the game would knock the Helldiver down */
+    assert(EjRefusal(&in, &d) != NULL);
+    in = (HfMoverEject){4, 0, 0, 0};
+    assert(EjRefusal(&in, &d) != NULL);
+    for (int rate = 30; rate <= 144; rate += 57)
+    {
+        float time, fastest, landing;
+        MoversFall((const float[3]){120, 0, 15}, 100, 1.0f / (float)rate, &time, &fastest, &landing);
+        assert(fabsf(landing - 6) < 0.2f && fastest < 7 && time > 12 && time < 30);
+        MoversFall((const float[3]){100, 0, -100}, 300, 1.0f / (float)rate, &time, &fastest, &landing); /* out of a dive */
+        assert(fabsf(landing - 6) < 0.2f && fastest <= EJ_DOWN_MOST);
+    }
+    float w[16] = {0}, way[3];
+    w[10] = -1; w[8] = 0.1f; /* on its back: still up */
+    EjWay(w, way);
+    assert(way[2] > 0.9f);
+}
+
+static void MoversBorderFixture(void)
+{
+    static uint8_t level[0x2B0], layout[0x19B018], grid[0x54], desertion[0xE8];
+    const uint8_t* at[] = {level, layout, grid};
+    const float size = 2048, share = 0.55f;
+    const uint32_t cells = 2048;
+    memcpy(desertion + 0x10, &at[0], 8); memcpy(level + 0x2A8, &at[1], 8); memcpy(layout + 0x19B010, &at[2], 8);
+    memcpy(level + 0x1E0, &size, 4); memcpy(grid + 0x2C, &cells, 4); memcpy(grid + 0x50, &share, 4);
+    BrMap map;
+    assert(BrMapOf(desertion, &map) && map.middle == 0 && map.half == 1024 && fabsf(map.radius - 563.2f) < 0.1f);
+    level[0] = 1; /* the ship still brings the squad down: the game checks nothing */
+    assert(!BrMapOf(desertion, &map));
+    const BrRow ride = {1, 30, 24};
+    const float inside[3] = {500, 0, 50}, outside[3] = {600, 0, 50}, edge[3] = {600, 1005, 50};
+    HfBorderState s = {0};
+    assert(!BrStep(&s, &map, inside, &ride, 1) && s.status == HF_BORDER_INSIDE && s.distance > 63 && s.edge_distance == 524);
+    assert(!BrStep(&s, &map, outside, NULL, 1) && s.status == HF_BORDER_OUTSIDE); /* on foot: the game's own */
+    assert(BrStep(&s, &map, outside, &ride, 1) && g_br.left == 30 && s.distance < -36);
+    assert(BrStep(&s, &map, outside, NULL, 10) && g_br.left == 20); /* ejected: it keeps the time it had */
+    assert(!BrStep(&s, &map, outside, &ride, 21) && !BrStep(&s, &map, outside, &ride, 1)); /* and spent is spent */
+    assert(!BrStep(&s, &map, inside, &ride, 1) && BrStep(&s, &map, outside, &ride, 1) && g_br.left == 30);
+    assert(!BrStep(&s, &map, edge, &ride, 1) && s.edge_distance < 24);
+    memset(&g_br, 0, sizeof g_br);
+}
+
 static void MoversFixture(void)
 {
+    MoversEjectFixture();
+    MoversBorderFixture();
     MoversEmptyFixture();
     MoversJetRefusalFixture();
     MoversLoadFixture();

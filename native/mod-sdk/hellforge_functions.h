@@ -170,6 +170,35 @@ static inline HfFn_QueueStatusRequest hf_fn_QueueStatusRequest(HfMod* mod) { ret
 typedef void (*HfFn_SetVelocity)(void* unused, uint32_t entity, const float* velocity);
 static inline HfFn_SetVelocity hf_fn_SetVelocity(HfMod* mod) { return (HfFn_SetVelocity)hf_function_(mod, "SetVelocity"); }
 
+/* SetPosition (game.dll+0x5A2BB0; call only). Moves an entity at once, tells the other machines, and checks for ground
+ * under it.
+ *   unused    NULL
+ *   entity    the entity, which must have a motion record
+ *   position  its new position (3 floats)
+ * From Ghidra: seater_force_exit (0x63BC60) calls it; HellForge's mover_eject (movers_eject.c). */
+typedef void (*HfFn_SetPosition)(void* unused, uint32_t entity, const float* position);
+static inline HfFn_SetPosition hf_fn_SetPosition(HfMod* mod) { return (HfFn_SetPosition)hf_function_(mod, "SetPosition"); }
+
+/* PanicExitSeat (game.dll+0x63BC00; call only). Takes a seated Helldiver out of its vehicle at once, with no animation
+ * and with the vehicle's speed, on every machine.
+ *   unused  NULL
+ *   seater  the seated Helldiver's entity, on the machine that owns it
+ * From Ghidra: callers 0x88D420 and 0x663000; HellForge's mover_eject (movers_eject.c). */
+typedef void (*HfFn_PanicExitSeat)(void* unused, uint32_t seater);
+static inline HfFn_PanicExitSeat hf_fn_PanicExitSeat(HfMod* mod) { return (HfFn_PanicExitSeat)hf_function_(mod, "PanicExitSeat"); }
+
+/* DesertionUpdate (game.dll+0x12A92A0; hook or call). Each frame: the deserters' shells, then this machine's Helldiver
+ * against the mission border, its 10 s warning and its desertion.
+ *   desertion  +0 enabled, +2 a deserter already (bytes), +4 the seconds left (float), +0x10 the level's geometry
+ *   dt         seconds since the last update
+ * From Ghidra: the caller 0x13F76E0 and its string rpc_pawn_deserting; HellForge's mover_border (movers_border.c). */
+typedef void (*HfFn_DesertionUpdate)(void* desertion, float dt);
+static inline HfFn_DesertionUpdate hf_fn_DesertionUpdate(HfMod* mod) { return (HfFn_DesertionUpdate)hf_function_(mod, "DesertionUpdate"); }
+static inline int hf_hook_DesertionUpdate(HfMod* mod, HfFn_DesertionUpdate detour, HfFn_DesertionUpdate* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "DesertionUpdate", (void*)detour, (void**)original, priority);
+}
+
 /* FireProjectile (game.dll+0x13A8F50; call only). Fires a projectile. Host only, in a mission, with the projectile's
  * package loaded. hf->spawn_projectile is the checked way to call it.
  *   system     the projectile system: hf_global_ProjectileSystem (running while its running field is 1)

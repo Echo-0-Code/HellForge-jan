@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "hellforge_turret.h" /* SDK 37: turrets, which movers carry */
+#include "hellforge_flight.h" /* SDK 87: ejecting, and past the mission border */
 
 /* HfMoverDef.mode. 4-6 (SDK 36's drivetrain modes: HfMoverGround.drivetrain now), 10 (submarine) and 11 (rail) were
  * removed in SDK 62 and are refused. */

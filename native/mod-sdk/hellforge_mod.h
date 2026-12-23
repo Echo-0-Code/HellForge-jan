@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 86
+#define HF_MOD_SDK_VERSION 87
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1906,6 +1906,13 @@ typedef struct HfApi
     int (*mover_nose)(HfMod* mod, uint32_t entity, const HfMoverNose* nose);
     /* fixed_gun_spread: the cone from now on, 0 .. 30 degrees; negative back to the gun's own. gun 0: every gun. Host. */
     int (*fixed_gun_spread)(HfMod* mod, uint32_t entity, uint32_t gun, float degrees);
+    /* ---- SDK 87 (jets.md, hellforge_flight.h) ---- This machine's Helldiver only; 0 done, 1 refused. */
+    /* mover_eject: out of that craft, if it sits in it. Game thread, on every machine whose rider leaves. NULL: defaults. */
+    int (*mover_eject)(HfMod* mod, uint32_t entity, const HfMoverEject* eject);
+    int (*eject_state)(HfMod* mod, HfEjectState* state); /* any thread */
+    /* mover_border: for the riders of every unit of this mod's mover `entity`. On every machine, after add_mover. */
+    int (*mover_border)(HfMod* mod, uint64_t entity, const HfMoverBorder* border);
+    int (*border_state)(HfMod* mod, HfBorderState* state); /* any thread; refused before the first mover_border */
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

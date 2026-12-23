@@ -3,7 +3,7 @@
 <!-- diataxis: reference -->
 
 What an `HF_MOVE_PLANE` mover can do beyond a runway take-off, since SDK 86: a launch sled, swivelling nozzles, a nose
-snap and lost engines. [Movers](movers.md#helicopters-and-planes) covers how a plane flies.
+snap and lost engines. SDK 87 adds ejecting and flying past the mission border. [Movers](movers.md#helicopters-and-planes) covers how a plane flies.
 
 ## Speed and load
 
@@ -61,6 +61,42 @@ With nobody aboard it slows down level, swings its nozzles down and lands straig
 `mover_nose(entity, &nose)` swings the nose off the flight path for a moment, to point its guns. `HfMoverNose` has
 `pitch` and `yaw` in degrees, `time` in seconds and `brake`, the m/s² it costs. The flight path keeps following the
 controls meanwhile. Call it on the machine that flies the plane.
+
+## Ejecting
+
+`mover_eject(entity, &eject)` throws this machine's Helldiver out of the craft it sits in. It works for any mover. Call
+it on the game thread, on the machine of the rider who leaves. To empty every seat, call it on every machine: where
+nobody sits in that craft, it returns 1 and logs nothing.
+
+| `HfMoverEject` | What it sets | Default |
+|---|---|---|
+| `up_speed` | m/s the seat adds to the craft's own speed, along the craft's up | 15 |
+| `fall_speed` | m/s down under the open parachute, 3 to 9 | 6 |
+| `chute_delay` | Seconds until it opens; at once when already falling | 1 |
+
+- The seat never fires downward, even from a craft on its back.
+- The landing does no harm: the game hurts a Helldiver from 10 m/s down.
+- Out of a jet at 120 m/s and 100 m up, the rider comes down after 20 s, 160 m further along.
+
+HellForge draws no seat and no parachute. `eject_state` gives this machine's rider: `phase` (`HF_EJECT_RISING`, then
+`HF_EJECT_CHUTE`), how far the parachute has filled in `open`, and `velocity`.
+
+## Past the mission border
+
+The game gives a Helldiver past the border 10 seconds, then the Destroyer fires. `mover_border(entity, &border)` gives
+the riders of a mover more time. Call it once on every machine, after `add_mover`.
+
+| `HfMoverBorder` | What it sets | Default |
+|---|---|---|
+| `time` | Seconds past the border before the game's warning and its 10 seconds begin | 30 |
+| `edge_margin` | Metres from the edge of the map where that time ends at once | 24 |
+
+- The time runs from the first moment outside, and refills only inside.
+- A rider who gets out or ejects past the border keeps what was left of it.
+- `border_state` is for your HUD: `seconds_left` counts the game's 10 too and is 0 inside. `distance` is to the border,
+  negative past it, and `edge_distance` to the edge of the map.
+
+The border's `radius` depends on the difficulty. HellForge's log says it once a mission.
 
 ## With nobody aboard
 

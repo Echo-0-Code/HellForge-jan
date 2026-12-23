@@ -143,6 +143,13 @@ HF_ASSERT_OFFSET(HfHealthManager, records, 0x1058);
 HF_ASSERT_OFFSET(HfHealthManager, ext, 0x1060);
 static inline HfHealthManager* hf_global_HealthManager(HfMod* mod) { return (HfHealthManager*)hf_global_object_(mod, "HealthManager"); }
 
+/* GroundCheckManager (game.dll+0x3326440, a pointer to it). Whether each walking entity has ground under its feet. At
+ * +0x28 a hash map of entity ids to indexes; an index's row in +0x48 is 0x3C bytes, its byte +0x38 set over ground, by
+ * a short ray down each update.
+ * From Ghidra: ground_check_update (0x9097D0), seater_force_exit (0x63BC60). */
+typedef struct HfGroundCheckManager HfGroundCheckManager;
+static inline HfGroundCheckManager* hf_global_GroundCheckManager(HfMod* mod) { return (HfGroundCheckManager*)hf_global_object_(mod, "GroundCheckManager"); }
+
 /* MotionManager (game.dll+0x3326558, a pointer to it). Entities that move. At +0x48A0 a hash map of entity ids to
  * indexes (8-byte keys, 4-byte values); an index's descriptor names its entity at +8 (u32) and has bit 0 of +0x14 set
  * while it is live; its record starts with its velocity (3 floats, m/s).

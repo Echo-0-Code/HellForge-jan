@@ -770,6 +770,7 @@ static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 static void KitTick(MvUnit* m, float dt); /* movers_kit.c */
 static void KitTake(void);               /* movers_kit.c */
 static void ZnBlasts(void);              /* movers_kit.c */
+static void EjTick(float dt);            /* movers_eject.c */
 
 /* Twice a second: the moving units near it, whether the game moved it, whether its body takes over. 1: its update ends. */
 static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
@@ -903,6 +904,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     MvSyncSend(dt);
     ViewCenteringBack(); /* movers_view.c: the player's camera setting, once nobody flies by mouse here */
     ReleaseSRWLockExclusive(&g_mvLock);
+    EjTick(dt); /* before a listener's mover_eject below */
     ZnBlasts(); /* movers_kit.c: listeners run inside each explosion and may call mover_state */
 }
 
@@ -1109,6 +1111,8 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 }
 
 #include "movers_kit.c" /* SDK 47: fixed guns and damage zones (MvUnitOf, g_hvImpulse, ActLocalAvatar) */
+#include "movers_eject.c" /* SDK 87: ejecting (KitSeatersReviewed, g_hvVelocity) */
+#include "movers_border.c" /* SDK 87: past the mission border (EjSeatOf, MvDefFor) */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
 #include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
 

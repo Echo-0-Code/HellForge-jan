@@ -103,6 +103,15 @@
       },
       "source": "HD2Runtime 0.40.1 research event-combat; HellForge's HF_ON_HEAL poll (event_polls.c) and heal (actions.c)"
     },
+    "GroundCheckManager": {
+      "rva": "0x3326440",
+      "witnesses": [
+        {"rva": "0x63BE63", "code": "4C 8B 05 D6 A5 CE 02 41 8B CC 45 8B 48 30"},
+        {"rva": "0x4A64DA", "code": "4C 8B 15 5F FF E7 02 75 14 B8 FF FF FF"}
+      ],
+      "meaning": "Whether each walking entity has ground under its feet. At +0x28 a hash map of entity ids to indexes; an index's row in +0x48 is 0x3C bytes, its byte +0x38 set over ground, by a short ray down each update",
+      "source": "Ghidra: ground_check_update (0x9097D0), seater_force_exit (0x63BC60)"
+    },
     "MotionManager": {
       "rva": "0x3326558",
       "witnesses": [
