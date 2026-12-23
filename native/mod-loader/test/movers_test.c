@@ -661,6 +661,21 @@ static HfLegsDef WallWalker(void)
 /* What the Jericho does at things higher than its legs step (run 336: it walked onto a roof and leaned 42 degrees): it stops at a
  * building, a wall or a drop, level, and can back off; steps round a boulder; still goes over rocks and up a slope; turns beside a
  * building; and walls all round don't hold it for good. */
+/* What a unit's rays pass: the moving units listed, and what it started in, unless it has a physics body: that can't stand in
+ * another solid, so a walker's feet don't go through a prop it landed beside (run 381). */
+static void MoversSolidFixture(void)
+{
+    MvUnit m = {0};
+    const MvLevelFn level = g_mvLevel, handle = g_mvFromHandle;
+    g_mvLevel = NULL; g_mvFromHandle = NULL;
+    m.mobile[0] = 5; m.mobileCount = 1;
+    m.inside[0] = 7; m.insideCount = 1;
+    assert(!MvSolid(&m, 5) && !MvSolid(&m, 7) && MvSolid(&m, 9));
+    m.physics = 1;
+    assert(!MvSolid(&m, 5) && MvSolid(&m, 7) && MvSolid(&m, 9));
+    g_mvLevel = level; g_mvFromHandle = handle;
+}
+
 static void MoversWallFixture(void)
 {
     static const char* const name[] = {"flat", "a building", "a boulder", "rocks", "a slope", "a thin wall", "a drop"};
@@ -1610,6 +1625,7 @@ static void MoversFixture(void)
     MoversTreadFixture();
     MoversSlipFixture();
     MoversRideFixture();
+    MoversSolidFixture();
     MoversWallFixture();
     MoversFlipFixture();
     MoversModesFixture();
