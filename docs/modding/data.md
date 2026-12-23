@@ -135,6 +135,10 @@ mod, never a game resource's name. The copy can then be changed, in this order:
     `#` and its 8 hex digits (`o #9dee49c0`).
   - `"cullMargin": 45` beside `parts` grows its cull boxes by that many metres each way (at most 50). Set it when a part
     can be far from the unit, such as a [leg that broke off](legs.md#a-leg-that-breaks-off-sdk-103).
+  - `"detailUv": 0.25` gives the model a second UV set of its own: that many units a metre, laid flat on each face. The
+    game's paint shader repeats its scratches and camouflage over that set, times the tiling in the lookup texture's
+    column 22 (3 to 8 on the Liberator); the game's weapons have 1 unit a metre. Without it the OBJ's UVs stand in both
+    sets, so on a large model with a tiling texture the scratches come out many times too big.
 
 A `unit` copy also gets its base's physics under its own name, because the engine finds a unit's physics by its name.
 Its `physics` brings a physics file of the mod's own or byte edits on the copied one, and its `joints` moves joints to

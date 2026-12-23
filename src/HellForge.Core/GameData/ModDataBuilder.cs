@@ -584,7 +584,9 @@ public static class ModDataBuilder
     static ResourceParts ReplaceMesh(MeshFile mesh, byte[] main, byte[] gpu, byte[] stream, string modFolder)
     {
         if (stream.Length != 0) throw new InvalidDataException("the model streams part of itself; HellForge cannot replace its mesh yet.");
-        var (meshMain, meshGpu) = UnitMesh.Replace(main, gpu, UnitMesh.ReadObj(File.ReadAllText(Path.Combine(modFolder, mesh.Obj)), mesh.Scale, mesh.YUp, mesh.Parts), mesh.UnitSpace, mesh.CullMargin);
+        var obj = UnitMesh.ReadObj(File.ReadAllText(Path.Combine(modFolder, mesh.Obj)), mesh.Scale, mesh.YUp, mesh.Parts);
+        if (mesh.DetailUv > 0) obj = UnitMesh.WithDetailUvs(obj, mesh.DetailUv);
+        var (meshMain, meshGpu) = UnitMesh.Replace(main, gpu, obj, mesh.UnitSpace, mesh.CullMargin);
         return new(meshMain, meshGpu, stream);
     }
 

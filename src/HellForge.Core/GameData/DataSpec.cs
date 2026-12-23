@@ -61,7 +61,8 @@ public sealed record CopyResource(string Where, ulong Type, ulong From, string N
 // A unit copy's own geometry: an OBJ in the mod folder (UnitMesh), scaled, Y-up or the game's Z-up; with UnitSpace its
 // coordinates are the unit's own (the frame its joints and attach points are in), otherwise its render mesh's.
 // With Parts, each object of the OBJ rides the unit joint it is named after, in the unit's own space (UnitMesh).
-public sealed record MeshFile(string Obj, double Scale, bool YUp, bool UnitSpace = false, bool Parts = false, double CullMargin = 0);
+// DetailUv: units a metre of a second UV set made for it (0: none, the OBJ's own UVs in every set).
+public sealed record MeshFile(string Obj, double Scale, bool YUp, bool UnitSpace = false, bool Parts = false, double CullMargin = 0, double DetailUv = 0);
 // A material copy's own code for a shader stage: the stage's offset in the GPU part, a compiled shader in the mod folder, and
 // for a shader host's stage what the game's stage must be.
 public sealed record ShaderFile(int Offset, string Dxbc, HostStage? Host = null);
@@ -597,7 +598,7 @@ public static partial class DataSpecs
     {
         if (!e.TryGetProperty("mesh", out var meshSpec)) return null;
         if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: mesh is for a unit copy.");
-        Fields(meshSpec, $"{at}.mesh", "obj", "scale", "yUp", "unitSpace", "parts", "cullMargin");
+        Fields(meshSpec, $"{at}.mesh", "obj", "scale", "yUp", "unitSpace", "parts", "cullMargin", "detailUv");
         var obj = MeshObj(meshSpec, $"{at}.mesh", folder);
         var scale = meshSpec.TryGetProperty("scale", out var sc) ? (sc.ValueKind == JsonValueKind.Number && sc.GetDouble() is > 0 and < 1000 and var v ? v : throw new InvalidDataException($"{at}.mesh: scale is a positive number.")) : 1.0;
         var yUp = !meshSpec.TryGetProperty("yUp", out var up) || (up.ValueKind is JsonValueKind.True or JsonValueKind.False ? up.GetBoolean() : throw new InvalidDataException($"{at}.mesh: yUp is true or false."));
@@ -606,7 +607,14 @@ public static partial class DataSpecs
         inputs.Add(obj);
         var margin = CullMargin(meshSpec, $"{at}.mesh");
         if (margin > 0 && !parts) throw new InvalidDataException($"{at}.mesh: cullMargin is for a mesh in parts.");
-        return new(obj, scale, yUp, unitSpace, parts, margin);
+        return new(obj, scale, yUp, unitSpace, parts, margin, DetailUv(meshSpec, $"{at}.mesh"));
+    }
+
+    static double DetailUv(JsonElement meshSpec, string at)
+    {
+        if (!meshSpec.TryGetProperty("detailUv", out var units)) return 0;
+        return units.ValueKind == JsonValueKind.Number && units.GetDouble() is >= 0.01 and <= 16 and var v ? v
+            : throw new InvalidDataException($"{at}: detailUv is the second UV set's units a metre (0.01 to 16).");
     }
 
     static string MeshObj(JsonElement meshSpec, string at, string? folder)

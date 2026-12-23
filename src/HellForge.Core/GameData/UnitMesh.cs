@@ -17,7 +17,12 @@ public static class UnitMesh
 {
     // Joints: per vertex, the joint it rides in a mesh in parts (null: the main bone); null for a mesh rigid on the main bone.
     public sealed record Mesh(IReadOnlyList<double[]> Positions, IReadOnlyList<double[]> Normals, IReadOnlyList<double[]> Uvs, IReadOnlyList<int> Triangles,
-        IReadOnlyList<string?>? Joints = null);
+        IReadOnlyList<string?>? Joints = null)
+    {
+        // Per vertex, its second UV set, which the game's paint shader repeats its scratches and camouflage over (null: Uvs).
+        public IReadOnlyList<double[]>? DetailUvs { get; init; }
+        public double[] DetailUv(int v) => (DetailUvs ?? Uvs)[v];
+    }
 
     const int RenderMesh = 0x9, ShadowMesh = 0xA;
     // A mesh's kind without its flag bits: the tanks' render meshes are 0x89 and 0x189 (flags 0x80, 0x100 over a render
@@ -380,7 +385,7 @@ public static class UnitMesh
         var mesh = geometry.Mesh;
         var vertices = new byte[mesh.Positions.Count * s.Stride];
         for (var v = 0; v < mesh.Positions.Count; v++)
-            EncodeVertex(vertices.AsSpan(v * (int)s.Stride, (int)s.Stride), s.Items, offsets, new(parted.Positions[v], parted.Normals[v], parted.Tangents[v], mesh.Uvs[v], parted.Bones[v]));
+            EncodeVertex(vertices.AsSpan(v * (int)s.Stride, (int)s.Stride), s.Items, offsets, new(parted.Positions[v], parted.Normals[v], parted.Tangents[v], mesh.Uvs[v], mesh.DetailUv(v), parted.Bones[v]));
         // each triangle in its part's group (a face's corners are all of one part); a group left over gets one degenerate triangle
         var lists = Enumerable.Range(0, m.Groups.Count).Select(_ => new List<uint>()).ToList();
         for (var t = 0; t + 2 < mesh.Triangles.Count; t += 3)
@@ -394,7 +399,7 @@ public static class UnitMesh
         var mesh = geometry.Mesh;
         var vertices = new byte[mesh.Positions.Count * s.Stride];
         for (var v = 0; v < mesh.Positions.Count; v++)
-            EncodeVertex(vertices.AsSpan(v * (int)s.Stride, (int)s.Stride), s.Items, offsets, new(Moved(mesh.Positions[v], bind.Shift), mesh.Normals[v], geometry.Tangents[v], mesh.Uvs[v], bind.Bone));
+            EncodeVertex(vertices.AsSpan(v * (int)s.Stride, (int)s.Stride), s.Items, offsets, new(Moved(mesh.Positions[v], bind.Shift), mesh.Normals[v], geometry.Tangents[v], mesh.Uvs[v], mesh.DetailUv(v), bind.Bone));
         var lists = new List<List<uint>> { mesh.Triangles.Select(t => (uint)t).ToList() };
         for (var g = 1; g < m.Groups.Count; g++) lists.Add([0, 0, 0]); // a group left over: one degenerate triangle
         return new(i, vertices, mesh.Positions.Count, lists);
@@ -564,14 +569,15 @@ public static class UnitMesh
     }
 
     // One vertex to encode: position, normal, tangent and its sign, UV, and the bone index it is rigid on.
-    readonly record struct Vertex(double[] P, double[] N, (double[] T, int Sign) T, double[] Uv, int Bone);
+    readonly record struct Vertex(double[] P, double[] N, (double[] T, int Sign) T, double[] Uv, double[] DetailUv, int Bone);
 
     static void EncodeVertex(Span<byte> out_, IReadOnlyList<Item> items, int[] offsets, Vertex x)
     {
-        var (p, n, t, uv, bone) = (x.P, x.N, x.T, x.Uv, x.Bone);
+        var (p, n, t, bone) = (x.P, x.N, x.T, x.Bone);
         for (var k = 0; k < items.Count; k++)
         {
             var (type, format) = (items[k].Type, items[k].Format);
+            var uv = items[k].Layer == 1 ? x.DetailUv : x.Uv;
             var at = out_[offsets[k]..];
             switch (type, format)
             {
@@ -622,6 +628,41 @@ public static class UnitMesh
         var rotation = s <= 0 ? (c + 1) / 4 : (3 - c) / 4;
         var b = (uint)Math.Clamp((int)Math.Round(rotation * 1023), 0, 1023);
         return r | g << 10 | b << 20 | (sign < 0 ? 3u : 0u) << 30;
+    }
+
+    // What WithDetailUvs takes off its coordinates is a multiple of this: whole repeats, so tiling textures still meet.
+    const int DetailCell = 4;
+
+    // The mesh with a second UV set of its own: perMetre units a metre, on each triangle's own plane (its normal's largest
+    // axis). Its coordinates stay small, whole multiples of DetailCell taken off per triangle, because half floats are
+    // coarse far from 0. A corner that triangles of different planes or offsets share becomes a vertex for each.
+    public static Mesh WithDetailUvs(Mesh mesh, double perMetre)
+    {
+        List<double[]> positions = [], normals = [], uvs = [], detail = [];
+        var joints = mesh.Joints == null ? null : new List<string?>();
+        var triangles = new List<int>(mesh.Triangles.Count);
+        var known = new Dictionary<(int V, int Axis, int U0, int V0), int>();
+        for (var f = 0; f + 2 < mesh.Triangles.Count; f += 3)
+        {
+            var p = Enumerable.Range(f, 3).Select(k => mesh.Positions[mesh.Triangles[k]]).ToArray();
+            var n = Cross([p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]]).Select(Math.Abs).ToArray();
+            var axis = n[2] >= n[0] && n[2] >= n[1] ? 2 : n[0] >= n[1] ? 0 : 1;
+            var (a, b) = axis switch { 0 => (1, 2), 1 => (0, 2), _ => (0, 1) };
+            int Offset(int k) => (int)Math.Floor(p.Min(q => q[k]) * perMetre / DetailCell) * DetailCell;
+            var (u0, v0) = (Offset(a), Offset(b));
+            for (var k = f; k < f + 3; k++)
+            {
+                var v = mesh.Triangles[k];
+                if (!known.TryGetValue((v, axis, u0, v0), out var at))
+                {
+                    known[(v, axis, u0, v0)] = at = positions.Count;
+                    positions.Add(mesh.Positions[v]); normals.Add(mesh.Normals[v]); uvs.Add(mesh.Uvs[v]); joints?.Add(mesh.Joints![v]);
+                    detail.Add([mesh.Positions[v][a] * perMetre - u0, mesh.Positions[v][b] * perMetre - v0]);
+                }
+                triangles.Add(at);
+            }
+        }
+        return new(positions, normals, uvs, triangles, joints) { DetailUvs = detail };
     }
 
     // Per-vertex tangents and handedness from the UV derivatives of their triangles.
