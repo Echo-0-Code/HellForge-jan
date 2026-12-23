@@ -113,8 +113,8 @@ static void MoversLegsFixture(void)
     assert(LgRefusal(&old, LgNode) != NULL);
     old = d; old.lost_lift = NAN; old.gait2.duty = 2; /* an SDK 83 def ends before lost_lift, in 4 bytes of padding of any value */
     assert(LgRefusal(&old, LgNode) != NULL);
-    old.size = (uint32_t)sizeof old - 8;
-    assert(old.size == LG_SDK83_END + 4 && LgRefusal(&old, LgNode) != NULL); /* its own fields still count */
+    old.size = (uint32_t)LG_SDK83_END + 4;
+    assert(LgRefusal(&old, LgNode) != NULL); /* its own fields still count */
     old.gait2.duty = 0; old.rise = "r";
     assert(LgRefusal(&old, LgNode) == NULL);
     static LgDef made;
@@ -196,6 +196,110 @@ static void MoversLegsFixture(void)
     float foot[3];
     LgFoot(&s, &d, 0, foot);
     assert(s.fold == 1 && fabsf(foot[2] - d.fold[0][2]) < 1e-5f); /* folded: the feet at their fold points */
+}
+
+/* SDK 101: a four-legged crawler over a 1 m rock and up a slope: planted feet stand on the ground, swinging ones clear it
+ * and nothing jumps; and its body, on springs that push it along the ground, is held upright up to `level`. */
+static float TreadGround(int kind, float x, float y) { return kind == 0 ? (y > 6 && y < 9 && x > 0 ? 1.0f : 0.0f) : 0.1f * y + 0.02f * x; }
+static void MoversTreadFixture(void)
+{
+    HfLegsDef d = {.size = sizeof d, .entity = 9, .body = "b", .body_at = {0, 0, 6}, .leg_count = 4, .stride = 3, .speed = 2.5f, .lift = 1.2f,
+                   .duty = 0.75f, .turn_reach = 10, .ground_up = 2, .ground_down = 2, .level = 8};
+    static const float phase[4] = {0, 0.5f, 0.75f, 0.25f};
+    for (int i = 0; i < 4; i++)
+    {
+        HfLeg* L = &d.legs[i];
+        L->femur = "f"; L->tibia = "t"; L->phase = phase[i];
+        L->foot[0] = i & 1 ? -7.3f : 7.3f; L->foot[1] = i & 2 ? -6.9f : 6.9f;
+        L->hip[0] = L->foot[0] * 0.4f; L->hip[1] = L->foot[1] * 0.6f; L->hip[2] = 8;
+        L->knee[0] = L->foot[0] * 0.8f; L->knee[1] = L->foot[1] * 0.8f; L->knee[2] = 13;
+        for (int k = 0; k < 9; k += 4) L->femur_axes[k] = L->tibia_axes[k] = 1;
+    }
+    assert(LgRefusal(&d, LgNode) == NULL);
+    HfLegsDef bad = d; bad.ground_up = bad.ground_down = 0;
+    assert(LgRefusal(&bad, LgNode) != NULL); /* level without feet that find the ground */
+    bad = d; bad.ground_up = NAN;
+    assert(LgRefusal(&bad, LgNode) != NULL);
+    bad.size = LG_SDK99_END + 4; /* an SDK 99 mod's: what follows its fields is not read */
+    static LgDef made;
+    assert(LgRefusal(&bad, LgNode) == NULL);
+    LgMake(NULL, &bad, &made);
+    assert(made.def.ground_up == 0 && made.def.level == 0);
+    for (int run = 0; run < 3; run++) /* the rock, the slope, and the rock backward */
+    {
+        const float dt = 1.0f / 60, way = run == 2 ? -1.0f : 1.0f;
+        const int kind = run == 1;
+        LgUnit s;
+        memset(&s, 0, sizeof s);
+        float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, way * -12, 0, 1}, was[4] = {0}, jump = 0, deep = 0, off = 0;
+        if (run == 2) root[13] = 24;
+        for (int f = 0; f < 720; f++)
+        {
+            if (f < 600) root[13] += way * 2.5f * dt; /* then it stands still for 2 s */
+            root[14] = kind ? 0.1f * root[13] : 0; /* upright on both */
+            for (uint32_t i = 0; i < 4; i++)
+            {
+                float foot[3], there[3], w[3];
+                LgFoot(&s, &d, i, foot); LgLanding(&s, &d, i, foot, there);
+                LgWorld(&d, root, foot, w); s.under[i] = TreadGround(kind, w[0], w[1]);
+                LgWorld(&d, root, there, w); s.land[i] = TreadGround(kind, w[0], w[1]);
+                s.miss[i] = 0;
+            }
+            s.rayed = 1;
+            LgGait(&s, &d, root, dt);
+            LgTread(&s, &d, root, dt);
+            for (uint32_t i = 0; i < 4; i++)
+            {
+                float foot[3], w[3], u;
+                LgFoot(&s, &d, i, foot); LgWorld(&d, root, foot, w);
+                const float over = w[2] - TreadGround(kind, w[0], w[1]);
+                if (f > 60) { jump = fmaxf(jump, fabsf(foot[2] - was[i])); deep = fminf(deep, over); }
+                if (f > 60 && !LgSwings(&s, &d, i, &u) && s.phase + s.legOff[i] - floorf(s.phase + s.legOff[i]) > 0.1f) off = fmaxf(off, fabsf(over));
+                was[i] = foot[2];
+                if (f == 719) assert(fabsf(over) < 0.02f);
+            }
+        }
+        printf("tread %d: planted feet off the ground %.3f m, deepest %.3f m, most in a frame %.3f m\n", run, (double)off, (double)deep, (double)jump);
+        assert(off < 0.08f && deep > -0.25f && jump < 0.3f);
+    }
+    /* lost ground: level again */
+    LgUnit s;
+    memset(&s, 0, sizeof s);
+    const float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    s.rayed = 1; s.ground[0] = 1; s.under[0] = s.land[0] = 1;
+    for (int f = 0; f < 60; f++) LgTread(&s, &d, root, 1.0f / 60);
+    assert(fabsf(s.ground[0]) < 1e-3f);
+    /* the body: four springs 60/s2 stiff, 6 m travel, at the feet; the ground under them slopes by `rise` along y */
+    static const float rises[4] = {0, 0.08f, 0.13f, 0.3f};
+    for (int r = 0; r < 4; r++)
+        for (int fps = 20; fps <= 60; fps += 40)
+        {
+            const float rise = rises[r], dt = 1.0f / (float)fps, slope[2] = {0, rise};
+            float a = 0, om = 0, z = 0.2f, v = 0, most = 0;
+            memset(&s, 0, sizeof s);
+            for (int f = 0; f < 12 * fps; f++)
+            {
+                const float up[3] = {0, -sinf(a), cosf(a)}, spin[3] = {om, 0, 0}; /* a: about x, nose up */
+                float out[2] = {0, 0};
+                LgLevelTurn(&s, &d, up, spin, slope, 2.3f, dt, out);
+                for (int sub = 0; sub < 8; sub++)
+                {
+                    const float h = dt / 8;
+                    float lift = -MV_G, turn = out[0];
+                    for (int k = -1; k <= 1; k += 2)
+                    {
+                        const float y = 6.9f * (float)k, press = rise * y - (z + y * sinf(a)) , rate = -(v + y * om);
+                        const float force = press > 0 ? fmaxf(0, 30.0f * press + 8.0f * rate) : 0;
+                        lift += force; turn += force * y / 30.0f;
+                    }
+                    v += lift * h; z += v * h; om += turn * h; a += om * h;
+                }
+                if (f > 6 * fps) most = fmaxf(most, fabsf(a));
+            }
+            const float slopeDeg = atanf(rise) * MV_RAD, over = fmaxf(0, slopeDeg - d.level);
+            printf("level: ground %.1f deg at %d fps: body leans %.2f deg\n", (double)slopeDeg, fps, (double)(most * MV_RAD));
+            assert(fabsf(most * MV_RAD - over) < 1.0f);
+        }
 }
 
 /* A full-circle turret crosses astern the short way, a tail gun's aim survives the co-op wire, and a held vehicle brakes. */
@@ -937,6 +1041,7 @@ static void MoversFixture(void)
     MoversWheelBrakeFixture();
     MoversChassisFixture();
     MoversAimHoldFixture();
+    MoversTreadFixture();
     MoversModesFixture();
     MoversRefusalFixture();
     MoversMathFixture();

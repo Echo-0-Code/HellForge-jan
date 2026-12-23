@@ -735,6 +735,8 @@ static float MvSkid(const MvUnit* m, const MvDef* def, float yawRate, float mass
     return copysignf(def->def.grip * mass * MV_G * (def->def.tread > 0 ? 0.5f * def->def.tread : 1.5f) * dt, miss);
 }
 
+static void LgFeel(MvUnit* m, float dt); /* movers_legs.c (SDK 101) */
+static void LgLevel(const MvUnit* m, const MvConf* c, const float w[16], const float om[3], float mass, float dt, float t[3]);
 /* A walker or driver whose physics body undid its moves: the body is pushed toward the speed, sideways speed and turn
  * HellForge wants, as tyres or feet would; the ground, walls and its height stay the body's own. */
 static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
@@ -762,7 +764,8 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     const float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
     /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
     const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
-    const float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, fminf(dt, HV_STEP_MOST))};
+    float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, fminf(dt, HV_STEP_MOST))};
+    LgLevel(m, d, w, om, mass, fminf(dt, HV_STEP_MOST), t);
     HvPush(m, j, NULL);
     g_hvAngular(m->body, t);
     const float got = v[0] * fx + v[1] * fy;
@@ -951,7 +954,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
                 (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
             memset(m, 0, sizeof *m);
         }
-        if (m->entity) { MvUnitTick(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
+        if (m->entity) { MvUnitTick(m, dt); LgFeel(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
         MmPublish(m, i, dt);
     }
     SlTick(dt); /* movers_sling_api.c: loads let go, and those whose craft is gone */

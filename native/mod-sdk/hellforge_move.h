@@ -420,6 +420,13 @@ typedef struct HfLegsDef
     /* SDK 99: a leg lost to legs_disable hangs where it plainly is no step. It gets there, and back, in 0.5 s. */
     float lost_lift;       /* m its foot is held over its standing point (0: lift, as high as a step) */
     float lost_out;        /* m its foot moves out from the body (negative: in, which tips the thigh over the hull) */
+    /* SDK 101: feet that find the ground. Each foot is set on the terrain, rock or wreck under it and swings to the height
+     * of the spot it steps to, instead of standing level with the root. Its points must be in the unit's root frame. */
+    float ground_up;       /* m a foot steps up over its standing height, 0 .. 20 (this and ground_down 0: off) */
+    float ground_down;     /* m it reaches down under it, 0 .. 20: keep both within what the leg can bend */
+    float level;           /* degrees, 0 .. 30: a walker moved through its physics body holds that body upright on ground
+                            * that slopes up to this under its feet, and leans by what is over it (0: it lies as its body
+                            * rests on the ground). Needs ground_up or ground_down */
 } HfLegsDef;
 
 #define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))

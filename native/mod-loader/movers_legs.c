@@ -37,6 +37,7 @@ static void LgPose(LgUnit* s, const LgDef* g, float dt)
     const float* root = ((JpPoseFn)((uintptr_t)GetModuleHandleW(NULL) + JP_WORLD_POSE))(s->unit, 0);
     if (root == NULL) return;
     LgGait(s, d, root, dt);
+    LgTread(s, d, root, dt);
     s->count = 0;
     const float off = LgBodyOff(s, g);
     float rise = 0, r[16];
@@ -59,6 +60,63 @@ static LgUnit* LgUnitAt(int i, const MvUnit* m, const LgDef* g)
         s->fold = s->foldWant = (g->def.flags & HF_LEGS_FOLDS) ? 1.0f : 0.0f;
     }
     return s;
+}
+
+/* A ray straight down past a foot's place p (root frame), from its hip's height to its reach: the ground's world height. */
+static int LgFind(const MvUnit* m, const HfLegsDef* d, uint32_t i, const float* root, const float p[3], float* z)
+{
+    const float base = ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2];
+    const float level[3] = {p[0], p[1], base};
+    float at[3];
+    LgWorld(d, root, level, at);
+    const float up = fmaxf(d->legs[i].hip[2] - base, d->ground_up + 0.5f);
+    const float from[3] = {at[0], at[1], at[2] + up}, to[3] = {at[0], at[1], at[2] - d->ground_down - 1.0f};
+    return MvRay(m, from, to, z);
+}
+
+/* SDK 101, in the movers' update (the game thread, where rays may be cast): the ground under each foot of a unit's walker,
+ * and where a swinging one comes down. Every machine asks for its own copy. */
+static void LgFeel(MvUnit* m, float dt)
+{
+    const LgDef* g = m->unit && g_lgDefCount ? LgDefOfUnit(m) : NULL;
+    float root[16];
+    if (g == NULL || !LgGrounded(&g->def) || !ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, root) || !isfinite(root[12])) return;
+    AcquireSRWLockExclusive(&g_lgLock);
+    LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
+    /* its feet pass Helldivers and enemies; MvSolidCheck lists them only for a walker HellForge moves by its root */
+    if ((s->listAge -= dt) <= 0 && (m->physics || m->remote)) { MvListMobile(m); s->listAge = MV_SOLID_S; }
+    for (uint32_t i = 0; i < g->def.leg_count; i++)
+    {
+        float foot[3], there[3], under, land, u;
+        LgFoot(s, &g->def, i, foot);
+        if (!LgFind(m, &g->def, i, root, foot, &under)) continue;
+        land = under;
+        LgLanding(s, &g->def, i, foot, there);
+        if (LgSwings(s, &g->def, i, &u) && !LgFind(m, &g->def, i, root, there, &land)) land = under;
+        s->under[i] = under; s->land[i] = land; s->miss[i] = 0;
+    }
+    s->rayed = 1;
+    ReleaseSRWLockExclusive(&g_lgLock);
+}
+
+/* HfLegsDef.level: adds to t the turn that holds a walker's physics body upright (MvBodyTick). w: its root, om: its spin. */
+static void LgLevel(const MvUnit* m, const MvConf* c, const float w[16], const float om[3], float mass, float dt, float t[3])
+{
+    const LgDef* g = g_lgDefCount ? LgDefOfUnit(m) : NULL;
+    if (g == NULL || !(g->def.level > 0)) return;
+    float slope[2], a[2], reach = 0;
+    const float roll = c->unit_inertia[1] > 0 ? c->unit_inertia[1] : 0.8f, pitch = c->unit_inertia[2] > 0 ? c->unit_inertia[2] : 1.0f;
+    for (uint32_t i = 0; i < g->def.leg_count; i++) reach += hypotf(g->def.legs[i].foot[0], g->def.legs[i].foot[1]) / (float)g->def.leg_count;
+    AcquireSRWLockExclusive(&g_lgLock);
+    LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
+    if (LgSlope(s, &g->def, w, slope))
+    {
+        LgLevelTurn(s, &g->def, w + 8, om, slope, MV_G * 0.7f * reach / fmaxf(roll, pitch), dt, a);
+        const float right = (a[0] * w[0] + a[1] * w[1]) * pitch, ahead = (a[0] * w[4] + a[1] * w[5]) * roll;
+        for (int k = 0; k < 3; k++) t[k] += (w[k] * right + w[4 + k] * ahead) * mass * dt;
+    }
+    else s->leanSum[0] = s->leanSum[1] = 0; /* in the air, or on ground it does not know */
+    ReleaseSRWLockExclusive(&g_lgLock);
 }
 
 /* HF_LEGS_CARRIES: `w`, the root's pose its fixed guns and zones stand in, lowered as the brace lowers its body. */
@@ -133,7 +191,7 @@ static void LgRender(HfMod* mod, void* user)
 static void LgMake(HfMod* mod, const HfLegsDef* in, LgDef* g)
 {
     memset(g, 0, sizeof *g);
-    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
+    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
     g->mod = mod;
     g->body = LgNode(in->body);
     g->rise = in->size >= LG_SDK83_END ? LgNode(in->rise) : 0;

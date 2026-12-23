@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A walker's feet find the ground (SDK 101).** Each foot can stand on the terrain or rock under it, and the body can hold
+  itself upright on uneven ground ([legs](docs/modding/legs.md#feet-on-the-ground-sdk-101)).
 - **Poses in time for the picture (SDK 100).** Mods can pose Helldivers, vehicles and suits just before the game draws them,
   in a fixed order, so parts no longer trail a frame behind ([posing joints](docs/modding/world.md#posing-joints)).
 - **A walker's lost leg looks lost (SDK 99).** A mod can say how high and how far out a lost leg hangs, and it rises there in

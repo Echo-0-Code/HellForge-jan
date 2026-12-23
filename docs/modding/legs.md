@@ -43,3 +43,17 @@ An `HfLegsDef` of the SDK 68 size still works. The fields after `brace_widen` ad
 
 Give every point in the body joint's frame. Rest axes are the joints' local ones, as `joint_pose` `HF_POSE_LOCAL` gives
 them; chained joints' axes are local to their parents.
+
+## Feet on the ground (SDK 101)
+
+Without these fields every foot steps to one flat height, level with the unit's root, whatever the ground does.
+
+| Field | What it does |
+|---|---|
+| `ground_up`, `ground_down` | Metres a foot steps up over its standing height and reaches down under it, 0 to 20. Each planted foot stands on the terrain, rock or wreck under it. A swinging one goes to the height of the spot it steps to and clears what lies between. Both 0: off |
+| `level` | Degrees, 0 to 30. A walker moved through its physics body holds that body upright on ground that slopes up to this under its feet, and leans by what is over it |
+
+- Keep `ground_up` and `ground_down` within what the leg can bend. A foot past the leg's length stops short of the ground.
+- The points must be in the unit's root frame.
+- Each foot's ray starts at its hip's height. A rock taller than that isn't seen, and the foot goes into it.
+- Feet pass Helldivers and enemies. Every machine casts the rays for its own copy, so nothing is sent.
