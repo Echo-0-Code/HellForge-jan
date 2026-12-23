@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51240230116"
-          TAG: "test-c0fa1e4"
-          TARGET: "c0fa1e415899229ac3ec0fc3406d24e115165787"
-          TITLE: "Test build c0fa1e4, Scarab and Garuda pilot steering, border state for any mod (run 51240230116)"
+          RUN_ID: "51243775589"
+          TAG: "test-b5eae4d"
+          TARGET: "b5eae4df1b7514ce3ed7ceb6944592a1b1b5c191"
+          TITLE: "Test build b5eae4d, SDK 94 hover climbs, tread material on turning parts (run 51243775589)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
