@@ -40,23 +40,28 @@ static void DropPlaceFixture(void)
     assert(edge[0] + 12 <= 60 - FI_EDGE + 0.1f);
 }
 
-typedef struct DropEnd { int down; float time, hit, most; } DropEnd;
+typedef struct DropEnd { int down; float time, hit, most, leap; } DropEnd; /* leap: the most its speed changed in one update in the air */
 
 /* A body of its own, `kg` times the mass HellForge was told, falls onto ground `rise` metres over its middle's. */
 static DropEnd DropRun(const HfOrbitalDropDef* d, float rate, float kg, float rise)
 {
-    DropEnd e = {0, 0, 0, 0};
+    DropEnd e = {0};
     MvDrop s = {0};
-    DrNow now = {-d->speed, d->from_height};
+    DrNow now = {0, d->from_height};
     const float dt = 1 / rate, step = fminf(dt, HV_STEP_MOST); /* the game's physics drops the rest of a long frame */
     for (; e.time < 100 && !e.down; e.time += dt)
     {
-        e.down = DrStands(&s, d, &now, dt);
-        const float up = DrStep(d, &now, dt);
+        const float before = now.v, more = s.pushed ? 0 : DrStart(d, now.gap, s.given);
+        s.pushed = more <= 0;
+        s.given += fmaxf(more, 0);
+        now.v -= fmaxf(more, 0);
+        e.down = s.pushed && DrStands(&s, d, &now, dt);
+        const float up = s.pushed ? DrStep(d, &now, dt) : 0;
         assert(up >= 0 && up <= MV_G + 3 * d->brake);
         e.most = fmaxf(e.most, up);
         now.v += (up / kg - MV_G) * step;
         now.gap += now.v * step;
+        e.leap = fmaxf(e.leap, fabsf(now.v - before));
         if (now.gap < rise) { e.hit = fmaxf(e.hit, -now.v); now.gap = rise; now.v = 0; }
     }
     return e;
@@ -70,10 +75,28 @@ static void DropFallFixture(void)
             for (float rise = 0; rise < 3.1f; rise += 1.5f)
             {
                 const DropEnd e = DropRun(&d, rate, kg, rise);
-                assert(e.down && e.hit < d.land_speed + 1.5f && (rate < 20 || (e.time > 9 && e.time < 15)));
+                assert(e.down && e.hit < d.land_speed + 1.5f && e.leap < 5 && (rate < 20 || (e.time > 9 && e.time < 15)));
             }
     assert(DrPace(&d, 700) == 90 && fabsf(DrPace(&d, 0) - 3) < 1e-3f);
     assert(DrBurn(&d, 700) == 0 && DrBurn(&d, 100) == 1 && DrBurn(&d, 1) > 0.2f && DrBurn(&d, 1) < 0.5f);
+}
+
+/* Its first updates bring it to its speed in steps the game doesn't take for an impact, at any frame rate. */
+static void DropStartFixture(void)
+{
+    HfOrbitalDropDef d = DropDef();
+    float given = 0;
+    int updates = 0;
+    for (; updates < 100; updates++)
+    {
+        const float more = DrStart(&d, 700, given);
+        if (!(more > 0)) break;
+        assert(more <= 4); /* two pushes in one update stay below the 10 m/s that hurt a vehicle */
+        given += more;
+    }
+    assert(given == 90 && updates == 23);
+    d.speed = 95; d.brake = 60; /* it brakes before it is that fast: no faster than its height allows */
+    assert(DrStart(&d, 20, 0) == 4 && DrStart(&d, 20, DrPace(&d, 20)) <= 0);
 }
 
 /* Down, it is let go and its explosion waits for the lock; another machine only follows it. */
@@ -140,6 +163,7 @@ static void DropFixture(void)
     CarryFixture();
     DropPlaceFixture();
     DropFallFixture();
+    DropStartFixture();
     DropLandedFixture();
     DropRefusalFixture();
 }
