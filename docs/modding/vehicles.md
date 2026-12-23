@@ -65,7 +65,15 @@ model sitting that way). Each object in the file rides the joint it is named aft
 | two joints, `<joint>@<other>` (SDK 94) | rides the first, drawn with the material of parts on the other |
 
 With two joints a tank's belt can ride a joint you turn and still scroll: `#6b1f0c2d@l_track_parent` takes the tread. The
-build stops when more joints ask for a material than the base's mesh has room for.
+build stops when more joints ask for a material than the base's mesh has room for. A part named after the first joint
+alone keeps the hull's material, so a pod can have a frame and a belt.
+
+A tread's texture coordinates say which track moves it. On the Maelstrom's tread, which has room for 26 joints:
+
+| Belt | U | V |
+|---|---|---|
+| left | 0 to 0.5 | along the belt, repeating |
+| right | 0.5 to 1 | along the belt, repeating |
 
 Blender can also write the OBJ Z-up (export with forward Y, up Z) and the mesh then takes `"yUp": false`: Blender's axes are the unit's own.
 

@@ -855,6 +855,7 @@ static class DataBuilderTests
                 new("pod_front", 0, [0, 0.2, -1], []),
                 new("pod_rear", 0, [0, 0.2, 1], []),
                 new("track", 0, [0, 0, 0], [("Tread", [-1, 0, -2], [1, 0.4, 2])]),
+                new("hatch", 0, [0, 1, 0], [("Body", [-0.2, 0, -0.2], [0.2, 0.1, 0.2])]),
             ]), _ => throw new Exception("no external buffers")), new Dictionary<string, ulong> { ["Body"] = 0x1111, ["Tread"] = 0x2222 }, null));
             const string faces = "v 0 0 0\nv 1 0 0\nv 0 1 0\no hull\nf 1 2 3\n";
             UnitMesh.Mesh Obj(string more) => UnitMesh.ReadObj(faces + more, 1, false, parts: true);
@@ -873,6 +874,8 @@ static class DataBuilderTests
             check(plain[0].Indices == 9, "A part on a joint no material reaches is not in the first group: " + string.Join(", ", plain));
             var taken = Groups(UnitMesh.Replace(tank.Main, tank.Gpu, Obj("o pod_front@track\nf 1 2 3\nf 1 3 2\n"), true));
             check(taken[0] is (3, "hull") && taken[1] is (6, "pod_front"), "The pod's part is not on the pod in the track's material: " + string.Join(", ", taken));
+            var both = Groups(UnitMesh.Replace(tank.Main, tank.Gpu, Obj("o pod_front\nf 1 2 3\no pod_front@track\nf 1 2 3\nf 1 3 2\n"), true));
+            check(both[0].Indices == 6 && both[1].Indices == 6, "The pod's own part does not keep the hull's material beside its belt: " + string.Join(", ", both));
             foreach (var (more, why) in new[] { ("o pod_front@track\nf 1 2 3\no pod_rear@track\nf 1 2 3\n", "more parts take one material"),
                 ("o pod_front@wheel\nf 1 2 3\n", "no joint named wheel"), ("o pod_front@track@hull\nf 1 2 3\n", "names more than a joint") })
                 try { UnitMesh.Replace(tank.Main, tank.Gpu, Obj(more), true); throw new Exception("Accepted: " + why); }

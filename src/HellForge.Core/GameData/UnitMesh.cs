@@ -128,14 +128,14 @@ public static class UnitMesh
         });
         var wanted = geometry.Mesh.Joints!.Select(name => name == null ? new Ride(mainJoint, -1) : byName[name]).ToArray();
         if (wanted.Any(r => r.Joint < 0)) throw new InvalidDataException("the model's first render mesh has no main bone for the parts without a joint.");
-        var drawn = Drawn(m, meshes, replaced, skeleton, wanted);
+        var (drawn, lent) = Drawn(m, meshes, replaced, skeleton, wanted);
         var parts = new Dictionary<int, Parted>();
         var claimed = new HashSet<int>();
         foreach (var i in replaced)
         {
             if (SkeletonMap(m, meshes[i]) is not { } map) throw new InvalidDataException("a mesh of the model has no skeleton map, so parts cannot ride their joints.");
             var remaps = GroupRemaps(m, meshes[i]);
-            Claim(m, map, remaps, skeleton, wanted.ToHashSet(), claimed.Add(meshes[i].SkeletonMap));
+            if (claimed.Add(meshes[i].SkeletonMap)) Claim(m, map, remaps, skeleton, wanted.ToHashSet(), ride => drawn.ContainsKey((i, ride)), lent);
             var placed = new Dictionary<Ride, (int Group, int Bone, System.Numerics.Matrix4x4 Inverse)>();
             // A part's group and bone in this mesh: the first group whose bones reach its joint (the FRV's tyres are a group
             // of their own, drawn with their own material), else the nearest joint above it any group reaches.
@@ -144,11 +144,8 @@ public static class UnitMesh
                 if (placed.TryGetValue(ride, out var known)) return known;
                 for (var at = ride.Joint; ; at = skeleton[at].Parent)
                 {
-                    for (var g = 0; g < remaps.Length; g++)
+                    if (Bone(m, map.Joints, remaps, at, drawn.GetValueOrDefault((i, ride), -1), lent) is var (g, bone))
                     {
-                        if (drawn.TryGetValue((i, ride), out var only) && g != only) continue;
-                        var bone = Array.FindIndex(remaps[g], e => (int)U32(m, map.Joints + 4 * e) == at);
-                        if (bone < 0) continue;
                         var rest = Matrix(m, map.Matrices + 64 * remaps[g][bone]) * skeleton[at].World;
                         if (!System.Numerics.Matrix4x4.Invert(rest, out var inverse)) throw new InvalidDataException("a bone of the model has a bind that cannot be undone.");
                         return placed[ride] = (g, bone, inverse);
@@ -177,13 +174,23 @@ public static class UnitMesh
         return parts;
     }
 
+    // The first group that reaches a joint and the joint's bone in it, or only the group given (-1: any, by no lent slot).
+    static (int Group, int Bone)? Bone(byte[] m, int joints, int[][] remaps, int joint, int only, HashSet<(int Joints, int Slot)> lent)
+    {
+        for (var g = Math.Max(only, 0); g < (only < 0 ? remaps.Length : only + 1); g++)
+            if (Array.FindIndex(remaps[g], e => SlotJoint(m, joints, e) == joint && (only >= 0 || !lent.Contains((joints, e)))) is >= 0 and var bone) return (g, bone);
+        return null;
+    }
+
     // The group of each mesh that draws a part named joint@other: the first that reaches the other joint, with one of its
     // map slots no part wants pointed at the part's joint. A mesh without such a group (a shadow) has no entry. For every
-    // mesh before any part is placed, as meshes share maps and a slot may be the other joint's own.
-    static Dictionary<(int Mesh, Ride), int> Drawn(byte[] m, List<UnitMeshRecord> meshes, HashSet<int> replaced, List<Joint> skeleton, Ride[] rides)
+    // mesh before any part is placed, as meshes share maps and a slot may be the other joint's own. Lent: the slots pointed
+    // at a part's joint, which are not for that joint's plain parts (a pod's frame is no tread).
+    static (Dictionary<(int Mesh, Ride), int> Groups, HashSet<(int Joints, int Slot)> Lent) Drawn(byte[] m, List<UnitMeshRecord> meshes, HashSet<int> replaced, List<Joint> skeleton, Ride[] rides)
     {
         var joints = rides.Select(r => r.Joint).ToHashSet();
         var drawn = new Dictionary<(int Mesh, Ride), int>();
+        var lent = new HashSet<(int, int)>();
         foreach (var i in replaced)
             foreach (var ride in rides.Where(r => r.Like >= 0).Distinct())
                 if (SkeletonMap(m, meshes[i]) is { } map && Array.FindIndex(GroupRemaps(m, meshes[i]), list => list.Any(e => SlotJoint(m, map.Joints, e) == ride.Like)) is >= 0 and var group)
@@ -196,8 +203,9 @@ public static class UnitMesh
             var free = Array.FindIndex(slots, e => !joints.Contains(SlotJoint(m, map.Joints, e)));
             if (free < 0) throw new InvalidDataException($"more parts take one material than the {slots.Length} joints it can ride in the model.");
             Repoint(m, map.Joints, map.Matrices, slots[free], skeleton, ride.Joint);
+            lent.Add((map.Joints, slots[free]));
         }
-        return drawn;
+        return (drawn, lent);
     }
 
     static int SlotJoint(byte[] m, int joints, int slot) => (int)U32(m, joints + 4 * slot);
@@ -214,11 +222,11 @@ public static class UnitMesh
     // A tank's gun meshes bind only the elevation and barrels, so a turret part on traverse would pitch with the gun. A
     // group-0 map slot no part wants is pointed at a wanted joint no group reaches. A joint another group reaches stays
     // with that group, so its parts keep that group's material (a tank's track parents: the tread, not the body).
-    static void Claim(byte[] m, (int Joints, int Matrices, int Count, int[] Remap) map, int[][] remaps, List<Joint> skeleton, HashSet<Ride> rides, bool first)
+    static void Claim(byte[] m, (int Joints, int Matrices, int Count, int[] Remap) map, int[][] remaps, List<Joint> skeleton, HashSet<Ride> rides, Func<Ride, bool> drawn, HashSet<(int Joints, int Slot)> lent)
     {
-        if (!first) return; // meshes can share a map
         var wanted = rides.Select(r => r.Joint).ToHashSet();
-        var missing = new Queue<int>(wanted.Where(w => !remaps.Any(r => r.Any(e => SlotJoint(m, map.Joints, e) == w))).OrderBy(w => w));
+        var missing = new Queue<int>(rides.Where(r => !drawn(r)).Select(r => r.Joint).Distinct()
+            .Where(w => !remaps.Any(r => r.Any(e => SlotJoint(m, map.Joints, e) == w && !lent.Contains((map.Joints, e))))).OrderBy(w => w));
         foreach (var e in remaps[0].Where(e => !wanted.Contains(SlotJoint(m, map.Joints, e))).ToList())
         {
             if (missing.Count == 0) return;
