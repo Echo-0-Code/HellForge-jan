@@ -44,8 +44,9 @@ static int IconBuilt(uint64_t name)
 /* Whether a game entity's encyclopedia record shows this icon (read from the entity data as the game loaded it). */
 static int IconOfGame(uint64_t name)
 {
-    const Component* c = LastComponentNamed("EncyclopediaEntryComponentData");
-    if (c == NULL || g_region == 0 || c->stride < ICON_RECORD_ICON + 8) return 0;
+    Component loaded;
+    const Component* c = &loaded;
+    if (g_region == 0 || !LoadedComponentNamed("EncyclopediaEntryComponentData", &loaded) || c->stride < ICON_RECORD_ICON + 8) return 0;
     uintptr_t records = g_region + c->offset + 28 + c->recordOffset;
     for (uint32_t i = 0; i < c->records; i++)
     {

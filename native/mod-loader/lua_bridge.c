@@ -200,10 +200,10 @@ HF_LUA_API uint64_t hellforge_lua_owner(const char* component, uint32_t record, 
     uint32_t count = 0;
     uint64_t first = 0;
     const SdkComponent* sdk = SdkComponentNamed(component);
-    const Component* c = NULL;
-    for (int i = 0; sdk != NULL && i < g_componentCount; i++) if (!strcmp(g_components[i].name, sdk->component)) c = &g_components[i];
+    Component c;
     uintptr_t region = g_region;
-    if (c != NULL && region != 0 && c->recordOffset == c->indices * 16) count = LuaRecordOwners(c, region, record, &first);
+    if (sdk != NULL && region != 0 && LoadedComponentNamed(sdk->component, &c) && c.recordOffset == c.indices * 16)
+        count = LuaRecordOwners(&c, region, record, &first);
     if (owners != NULL) *owners = count;
     return first;
 }
