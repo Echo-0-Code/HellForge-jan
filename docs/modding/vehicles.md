@@ -62,6 +62,10 @@ model sitting that way). Each object in the file rides the joint it is named aft
 | none (faces before the first `o`) | rides the main bone, the vehicle's body |
 | a joint's name, such as `l_front_rotation` | turns and moves with that joint |
 | a joint's name with Blender's number, `l_front_rotation.001` | the same joint |
+| two joints, `<joint>@<other>` (SDK 94) | rides the first, drawn with the material of parts on the other |
+
+With two joints a tank's belt can ride a joint you turn and still scroll: `#6b1f0c2d@l_track_parent` takes the tread. The
+build stops when more joints ask for a material than the base's mesh has room for.
 
 Blender can also write the OBJ Z-up (export with forward Y, up Z) and the mesh then takes `"yUp": false`: Blender's axes are the unit's own.
 

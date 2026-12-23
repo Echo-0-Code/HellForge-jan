@@ -33,6 +33,8 @@ public static class UnitMesh
     // get the mod's geometry.
     sealed record Model(byte[] Main, byte[] Gpu, List<UnitMeshRecord> Meshes, HashSet<int> Replaced, Dictionary<int, Bind> Binds,
         Dictionary<int, Parted>? Parts = null);
+    // What a part rides: a joint, and the joint whose material it is drawn with (-1: its own).
+    readonly record struct Ride(int Joint, int Like);
     // A replaced mesh's vertices of a mesh in parts as that mesh stores them: each one's group and bone index in it,
     // position, normal and tangent in the mesh's bind space, and their box.
     sealed record Parted(int[] Groups, int[] Bones, double[][] Positions, double[][] Normals, (double[] T, int Sign)[] Tangents, double[] Lo, double[] Hi, double Radius);
@@ -105,43 +107,51 @@ public static class UnitMesh
     // of each mesh whose bones reach its joint, and its vertices are stored by the inverse of where that bone (its bind
     // matrix times its joint's world matrix, Hellraiser's reading of a skinned vertex) puts them at rest. A mesh that
     // reaches the joint in no group (a far LOD, a shadow) holds the part on the nearest joint above it.
+    // A part named joint@other rides the joint in the group that reaches the other: its material, so a tank's tread can
+    // ride a pod that steers.
     static Dictionary<int, Parted> Parts(byte[] m, List<UnitMeshRecord> meshes, HashSet<int> replaced, Geometry geometry)
     {
         var skeleton = Skeleton(m);
         var first = replaced.Where(i => Kind(meshes[i].Type) == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
         var mainJoint = MainJoint(m, meshes[first]);
-        var byName = new Dictionary<string, int>();
-        foreach (var name in geometry.Mesh.Joints!.OfType<string>().Distinct())
+        int Named(string name)
         {
             var hash = UnitJoints.Hash(name);   // a joint the game names only by hash: "#" and its 8 hex digits
             var index = skeleton.FindIndex(j => j.Name == hash);
-            if (index < 0) throw new InvalidDataException($"the model has no joint named {name}.");
-            byName[name] = index;
+            return index >= 0 ? index : throw new InvalidDataException($"the model has no joint named {name}.");
         }
-        var wanted = geometry.Mesh.Joints!.Select(name => name == null ? mainJoint : byName[name]).ToArray();
-        if (wanted.Any(j => j < 0)) throw new InvalidDataException("the model's first render mesh has no main bone for the parts without a joint.");
+        var byName = geometry.Mesh.Joints!.OfType<string>().Distinct().ToDictionary(name => name, name => name.Split('@') switch
+        {
+            [var joint] => new Ride(Named(joint), -1),
+            [var joint, var like] => new Ride(Named(joint), Named(like)),
+            _ => throw new InvalidDataException($"the part {name} names more than a joint and the joint whose material it takes."),
+        });
+        var wanted = geometry.Mesh.Joints!.Select(name => name == null ? new Ride(mainJoint, -1) : byName[name]).ToArray();
+        if (wanted.Any(r => r.Joint < 0)) throw new InvalidDataException("the model's first render mesh has no main bone for the parts without a joint.");
+        var drawn = Drawn(m, meshes, replaced, skeleton, wanted);
         var parts = new Dictionary<int, Parted>();
         var claimed = new HashSet<int>();
         foreach (var i in replaced)
         {
             if (SkeletonMap(m, meshes[i]) is not { } map) throw new InvalidDataException("a mesh of the model has no skeleton map, so parts cannot ride their joints.");
             var remaps = GroupRemaps(m, meshes[i]);
-            Claim(m, map, remaps, skeleton, wanted.Distinct().ToHashSet(), claimed.Add(meshes[i].SkeletonMap));
-            var placed = new Dictionary<int, (int Group, int Bone, System.Numerics.Matrix4x4 Inverse)>();
+            Claim(m, map, remaps, skeleton, wanted.ToHashSet(), claimed.Add(meshes[i].SkeletonMap));
+            var placed = new Dictionary<Ride, (int Group, int Bone, System.Numerics.Matrix4x4 Inverse)>();
             // A part's group and bone in this mesh: the first group whose bones reach its joint (the FRV's tyres are a group
             // of their own, drawn with their own material), else the nearest joint above it any group reaches.
-            (int, int, System.Numerics.Matrix4x4) Place(int joint)
+            (int, int, System.Numerics.Matrix4x4) Place(Ride ride)
             {
-                if (placed.TryGetValue(joint, out var known)) return known;
-                for (var at = joint; ; at = skeleton[at].Parent)
+                if (placed.TryGetValue(ride, out var known)) return known;
+                for (var at = ride.Joint; ; at = skeleton[at].Parent)
                 {
                     for (var g = 0; g < remaps.Length; g++)
                     {
+                        if (drawn.TryGetValue((i, ride), out var only) && g != only) continue;
                         var bone = Array.FindIndex(remaps[g], e => (int)U32(m, map.Joints + 4 * e) == at);
                         if (bone < 0) continue;
                         var rest = Matrix(m, map.Matrices + 64 * remaps[g][bone]) * skeleton[at].World;
                         if (!System.Numerics.Matrix4x4.Invert(rest, out var inverse)) throw new InvalidDataException("a bone of the model has a bind that cannot be undone.");
-                        return placed[joint] = (g, bone, inverse);
+                        return placed[ride] = (g, bone, inverse);
                     }
                     if (skeleton[at].Parent == at || at == 0) throw new InvalidDataException("a mesh of the model reaches neither a part's joint nor any joint above it.");
                 }
@@ -167,24 +177,52 @@ public static class UnitMesh
         return parts;
     }
 
+    // The group of each mesh that draws a part named joint@other: the first that reaches the other joint, with one of its
+    // map slots no part wants pointed at the part's joint. A mesh without such a group (a shadow) has no entry. For every
+    // mesh before any part is placed, as meshes share maps and a slot may be the other joint's own.
+    static Dictionary<(int Mesh, Ride), int> Drawn(byte[] m, List<UnitMeshRecord> meshes, HashSet<int> replaced, List<Joint> skeleton, Ride[] rides)
+    {
+        var joints = rides.Select(r => r.Joint).ToHashSet();
+        var drawn = new Dictionary<(int Mesh, Ride), int>();
+        foreach (var i in replaced)
+            foreach (var ride in rides.Where(r => r.Like >= 0).Distinct())
+                if (SkeletonMap(m, meshes[i]) is { } map && Array.FindIndex(GroupRemaps(m, meshes[i]), list => list.Any(e => SlotJoint(m, map.Joints, e) == ride.Like)) is >= 0 and var group)
+                    drawn[(i, ride)] = group;
+        foreach (var ((i, ride), group) in drawn)
+        {
+            var map = SkeletonMap(m, meshes[i])!.Value;
+            var slots = GroupRemaps(m, meshes[i])[group];
+            if (slots.Any(e => SlotJoint(m, map.Joints, e) == ride.Joint)) continue;
+            var free = Array.FindIndex(slots, e => !joints.Contains(SlotJoint(m, map.Joints, e)));
+            if (free < 0) throw new InvalidDataException($"more parts take one material than the {slots.Length} joints it can ride in the model.");
+            Repoint(m, map.Joints, map.Matrices, slots[free], skeleton, ride.Joint);
+        }
+        return drawn;
+    }
+
+    static int SlotJoint(byte[] m, int joints, int slot) => (int)U32(m, joints + 4 * slot);
+
+    // A map slot pointed at another joint, bound at rest as the game's own slots are (inverse world).
+    static void Repoint(byte[] m, int joints, int matrices, int slot, List<Joint> skeleton, int joint)
+    {
+        if (!System.Numerics.Matrix4x4.Invert(skeleton[joint].World, out var bind)) throw new InvalidDataException("a joint of the model has a rest pose that cannot be undone.");
+        BitConverter.TryWriteBytes(m.AsSpan(joints + 4 * slot), (uint)joint);
+        float[] f = [bind.M11, bind.M12, bind.M13, bind.M14, bind.M21, bind.M22, bind.M23, bind.M24, bind.M31, bind.M32, bind.M33, bind.M34, bind.M41, bind.M42, bind.M43, bind.M44];
+        for (var k = 0; k < 16; k++) BitConverter.TryWriteBytes(m.AsSpan(matrices + 64 * slot + 4 * k), f[k]);
+    }
+
     // A tank's gun meshes bind only the elevation and barrels, so a turret part on traverse would pitch with the gun. A
-    // group-0 map slot no part wants is pointed at a wanted joint no group reaches, bound at rest as the game's own slots
-    // are (inverse world). A joint another group reaches stays with that group, so its parts keep that group's material
-    // (a tank's track parents: the tread, not the body).
-    static void Claim(byte[] m, (int Joints, int Matrices, int Count, int[] Remap) map, int[][] remaps, List<Joint> skeleton, HashSet<int> wanted, bool first)
+    // group-0 map slot no part wants is pointed at a wanted joint no group reaches. A joint another group reaches stays
+    // with that group, so its parts keep that group's material (a tank's track parents: the tread, not the body).
+    static void Claim(byte[] m, (int Joints, int Matrices, int Count, int[] Remap) map, int[][] remaps, List<Joint> skeleton, HashSet<Ride> rides, bool first)
     {
         if (!first) return; // meshes can share a map
-        var joint = (int e) => (int)U32(m, map.Joints + 4 * e);
-        var slots = remaps[0];
-        var missing = new Queue<int>(wanted.Where(w => !remaps.Any(r => r.Any(e => joint(e) == w))).OrderBy(w => w));
-        foreach (var e in slots.Where(e => !wanted.Contains(joint(e))).ToList())
+        var wanted = rides.Select(r => r.Joint).ToHashSet();
+        var missing = new Queue<int>(wanted.Where(w => !remaps.Any(r => r.Any(e => SlotJoint(m, map.Joints, e) == w))).OrderBy(w => w));
+        foreach (var e in remaps[0].Where(e => !wanted.Contains(SlotJoint(m, map.Joints, e))).ToList())
         {
             if (missing.Count == 0) return;
-            var w = missing.Dequeue();
-            if (!System.Numerics.Matrix4x4.Invert(skeleton[w].World, out var bind)) throw new InvalidDataException("a joint of the model has a rest pose that cannot be undone.");
-            BitConverter.TryWriteBytes(m.AsSpan(map.Joints + 4 * e), (uint)w);
-            float[] f = [bind.M11, bind.M12, bind.M13, bind.M14, bind.M21, bind.M22, bind.M23, bind.M24, bind.M31, bind.M32, bind.M33, bind.M34, bind.M41, bind.M42, bind.M43, bind.M44];
-            for (var k = 0; k < 16; k++) BitConverter.TryWriteBytes(m.AsSpan(map.Matrices + 64 * e + 4 * k), f[k]);
+            Repoint(m, map.Joints, map.Matrices, e, skeleton, missing.Dequeue());
         }
     }
 

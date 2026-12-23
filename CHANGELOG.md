@@ -28,6 +28,8 @@ On `dev`, since 0.5.0-beta.
   400 m away and lands at the drop spot ([jets](docs/modding/jets.md#flying-in)).
 - **Cargo hooks (SDK 91).** With `add_sling`, a helicopter lifts supply racks, boxes and other loads on a line and sets
   them down ([jets](docs/modding/jets.md#carrying-cargo)).
+- **Treads on parts that turn (SDK 94).** A model part named `<joint>@<other>` rides the first joint with the material of
+  the other, so a tank's belts can sit on pods that steer ([vehicles](docs/modding/vehicles.md#a-model-of-its-own)).
 - **Drops from orbit (SDK 93).** With `add_orbital_drop`, a tank or walker needs no Pelican. It falls from 800 m, brakes
   on its rockets and lands on level ground near the beacon ([orbital drops](docs/modding/orbital-drop.md)).
 - **Braced guns (SDK 93).** `HF_LEGS_CARRIES` lowers a braced walker's guns and damage zones with its body, and

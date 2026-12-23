@@ -847,6 +847,38 @@ static class DataBuilderTests
             catch (InvalidDataException error) { check(error.Message.Contains("animations/gun.json") && error.Message.Contains("stock"), "The mistake is not named: " + error.Message); }
         });
 
+        test("Mesh parts: joint@other rides the joint in the material of the other, and says so when that material has no joint left", () =>
+        {
+            // a tank in small: a hull, two pods without a mesh of their own and a track with its own material
+            var tank = UnitWriter.Write(ModelUnit.Build(Gltf.Read(Glb([
+                new("hull", -1, [0, 0, 0], [("Body", [-1, 0.5, -2], [1, 1, 2])]),
+                new("pod_front", 0, [0, 0.2, -1], []),
+                new("pod_rear", 0, [0, 0.2, 1], []),
+                new("track", 0, [0, 0, 0], [("Tread", [-1, 0, -2], [1, 0.4, 2])]),
+            ]), _ => throw new Exception("no external buffers")), new Dictionary<string, ulong> { ["Body"] = 0x1111, ["Tread"] = 0x2222 }, null));
+            const string faces = "v 0 0 0\nv 1 0 0\nv 0 1 0\no hull\nf 1 2 3\n";
+            UnitMesh.Mesh Obj(string more) => UnitMesh.ReadObj(faces + more, 1, false, parts: true);
+            // the triangles of each group of the first mesh, and the joint its first bone rides
+            List<(uint Indices, string Joint)> Groups((byte[] Main, byte[] Gpu) unit)
+            {
+                uint U(int at) => BinaryPrimitives.ReadUInt32LittleEndian(unit.Main.AsSpan(at));
+                int meshes = (int)U(0x64), mesh = meshes + (int)U(meshes + 4), groups = mesh + (int)U(mesh + 0x7C);
+                int maps = (int)U(0x58), map = maps + (int)U(maps + 4 + 4 * (int)U(mesh + 0x38)), remap = map + (int)U(map + 12);
+                int joints = (int)U(0x34), names = joints + 16 + 132 * (int)U(joints);
+                string Name(uint joint) => new[] { "hull", "pod_front", "pod_rear", "track" }.FirstOrDefault(n => EngineHash.Id32(n) == U(names + 4 * (int)joint)) ?? "?";
+                return Enumerable.Range(0, (int)U(mesh + 0x78)).Select(g => (U(groups + 24 * g + 16),
+                    Name(U(map + (int)U(map + 8) + 4 * (int)U(remap + (int)U(remap + 4 + 8 * g)))))).ToList();
+            }
+            var plain = Groups(UnitMesh.Replace(tank.Main, tank.Gpu, Obj("o pod_front\nf 1 2 3\nf 1 3 2\n"), true));
+            check(plain[0].Indices == 9, "A part on a joint no material reaches is not in the first group: " + string.Join(", ", plain));
+            var taken = Groups(UnitMesh.Replace(tank.Main, tank.Gpu, Obj("o pod_front@track\nf 1 2 3\nf 1 3 2\n"), true));
+            check(taken[0] is (3, "hull") && taken[1] is (6, "pod_front"), "The pod's part is not on the pod in the track's material: " + string.Join(", ", taken));
+            foreach (var (more, why) in new[] { ("o pod_front@track\nf 1 2 3\no pod_rear@track\nf 1 2 3\n", "more parts take one material"),
+                ("o pod_front@wheel\nf 1 2 3\n", "no joint named wheel"), ("o pod_front@track@hull\nf 1 2 3\n", "names more than a joint") })
+                try { UnitMesh.Replace(tank.Main, tank.Gpu, Obj(more), true); throw new Exception("Accepted: " + why); }
+                catch (InvalidDataException error) { check(error.Message.Contains(why), "Refused for another reason: " + error.Message); }
+        });
+
         test("A mod's own model: glTF nodes become joints turned Z-up, meshes rigid on their nodes, LODs and shadow casters by name", () =>
         {
             var nodes = Gltf.Read(Glb([
