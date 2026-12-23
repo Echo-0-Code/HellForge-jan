@@ -12,14 +12,19 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Vehicle fights (SDK 87).** Guns lock on from a seat, impacts damage fliers, hovers and boats, and an AI gun holds
+  its fire while a player sits at it. Broken parts can slow a vehicle, burn it or silence its guns
+  ([lock-on, crashes and broken parts](docs/modding/mover-damage.md)).
+- **Room for 32 behaviours.** All mods together can add 32 behaviours instead of 8
+  ([content](docs/modding/content.md)).
 - **Size of carried units.** `Attachable` has `keep_scale`: a unit made smaller or bigger with `Unit` `scale_min` keeps
   that size when a hellpod or Pelican delivers it ([reference](docs/sdk-reference.md#hfattachable)).
 - **Walk animation speed.** `Locomotion` has `animation_speed_turn_range`, `animation_speed_straight`,
   `animation_speed_turning` and `animation_speed_max`, so the legs of a resized enemy keep pace with its movement
   ([reference](docs/sdk-reference.md#hflocomotion)).
-- **Ejecting (SDK 87).** `mover_eject` throws a rider out of a craft with its speed and brings them down on a parachute
+- **Ejecting (SDK 88).** `mover_eject` throws a rider out of a craft with its speed and brings them down on a parachute
   ([jets](docs/modding/jets.md#ejecting)).
-- **Past the mission border (SDK 87).** `mover_border` gives a mover's riders more time past the border, and
+- **Past the mission border (SDK 88).** `mover_border` gives a mover's riders more time past the border, and
   `border_state` gives the seconds left ([jets](docs/modding/jets.md#past-the-mission-border)).
 - **Jets (SDK 86).** Planes fly up to 200 m/s, take off from a launch sled (`plane.launch`) and hover on swivelling
   nozzles (`plane.vtol`, `mover_nozzles`). `mover_nose` snaps the nose off the flight path. `mover_thrust` takes planes
@@ -263,6 +268,9 @@ On `dev`, since 0.5.0-beta.
   ([movers](docs/modding/movers.md#helicopters-and-planes)).
 - **A mover waits until its Pelican lets go.** Under a hovering Pelican a vehicle hangs still, which counted as landed, so
   HellForge could start moving a walker or a tank in the air ([movers](docs/modding/movers.md#describe-how-it-moves)).
+- **A crash after the Armory with an extra loadout box, when the picture size changes.** With a box such as Melee
+  Slot's MELEE, the game could crash once the Armory had been closed and the render size then changed, for example
+  while quitting.
 - **Hooks in Direct3D go in at every start.** Windows can load `D3D12Core.dll` among the game's own memory, and at some
   starts none was free near it. Four hooks were then refused, so Enemy Shaders drew no frost and Frame Generation was
   incomplete. HellForge now keeps memory free there, and its fallback moves any usual function start

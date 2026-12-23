@@ -588,6 +588,7 @@ static void ActPelicansTick(uintptr_t game)
 #define ACT_RULES 64
 #define ACT_SOURCES 8
 #define ACT_TRACKED 256 /* one player's homing shots in flight: a fast automatic weapon or a shotgun keeps dozens */
+#define ACT_GUIDED 2 /* ActRule.homing: only the rounds SkGuide names steer, to the one target each was given */
 typedef struct ActRule
 {
     uint32_t id, projectile, homing, flags;
@@ -617,7 +618,7 @@ static uint32_t ActAddRule(HfMod* mod, const ActRule* rule, const uint64_t* sour
     AcquireSRWLockExclusive(&g_actRulesLock);
     uint32_t id = 0;
     int taken = 0;
-    for (int i = 0; i < g_actRuleCount; i++) if (g_actRules[i].projectile == rule->projectile && g_actRules[i].homing == rule->homing) taken = 1;
+    for (int i = 0; i < g_actRuleCount && rule->homing != ACT_GUIDED; i++) if (g_actRules[i].projectile == rule->projectile && g_actRules[i].homing == rule->homing) taken = 1;
     if (taken) ApiLog(mod, "%s: projectile %u has a rule of this kind already", what, rule->projectile);
     else if (g_actRuleCount == ACT_RULES) ApiLog(mod, "%s: %d rules already", what, ACT_RULES);
     else
@@ -785,6 +786,7 @@ static int ActAimOf(uintptr_t game, const ActRule* r, const ActTracked* t, const
 {
     uint32_t unit = 0, target = t->target;
     if (!EvpAlive(target)) return 0;
+    if (r->homing == ACT_GUIDED && SkAim(game, target, 0, from, aim)) return 1;
     if ((r->flags & HF_HOMING_AIM_GUIDANCE) || t->pick) return SkAim(game, target, t->pick, from, aim);
     for (int c = 0; c < g_actCandidateCount; c++) if (g_actCandidates[c].entity == target) unit = g_actCandidates[c].unit;
     ActHealth h;
@@ -848,7 +850,7 @@ static void ActScaleShot(const ActRule* r, uintptr_t flight, uintptr_t hit)
 /* A new shot of type `type` in `slot` against one rule: scaled by a modify_shots rule, tracked for a homing one. */
 static void ActShotRule(const ActShots* s, const ActRule* r, int slot, uint32_t type)
 {
-    if (r->projectile != type) return;
+    if (r->projectile != type || r->homing == ACT_GUIDED) return;
     uint64_t creditor = 0;
     uintptr_t flight = s->system + 0x3040 + (uintptr_t)slot * 0x70, hit = s->system + 0x4D040 + (uintptr_t)slot * 0xC8;
     if (!ActShotOurs(s, slot, flight, hit, &creditor)) return;
@@ -908,7 +910,7 @@ static void ActSteer(const ActShots* s, ActTracked* t, const ActRule* r, float f
     if (!(f[12] >= r->arm && speed >= 1.0f)) return;
     int have = t->target && ActAimOf(s->game, r, t, f, aim);
     if (!have) t->held = 0;
-    if (!t->held && (!have || !(r->flags & HF_HOMING_NO_RETARGET)) && s->now - t->retarget >= 100) have = ActRetarget(s, t, r, f, aim) || have;
+    if (r->homing != ACT_GUIDED && !t->held && (!have || !(r->flags & HF_HOMING_NO_RETARGET)) && s->now - t->retarget >= 100) have = ActRetarget(s, t, r, f, aim) || have;
     if (have)
     {
         float to[3] = {aim[0] - f[0], aim[1] - f[1], aim[2] - f[2]};
@@ -922,7 +924,7 @@ static void ActHomingTick(const ActShots* s, float dt)
     int homing = 0, enemies = 0;
     for (int i = 0; i < s->ruleCount; i++) if (s->rules[i].homing) homing = 1;
     if (!homing) { g_actTrackedCount = 0; return; }
-    for (int i = 0; i < s->ruleCount; i++) if (s->rules[i].homing && !(s->rules[i].flags & HF_HOMING_FRIENDLY)) enemies = 1;
+    for (int i = 0; i < s->ruleCount; i++) if (s->rules[i].homing == 1 && !(s->rules[i].flags & HF_HOMING_FRIENDLY)) enemies = 1;
     if (enemies && g_actTrackedCount > 0) ActScanEnemies(s->game);
     for (int i = 0; i < g_actTrackedCount;)
     {

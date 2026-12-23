@@ -9,6 +9,7 @@ typedef struct TrDef { HfMod* mod; HfTurretDef def; int gunDone, gone; struct Tr
 static TrDef g_trDefs[TR_DEFS];
 static volatile LONG g_trDefCount;
 static void TrLiveStart(void); /* turrets_live.c */
+static void TsStart(const HfTurretDef* d); /* turrets_seat.c */
 static int TrGone(const TrDef* t) { return t->gone || ModGone(t->mod); }
 
 /* One field edit by the mappings' names: 0 queued, 1 refused (set_field logs why). */
@@ -249,14 +250,14 @@ static int ApiAddTurret(HfMod* mod, const HfTurretDef* in)
     LONG redone;
     why = TrPut(&fresh, &redone);
     if (why || redone >= 0) return TrRedone(mod, redone, &d, why);
-    TrLiveStart();
+    TrLiveStart(), TsStart(&d);
     if (g_fired[HF_EVENT_ENTITIES_READY]) TrGunEdits(&fresh);
     const int failed = TrMount(mod, &d) | TrAim(mod, &d) | TrSight(mod, &d) | TrGun(mod, &d);
     static const char* aimers[] = {"the game's AI", "the seated player", "the seated player, else the AI", "the mod's code"};
     ApiLog(mod, "add_turret(%016llx): aimed by %s, turns %.0f / %.0f deg/s, sees %.0f m (0 = the game's), %.0f a minute%s%s",
         (unsigned long long)d.entity, aimers[d.aimer], (double)d.yaw_speed, (double)d.pitch_speed, (double)d.range, (double)d.fire_rate,
         d.host ? ", on a host's mount slot" : d.face == HF_FACE_AWAY ? ", facing away from its caller" : "", failed ? "; some settings were refused (lines above)" : "");
-    if (d.seat) ApiLog(mod, "add_turret(%016llx): seat %u kept; seats aim turrets from a later SDK", (unsigned long long)d.entity, d.seat);
+    if (d.seat && d.aimer != HF_AIM_BOTH) ApiLog(mod, "add_turret(%016llx): seat %u kept; seats aim turrets from a later SDK", (unsigned long long)d.entity, d.seat);
     return 0;
 }
 

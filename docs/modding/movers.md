@@ -533,7 +533,7 @@ SDK 47's `add_damage_zone` puts a sphere on a mover that takes the hits landing 
 
 | Field | Default | What it does |
 |---|---|---|
-| `effect` | `HF_ZONE_PLAIN` | `_ENGINE`: broken, it comes down at `sink`. `_CONTROL`: it also spins at `spin` |
+| `effect` | `HF_ZONE_PLAIN` | `_ENGINE`: broken, it comes down at `sink`. `_CONTROL`: it also spins at `spin`. [SDK 87's](mover-damage.md#broken-parts) |
 | `center`, `radius` | 0.5 m | Where the sphere is, in the mover's frame |
 | `health` | 500 | Damage, before armour, it takes before it breaks |
 | `scale` | 1 | × the damage the vehicle itself takes from a hit in it; negative: none |

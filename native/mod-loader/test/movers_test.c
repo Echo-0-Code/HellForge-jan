@@ -268,6 +268,62 @@ static void MoversCargoFixture(void)
     assert(!MvCargoOf((uintptr_t)manager, tank));
 }
 
+/* SDK 87: an impact is what the pushes don't explain, also when the engine applies a push one update late. */
+static void MoversCrashFixture(void)
+{
+    const HfMoverCrashDef d = {.size = sizeof d, .safe_speed = 4, .wreck_speed = 16};
+    assert(CrShare(&d, 4) == 0 && CrShare(&d, 16) == 1 && CrShare(&d, 60) == 1);
+    assert(fabsf(CrShare(&d, 10) - 84.0f / 240.0f) < 1e-4f);
+    MvCrash c = {.v = {0, 60, 0}};
+    const float dt = 1.0f / 60;
+    float v[3] = {0, 60, 0};
+    for (int i = 0; i < 60; i++) /* a 9 g pull, each push felt an update late */
+    {
+        const float late = c.push[2] / 1000;
+        memset(c.push, 0, sizeof c.push);
+        c.push[2] = 88.3f * dt * 1000;
+        v[2] += late;
+        assert(!CrSum(&c, 1000, 4, v, dt));
+    }
+    memset(&c, 0, sizeof c);
+    c.v[1] = 20;
+    const float half[3] = {0, 9, 0}, still[3] = {0, 0, 0};
+    assert(CrSum(&c, 1000, 4, half, dt) && CrSum(&c, 1000, 4, still, dt)); /* a wall, over two updates */
+    assert(fabsf(c.hit[1] + 20) < 1e-3f && c.window > 0);
+    memset(&c, 0, sizeof c);
+    c.v[1] = 1;
+    const float shoved[3] = {0, 9, 0};
+    assert(!CrSum(&c, 1000, 4, shoved, dt)); /* pushed along, not stopped */
+}
+
+static void MoversZoneEffectFixture(void)
+{
+    KitZone slow = {.def = {.effect = HF_ZONE_SLOW, .slow = 0.4f}}, fire = {.def = {.effect = HF_ZONE_FIRE, .burn = 50}},
+        gun = {.def = {.effect = HF_ZONE_GUN_OUT, .guns = 2}}, plain = {.def = {.effect = HF_ZONE_PLAIN, .sink = 5}};
+    MvUnit* m = calloc(1, sizeof *m);
+    assert(m != NULL);
+    ZnBreak(m, &slow); ZnBreak(m, &slow); ZnBreak(m, &fire); ZnBreak(m, &gun); ZnBreak(m, &plain);
+    assert(fabsf(m->znSlow - 0.64f) < 1e-4f && m->znBurn == 50 && m->znGunsOut == 2 && m->znSink == 0);
+    gun.def.guns = 0;
+    ZnBreak(m, &gun);
+    assert(m->znGunsOut == ~0u);
+    free(m);
+    assert(HF_DAMAGE_ZONE_DEF_SIZE_86 == 72 && HF_FIXED_GUN_DEF_SIZE_86 % 8 == 0); /* an SDK 86 mod's sizeof: no padding before the new fields */
+}
+
+static void MoversLockFixture(void)
+{
+    HfGunLock d = {.range = 0, .cone = 99};
+    assert(LkRefusal(&d) == NULL && d.cone == 0); /* no range, no lock */
+    d.range = 300;
+    assert(LkRefusal(&d) == NULL && d.cone == 10 && d.time == 1.5f);
+    d.targets = 3;
+    assert(LkRefusal(&d) != NULL);
+    float view[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1};
+    const float ahead[3] = {5, 100, 0}, side[3] = {105, 100, 0}, behind[3] = {5, -10, 0};
+    assert(LkOff(view, ahead) < 0.1f && fabsf(LkOff(view, side) - 45) < 0.1f && LkOff(view, behind) > 179);
+}
+
 /* SDK 86, a plane's sled and nozzles: what add_mover takes, and the defaults it fills. */
 static void MoversJetRefusalFixture(void)
 {
@@ -420,6 +476,9 @@ static void MoversFixture(void)
     MoversJetRefusalFixture();
     MoversLoadFixture();
     MoversNozzleFixture();
+    MoversCrashFixture();
+    MoversZoneEffectFixture();
+    MoversLockFixture();
     MoversCargoFixture();
     MoversRestFixture();
     MoversWheelBrakeFixture();

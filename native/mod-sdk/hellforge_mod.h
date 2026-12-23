@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 87
+#define HF_MOD_SDK_VERSION 88
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1906,7 +1906,11 @@ typedef struct HfApi
     int (*mover_nose)(HfMod* mod, uint32_t entity, const HfMoverNose* nose);
     /* fixed_gun_spread: the cone from now on, 0 .. 30 degrees; negative back to the gun's own. gun 0: every gun. Host. */
     int (*fixed_gun_spread)(HfMod* mod, uint32_t entity, uint32_t gun, float degrees);
-    /* ---- SDK 87 (jets.md, hellforge_flight.h) ---- This machine's Helldiver only; 0 done, 1 refused. */
+    /* ---- SDK 87 (mover-damage.md, hellforge_move.h) ---- Also gun lock-on, zones that slow, burn or silence a gun. */
+    /* add_mover_crash: impacts damage a HOVER, HELI, PLANE or BOAT mover, on the machine that moves it. Call it again to
+     * replace it. 0 done, 1 refused (logged). */
+    int (*add_mover_crash)(HfMod* mod, const HfMoverCrashDef* def);
+    /* ---- SDK 88 (jets.md, hellforge_flight.h) ---- This machine's Helldiver only; 0 done, 1 refused. */
     /* mover_eject: out of that craft, if it sits in it. Game thread, on every machine whose rider leaves. NULL: defaults. */
     int (*mover_eject)(HfMod* mod, uint32_t entity, const HfMoverEject* eject);
     int (*eject_state)(HfMod* mod, HfEjectState* state); /* any thread */

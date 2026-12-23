@@ -44,6 +44,13 @@ static HvMotionFn g_hvMotionNext;
 static int g_hvState; /* 0 not asked yet, 1 ready, -1 off */
 static volatile LONG g_hvHooked;
 
+/* Every push HellForge gives a mover's body, newton seconds: crash damage must tell them from an impact (movers_crash.c). */
+static void HvPush(MvUnit* m, const float push[3], const float* at)
+{
+    for (int k = 0; k < 3; k++) m->crash.push[k] += push[k];
+    g_hvImpulse(m->body, push, at);
+}
+
 /* Every physics call, once the game is loaded: 1 when all read as reviewed and the actor table holds the impulse. */
 static int HvReady(void)
 {
@@ -429,7 +436,7 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     if (!m->engaged)
     {
         m->status = HF_MOVER_WAITING;
-        if (v[2] > 0.5f) { const float j[3] = {0, 0, -0.3f * MV_G * mass * dt}; g_hvImpulse(m->body, j, NULL); } /* no drifting up */
+        if (v[2] > 0.5f) { const float j[3] = {0, 0, -0.3f * MV_G * mass * dt}; HvPush(m, j, NULL); } /* no drifting up */
         return;
     }
     m->status = HF_MOVER_MOVING;
@@ -454,7 +461,7 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     float c[3];
     HvCushion(m, d, w + 8, az, c);
     const float j[3] = {(a[0] + c[0]) * mass * dt, (a[1] + c[1]) * mass * dt, c[2] * mass * dt};
-    g_hvImpulse(m->body, j, NULL);
+    HvPush(m, j, NULL);
     HvAttitude(m, d, w, om, n, yawRate, dt);
     m->speed = len > 1e-3f ? v[0] * fl[0] + v[1] * fl[1] : 0;
     m->turning = om[2];

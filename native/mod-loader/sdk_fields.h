@@ -85,6 +85,9 @@ static const SdkField kSdkFieldsTag[] = {
     {"tags", 0, 512, HF_TYPE_U64, HF_APPLIES_RESPAWN, REF_NONE},
     {"on_destroyed_tags", 512, 32, HF_TYPE_U64, HF_APPLIES_RESPAWN, REF_NONE},
 };
+static const SdkField kSdkFieldsSeatCollection[] = {
+    {"own_weapon", 273, 22, HF_TYPE_U8, HF_APPLIES_RESPAWN, REF_NONE},
+};
 static const SdkField kSdkFieldsMount[] = {
     {"slot0_entity", 0, 8, HF_TYPE_U64, HF_APPLIES_RESPAWN, REF_MOUNT},
     {"slot0_attach_node", 8, 4, HF_TYPE_U32, HF_APPLIES_RESPAWN, REF_NONE},
@@ -1617,6 +1620,7 @@ static const SdkComponent kSdkComponents[] = {
     {"WeaponData", "WeaponDataComponentData", 25480438u, 1232u, kSdkFieldsWeaponData, 21, 0, 236},
     {"WeaponMagazine", "WeaponMagazineComponentData", 25480438u, 160u, kSdkFieldsWeaponMagazine, 9, 0, 5},
     {"Tag", "TagComponentData", 25480438u, 544u, kSdkFieldsTag, 2, 0, 3},
+    {"SeatCollection", "SeatCollectionComponentData", 25480438u, 424u, kSdkFieldsSeatCollection, 1, 0, 286},
     {"Mount", "MountComponentData", 25480438u, 120u, kSdkFieldsMount, 10, 0, 283},
     {"Behavior", "BehaviorComponentData", 25480438u, 12u, kSdkFieldsBehavior, 3, 0, 284},
     {"LoadoutPackage", "LoadoutPackageComponentData", 25480438u, 32u, kSdkFieldsLoadoutPackage, 4, 0, 28},

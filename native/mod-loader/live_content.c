@@ -635,10 +635,10 @@ static const char* LiveBehaviours(LivePlan* plan, char* why, size_t size)
         uint32_t stages, resume;
         uintptr_t to, from;
         BehaviourAnswers((const Behaviour*)entry, plan->game, &stages, &to, &from, &resume);
-        LivePutCode((uintptr_t)g_bhvBlock + 0x700 + 4 * i, &stages, 4);
-        LivePutCode((uintptr_t)g_bhvBlock + 0x740 + 8 * i, &to, 8);
-        LivePutCode((uintptr_t)g_bhvBlock + 0x780 + 8 * i, &from, 8);
-        LivePutCode((uintptr_t)g_bhvBlock + 0x7C0 + 4 * i, &resume, 4);
+        LivePutCode((uintptr_t)g_bhvBlock + BHV_AT_STAGE_COUNTS + 4 * i, &stages, 4);
+        LivePutCode((uintptr_t)g_bhvBlock + BHV_AT_TO_SLOT + 8 * i, &to, 8);
+        LivePutCode((uintptr_t)g_bhvBlock + BHV_AT_FROM_SLOT + 8 * i, &from, 8);
+        LivePutCode((uintptr_t)g_bhvBlock + BHV_AT_RESUME_CASE + 4 * i, &resume, 4);
     }
     for (int k = 0; k < g_bhvCountSites && g_behaviourCount > g_lcBefore[LC_BEHAVIOUR]; k++) LivePutCode((uintptr_t)g_bhvCountAt[k], &g_behaviourCount, 4);
     return NULL;

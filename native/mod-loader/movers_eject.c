@@ -1,4 +1,4 @@
-/* SDK 87, mover_eject: this machine's Helldiver leaves a craft in the air. The game's own panic exit frees the seat on
+/* SDK 88, mover_eject: this machine's Helldiver leaves a craft in the air. The game's own panic exit frees the seat on
  * every machine; the velocity it leaves with, and the drag of body and parachute after, are written here each update.
  * The game keeps its gravity, steering in the air, collisions and landing. Included by movers.c. */
 

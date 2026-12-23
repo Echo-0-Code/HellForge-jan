@@ -1,4 +1,4 @@
-/* HellForge mod SDK: leaving a craft in the air, and flying past the mission border (SDK 87, docs/modding/jets.md).
+/* HellForge mod SDK: leaving a craft in the air, and flying past the mission border (SDK 88, docs/modding/jets.md).
  * hellforge_move.h includes it. Set size first; a field left 0 takes its default. */
 #ifndef HELLFORGE_FLIGHT_H
 #define HELLFORGE_FLIGHT_H

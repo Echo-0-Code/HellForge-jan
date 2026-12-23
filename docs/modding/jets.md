@@ -3,7 +3,7 @@
 <!-- diataxis: reference -->
 
 What an `HF_MOVE_PLANE` mover can do beyond a runway take-off, since SDK 86: a launch sled, swivelling nozzles, a nose
-snap and lost engines. SDK 87 adds ejecting and flying past the mission border. [Movers](movers.md#helicopters-and-planes) covers how a plane flies.
+snap and lost engines. SDK 88 adds ejecting and flying past the mission border. [Movers](movers.md#helicopters-and-planes) covers how a plane flies.
 
 ## Speed and load
 

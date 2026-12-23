@@ -1,0 +1,70 @@
+# Lock-on, crashes and broken parts
+
+<!-- diataxis: reference -->
+
+What SDK 87 adds to fights with [movers](movers.md): guns that lock on from a seat, crash damage, and damage zones that
+slow a vehicle, burn it or silence its guns.
+
+## Lock-on
+
+Fill `HfFixedGunDef.lock` before `add_fixed_gun`:
+
+```c
+gun.lock.range = 300;     /* metres; 0: no lock-on */
+gun.lock.cone = 8;        /* degrees either side of the crosshair */
+gun.lock.time = 1.5f;     /* seconds until it is locked */
+gun.lock.turn_rate = 90;  /* degrees a second its rounds steer; 0: they fly straight */
+gun.lock.targets = HF_LOCK_ANY; /* or HF_LOCK_GROUND, HF_LOCK_AIR */
+```
+
+- The seat that fires the gun locks the enemy nearest its crosshair, from the camera of that seat.
+- It never locks through a wall or the ground. Half a second out of the cone or out of sight lets the target go.
+- A locked target is kept until it is lost. While a lock still builds, an enemy nearer the crosshair takes it over.
+- `required` 1 keeps the gun from firing without a locked target.
+- `fixed_gun_state` has `lock_target` and `lock_progress`, where 1 is locked, for your HUD.
+- A round aims at the target's nearest guidance point. When the target dies, it flies on straight.
+
+In co-op any player in the seat can lock. The host fires, so only the host sees the round steer; its hit counts for all.
+
+## Crash damage
+
+`add_mover_crash` makes impacts hurt a `HOVER`, `HELI`, `PLANE` or `BOAT` mover. Call it after `add_mover`:
+
+```c
+const HfMoverCrashDef crash = {.size = sizeof crash, .entity = MY_PLANE, .safe_speed = 4, .wreck_speed = 16,
+    .explosion = HF_EXPLOSION_ORBITAL_SHELL_PROJECTILE_84_IMPACT};
+api->add_mover_crash(mod, &crash);
+```
+
+- An impact is the speed the vehicle loses within 0.1 s, beyond its engine, wings and brakes.
+- Up to `safe_speed` nothing happens. From `wreck_speed` on it is destroyed, with `explosion`.
+- Between them the damage grows with the energy: max health × (v² - safe²) / (wreck² - safe²).
+- Nothing counts before its first driver, so a rough delivery does no harm.
+- The machine that moves the vehicle finds the impact and takes the damage. The mod's log shows the speed and health.
+
+## Broken parts
+
+Three more effects for [`add_damage_zone`](movers.md#damage-zones):
+
+| `effect` | Field | Broken, it does this |
+|---|---|---|
+| `HF_ZONE_SLOW` | `slow`, default 0.4 | Takes this share of the top speed. Two broken zones multiply: 0.6 × 0.6 |
+| `HF_ZONE_FIRE` | `burn`, default 50 | Damages the vehicle by this much a second |
+| `HF_ZONE_GUN_OUT` | `guns`, 0 for every gun | Stops fixed gun N + 1 for each bit N |
+
+- `repair_zones` ends all three.
+- `HF_ZONE_SLOW` works on movers HellForge drives, not on `HF_MOVE_WHEELS`, `HF_MOVE_GAME` or a helicopter.
+- They act on the machine that moves the vehicle. The host fires the guns, so `HF_ZONE_GUN_OUT` needs a vehicle the
+  host moves.
+
+## An AI gun that yields to a player
+
+`add_turret` with `HF_AIM_BOTH`, a `host` and a `seat` aims by AI while the seat is empty. While a player sits there, that
+one gun sees no targets and holds its fire. Give the player's own gun with `add_fixed_gun` and `game_seat`.
+
+`seat` counts from 1, the driver's. A seat closed with `mover_closed_seats` always reads as taken.
+
+## A passenger's own weapon
+
+`SeatCollection.own_weapon` says for each seat whether a passenger keeps the weapon in hand. The FRV has 1 at seats 1, 2
+and 3. A 0 puts it away, for a gunner inside a closed hull. Not yet seen in game.

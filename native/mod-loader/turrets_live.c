@@ -99,6 +99,9 @@ static void TrUnitTick(TrUnit* t, float dt)
     else t->done = 1;
 }
 
+static void TsTick(float dt);                      /* turrets_seat.c */
+static void TsSpawned(LONG d, uint32_t entity);    /* turrets_seat.c */
+
 static void TrTick(HfMod* mod, float dt, void* user)
 {
     (void)mod; (void)user;
@@ -112,6 +115,7 @@ static void TrTick(HfMod* mod, float dt, void* user)
         TrUnitTick(t, dt);
     }
     ReleaseSRWLockExclusive(&g_trLock);
+    TsTick(dt);
 }
 
 /* A slot for a spawned unit of definition d; with all in use it keeps the game's facing, logged. */
@@ -134,6 +138,7 @@ static void TrSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
         static const char* faces[] = {"keeps the game's facing", "will face away from its caller"};
         ApiLog(g_trDefs[d].mod, "add_turret: unit %u of %016llx spawned%s; it %s", e->entity, (unsigned long long)e->resource,
             e->authority ? "" : " (another machine simulates it)", faces[g_trDefs[d].def.face]);
+        TsSpawned(d, e->entity);
         if (e->authority && g_trDefs[d].def.face == HF_FACE_AWAY) TrTrack(d, e->entity); /* only a unit to turn needs a slot */
         return;
     }

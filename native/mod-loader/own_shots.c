@@ -31,6 +31,8 @@ _Static_assert(offsetof(OwnShot, creditor) == 0x20 && offsetof(OwnShot, kind) ==
 _Static_assert(offsetof(OwnShotExtra, ignores) == 0x10 && offsetof(OwnShotExtra, none) == 0x28 &&
     offsetof(OwnShotExtra, zero38) == 0x38 && offsetof(OwnShotExtra, flag58) == 0x58, "SpawnProjectile's extra");
 #define OWN_NO_ENTITY 0x3483C34u
+#define OWN_NO_SLOT 0xFFFFFFFFu
+static uint32_t g_ownShotSlot = OWN_NO_SLOT; /* the pool slot of the last round OwnShotFire fired */
 
 /* The extra arguments of a round that passes through *unit; unit must outlive the call. */
 static void OwnShotExtraFill(OwnShotExtra* extra, uint32_t none, const uint32_t* unit)
@@ -53,7 +55,7 @@ static int OwnShotFire(HfMod* mod, uintptr_t game, uintptr_t system, OwnShot* sh
     OwnShotExtra extra;
     OwnShotExtraFill(&extra, EvpU32(game + OWN_NO_ENTITY, 0), &unit);
     shot->creditor = ((uint64_t (*)(void*, uint32_t))creditor)(NULL, shot->owner);
-    ((uint32_t (*)(void*, OwnShot*, OwnShotExtra*))spawn)((void*)system, shot, &extra);
+    g_ownShotSlot = ((uint32_t (*)(void*, OwnShot*, OwnShotExtra*))spawn)((void*)system, shot, &extra);
     return 1;
 }
 

@@ -1118,7 +1118,7 @@ static void ApiInit(void)
         ApiLineOfSight, ApiFindProjectiles, ApiSetProjectile, ApiFactionOf, ApiSideOf, ApiFindEntities, ApiOnRender, ApiPoseJoint, ApiJointPose,
         ApiAddStatusEffect, ApiAddEffectLooks, ApiAddEffectBuildup, ApiEffectState, ApiAddOption, ApiGetOption, ApiSetOption, ApiAiObey, ApiAiOrder, ApiAiState, IT_API, MV_API, TR_API, LF_API, HG_API, LB_API, MV_RAIL_API, PF_API, MV_KIT_API, ApiViewPose, TIPS_API, OPTIONS_API, VIS_API, ApiItemPick, ApiSetItemPick, MV_HOLD_API, ApiFixedGunSetRounds, MV_LEGS_API, ApiSoundKeys, ApiMoverHeight, ApiSupplyRack, ApiEntityRemove, ApiDamagePenetration, ApiEntitySpawn, ApiShieldSet, SK_API, ApiMoverClosedSeats,
         ApiAddBooster, ApiBoosterActive, ApiMoverThrust,
-        ApiMoverSpeed, ApiMoverNozzles, ApiMoverHoverThrust, ApiMoverNose, ApiFixedGunSpread,
+        ApiMoverSpeed, ApiMoverNozzles, ApiMoverHoverThrust, ApiMoverNose, ApiFixedGunSpread, ApiAddMoverCrash,
         ApiMoverEject, ApiEjectState, ApiMoverBorder, ApiBorderState};
 }
 

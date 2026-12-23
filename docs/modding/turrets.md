@@ -109,13 +109,13 @@ How the game routes the buttons: `game-code/VEHICLE-GUNNER-TRIGGERS.md`.
 |---|---|---|
 | `HF_AIM_AI` | 0 | The game's turret AI picks targets, aims and fires, as for a sentry |
 | `HF_AIM_PLAYER` | a seat | Only the player in that seat of the host, counted from 1 |
-| `HF_AIM_BOTH` | a seat | The player in that seat, and the AI while the seat is empty |
+| `HF_AIM_BOTH` | a seat | The AI while the host's seat is empty; it holds its fire while a player sits there (SDK 87) |
 | `HF_AIM_CUSTOM` | 0 | Only your mod's code |
 
 `HF_AIM_PLAYER` and `HF_AIM_CUSTOM` shut the turret's sight, so it never picks a target. Leave the ranges at 0 with
 them. Its behaviour still runs, because the behaviour also deploys it and feeds its gun.
 
-Seats aim turrets from a later SDK. Until then the seat is kept, and `HF_AIM_BOTH` aims as `HF_AIM_AI`. A gun one
+Seats aim turrets from a later SDK. Until then the seat is kept, and `HF_AIM_BOTH` only [yields to the player](mover-damage.md#an-ai-gun-that-yields-to-a-player). A gun one
 seat aims and fires is a camera-aimed fixed gun with `game_seat` ([movers](movers.md#a-gun-for-one-game-seat-on-a-vanilla-vehicle-sdk-64)).
 
 ## What HellForge writes

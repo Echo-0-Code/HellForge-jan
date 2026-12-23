@@ -1,4 +1,4 @@
-/* SDK 87, mover_border: riders of a mover may cross the mission border for a while. The game checks this machine's
+/* SDK 88, mover_border: riders of a mover may cross the mission border for a while. The game checks this machine's
  * Helldiver each frame (DesertionUpdate). While the rider has time left it is given no border, so its warning, its 10 s
  * and its shells start only after; everything else it does goes on. Included by movers.c. */
 

@@ -49,7 +49,7 @@ static void BtControl(MvUnit* m, const MvDef* def, float dt)
     float fl[2] = {-sinf(m->yaw), cosf(m->yaw)}, a[2] = {0, 0}, yawRate = 0;
     HvDrive(m, def, fl, v, dt, a, &yawRate);
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt}, n[3] = {0, 0, 1}; /* water is level */
-    g_hvImpulse(m->body, j, NULL);
+    HvPush(m, j, NULL);
     HvAttitude(m, d, w, om, n, yawRate, dt);
     m->speed = v[0] * fl[0] + v[1] * fl[1];
     m->turning = om[2];
