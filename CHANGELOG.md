@@ -340,6 +340,8 @@ On `dev`, since 0.5.0-beta.
   3 to 3.5 m and drops a place only for ground that lies under it. The log says how level the chosen place is.
 - **Orbital drops keep off other vehicles.** The search for a landing place looked through vehicles and mechs, so a second
   big walker could land on the first one's deck. It now stays clear of each one, standing, wrecked or still falling.
+- **Orbital drops on rough ground.** With no level place on its grid, the search now looks between the grid's places too. It
+  finds a level one more often, and a less rough one otherwise.
 - **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
   game took its sudden start for an impact. It now gets up to speed over a third of a second.
 - **Sliding after an orbital drop.** Nothing held a walker or tank until it had come to rest by itself, so on uneven
