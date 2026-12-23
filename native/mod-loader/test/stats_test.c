@@ -10,6 +10,7 @@
 #include "loadout_record_test.c"
 #include "shield_filter_test.c"
 #include "live_sync_test.c"
+#include "copied_projectile_fields_fixture.c"
 #include "channel_test.c"
 #include "handover_test.c" /* after channel_test.c: its synthetic game.dll */
 #include "movers_test.c"
@@ -25,6 +26,7 @@
 #include "rounds_test.c"
 #include "own_shots_test.c"
 #include "deploys_test.c"
+#include "secondary_paints_test.c"
 #include "network_types_test.c"
 #include "network_own_types_test.c"
 #include "table_growth_test.c"
@@ -45,6 +47,7 @@
 #include "worn_test.c" /* after moved_fields_test.c: its maps and layout */
 #include "generation_capacity_test.c"
 #include "nav_carvers_test.c"
+#include "pattern_content_test.c"
 #include "stratagem_codes_test.c"
 #include "difficulty_codes_test.c"
 #include "stratagem_rearm_test.c"
@@ -5363,6 +5366,7 @@ static void ProjectileWaitFixture(void)
 
 int main(int argc, char** argv)
 {
+    CopiedProjectileFieldsFixture();
     strcpy(g_build, "25480438");
     /* the fixtures write entries of these growable arrays directly, as the game's tables would hold them */
     assert(WeaponRoom(4096) && NetworkTypeRoom());
@@ -5379,6 +5383,7 @@ int main(int argc, char** argv)
     LiveCodeFixture();
     EditsForgetFixture();
     NetTypesFixture();
+    SecondaryPaintsFixture();
     HotDataFixture();
     CopyNamesFixture();
     ContentNumbersFixture();
@@ -5397,6 +5402,7 @@ int main(int argc, char** argv)
     ExplosionCoverFixture();
     BeamArcFixture();
     ContentWeaponsFixture();
+    PatternContentFixture();
     ContentDifficultyFixture();
     ContentMovedOwnershipFixture();
     StratagemHeldFixture();

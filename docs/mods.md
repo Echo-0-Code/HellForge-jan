@@ -83,12 +83,11 @@ Every mod is a row with a switch, in two groups: GAMEPLAY mods first, then CLIEN
 cosmetic packs, Lua mods and mods that say they are not gameplay mods; friends need not have the same ones.
 
 - **Modpack** picks a named set of mod switches, for example one for testing and one for playing. New modpack...
-  makes one with every mod on and puts it in use; Delete removes the one in use and goes back to Default. `hellforge-mods.json`
-  holds the switches in use and Default's, and each other pack keeps its own in `hellforge-mods-<name>.json`. The order, pack
-  options and trust are shared by all modpacks. The Play page has the same chooser above Profile. Modpacks switch
-  only between sessions.
-- The search box above the list stays in view while it scrolls. It shows only the mods whose name, id, file or tags hold
-  every word typed. Ctrl+F jumps to it and Esc clears it. Drag ordering waits until the search is cleared.
+  makes one with every mod on and uses it; Delete removes the one in use and goes back to Default. Each pack keeps its
+  switches in `hellforge-mods-<name>.json`, and Default in `hellforge-mods.json`. Order, pack options and trust are
+  shared. The Play page has the same chooser. Modpacks switch only between sessions.
+- The search box stays above the list. It shows only the mods whose name, id, file or tags hold every word typed.
+  Ctrl+F jumps to it and Esc clears it.
 - Click a row's name for what the mod changes. Its ⋮ menu (or a right click) has Details, Move up and Move down, and
   Open folder. It also has Build now for a mod with sources, Prepare for sharing for your own folder mods, and Remove... for
   your own mods (not the bundled mods or Local Stats). Remove asks before it deletes the mod's files.
@@ -101,6 +100,9 @@ cosmetic packs, Lua mods and mods that say they are not gameplay mods; friends n
   LOCKED means the selected profile's synced account lacks it: the mod loads, but its weapons, stratagems, patterns
   and attachments stay locked, and a cosmetic one is not loaded. Its details say what is missing.
 - A pack's details let you switch its options on and off (or All on, All off) and pick their variants.
+- NEEDS MODS marks a mod whose manifest requires a mod that is missing, switched off or of another version. LOAD ORDER
+  marks one that must load above or below another mod and does not. A line under the row says what is wrong, and Fix
+  order moves the mod where its author says it belongs. A session still starts, with these warnings in the Console.
 - Mod notices, at the top in red, say why a mod could not be loaded.
 - The modlist code friends must match is at the bottom of the page.
 
@@ -118,7 +120,31 @@ next time. HellForge's own files stay writable:
 When the session ends, anything else that appeared in `mods/` is listed in the Console. A new mod, or a mod whose
 folder gained files, is switched off until you switch it on here. Only switch it on again if you put those files there.
 
-The page saves its switches, order and pack options in `mods/hellforge-mods.json`.
+The page saves its switches, order and pack options in `mods/hellforge-mods.json`, and its presets in
+`mods/hellforge-presets.json`.
+
+## Finding and changing several mods
+
+- **Filters:** show only the mods that are on or off, and one kind: Gameplay, Per player, Client only, Code (a DLL,
+  sources or Lua), Stats or data, or Cosmetic packs. Dragging waits until you clear the filters and the search.
+- **Select:** tick a row's box, Ctrl-click a row, or Shift-click to select from the last one ticked. Select all ticks
+  every mod shown.
+- **Enable, Disable and Remove...** act on the ticked mods shown. Remove... lists them and asks once, keeps the mods
+  HellForge ships, and waits until a session ends.
+
+## Presets and mod lists
+
+A preset is a saved copy of which mods are on and their order. Switching changes the modpack in use. Presets on the
+bottom bar opens them.
+
+1. Set up your mods, type a name and click Save. A preset of the same name is replaced.
+2. Click a preset's Switch to.... The card lists what changes, and the mods it has on that you lack.
+3. Click Switch. Its mods go on, in its order, and every other mod off.
+
+A preset never installs a mod. A missing one has GET IT when its manifest gives a link.
+
+To share your mods, click Export list...: the file lists the mods that are on, with their links.
+Your friend's Import list... makes it a preset. Presets wait until a session ends; Export works any time.
 
 ## Changing mods while you play
 

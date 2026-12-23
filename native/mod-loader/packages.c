@@ -442,6 +442,7 @@ static void HeapTrimTick(void); /* perf_heap_trim.c */
 static void ArmoryHoldTick(void); /* perf_armory_hold.c */
 static void EnemyDensityTick(void); /* perf_steer_lod.c: HELLFORGE_PERF_DENSITY only */
 static void CopyUnitNamesTick(void); /* copy_units.c: copies found by their id (minefield mines) */
+static void ProviderTick(void); /* provider.c */
 static void TickDetour(void* manager, float dt)
 {
     InterlockedExchange64(&g_tickLast, (LONG64)GetTickCount64());
@@ -455,6 +456,7 @@ static void TickDetour(void* manager, float dt)
      * the table while the other writes it. */
     if (g_difficultyState == 1 && g_game != 0) DifficultyDelta(g_game);
     UiTick();
+    ProviderTick();
     ArmoryDiagTick();
     SpanRescueTick();
     ShieldBlockTick(dt);

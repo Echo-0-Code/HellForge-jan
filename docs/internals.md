@@ -362,7 +362,7 @@ checks. Controller selection and saved loadouts still need in-game validation.
 
 The booster table (`game.dll + 0x32FDA90`) holds a 56-byte row per Booster value: 0 None, 1 to 20 the vanilla ones.
 HellForge moves it to a 32-row copy before the item catalogue arrives (`native/mod-loader/boosters.c`). It rewrites
-117 instructions and raises 82 bounds from 21 to 32, each checked first.
+117 instructions and raises 83 bounds from 21 to 32, each checked first.
 
 - 21 stays the game's "no booster" and the host's refusal, so mods' boosters are 22 to 31. A pick travels in 5 bits.
 - A row is its base's with its own id (its catalogue item), text and icon sprite. Without `HF_BOOSTER_BASE_EFFECT`

@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 103
+#define HF_MOD_SDK_VERSION 104
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -462,6 +462,7 @@ typedef struct HfProjectile
     /* SDK 17: the explosion of a hit and of the end of its flight (vanilla types, or ones add_explosion returned; 0: the
      * base's). */
     uint32_t impact_explosion, expiry_explosion;
+    const char* title;      /* SDK 104: optional display title, UTF-8, up to 127 bytes; name remains the identity */
 } HfProjectile;
 
 /* A network field type: kind 1 is an integer of `bits` bits starting at `min` (range min .. min + 2^bits - 1). */
@@ -732,7 +733,7 @@ typedef struct HfContent
     const char* mod;        /* the id of the mod that added it, and that mod's folder (UTF-8) */
     const char* folder;
     const char* name;       /* its identity */
-    const char* title;      /* a stratagem's, entity's or weapon's name for players, or NULL for its base's */
+    const char* title;      /* player-facing title when supplied; a projectile's title does not replace its name */
     const char* icon;       /* a stratagem's icon resource name, or NULL for its base's */
     uint64_t editor_like;   /* a stratagem: the stratagem whose editor page it takes */
     const HfEditorEntity* editor_entities; /* a stratagem: the entities its page shows, ending in {0} */
@@ -1183,6 +1184,8 @@ typedef struct HfSetDown
     float unit_inertia[3];    /* its body's yaw, roll and pitch inertia, m2 per kg, as body.unit_inertia; 0: that turn isn't held */
 } HfSetDown;
 
+#include "hellforge_provider.h"
+
 typedef struct HfApi
 {
     uint32_t version; /* HF_MOD_SDK_VERSION of the loader; functions are only ever added at the end. */
@@ -1232,7 +1235,8 @@ typedef struct HfApi
      * when the entity owns no such record, owns several, or shares it with another entity. *stride receives the
      * record size. Resource ids are the 64-bit entity resource hashes HD2Runtime's catalogs list. SDK 71: "#219" names a
      * component by index (as HfEntityPart does), for a component HellForge has no name for; it finds only a mod weapon's
-     * own record (own_all). */
+     * own record (own_all). For prompts use InteractableComponentData (1104 bytes). The minigame has its own record,
+     * InteractableMinigameComponentData (10424 bytes). Both names also work in parts and own_components. */
     uintptr_t (*component_record)(const char* component, uint64_t resource, uint32_t* stride);
 
     /* ---- SDK 2 ---------------------------------------------------------------------------------------------------- */
@@ -1977,6 +1981,8 @@ typedef struct HfApi
     /* update_unit_pose: works out a unit's world poses now, and those of the units hanging on it, so joint_pose reads what
      * pose_joint just set. Only in an on_pose callback, not in its last stage. 1 done, 0 not. */
     int (*update_unit_pose)(HfMod* mod, uint32_t unit);
+    /* ---- SDK 104: mod-owned editor settings (hellforge_provider.h; upstream has them since its SDK 23) ---------------- */
+    HF_PROVIDER_API_FIELDS
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
@@ -2009,15 +2015,7 @@ static inline uint32_t hf_wwise_id(const char* name)
     return h;
 }
 
-/* set_live's flags. */
-#define HF_LIVE_SHARED 0x1u /* the target's record may be one other entities share */
-#define HF_LIVE_BASE 0x2u   /* with value NULL: back to the field's base (get_live), not just to the value from before
-                             * this mod's live edit: an editor removing a change it saved into Local Stats */
-
-
-/* A live change: hf_live(mod, HF_ENTITY_..., WeaponMagazine, capacity, HF_U32(60), 0) returns HF_APPLIES_... or 0. */
-static inline int hf_live_field_(HfMod* mod, HfRef target, HfField field, HfValue value, uint32_t flags) { return HF_API(mod)->set_live(mod, target, &field, &value, flags); }
-#define hf_live(mod, target, C, f, value, flags) hf_live_field_((mod), (target), HF_LITERAL(HfField) HF_FIELD(C, f), HF_LITERAL(HfValue) value, (flags))
+HF_PROVIDER_LIVE_HELPER
 
 #include "hellforge_listen.h" /* typed event listeners: hf_on_spawn and the rest */
 

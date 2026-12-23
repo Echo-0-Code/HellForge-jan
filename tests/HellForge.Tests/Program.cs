@@ -4,6 +4,9 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text.Json;
 
+if (OperatingSystem.IsWindows() && args is ["--recover" or "--fake-sync", ..])
+    return SyncRecoveryTests.Child(args);
+
 // Dependency-free integration checks. Every game file here is synthetic.
 var root = Path.GetFullPath(Path.Combine("artifacts", "tests", Guid.NewGuid().ToString("N")));
 Directory.CreateDirectory(root);
@@ -774,6 +777,8 @@ ModToolRepairTests.Register(Test, Check, Reject, root);
 BundledModsTests.Register(Test, Check, Reject, root);
 GameGuardFilesTests.Register(Test, Check, Reject, root);
 CosmeticPacksTests.Register(Test, Check, Reject, root);
+LuaDependencyOrderTests.Register(Test, Check, root);
+LuaBytecodeTests.Register(Test, Check, root);
 OtherArchivesTests.Register(Test, Check, Reject, root);
 ModSourcesTests.Register(Test, Check, Reject, root);
 EditorTests.Register(Test, Check, Reject, root);
@@ -809,11 +814,13 @@ LauncherUpdateTests.Register(Test, Check, Reject, root);
 LauncherTranslationTests.Register(Test, Check, Reject, root);
 GameLanguageCheckTests.Register(Test, Check, Reject, root);
 ModBatchTests.Register(Test, Check, Reject, root);
+ModPresetsTests.Register(Test, Check, Reject, root);
 ModBuildStatusTests.Register(Test, Check, Reject, root);
 DownloadedModsTests.Register(Test, Check, Reject, root);
 WeaponLevelsTests.Register(Test, Check, Reject, root);
 SandboxCopyBackTests.Register(Test, Check, Reject, root);
 SandboxShaderCacheTests.Register(Test, Check, root);
+SandboxItemPresetTests.Register(Test, Check, root);
 SandboxWireTests.Register(Test, Check, Reject, root);
 SandboxPipeRelayTests.Register(Test, Check);
 ModSyncTests.Register(Test, Check, Reject, root);
@@ -827,10 +834,12 @@ InGameSpecTests.Register(Test, Check, Reject, root);
 WineserverWaitTests.Register(Test, Check, Reject, root);
 LinuxPrefixCaseTests.Register(Test, Check, Reject, root);
 InventorySyncTests.Register(Test, Check, Reject, root);
+SyncRecoveryTests.Register(Test, Check, root);
 GameCatalogTests.Register(Test, Check, Reject, root);
 EarlySessionFailureTests.Register(Test, Check, root);
 CaptureGameEndTests.Register(Test, Check, Reject, root);
 PremiumModsTests.Register(Test, Check, Reject, root);
+ModNeedsTests.Register(Test, Check, Reject, root);
 OwnershipRecordTests.Register(Test, Check, Reject, root);
 OwnershipLogTests.Register(Test, Check, root);
 LauncherPollTests.Register(Test, Check, root);

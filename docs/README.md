@@ -44,8 +44,8 @@ The modding guide, in reading order:
    [Textures](modding/textures.md): textures of your own from PNG files, and putting them in a material.
    [Shaders](modding/shaders.md): your own pixel shaders in a data spec.
    [The asset kit](modding/assets.md): sharing patch files made from the game's resources without Arrowhead's bytes.
-6. [Content](modding/content.md): changing and adding weapons, projectiles, stratagems, entities, behaviours, abilities
-   and difficulties.
+6. [Content](modding/content.md): changing and adding weapons, stratagems, entities, behaviours and difficulties.
+   [Selection headings](modding/content.md#selection-headings): stratagems under headings of a mod's own.
    [Projectiles and damage](modding/projectiles.md): projectiles, damage types, explosions, beams, arcs and sprays of a
    mod's own.
    [New enemies](modding/enemies.md): enemies with roster rows and squads of their own, and replacement rules.
@@ -66,6 +66,7 @@ Reference and related pages:
 - [The game's RPCs](rpcs.md): every network message of the game with its arguments (generated from the mappings).
 - [Launchers of your own](external-launchers.md): for authors of mod managers and launchers; `HellForge.Cli.exe` and the
   files it reads and writes.
+- [Editor provider layouts](modding/editor-provider-layouts.md): put custom settings beside existing native controls.
 - [Mods that change while the game runs](modding/live.md): for code mod authors; what HellForge does when a mod is
   switched on or off during a session, and how a mod takes part.
 - [Screens in the game's own UI](modding/ui.md): for code mod authors; SDK 19 menus and overlays in XAML with the

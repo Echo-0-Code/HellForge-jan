@@ -4,7 +4,7 @@
 
 This page is for contributors and curious modders. It explains how HellForge adds headings of its own to the game's
 stratagem selection screen (SDK 8): the native code involved, how it is tested, and what still needs checking in game.
-To use headings in a mod, read [Content: selection headings](modding/content.md#selection-headings), which has the API
+To use headings in a mod, read [Selection headings](modding/content.md#selection-headings), which has the API
 example and the limits, and see the `stratagem-categories` example mod.
 
 The implementation is covered by the native synthetic fixture and was checked in game on build 25480438 on 2026-10-18,
