@@ -384,6 +384,19 @@ static void MoversSlipFixture(void)
     }
 }
 
+/* The engine's vehicle calls lie in helldivers2.exe, below game.dll in memory (run 307 refused them for that). */
+static void MoversWheelCalls(void)
+{
+    static uintptr_t units[1], vehicles[10], slot[2];
+    const uintptr_t exe = 0x7FF6D1170000u, dll = 0x7FF8ACFD0000u, size = 0x39E8000;
+    slot[0] = (uintptr_t)units; slot[1] = (uintptr_t)vehicles;
+    units[0] = exe + 0x7E1C20; vehicles[8] = exe + 0x7E3CF0; vehicles[9] = exe + 0x7E3E10;
+    uintptr_t call[3];
+    assert(WhCalls((uintptr_t)&slot[0], (uintptr_t)&slot[1], exe, size, call) && call[0] == units[0] && call[1] == vehicles[8] && call[2] == vehicles[9]);
+    vehicles[9] = dll + 0x1000; /* not the engine's */
+    assert(!WhCalls((uintptr_t)&slot[0], (uintptr_t)&slot[1], exe, size, call));
+}
+
 /* SDK 102: the Jericho's body on its feet and its four springs, over a 1 m rock, up a slope and off its feet's reach: it keeps
  * to the mean ground, the springs carry it only when no ground is known. And the springs' lengths in a vehicle laid out as the game's. */
 static void MoversRideFixture(void)
@@ -475,7 +488,14 @@ static void MoversRideFixture(void)
     assert(WhCut(&m, vehicle, at, (uintptr_t)&reviewed, 1.5f) && wheel[0][8] == 3.5f && wheel[1][8] == WH_SPRING_LEFT);
     assert(WhCut(&m, vehicle, at, (uintptr_t)&reviewed, 1.0f) && wheel[0][8] == 4.0f); /* from the file's length, not from the last cut */
     assert(WhCut(&m, vehicle, at, (uintptr_t)&reviewed, 0) && wheel[0][8] == 5 && wheel[1][8] == 1.2f);
-    assert(!WhCut(&m, vehicle, at, (uintptr_t)&other, 1) && wheel[0][8] == 5);
+    assert(!WhCut(&m, vehicle, at, (uintptr_t)&other, 1) && wheel[0][8] == 5 && strstr(m.springs.fault, "suspension"));
+    MoversWheelCalls();
+    static MvDef def;
+    memset(&m, 0, sizeof m);
+    float w[16] = {0}, v[3] = {0};
+    for (int f = 0; f < 50; f++) { m.springs.cut = 1; assert(LgRide(&m, &def, NULL, w, v, 0.0167f) == 0 && !m.springs.off); }
+    for (int f = 0; f < 20; f++) LgRide(&m, &def, NULL, w, v, 0.0167f); /* no game here: after a second it stays on its springs */
+    assert(m.springs.off && !m.springs.told && strstr(m.springs.fault, "handle"));
 }
 
 /* A full-circle turret crosses astern the short way, a tail gun's aim survives the co-op wire, and a held vehicle brakes. */

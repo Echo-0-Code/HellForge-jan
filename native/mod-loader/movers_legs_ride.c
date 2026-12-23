@@ -28,6 +28,7 @@ static int LgRidePush(const LgUnit* s, const HfLegsDef* d, const float* root, co
 }
 
 #define LG_CUT_MPS 1.0f /* how fast its springs shorten once its feet carry it, and lengthen again */
+#define LG_TRY_S 1.0f   /* s its springs may not read before HellForge leaves it on them for good */
 #define LG_SAG 0.15f    /* m a vehicle's springs give under its weight: shortened by less, they still carry the rest of it */
 
 /* The push up a walker's body needs to ride on its feet, m/s2, 0 when only its wheels hold it; and its wheels' springs shortened
@@ -44,9 +45,11 @@ static float LgRide(MvUnit* m, const MvDef* def, const LgDef* g, const float w[1
     }
     m->springs.cut = MvToward(m->springs.cut, known ? g->def.body_sink : 0, LG_CUT_MPS * dt);
     const int read = WhSprings(m, m->springs.cut);
-    m->springs.off = !read && !m->springs.told;
-    if (m->springs.off) ApiLog(def->mod, "mover: unit %u: its wheels' springs don't read as reviewed: it rests on them, not on its feet", m->entity);
-    else if (known && !m->springs.told++) ApiLog(def->mod, "mover: unit %u rides on its feet; its wheels catch it %.1f m lower", m->entity, (double)g->def.body_sink);
+    m->springs.tried = read ? 0 : m->springs.tried + dt;
+    m->springs.off = !m->springs.told && m->springs.tried > LG_TRY_S;
+    if (m->springs.off) ApiLog(def->mod, "mover: unit %u: its wheels' springs don't read as reviewed (%s): it rests on them, not on its feet",
+        m->entity, m->springs.fault);
+    else if (read && known && !m->springs.told++) ApiLog(def->mod, "mover: unit %u rides on its feet; its wheels catch it %.1f m lower", m->entity, (double)g->def.body_sink);
     return read ? push * fminf(m->springs.cut / LG_SAG, 1.0f) : 0;
 }
 

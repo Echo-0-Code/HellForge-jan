@@ -167,8 +167,8 @@ static int MvPhysical(uint32_t mode) { return MvModeOf(mode)->body != MV_BODY_RO
 
 #define WH_WHEELS_MAX 16u
 /* SDK 102: how much shorter HellForge makes a unit's wheel springs now (m), their own lengths and the vehicle those are of
- * (WhSprings); off: they don't read. */
-typedef struct MvSprings { float cut, length[WH_WHEELS_MAX]; uint32_t of, off, told; } MvSprings;
+ * (WhSprings); off: they haven't read for `tried` seconds, `fault` says what didn't. */
+typedef struct MvSprings { float cut, tried, length[WH_WHEELS_MAX]; uint32_t of, off, told; const char* fault; } MvSprings;
 /* A tracked vehicle coming to rest: seconds since its drive, the sums of its pose, seconds the hold carried it (RsStand). */
 typedef struct MvStand { uint32_t own; float age, time, hung, from[3], off[3], ahead[3], up[3]; } MvStand;
 

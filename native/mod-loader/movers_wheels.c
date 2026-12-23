@@ -81,19 +81,30 @@ static void WhRead(MvUnit* m, const float w[16], float dt)
 typedef uint64_t (*WhUnitObjectsFn)(uint32_t unit, uint32_t mask, uint64_t* out);
 typedef void (*WhWheelFn)(uint32_t vehicle, uint32_t wheel, float* block);
 
+/* The unit's objects, get wheel and set wheel, from game.dll's pointers to the two APIs. The engine fills those with its own
+ * functions, so they lie in helldivers2.exe (0x7E1C20, 0x7E3CF0, 0x7E3E10), which Windows maps below game.dll. 1 when they do. */
+static int WhCalls(uintptr_t unitApi, uintptr_t vehicleApi, uintptr_t exe, size_t size, uintptr_t call[3])
+{
+    uintptr_t units, vehicles;
+    if (!EvpPtr(unitApi, &units) || !EvpPtr(units, &call[0]) || !EvpPtr(vehicleApi, &vehicles) ||
+        !EvpPtr(vehicles + 0x40, &call[1]) || !EvpPtr(vehicles + 0x48, &call[2])) return 0;
+    for (int i = 0; i < 3; i++)
+        if (call[i] < exe || call[i] - exe >= size) return 0;
+    return 1;
+}
+
 /* The game's vehicle handle of the unit and its wheel calls. 1 found. */
 static int WhVehicle(const MvUnit* m, uint32_t* vehicle, WhWheelFn* get, WhWheelFn* set)
 {
-    const uintptr_t game = ApiModuleBase("game.dll", NULL);
-    uintptr_t unitApi, fn0, vehApi, g, s;
-    if (!game || !EvpPtr(game + WH_UNIT_API, &unitApi) || !EvpPtr(unitApi, &fn0) || !EvpPtr(game + WH_VEHICLE_API, &vehApi) ||
-        !EvpPtr(vehApi + 0x40, &g) || !EvpPtr(vehApi + 0x48, &s) || fn0 < game || g < game || s < game)
-        return 0;
+    size_t size;
+    const uintptr_t game = ApiModuleBase("game.dll", NULL), exe = ApiModuleBase("helldivers2.exe", &size);
+    uintptr_t call[3];
+    if (!game || !exe || !WhCalls(game + WH_UNIT_API, game + WH_VEHICLE_API, exe, size, call)) return 0;
     uint64_t out[16] = {0};
     uint32_t h = 0xFFFFFFFFu;
-    ((WhUnitObjectsFn)fn0)(m->unit, 0x10, out);
+    ((WhUnitObjectsFn)call[0])(m->unit, 0x10, out);
     if (!out[4] || SafeRead((uintptr_t)out[4], &h, 4) || h == 0xFFFFFFFFu) return 0;
-    *vehicle = h; *get = (WhWheelFn)g; *set = (WhWheelFn)s;
+    *vehicle = h; *get = (WhWheelFn)call[1]; *set = (WhWheelFn)call[2];
     return 1;
 }
 
@@ -115,14 +126,19 @@ static uintptr_t WhInstance(uintptr_t pools, uint32_t vehicle)
 }
 
 /* A vehicle's wheel springs `cut` metres shorter than its file has them, WH_SPRING_LEFT at least. Havok reads the lengths afresh
- * each step, for the cast (0xDA0560) and the push (0xD9EEB0), and every vehicle has its own. 0 when they don't read as reviewed. */
+ * each step, for the cast (0xDA0560) and the push (0xD9EEB0), and every vehicle has its own. 0 when they don't read as reviewed, and
+ * springs.fault says what didn't. */
 static int WhCut(MvUnit* m, uint32_t vehicle, uintptr_t inst, uintptr_t reviewed, float cut)
 {
     uintptr_t spring, vtable, wheels;
     uint32_t count;
     float now[WH_WHEELS_MAX];
-    if (!inst || !EvpPtr(inst + 0x68, &spring) || !EvpPtr(spring, &vtable) || vtable != reviewed || !EvpPtr(spring + 0x18, &wheels) ||
-        SafeRead(spring + 0x20, &count, 4) || count == 0 || count > WH_WHEELS_MAX) return 0;
+    m->springs.fault = "its handle is not in the vehicle pools";
+    if (!inst) return 0;
+    m->springs.fault = "not the reviewed suspension";
+    if (!EvpPtr(inst + 0x68, &spring) || !EvpPtr(spring, &vtable) || vtable != reviewed) return 0;
+    m->springs.fault = "its wheels or a length";
+    if (!EvpPtr(spring + 0x18, &wheels) || SafeRead(spring + 0x20, &count, 4) || count == 0 || count > WH_WHEELS_MAX) return 0;
     for (uint32_t i = 0; i < count; i++)
         if (SafeRead(wheels + 0x30u * i + 0x20, &now[i], 4) || !(now[i] > 0.01f && now[i] < 50.0f)) return 0;
     if (m->springs.of != vehicle) { m->springs.of = vehicle; memcpy(m->springs.length, now, count * sizeof now[0]); }
@@ -136,9 +152,10 @@ static int WhCut(MvUnit* m, uint32_t vehicle, uintptr_t inst, uintptr_t reviewed
 
 static int WhSprings(MvUnit* m, float cut)
 {
-    const uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
+    const uintptr_t exe = ApiModuleBase("helldivers2.exe", NULL);
     uint32_t vehicle;
     WhWheelFn get, set;
+    m->springs.fault = "no vehicle handle";
     return WhVehicle(m, &vehicle, &get, &set) && WhCut(m, vehicle, WhInstance(exe + WH_EXE_VEHICLES, vehicle), exe + WH_EXE_SUSPENSION, cut);
 }
 

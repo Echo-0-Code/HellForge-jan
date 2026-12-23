@@ -315,6 +315,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A walker's body and a wheeled mover's tyres reach the game's wheels.** HellForge looked for the engine's vehicle calls in
+  the wrong module and refused them. So a walker stayed on its springs instead of its feet, a mod's tyre grip was never set,
+  and a wheeled vehicle's steering was cut more at speed than meant.
 - **Tanks slow down uphill.** A tracked vehicle that HellForge pushes through its physics body drove up any slope at full
   speed. `tracks.power` now limits it there too, forward and backward. Level, downhill and braking stay as they were.
 - **The view when a gunner switches seats.** On a tall vehicle whose mod moves the gunners' camera out, the view dropped
