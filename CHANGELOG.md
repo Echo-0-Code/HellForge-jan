@@ -322,6 +322,9 @@ On `dev`, since 0.5.0-beta.
   speed. `tracks.power` now limits it there too, forward and backward. Level, downhill and braking stay as they were.
 - **The view when a gunner switches seats.** On a tall vehicle whose mod moves the gunners' camera out, the view dropped
   under the hull for a moment and flew back out. In some seats it stayed there. It now stays outside.
+- **Orbital drops land nearer to the beacon.** The search looked only every 6 to 8 m for a big vehicle, and one rock it met
+  could rule out good places next to it. A tank could come down 20 m farther off than it had to. The search now looks every
+  3 to 3.5 m and drops a place only for ground that lies under it. The log says how level the chosen place is.
 - **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
   game took its sudden start for an impact. It now gets up to speed over a third of a second.
 - **Vertical speed after an orbital drop.** `mover_state` kept a landed walker's or tank's last falling speed as its
