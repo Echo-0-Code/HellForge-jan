@@ -312,6 +312,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **The view when a gunner switches seats.** On a tall vehicle whose mod moves the gunners' camera out, the view dropped
+  under the hull for a moment and flew back out. In some seats it stayed there. It now stays outside.
 - **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
   game took its sudden start for an impact. It now gets up to speed over a third of a second.
 - **Vertical speed after an orbital drop.** `mover_state` kept a landed walker's or tank's last falling speed as its

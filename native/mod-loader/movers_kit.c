@@ -144,8 +144,9 @@ static int KitSeatersReviewed(uintptr_t game)
 }
 
 /* The vehicle a Helldiver sits in, and its seat map node; 0 for none. A rider still moving (to the seat or out of it)
- * has none, so a gun fires only once its gunner is seated. */
-static uint32_t KitSeated(uintptr_t game, uint32_t avatar, uint32_t* node)
+ * has none, unless `settling`: the game puts a rider on the seat's joint (+0x14 = +0x18) and then plays the action that
+ * sits them down, 0.5 s for a switch of seats, 1 s for getting on. */
+static uint32_t KitSeatAt(uintptr_t game, uint32_t avatar, int settling, uint32_t* node)
 {
     uintptr_t manager, records;
     uint32_t index, at[7];
@@ -153,19 +154,25 @@ static uint32_t KitSeated(uintptr_t game, uint32_t avatar, uint32_t* node)
         SafeRead(records + (uintptr_t)index * 0x40, at, sizeof at))
         return 0;
     *node = at[5];
-    return at[6] == 0xFFFFFFFFu ? at[0] : 0;
+    return at[6] == 0xFFFFFFFFu || (settling && at[6] == at[5]) ? at[0] : 0;
 }
 
-/* SDK 64: the seat map node + 1 this machine's Helldiver sits at on the unit's vehicle, or 0. */
-static uint32_t KitGameNode(const MvUnit* m)
+/* Seated for good, so a gun fires only once its gunner has sat down. */
+static uint32_t KitSeated(uintptr_t game, uint32_t avatar, uint32_t* node) { return KitSeatAt(game, avatar, 0, node); }
+
+/* The seat map node + 1 this machine's Helldiver is at on the unit's vehicle (settling: KitSeatAt), or 0. */
+static uint32_t KitLocalNode(const MvUnit* m, int settling)
 {
     const uintptr_t game = (uintptr_t)GetModuleHandleW(L"game.dll");
     ActHealth h;
     const char* why;
     uint32_t node = 0;
     const uint32_t avatar = game ? ActLocalAvatar(game, 0, &h, &why) : 0;
-    return avatar && KitSeated(game, avatar, &node) == m->entity && node < 64 ? node + 1 : 0;
+    return avatar && KitSeatAt(game, avatar, settling, &node) == m->entity && node < 64 ? node + 1 : 0;
 }
+
+/* SDK 64: the seat map node + 1 this machine's Helldiver sits at on the unit's vehicle, or 0. */
+static uint32_t KitGameNode(const MvUnit* m) { return KitLocalNode(m, 0); }
 
 /* The gun's seat this machine's Helldiver sits in: 1 its `seat` (SDK 64: or its game_seat), 2 .. its fallback_seats
  * (SDK 53), 0 none. The nearest within KIT_SEAT_R when two are close. */

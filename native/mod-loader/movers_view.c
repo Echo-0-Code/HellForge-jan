@@ -127,6 +127,7 @@ static void MvEngine(MvUnit* m)
 #define VW_CAM_GAP 0.4f
 #define VW_CAM_OUT 12.0f /* m/s: the camera eases back out after an obstacle pulled it in (in, it snaps) */
 #define VW_CAM_PASS_S 0.5f /* s: an obstacle gone sooner than this doesn't pull a fast craft's camera in */
+#define VW_CAM_INSIDE 0.05f /* m: a hit this near means the ray began inside that body */
 #define VW_CAM_LOGS 12
 #define VW_CAM_HOLD_MS 200 /* the driver unseen this long: the game's camera again */
 static volatile LONG g_vwCamHooked; /* 0 not yet, 1 its render callback added, -1 refused */
@@ -137,15 +138,41 @@ static uint32_t g_vwCamEntity, g_vwCamLogs;
 static volatile ULONGLONG g_vwCamSeen;
 static ULONGLONG g_vwCamLast;
 
+/* Why a unit in the camera's way doesn't stop it, or NULL when it does: this machine's Helldiver, what hangs on the craft
+ * (riders, their gear, its guns), or a body the game's camera spot is already inside. Seraph run 291: a unit that moves
+ * with the player, most likely their Helldiver, was in that spot after a switch of seats, and the view stayed under the
+ * hull until they left the seat. */
+static const char* ViewCameraPasses(uint32_t unit, float distance)
+{
+    const uintptr_t game = (uintptr_t)GetModuleHandleW(L"game.dll");
+    ActHealth h;
+    const char* why;
+    if (unit == 0) return NULL;
+    if (game && ActLocalAvatar(game, 0, &h, &why) && h.unit == unit) return "this machine's Helldiver";
+    if (JpHangsOn(unit, g_vwCamUnit)) return "it hangs on the craft";
+    return distance < VW_CAM_INSIDE ? "the game's camera is inside it" : NULL;
+}
+
 /* How far the camera can go from `at` along dir (unit length), up to want: ground or a wall stops it VW_CAM_GAP short
  * (*hit what it is). */
 static float ViewCameraRoom(const float at[3], const float dir[3], float want, HfSightHit* hit)
 {
+    static uint32_t told;
     const float to[3] = {at[0] + dir[0] * want, at[1] + dir[1] * want, at[2] + dir[2] * want};
     HfSight how = {sizeof how, {g_vwCamUnit, 0, 0, 0}, 0, 0};
-    memset(hit, 0, sizeof *hit);
-    if (ApiLineOfSight(&g_mvMod, at, to, &how, hit) == HF_SIGHT_BLOCKED && isfinite(hit->distance)) return fmaxf(0, hit->distance - VW_CAM_GAP);
-    return want;
+    for (int k = 1; ; k++)
+    {
+        memset(hit, 0, sizeof *hit);
+        if (ApiLineOfSight(&g_mvMod, at, to, &how, hit) != HF_SIGHT_BLOCKED || !isfinite(hit->distance)) return want;
+        const char* pass = k < 4 ? ViewCameraPasses(hit->unit, hit->distance) : NULL;
+        if (pass == NULL) return fmaxf(0, hit->distance - VW_CAM_GAP);
+        if (told != hit->unit && g_vwCamLogs < VW_CAM_LOGS)
+        {
+            told = hit->unit; g_vwCamLogs++;
+            ApiLog(&g_mvMod, "mover: unit %u: its camera looks past unit %u, %.1f m along its way back: %s", g_vwCamEntity, hit->unit, (double)hit->distance, pass);
+        }
+        how.ignore[k] = hit->unit;
+    }
 }
 
 /* The camera's way back this frame, from last frame's `now`: in at once, out at VW_CAM_OUT. blocked: seconds something
@@ -229,12 +256,14 @@ static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
     g_vwCamSeen = GetTickCount64();
 }
 
-/* Every update of a mover: its camera block applies in the driver's seat, or (SDK 88) in the seats camera.seats names. */
+/* Every update of a mover: its camera block applies in the driver's seat, or (SDK 88) in the seats camera.seats names. A
+ * rider who switches seats counts from the start of the move: it outlasts VW_CAM_HOLD_MS, and the view would fall to the
+ * game's spot, under a tall hull, and ease back out. */
 static void ViewCameraTick(const MvUnit* m)
 {
     const MvConf* d = &g_mvDefs[m->def - 1].def;
     if (d->cam_back <= 0 && d->cam_up == 0) return;
-    const uint32_t others = d->cam_seats & ~1u, node = KitGameNode(m); /* node 1: the driver, by the game's own record too */
+    const uint32_t others = d->cam_seats & ~1u, node = KitLocalNode(m, 1); /* node 1: the driver, by the game's own record too */
     if ((node > 1 && node <= 32 && (others >> (node - 1) & 1)) || ((d->cam_seats == 0 || (d->cam_seats & 1)) && (node == 1 || ViewLocalDriver(m))))
         ViewCameraSeen(m, d);
 }

@@ -232,6 +232,11 @@ static void HangingUnitsCheck(void)
     JpTouch(WtHandle(WT_BADGE)); assert(!JpUnderTouched(WtHandle(WT_BADGE)));
     JpTouch(WtHandle(WT_BODY)); assert(JpUnderTouched(WtHandle(WT_BADGE)) && !JpUnderTouched(WtHandle(WT_BODY)));
     g_jpTouchedCount = 0;
+    assert(JpHangsOn(WtHandle(WT_BADGE), WtHandle(WT_BODY)) && !JpHangsOn(WtHandle(WT_BODY), WtHandle(WT_BADGE)) && !JpHangsOn(WtHandle(WT_BODY), WtHandle(WT_BODY)));
+    /* a mover's camera looks past what hangs on the craft and a body it is inside, not past a wall or the ground */
+    g_vwCamUnit = WtHandle(WT_BODY);
+    assert(ViewCameraPasses(WtHandle(WT_BADGE), 2) && ViewCameraPasses(WtHandle(WT_PACK), 0) && !ViewCameraPasses(WtHandle(WT_PACK), 2) && !ViewCameraPasses(0, 0));
+    g_vwCamUnit = 0;
 }
 
 /* Definitions: what is refused, one item once, and a mod taken out takes its own along. */

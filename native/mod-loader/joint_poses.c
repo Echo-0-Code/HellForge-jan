@@ -107,6 +107,14 @@ static uintptr_t JpLinked(uintptr_t unit, uint32_t at)
     return EvpPtr(unit + at, &other) && g_tcamUnit(EvpU32(other + JP_UNIT_HANDLE, 0)) == other ? other : 0;
 }
 
+/* Whether the unit hangs, at any depth, on the other. */
+static int JpHangsOn(uint32_t unit, uint32_t other)
+{
+    uintptr_t u = g_tcamUnit && JpLinks() ? g_tcamUnit(unit) : 0;
+    for (int depth = 0; depth < 16 && u && (u = JpLinked(u, JP_UNIT_PARENT)) != 0; depth++) if (EvpU32(u + JP_UNIT_HANDLE, 0) == other) return 1;
+    return 0;
+}
+
 /* Whether the unit hangs, at any depth, on another touched one: that one's update reaches it, in the right order. */
 static int JpUnderTouched(uint32_t unit)
 {

@@ -823,6 +823,30 @@ static void MoversBorderFixture(void)
     memset(&g_br, 0, sizeof g_br);
 }
 
+/* A rider switching seats is on the new seat's joint (+0x14 = +0x18) before the game calls them seated (+0x18 = -1): the
+ * camera follows from there on, the guns wait. One getting off or waiting for the host's answer is told apart. */
+static void MoversSettlingFixture(void)
+{
+    static uint32_t slots[2], records[0x10];
+    static struct { uint8_t head[0x20]; uint32_t* slots; uint32_t capacity, empty, multiplier, pad; uint8_t gap[0x10]; uint32_t* records; } seaters;
+    static void* global;
+    const uintptr_t game = (uintptr_t)&global - KIT_SEATERS;
+    const int reviewed = g_kitSeaters;
+    uint32_t node = 9;
+    assert(offsetof(__typeof__(seaters), capacity) == 0x28 && offsetof(__typeof__(seaters), records) == 0x48);
+    g_kitSeaters = 1; global = &seaters;
+    seaters.slots = slots; seaters.capacity = 1; seaters.empty = 0xFFFFFFFFu; seaters.multiplier = 1; seaters.records = records;
+    slots[0] = 77; slots[1] = 0; records[0] = 5;
+    records[5] = 1; records[6] = 0xFFFFFFFFu; /* in seat 1 */
+    assert(KitSeatAt(game, 77, 0, &node) == 5 && node == 1 && KitSeatAt(game, 77, 1, &node) == 5 && node == 1);
+    records[6] = 2; /* told to go to seat 2, still on seat 1 */
+    assert(KitSeatAt(game, 77, 0, &node) == 0 && KitSeatAt(game, 77, 1, &node) == 0);
+    records[5] = 2; /* on seat 2, sitting down */
+    assert(KitSeated(game, 77, &node) == 0 && KitSeatAt(game, 77, 1, &node) == 5 && node == 2);
+    assert(KitSeatAt(game, 78, 1, &node) == 0); /* nobody of that name */
+    g_kitSeaters = reviewed;
+}
+
 static void MoversSeatArcFixture(void)
 {
     const float w[16] = {0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 50, 60, 70, 1}; /* its nose along the world's x */
@@ -1164,6 +1188,7 @@ static void MoversFixture(void)
     FlyInFixture();
     DropFixture();
     SlingFixture();
+    MoversSettlingFixture();
     MoversSeatArcFixture();
     MoversEjectFixture();
     MoversBorderFixture();
