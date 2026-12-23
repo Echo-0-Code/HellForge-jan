@@ -535,6 +535,25 @@ static void MoversSeatArcFixture(void)
 #include "sling_test.c"
 #include "drop_test.c"
 
+/* SDK 94: what a long hull climbs for, and how fast */
+static void MoversSpanFixture(void)
+{
+    HfMoverDef in = {.size = sizeof(HfMoverDef), .mode = HF_MOVE_HOVER, .entity = 0x1234, .body.mass = 9700, .ground.reach = 4.2f, .hover.height = 0.95f, .hover.half_width = 5};
+    MvConf d;
+    assert(MvRefusal(&in, &d) != NULL); /* wider than long */
+    in.hover.half_width = 1.8f; assert(MvRefusal(&in, &d) == NULL && d.half_width == 1.8f);
+    static MvUnit unit;
+    memset(&unit, 0, sizeof unit);
+    unit.targetHeight = 0.95f;
+    const float p[3] = {0, 0, 0.95f};
+    HvPath h = {&unit, &d, p, 0, 1, 2, 5, -1e9f, 0, 0, 0};
+    HvSpan(&h); assert(fabsf(h.along - 4.2f) < 0.01f && fabsf(h.side - 1.8f) < 0.01f);
+    HvPlanVz(&h, 3, 0, 4); assert(h.best < -1e8f);                              /* a rock 3 m to its side */
+    HvPlanVz(&h, 1, 0, 4); assert(fabsf(h.best - sqrtf(1.2f * 5 * 4.05f)) < 0.01f); /* under it: it can stop at the top */
+    unit.yaw = 1.5707963f; HvSpan(&h); assert(fabsf(h.along - 1.8f) < 0.01f && fabsf(h.side - 4.2f) < 0.01f); /* sideways */
+    d.half_width = 0; HvSpan(&h); assert(h.along == 4.2f && h.side == 4.2f);
+}
+
 /* SDK 92: with its fan off a skirted hover sinks to its rest height and friction stops it on a slope or at speed; with a
  * driver, or without rest_height, nothing changes. */
 static void MoversSkirtFixture(void)
@@ -646,7 +665,7 @@ static void MoversFixture(void)
     MoversCargoFixture();
     MoversRestFixture();
     MoversRightingFixture();
-    MoversSkirtFixture();
+    MoversSkirtFixture(); MoversSpanFixture();
     MoversWheelBrakeFixture();
     MoversChassisFixture();
     MoversAimHoldFixture();
