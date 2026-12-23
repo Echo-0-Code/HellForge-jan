@@ -8,6 +8,9 @@ static float DropRock(float x, float y, float top) { (void)top; return hypotf(x 
 static float DropRoof(float x, float y, float top) { (void)y; (void)top; return x > 4 ? 45 : 20; }
 static float DropRough(float x, float y, float top) { (void)top; return 20 + 3 * sinf(x) * cosf(y); }
 
+static float DropGap(float x, float y, float top) { (void)y; (void)top; return fabsf(x - 9) > 13 ? 28 : 20; } /* cliffs either side: it fits only 8 to 10 m along x */
+static float DropShelf(float x, float y, float top) { (void)top; return hypotf(x - 10, y) < 14 ? 20 : hypotf(x + 30, y) < 14 ? 20 : 20 + 5 * (sinf(x) > 0); } /* two level places, 10 and 30 m off */
+
 static HfOrbitalDropDef DropDef(void)
 {
     const MvConf c = {.mode = HF_MOVE_TRACKS, .hover.mass = 400000};
@@ -26,6 +29,10 @@ static void DropPlaceFixture(void)
     float rock[3] = {0, 0, 20};
     const float moved = DrPlan(&d, rock, NULL, DropRock);
     assert(moved > 5 && moved < 25 && hypotf(rock[0] - 3, rock[1]) >= 12);
+    float gap[3] = {0, 0, 20};
+    assert(DrPlan(&d, gap, NULL, DropGap) < 10.1f && fabsf(gap[0] - 9) <= 1.1f && g_drGrid.rough == 0); /* a narrow place near by, not a wide one far off */
+    float shelf[3] = {0, 0, 20};
+    assert(DrPlan(&d, shelf, NULL, DropShelf) < 12.5f && shelf[0] > 7 && g_drGrid.rough <= d.uneven);
     float roof[3] = {0, 0, 20};
     DrPlan(&d, roof, NULL, DropRoof);
     assert(roof[0] <= 4 - 12 + 0.1f && roof[0] > -20); /* never on the roof beside it */
