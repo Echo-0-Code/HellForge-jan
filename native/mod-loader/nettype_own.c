@@ -35,9 +35,12 @@ typedef struct NetSlice { uint32_t type, first; } NetSlice;
 
 typedef uint32_t (*NetSlotOffsetFn)(uintptr_t config, const uint8_t* entry, uint32_t slot);
 
+static NetSlotOffsetFn g_netSlotOffset; /* a fixture's own; NULL: the engine's */
+
 /* The engine's slot offset function, once its code and the defaults read are the reviewed ones; else NULL. */
 static NetSlotOffsetFn NetSlotOffset(void)
 {
+    if (g_netSlotOffset != NULL) return g_netSlotOffset;
     uintptr_t exe = ApiModuleBase(g_networkModule, NULL);
     uint8_t code[sizeof kNetSlotOffsetPin], use[sizeof kNetDefaultsPin];
     if (exe == 0 || SafeRead(exe + NET_SLOT_OFFSET, code, sizeof code) || memcmp(code, kNetSlotOffsetPin, sizeof code) != 0 ||
@@ -123,6 +126,16 @@ static int NetOwnPlan(const NetworkConfig* n, uint32_t baseShortId, int mask, Ne
     return base;
 }
 
+/* The state bytes the extras in `mask` add. */
+static uint32_t NetExtraBytes(int mask)
+{
+    uint32_t bytes = 0;
+    for (uint32_t e = 0; e < NET_EXTRAS; e++) if ((mask >> e) & 1) bytes += kNetExtras[e].bytes;
+    return bytes;
+}
+
+static int NetDefaultsWant(const NetworkConfig* n, int base, int mask);
+
 /* The network type an entity from parts takes when no game type has its networked components: its base's with the
  * extras appended (w->netExtras), or NULL (logged when it would otherwise have had one). */
 static uint8_t* OwnNetworkRow(const WeaponLoad* L, Weapon* w, const uint8_t* baseRow, const uint16_t* list, uint64_t count)
@@ -134,7 +147,8 @@ static uint8_t* OwnNetworkRow(const WeaponLoad* L, Weapon* w, const uint8_t* bas
     const char* why = L->late ? "a live change cannot give one (restart the game)" : !ReadNetworkConfig(&n) ? "the network configuration is not loaded" : NULL;
     uint32_t baseShortId;
     memcpy(&baseShortId, baseRow + 24, 4);
-    if (why == NULL) NetOwnPlan(&n, baseShortId, mask, slices, &why);
+    int base = why == NULL ? NetOwnPlan(&n, baseShortId, mask, slices, &why) : -1;
+    if (base >= 0 && !NetDefaultsWant(&n, base, mask)) why = "no room for its defaults";
     if (why != NULL) { ApiLog(w->mod, "%s: no network type of its own (%s)", w->name, why); return NULL; }
     w->netExtras = (uint32_t)mask;
     for (uint32_t e = 0; e < NET_EXTRAS; e++)
@@ -142,23 +156,43 @@ static uint8_t* OwnNetworkRow(const WeaponLoad* L, Weapon* w, const uint8_t* bas
     return (uint8_t*)(uintptr_t)baseRow;
 }
 
-/* Committed memory within 4 GB above `base` (the entry's defaults offset is a u32 from it), or NULL. */
-static uint8_t* NetAllocateAbove(uintptr_t base, size_t bytes)
+/* The configuration's defaults (+0x58), an engine array of bytes that entries' +8 are offsets into: its header read; 1,
+ * or 0 when it has none. */
+typedef struct NetDefaults { uint32_t count, capacity; uint8_t* data; } NetDefaults;
+
+static int ReadNetDefaults(uintptr_t config, NetDefaults* d)
 {
-    uintptr_t at = (base + 0xFFFF) & ~(uintptr_t)0xFFFF, end = base + 0xFFFFFFFFull - bytes;
-    MEMORY_BASIC_INFORMATION m;
-    while (at < end && VirtualQuery((void*)at, &m, sizeof m) == sizeof m)
-    {
-        uintptr_t next = ((uintptr_t)m.BaseAddress + m.RegionSize + 0xFFFF) & ~(uintptr_t)0xFFFF;
-        if (m.State == MEM_FREE && (uintptr_t)m.BaseAddress + m.RegionSize >= at + bytes)
-        {
-            void* block = VirtualAlloc((void*)at, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-            if (block != NULL) return (uint8_t*)block;
-        }
-        if (next <= at) break;
-        at = next;
-    }
-    return NULL;
+    return !SafeRead(config + 0x58, d, sizeof *d) && d->data != NULL && d->count <= d->capacity;
+}
+
+#define NET_DEFAULTS_ALIGN 16u
+#define NET_DEFAULTS_SPARE 0x1000u
+
+/* Room for `bytes` more after the array's count; 1, or 0 (nothing written). The array moves as the engine's own growth
+ * moves it (exe 0x5AA10), by its allocator, which frees it at the quit. Its readers take the pointer afresh for each
+ * object (exe 0x34B784, 0x2975D8, 0x2978CF, 0x29C277, 0x34B6BD); one may be copying now, so the old block is left. */
+static int NetDefaultsReserve(uintptr_t config, uint32_t bytes)
+{
+    NetDefaults d;
+    if (!ReadNetDefaults(config, &d)) return 0;
+    if (d.capacity - d.count >= bytes) return 1;
+    uint32_t capacity = d.count + bytes + NET_DEFAULTS_SPARE;
+    uint8_t* data = EngineAllocate(config + 0x58, capacity);
+    if (data == NULL) return 0;
+    memcpy(data, d.data, d.count);
+    return !ApiWrite(config + 0x60, &data, 8) && !ApiWrite(config + 0x5C, &capacity, 4);
+}
+
+static uint32_t g_netDefaultsWanted; /* the bytes the own types so far take (OwnNetworkRow) */
+
+/* Room for one more own type's defaults beside those of the ones before it, made while its entity can still be refused:
+ * once the entity is in the game's tables, a type without them crashes the host at its spawn. */
+static int NetDefaultsWant(const NetworkConfig* n, int base, int mask)
+{
+    uint32_t wanted = g_netDefaultsWanted + EntryU32(n->entries + (size_t)base * 80, 4) + NetExtraBytes(mask) + NET_DEFAULTS_ALIGN;
+    if (!NetDefaultsReserve(n->config, wanted)) return 0;
+    g_netDefaultsWanted = wanted;
+    return 1;
 }
 
 /* One of the entry's two u32 arrays (+0x18 type rows, +0x30 keys) as its base's with each extra's run appended. */
@@ -181,28 +215,27 @@ static int NetGrowArray(const NetworkConfig* n, uint8_t* entry, const uint8_t* b
     return 1;
 }
 
-/* The defaults a new object of the type starts from: its base's, then each extra's from its slice's type. */
+/* The defaults a new object of the type starts from, at the end of the configuration's: its base's, then each extra's
+ * from its slice's type. */
 static int NetGrowDefaults(const NetworkConfig* n, uint8_t* entry, const uint8_t* base, int mask, const NetSlice* slices)
 {
     NetSlotOffsetFn offset = NetSlotOffset();
-    uintptr_t blob = 0;
-    uint32_t size = EntryU32(base, 4), total = size;
-    if (offset == NULL || SafeRead(n->config + 0x60, &blob, 8) || blob == 0) return 0;
-    for (uint32_t e = 0; e < NET_EXTRAS; e++) if ((mask >> e) & 1) total += kNetExtras[e].bytes;
-    uint8_t* defaults = NetAllocateAbove(blob, total);
-    if (defaults == NULL) return 0;
-    memcpy(defaults, (const uint8_t*)blob + EntryU32(base, 8), size);
+    NetDefaults d;
+    uint32_t size = EntryU32(base, 4), total = size + NetExtraBytes(mask);
+    if (offset == NULL || !NetDefaultsReserve(n->config, total + NET_DEFAULTS_ALIGN) || !ReadNetDefaults(n->config, &d)) return 0;
+    uint32_t at = (d.count + NET_DEFAULTS_ALIGN - 1) & ~(NET_DEFAULTS_ALIGN - 1), end = at + total;
+    uint8_t* defaults = d.data + at;
+    memcpy(defaults, d.data + EntryU32(base, 8), size);
     for (uint32_t e = 0; e < NET_EXTRAS; e++)
     {
         if (!((mask >> e) & 1)) continue;
         const uint8_t* from = n->entries + (size_t)slices[e].type * 80;
-        memcpy(defaults + size, (const uint8_t*)blob + EntryU32(from, 8) + offset(n->config, from, slices[e].first), kNetExtras[e].bytes);
+        memcpy(defaults + size, d.data + EntryU32(from, 8) + offset(n->config, from, slices[e].first), kNetExtras[e].bytes);
         size += kNetExtras[e].bytes;
     }
-    uint32_t at = (uint32_t)((uintptr_t)defaults - blob);
     memcpy(entry + 4, &total, 4);
     memcpy(entry + 8, &at, 4);
-    return 1;
+    return !ApiWrite(n->config + 0x58, &end, 4);
 }
 
 /* An own type's entry (a copy of its base's at `entry`) given the extras' fields; 1, or 0 (logged). */

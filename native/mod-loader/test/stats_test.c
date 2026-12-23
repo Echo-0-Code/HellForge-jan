@@ -26,6 +26,7 @@
 #include "own_shots_test.c"
 #include "deploys_test.c"
 #include "network_types_test.c"
+#include "network_own_types_test.c"
 #include "table_growth_test.c"
 #include "state_moves_test.c"
 #include "crash_notes_test.c"
@@ -5621,6 +5622,7 @@ int main(int argc, char** argv)
     TerrainFixture();
     NetSwitchFixture();
     NetworkTypesFixture();
+    NetworkOwnTypesFixture();
     NetworkWidthFixture();
     GrowthMagicFixture();
     GrowthLookupFixture();

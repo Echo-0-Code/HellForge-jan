@@ -315,6 +315,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Calling some modded units crashed the host.** A unit that adds health to a game type without it (such as the Scuttler
+  mines and the Packhound) needs starting values of its own. HellForge looked for memory near the game's, and found none once
+  the game had filled it. They now go in the game's own list, which grows. A unit that can't get them is refused at load.
 - **A walker's body and a wheeled mover's tyres reach the game's wheels.** HellForge looked for the engine's vehicle calls in
   the wrong module and refused them. So a walker stayed on its springs instead of its feet, a mod's tyre grip was never set,
   and a wheeled vehicle's steering was cut more at speed than meant.
