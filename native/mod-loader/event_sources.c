@@ -89,7 +89,7 @@ static void OwnDamage(uint8_t* event)
     SeDamage(event);
     AiDamage(event);
     ZnDamage(event);
-    if (AnyListener(HF_ON_DAMAGE_PRE) || AnyListener(HF_ON_DAMAGE)) DapStart();
+    if (AnyListener(HF_ON_DAMAGE_PRE) || AnyListener(HF_ON_DAMAGE) || ZnWantsDamage()) DapStart();
 }
 
 static uint64_t ConsumeDamageDetour(void* system, uint8_t* event, uint64_t r8, uint64_t r9, uint64_t s5, uint64_t s6)

@@ -534,7 +534,7 @@ typedef struct HfFixedGunState
 #define HF_FIXED_GUN_STATE_SIZE_80 ((uint32_t)offsetof(HfFixedGunState, lock_target))
 
 /* SDK 47: damage zones on a mover's units (add_damage_zone): spheres in its frame that take the hits landing in them
- * (HF_ON_DAMAGE_PRE's position, before armour) and break, with an effect. Host. */
+ * (HF_ON_DAMAGE_PRE's position and amount) and break, with an effect. Host. */
 #define HF_ZONE_PLAIN 0u   /* breaks with no effect (armour that soaks hits) */
 #define HF_ZONE_ENGINE 1u  /* broken: a flier loses power and comes down at `sink` (a helicopter autorotates) */
 #define HF_ZONE_CONTROL 2u /* broken: it spins at `spin` and comes down at `sink` (a helicopter's tail rotor) */
@@ -549,7 +549,7 @@ typedef struct HfDamageZoneDef
     uint64_t entity;      /* the mover entity (add_mover it first) */
     float center[3];      /* metres in the mover's frame (x right, y forward, z up) */
     float radius;         /* hits within this many metres of center land in it (a rotor: of its disc, 0.2 m thick; default 0.5) */
-    int32_t health;       /* damage it takes before it breaks, before armour (default 500) */
+    int32_t health;       /* damage it takes before it breaks: what the vehicle's armour lets through, or see armor (default 500) */
     float scale;          /* x the damage the vehicle itself takes from a hit in it (default 1; negative: none) */
     float sink;           /* _ENGINE, _CONTROL: m/s it comes down at once broken (default 5) */
     float spin;           /* _CONTROL: degrees a second it spins once broken, positive left (default 60) */
@@ -564,7 +564,9 @@ typedef struct HfDamageZoneDef
     float slow;           /* _SLOW: the share of its top speed it loses, 0 .. 1 (default 0.4). Not for HF_MOVE_WHEELS and _GAME */
     float burn;           /* _FIRE: damage a second the vehicle takes, 1 .. 100000 (default 50) */
     uint32_t guns;        /* _GUN_OUT: bit N: add_fixed_gun's gun N + 1 (0: every gun) */
-    uint32_t reserved_87; /* 0 */
+    uint32_t armor;       /* SDK 95: its own armour class against rounds, 1 .. 10 (2 light, 3 medium, 4 heavy), such as a rubber skirt on
+                           * an armoured hull. A round above it does all its damage, at it 0.65, below none. 0: the class of the
+                           * vehicle's part it hit, whose armour a weak round doesn't pass */
 } HfDamageZoneDef;
 #define HF_DAMAGE_ZONE_DEF_SIZE_86 ((uint32_t)offsetof(HfDamageZoneDef, slow))
 

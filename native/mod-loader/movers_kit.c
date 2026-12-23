@@ -680,7 +680,10 @@ static void ZnCount(MvUnit* m, const KitZone* z, int32_t amount)
     *hp = *hp > amount ? *hp - amount : 0;
 }
 
-/* Before the mods' damage listeners (ConsumeDamageDetour), on the game thread: hits landing in a zone. */
+static int32_t DapAgainst(const uint8_t* event, uint32_t armor); /* damage_ap.c */
+
+/* Before the mods' damage listeners (ConsumeDamageDetour), on the game thread: hits landing in a zone. The amount is what
+ * the vehicle's armour let through, 0 for a round it stops: a zone with its own `armor` counts the round against that. */
 static void ZnDamage(uint8_t* event)
 {
     if (g_kitZoneCount == 0) return;
@@ -699,7 +702,7 @@ static void ZnDamage(uint8_t* event)
     memcpy(&target, event, 4); memcpy(&amount, event + 0x2C, 4); memcpy(p, event + 0x50, 12);
     MvUnit* m = MvUnitOf(target);
     const KitZone* z = NULL;
-    if (m != NULL && m->unit && amount > 0 && ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w))
+    if (m != NULL && m->unit && amount >= 0 && ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w))
     {
         KitInit(m);
         LgCarry(m, w);
@@ -708,7 +711,7 @@ static void ZnDamage(uint8_t* event)
     }
     if (z != NULL)
     {
-        ZnCount(m, z, amount);
+        ZnCount(m, z, z->def.armor ? DapAgainst(event, z->def.armor) : amount);
         const int32_t scaled = z->def.scale < 0 ? 0 : (int32_t)lroundf((float)amount * z->def.scale);
         memcpy(event + 0x2C, &scaled, 4);
     }
@@ -1011,8 +1014,8 @@ static const char* ZnRefusal(const HfMod* mod, const HfDamageZoneDef* in, HfDama
     if (d->burn == 0) d->burn = 50;
     if (!KitDefOf(d->entity)) return "add_mover it first";
     if (d->effect > HF_ZONE_GUN_OUT || !AiIn(d->slow, 0, 1) || !AiIn(d->burn, 1, 100000) || !AiIn(d->radius, 0.05f, 20) || d->health < 1 || d->health > 1000000 || !AiIn(d->scale, -1, 10) ||
-        !AiIn(d->sink, 0.5f, 30) || !AiIn(d->spin, -720, 720) || !AiIn(d->strike_damage, 0, 1) || !AiIn(d->strike_speed, 0, 50))
-        return "effect PLAIN .. GUN_OUT, slow 0 .. 1, burn 1 .. 100000, radius 0.05 .. 20, health 1 .. 1000000, scale -1 .. 10, sink 0.5 .. 30, spin -720 .. 720, strike_damage 0 .. 1, strike_speed 0 .. 50";
+        !AiIn(d->sink, 0.5f, 30) || !AiIn(d->spin, -720, 720) || !AiIn(d->strike_damage, 0, 1) || !AiIn(d->strike_speed, 0, 50) || d->armor > 10)
+        return "effect PLAIN .. GUN_OUT, slow 0 .. 1, burn 1 .. 100000, radius 0.05 .. 20, health 1 .. 1000000, scale -1 .. 10, sink 0.5 .. 30, spin -720 .. 720, strike_damage 0 .. 1, strike_speed 0 .. 50, armor 0 .. 10";
     return KitSlot(mod, d->entity, 1) >= MV_ZONE_SLOTS ? "24 zones on that mover already" : NULL;
 }
 

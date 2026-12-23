@@ -57,6 +57,18 @@ Three more effects for [`add_damage_zone`](movers.md#damage-zones):
 - They act on the machine that moves the vehicle. The host fires the guns, so `HF_ZONE_GUN_OUT` needs a vehicle the
   host moves.
 
+## Soft parts
+
+The game takes a vehicle's armour off a round before a damage zone sees it. A rifle round that can't penetrate a hull does
+0 there, so it never breaks a zone on that hull.
+
+For a soft part on an armoured vehicle, such as a rubber skirt, set the zone's `armor` (SDK 95) to a class of its own:
+
+- A round with more penetration than `armor` counts in full, one with the same 0.65, one with less not at all.
+- 2 is light, 3 medium, 4 heavy. Most rifles have 2.
+- Explosions, fire and beams count as before, after the vehicle's own armour. So do hits another machine made.
+- The vehicle itself takes what its own armour lets through, times `scale`.
+
 ## An AI gun that yields to a player
 
 `add_turret` with `HF_AIM_BOTH`, a `host` and a `seat` aims by AI while the seat is empty. While a player sits there, that
