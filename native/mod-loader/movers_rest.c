@@ -11,6 +11,10 @@
 #define RS_SET 8.0f     /* 1/s: how fast one entity_set_down put there is drawn back to its pose */
 #define RS_SET_TURN 0.05f /* rad/s, at most */
 #define RS_SET_SHARE 0.5f /* the share of what is missing one update makes up */
+#define RS_CALM 1.0f    /* seconds a tracked vehicle swings out after its drive, then */
+#define RS_MEAN 2.5f    /* seconds whose middle pose it keeps from there on (its swing on rocks takes 1 to 3 s) */
+#define RS_LOOSE 1.0f   /* m/s: faster than that it falls or slides, and doesn't stand yet */
+#define RS_HUNG 0.5f    /* the share of its weight the hold may carry; more for RS_CALM, and the ground under it is gone */
 #define RS_AHEAD 0.1f   /* seconds ahead it reads the slope it slides along */
 #define RS_FALL 12.0f   /* m/s over sink_max it may fall with the fan off: nothing holds it up */
 #define RS_SAT 0.02f    /* metres over its rest height a height set by mover_height still counts as set down */
@@ -99,13 +103,21 @@ static void RsTurnTo(const float w[16], const float s[16], float turn[3])
     for (int a = 0; a < 3; a++)
         for (int i = 0; i < 3; i++) turn[i] += 0.5f * (w[4 * a + (i + 1) % 3] * s[4 * a + (i + 2) % 3] - w[4 * a + (i + 2) % 3] * s[4 * a + (i + 1) % 3]);
 }
+/* How long the hold of a vehicle that stopped by itself (RsStand) has carried it, `lift` m/s in this update: for RS_CALM, and
+ * it lets go. A set-down's hold (Gabriel's Ark) keeps its pose whatever is under it, as before. */
+static void RsHung(MvUnit* m, float lift, float dt)
+{
+    if (!m->stand.own) return;
+    m->stand.hung = lift > RS_HUNG * MV_G * dt ? m->stand.hung + dt : fmaxf(m->stand.hung - dt, 0);
+}
+
 /* A unit a mod set down with entity_set_down keeps that pose, height and lean too, until it is first driven; 1 while it does.
  * A long body on four stiff wheels stands on two opposite ones on uneven ground and rocks onto a third: the Ark went from
  * 0.5 to 5.8 degrees in 10 s that way (simulated). Held between the two, its wheels carry it and the hold needs little force. */
 static int RsSetDown(MvUnit* m, const float w[16], const float v[3], const float om[3], float mass, float dt)
 {
     if (!m->set.on) return 0;
-    if (RsDriven(m)) { m->set.on = 0; return 0; }
+    if (RsDriven(m) || m->stand.hung > RS_CALM) { memset(&m->stand, 0, sizeof m->stand); m->set.on = 0; return 0; }
     const float* s = m->set.pose;
     const float k = fminf(RS_SET_SHARE, 30.0f * dt);
     float off[3], turn[3], arm[3] = {0};
@@ -127,9 +139,41 @@ static int RsSetDown(MvUnit* m, const float w[16], const float v[3], const float
         for (int i = 0; i < 3; i++) spin += e[i] * k * (wind * turn[i] - om[i]);
         for (int i = 0; i < 3; i++) t[i] += e[i] * spin * mass * m->set.inertia[2 - a];
     }
+    RsHung(m, j[2] / mass, dt);
     HvPush(m, j, NULL);
     g_hvAngular(m->body, t);
     return 1;
+}
+
+/* The middle of the poses it swung through: its mean directions made square, and its mean place. */
+static void RsMiddle(const MvStand* n, float s[16])
+{
+    const float *u = n->up, *a = n->ahead, uu = u[0] * u[0] + u[1] * u[1] + u[2] * u[2], ua = (u[0] * a[0] + u[1] * a[1] + u[2] * a[2]) / uu;
+    const float f[3] = {a[0] - ua * u[0], a[1] - ua * u[1], a[2] - ua * u[2]}, fl = sqrtf(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]), ul = sqrtf(uu);
+    memset(s, 0, 16 * sizeof *s);
+    for (int i = 0; i < 3; i++) { s[4 + i] = f[i] / fl; s[8 + i] = u[i] / ul; s[12 + i] = n->from[i] + n->off[i] / n->time; }
+    for (int i = 0; i < 3; i++) s[i] = s[4 + (i + 1) % 3] * s[8 + (i + 2) % 3] - s[4 + (i + 2) % 3] * s[8 + (i + 1) % 3];
+    s[15] = 1;
+}
+
+/* A tracked vehicle that stands keeps the middle of its last swings, as one set down does, until it is driven. Its wheels are
+ * thin rays on stiff springs: at a rock's edge one is on the rock or beside it and nothing between, so a long hull has no pose
+ * to rest in and rocks for good (the 22 m Bastille by 2 to 8 degrees, run 207d). */
+static void RsStand(MvUnit* m, const MvDef* def, const float w[16], const float v[3], float dt)
+{
+    MvStand* n = &m->stand;
+    if (def->asked != HF_MOVE_TRACKS) return;
+    if (RsDriven(m) || v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > RS_LOOSE * RS_LOOSE) { memset(n, 0, sizeof *n); return; }
+    if ((n->age += dt) < RS_CALM) return;
+    if (!n->own) { memcpy(n->from, w + 12, 12); n->own = 1; }
+    for (int i = 0; i < 3; i++) { n->ahead[i] += w[4 + i] * dt; n->up[i] += w[8 + i] * dt; n->off[i] += (w[12 + i] - n->from[i]) * dt; }
+    if ((n->time += dt) < RS_MEAN) return;
+    memset(&m->set, 0, sizeof m->set);
+    RsMiddle(n, m->set.pose);
+    for (int i = 0; i < 3; i++) m->set.inertia[i] = def->def.unit_inertia[i] > 0 ? def->def.unit_inertia[i] : 2.0f;
+    m->set.on = 1;
+    ApiLog(def->mod, "mover: unit %u stands: it keeps this pose until it is driven (leaning %.1f degrees)", m->entity,
+        (double)(acosf(MvClamp(m->set.pose[10], -1, 1)) * MV_RAD));
 }
 
 /* What the skirt's friction takes from its level push a (m/s2, the slope's pull in it): at most what stops it. Empty and

@@ -188,7 +188,7 @@ HellForge gives the inputs the game reads, at the game's motion update:
 ## Tracked vehicles
 
 `HF_MOVE_TRACKS` turns on the spot. Without a `tracks` block it turns at `turn.rate` at any speed and drops to half
-speed at full steer. Give `tracks.tread` and HellForge works out skid steering and engine power instead:
+speed at full steer. Once it stands it keeps its pose, so it doesn't rock on boulders. Give `tracks.tread` and HellForge works out skid steering and engine power instead:
 
 | `tracks.` field | Default | What it does |
 |---|---|---|
@@ -199,8 +199,7 @@ speed at full steer. Give `tracks.tread` and HellForge works out skid steering a
 | `rolling` | 0.05 | Rolling resistance, a share of the weight (steel tracks on firm ground) |
 
 - A turn takes `side_friction` x weight x `contact` / 4 newton metres to slew the tracks. The tracks push against it on
-  the `tread` lever, up to `ground.grip` x half the weight on each side. If a turn needs more, it widens until they can,
-  so a long, narrow vehicle can't pivot on slippery ground.
+  the `tread` lever, up to `ground.grip` x half the weight on each side. If a turn needs more, it widens.
 - With `power`, the push is the tracks' grip or the power over the speed, whichever is less. The slope and rolling
   resistance take their share, and `drive.acceleration` caps what is left. The turn (moment x turn rate) and the climb
   (resistance x speed) share the power, and both slow down together, keeping the radius.
