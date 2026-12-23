@@ -74,6 +74,7 @@ feet, so a foot reaches a little over `ground_up`.
 - Where a foot finds no foothold ahead, a walker moved through its physics body stops, level, at three times its `brake`. That is
   at a wall, a building, or a drop deeper than `ground_down` and 1 m. The log names the place and the leg, and `mover_state`
   reads `HF_MOVER_BLOCKED`. It can still go back or turn away.
+- Where one foot has no room for a turn, the walker steps aside at 0.4 of its `speed`, off what stands there, and turns on.
 - A walker that is barred on every side may push through after it has tried them, so it never stays stuck.
 
 ## A body that rides on its feet (SDK 102)

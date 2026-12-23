@@ -47,6 +47,7 @@ typedef struct LgUnit
     int bar, barSign[3], barTold;          /* LgBar: 1 no foothold ahead, 2 none in the turn; for the way it looked */
     uint32_t barLeg, boxed;                /* boxed: the ways found barred, from boxAt (LgBoxed) */
     float barAge, boxAt[3];
+    float aside[2], asideTo[2];            /* m/s ahead and to its right it steps aside to turn on (LgAside): now, and wanted */
     float listAge;                         /* since the moving units round it were listed for its feet's rays */
     float lean[2];                         /* level: the gradient the body leans with now */
     float leanSum[2];                      /* level: the held turn, 1/s2 about world x and y */
