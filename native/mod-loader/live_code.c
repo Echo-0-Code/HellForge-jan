@@ -287,6 +287,7 @@ static void MvForget(const HfMod* mod);  /* movers.c */
 static void TrForget(const HfMod* mod);  /* turrets.c */
 static void SeModForget(const HfMod* mod); /* status_effects.c */
 static void JpForget(const HfMod* mod);  /* joint_poses.c */
+static void WnForget(const HfMod* mod);  /* worn_parts.c */
 static void LbForget(const HfMod* mod);  /* loadout_boxes.c */
 static void ItForget(const HfMod* mod);  /* item_traits.c */
 
@@ -302,6 +303,7 @@ static void ForgetOnGameThread(void* arg)
     BrowseForget(mod);
     UiForget(mod);
     JpForget(mod);
+    WnForget(mod);
     MvForget(mod);
     TrForget(mod);
     SeModForget(mod);

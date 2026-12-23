@@ -239,9 +239,9 @@ mod built for an older SDK sets the smaller `size`, and finds as before.
 
 ## Posing joints
 
-A turret head that turns, or a suit's limb that follows its wearer's bone, is a joint your mod sets each frame. Set it
-after the game has animated the units and before the frame renders, or it trails a frame behind. `on_render` calls
-you back at that moment:
+A turret head that turns is a joint your mod sets each frame. For a backpack's parts that follow the wearer's bones, use
+[`add_worn`](worn.md) instead. Set the joint after the game has animated the units and before the frame renders, or it
+trails a frame behind. `on_render` calls you back at that moment:
 
 ```c
 static void OnRender(HfMod* mod, void* user)
@@ -260,6 +260,7 @@ hf->on_render(mod, OnRender, NULL); /* once, from hellforge_mod_init */
 - In an `on_render` callback it applies at once. Called elsewhere, such as in `on_game_thread`, it applies at the next
   frame's render.
 - HellForge updates each unit you posed once, after every mod's callback.
+  Units that hang on it, such as a Helldiver's armour and helmet, are updated after it.
 - Animated joints are set again by the game each frame, so pose them every frame.
 - `joint_pose` reads a joint's world pose (a 4x4 row-major matrix, position at `[12..14]`) or its local pose.
 - Node ids are `hf_node_id(mod, "<name>")`; 0 is the unit's root.

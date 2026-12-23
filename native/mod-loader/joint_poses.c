@@ -2,7 +2,8 @@
  * follows another (a turret head, a suit's limb on its wearer's bone) must be set after the game has animated every
  * unit and before the frame renders, or it trails a frame behind: that is the engine's script render step, which the
  * terminal camera hooks for the same reason (terminal_camera.c, whose pins this file shares). The poses are set with
- * the engine's set_local_pose, and each unit touched is updated once, after every callback. Included by world_calls.c. */
+ * the engine's set_local_pose, and each unit touched is updated once, after every callback, with the units hanging on it
+ * (JpUpdateTree). worn_parts.c places worn items' parts after that. Included by world_calls.c. */
 
 #define JP_HAS_NODE 0x1FE590u
 #define JP_NODE 0x1FE5E0u
@@ -12,6 +13,11 @@
 #define JP_CALLBACKS 128
 #define JP_QUEUE 1024
 #define JP_TOUCHED 512
+#define JP_TREE 96 /* units updated for one touched unit: a full transport's Helldivers and their armour */
+#define JP_UNIT_HANDLE 0x08u
+#define JP_UNIT_PARENT 0x1D0u /* World.link_unit (0x1AF240) hangs a unit on another: its parent, first child, next sibling */
+#define JP_UNIT_CHILD 0x1D8u
+#define JP_UNIT_NEXT 0x1E0u
 
 static const ActPin kJpPins[] = {
     {1, JP_HAS_NODE, "40534883ec208bdae823f3e9ff488bc84c8b0041ff90e800000033c9448b4010"},
@@ -37,7 +43,11 @@ static SRWLOCK g_jpRunLock = SRWLOCK_INIT; /* held while a frame's callbacks run
 static TcamStepFn g_jpStep;
 static int g_jpState;           /* 0 not installed, 1 hooked, -1 off (logged) */
 static int g_jpCodeState;       /* the unit calls: 0 not checked, 1 as reviewed, -1 not */
+static int g_jpLinks;           /* the engine's links between units: 0 not checked, 1 as reviewed, -1 not */
+static uintptr_t g_jpExe;       /* the native fixture's helldivers2.exe image (else the process's) */
 static DWORD g_jpRenderThread;  /* set while the callbacks run, so pose_joint applies at once there */
+
+static uintptr_t JpExe(void) { return g_jpExe ? g_jpExe : (uintptr_t)GetModuleHandleW(NULL); }
 
 /* Checked once the game has loaded: before that the exe's code may still be packed. */
 static int JpCode(void)
@@ -49,7 +59,7 @@ static int JpCode(void)
 /* The node's index on a live unit, or -1. */
 static int32_t JpNodeOf(uint32_t unit, uint32_t node)
 {
-    uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
+    const uintptr_t exe = JpExe();
     if (!unit || unit == 0xFFFFFFFFu || !JpCode() || !(((JpAliveFn)(exe + JP_ALIVE))(unit) & 1)) return -1;
     if (node == 0) return 0;
     if (!(((JpHasNodeFn)(exe + JP_HAS_NODE))(unit, node) & 1)) return -1;
@@ -72,7 +82,55 @@ static int JpApply(uint32_t unit, uint32_t node, const HfJointPose* pose)
     return 1;
 }
 
-/* The frame's poses: the queued ones, then the callbacks', then one update of each unit they touched. */
+static int JpLinks(void)
+{
+    if (g_jpLinks == 0)
+    {
+        g_jpLinks = PinMapped(SDK_PIN_UnitLinkStores) ? 1 : -1;
+        if (g_jpLinks < 0) Note("joint poses: units hanging on a posed one are not updated with it: the engine's link code is not the reviewed one");
+    }
+    return g_jpLinks > 0;
+}
+
+/* A unit another names at `at` (its parent, first child or next sibling), or 0: it must still answer to its handle. */
+static uintptr_t JpLinked(uintptr_t unit, uint32_t at)
+{
+    uintptr_t other;
+    return EvpPtr(unit + at, &other) && g_tcamUnit(EvpU32(other + JP_UNIT_HANDLE, 0)) == other ? other : 0;
+}
+
+/* Whether the unit hangs, at any depth, on another touched one: that one's update reaches it, in the right order. */
+static int JpUnderTouched(uint32_t unit)
+{
+    uintptr_t u = JpLinks() ? g_tcamUnit(unit) : 0;
+    for (int depth = 0; depth < 16 && u && (u = JpLinked(u, JP_UNIT_PARENT)) != 0; depth++)
+    {
+        const uint32_t handle = EvpU32(u + JP_UNIT_HANDLE, 0);
+        for (uint32_t i = 0; i < g_jpTouchedCount; i++) if (g_jpTouched[i] == handle) return 1;
+    }
+    return 0;
+}
+
+/* A unit's world poses worked out again, then those of the units hanging on it, parents first. The engine's update does
+ * one unit only, and what is drawn of a Helldiver is the armour, helmet and cape units that hang on it. */
+static void JpUpdateTree(uintptr_t world, uint32_t unit)
+{
+    uintptr_t tree[JP_TREE];
+    uint32_t count = 0;
+    const uintptr_t root = g_tcamUnit(unit);
+    if (root) tree[count++] = root;
+    for (uint32_t i = 0; i < count; i++)
+    {
+        g_tcamUpdate(world, tree[i]);
+        uintptr_t child = JpLinks() ? JpLinked(tree[i], JP_UNIT_CHILD) : 0;
+        for (; child && count < JP_TREE && JpLinked(child, JP_UNIT_PARENT) == tree[i]; child = JpLinked(child, JP_UNIT_NEXT)) tree[count++] = child;
+    }
+}
+
+static void WnFrame(void); /* worn_parts.c */
+
+/* The frame's poses: the queued ones, then the callbacks', then one update of each unit they touched; the parts of worn
+ * items last, on the bones as they now are. */
 static void JpFrame(void)
 {
     static JpCallback callbacks[JP_CALLBACKS];
@@ -93,10 +151,8 @@ static void JpFrame(void)
     ReleaseSRWLockExclusive(&g_jpRunLock);
     uintptr_t world = g_jpTouchedCount ? g_tcamWorld() : 0;
     for (uint32_t i = 0; i < g_jpTouchedCount && world; i++)
-    {
-        uintptr_t u = g_tcamUnit(g_jpTouched[i]);
-        if (u) g_tcamUpdate(world, u);
-    }
+        if (!JpUnderTouched(g_jpTouched[i])) JpUpdateTree(world, g_jpTouched[i]);
+    WnFrame();
     LONG dropped = InterlockedExchange(&g_jpDropped, 0);
     if (dropped) Note("joint poses: %ld pose(s) queued past %d in a frame were dropped", dropped, JP_QUEUE);
 }
@@ -194,7 +250,7 @@ static int ApiPoseJoint(HfMod* mod, uint32_t unit, uint32_t node, const HfJointP
 static int ApiJointPose(HfMod* mod, uint32_t unit, uint32_t node, uint32_t space, float out[16])
 {
     (void)mod;
-    uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
+    const uintptr_t exe = JpExe();
     int32_t index = out && space <= HF_POSE_LOCAL ? JpNodeOf(unit, node) : -1;
     if (index < 0) return 0;
     const float* m = ((JpPoseFn)(exe + (space == HF_POSE_WORLD ? JP_WORLD_POSE : JP_LOCAL_POSE)))(unit, index);

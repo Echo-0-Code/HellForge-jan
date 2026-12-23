@@ -40,6 +40,13 @@ static const SdkPin kSdkPins[] = {
     {"PreviewPageClose", "game.dll", 0x18E8470u, "40 53 48 83 EC 30 8B 81 F0 07 00 00 48 8B D9 48 8B 0D DA 49 B9 01 48 69 D0 18 06 00 00 C6 44 24 20 00 48 81 C2 18 29 01 00 48 03 D1 E8 3F 37 AB FF"},
     {"EntityPackageRecord", "game.dll", 0x4F5680u, "48 85 C9 74 71 48 8B 05 0C 69 F7 02 44 8B C1 4C 8B 90 58 25 F1 00"},
     {"CustomizationPackage", "game.dll", 0xFD25A0u, "48 89 5C 24 08 48 89 7C 24 10 44 8B 05 67 72 7C 02 33 D2"},
+    {"UnitLinkStores", "helldivers2.exe", 0x1AF454u, "4C 89 B6 D0 01 00 00 49 8B 86 D8 01 00 00 48 89 86 E0 01 00 00 49 89 B6 D8 01 00 00"},
+    {"UnitResourceLoad", "helldivers2.exe", 0x2C0E45u, "48 8B F1 48 8B 49 30 4C 89 A4 24 E8 2A 00 00"},
+    {"UnitResourceGraph", "helldivers2.exe", 0x1FB5F0u, "8B 41 34 48 03 C1 C3"},
+    {"UnitGraphArrays", "helldivers2.exe", 0x1FB600u, "48 8B 02 4C 8D 42 10 8B D0 89 01 44 8B C8 48 C1 E2 06 4C 89 41 08 4A 8D 04 02 48 03 D0 48 89 41 10 48 89 51 18 4A 8D 04 8A 48 89 41 20"},
+    {"FirstPersonBlock", "game.dll", 0x82652Au, "48 69 C0 B8 01 00 00 49 8D BA 70 6A 54 00"},
+    {"FirstPersonStore", "game.dll", 0x82656Cu, "44 88 77 70"},
+    {"HelmetPieces", "game.dll", 0x877C86u, "49 8D 95 4C 6B 54 00"},
     {"LogSinkSet", "helldivers2.exe", 0x30D5F0u, "48 89 0D 51 34 05 02"},
     {"LogSinkCall", "helldivers2.exe", 0x30D2F4u, "48 83 3D 4C 37 05 02 00"},
     {"WebErrorSet", "helldivers2.exe", 0x30D610u, "48 89 0D 91 35 05 02"},
@@ -111,34 +118,41 @@ static const SdkPin kSdkPins[] = {
 #define SDK_PIN_PreviewPageClose 35
 #define SDK_PIN_EntityPackageRecord 36
 #define SDK_PIN_CustomizationPackage 37
-#define SDK_PIN_LogSinkSet 38
-#define SDK_PIN_LogSinkCall 39
-#define SDK_PIN_WebErrorSet 40
-#define SDK_PIN_WebErrorCall 41
-#define SDK_PIN_TipsNext 42
-#define SDK_PIN_TipsPick 43
-#define SDK_PIN_WeaponEquip 44
-#define SDK_PIN_VisibilityGet 45
-#define SDK_PIN_PathAgentCreate 46
-#define SDK_PIN_PathAgentAsk 47
-#define SDK_PIN_PathAgentRoute 48
-#define SDK_PIN_PathAgentPosition 49
-#define SDK_PIN_PathAgentDestroy 50
-#define SDK_PIN_MenuSetTabLabels 51
-#define SDK_PIN_MenuSelectCategory 52
-#define SDK_PIN_MenuSetContentHidden 53
-#define SDK_PIN_MenuRowReset 54
-#define SDK_PIN_MenuRowRelease 55
-#define SDK_PIN_MenuRowInit 56
-#define SDK_PIN_MenuSetVisible 57
-#define SDK_PIN_MenuSetStringArg 58
-#define SDK_PIN_MenuClearArgs 59
-#define SDK_PIN_MenuSetChoice 60
-#define SDK_PIN_MenuSetSlider 61
-#define SDK_PIN_MenuFinishSimple 62
-#define SDK_PIN_MenuFinishAccess 63
-#define SDK_PIN_MenuScrollThumb 64
-#define SDK_PIN_MenuScrollExtent 65
-#define SDK_PIN_MenuScrollReset 66
-#define SDK_PIN_MenuOptionsVisual 67
-#define SDK_PIN_MenuHideDescription 68
+#define SDK_PIN_UnitLinkStores 38
+#define SDK_PIN_UnitResourceLoad 39
+#define SDK_PIN_UnitResourceGraph 40
+#define SDK_PIN_UnitGraphArrays 41
+#define SDK_PIN_FirstPersonBlock 42
+#define SDK_PIN_FirstPersonStore 43
+#define SDK_PIN_HelmetPieces 44
+#define SDK_PIN_LogSinkSet 45
+#define SDK_PIN_LogSinkCall 46
+#define SDK_PIN_WebErrorSet 47
+#define SDK_PIN_WebErrorCall 48
+#define SDK_PIN_TipsNext 49
+#define SDK_PIN_TipsPick 50
+#define SDK_PIN_WeaponEquip 51
+#define SDK_PIN_VisibilityGet 52
+#define SDK_PIN_PathAgentCreate 53
+#define SDK_PIN_PathAgentAsk 54
+#define SDK_PIN_PathAgentRoute 55
+#define SDK_PIN_PathAgentPosition 56
+#define SDK_PIN_PathAgentDestroy 57
+#define SDK_PIN_MenuSetTabLabels 58
+#define SDK_PIN_MenuSelectCategory 59
+#define SDK_PIN_MenuSetContentHidden 60
+#define SDK_PIN_MenuRowReset 61
+#define SDK_PIN_MenuRowRelease 62
+#define SDK_PIN_MenuRowInit 63
+#define SDK_PIN_MenuSetVisible 64
+#define SDK_PIN_MenuSetStringArg 65
+#define SDK_PIN_MenuClearArgs 66
+#define SDK_PIN_MenuSetChoice 67
+#define SDK_PIN_MenuSetSlider 68
+#define SDK_PIN_MenuFinishSimple 69
+#define SDK_PIN_MenuFinishAccess 70
+#define SDK_PIN_MenuScrollThumb 71
+#define SDK_PIN_MenuScrollExtent 72
+#define SDK_PIN_MenuScrollReset 73
+#define SDK_PIN_MenuOptionsVisual 74
+#define SDK_PIN_MenuHideDescription 75

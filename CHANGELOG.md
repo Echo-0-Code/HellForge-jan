@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Suits and backpacks that move with the body (SDK 98).** A backpack's parts can follow the wearer's bones, so a mod can
+  build a suit from a model and a list of joints. Mods can also find every player, their bones and what they wear
+  ([worn parts](docs/modding/worn.md)).
 - **Damage zones that move with a part (SDK 97).** A zone can cover a whole walker leg as it steps, or follow a joint such
   as a turret's ([movers](docs/modding/mover-damage.md#zones-on-moving-parts)).
 - **Setting a vehicle down with a lean (SDK 96).** A mod can spawn a vehicle leaning as the ground does, and it keeps that

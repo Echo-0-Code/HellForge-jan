@@ -41,6 +41,7 @@
 #include "customize_guards_test.c"
 #include "overlay_cursor_test.c"
 #include "moved_fields_test.c"
+#include "worn_test.c" /* after moved_fields_test.c: its maps and layout */
 #include "generation_capacity_test.c"
 #include "nav_carvers_test.c"
 #include "stratagem_codes_test.c"
@@ -5700,6 +5701,7 @@ int main(int argc, char** argv)
     EntityTableFixture();
     EntityTableStateMovesFixture();
     CustomizeListFixture();
+    WornPartsFixture();
     ListSearchFixture();
     PreviewFitFixture();
     LiveTakeoverFixture();

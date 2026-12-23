@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 97
+#define HF_MOD_SDK_VERSION 98
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1171,6 +1171,7 @@ typedef struct HfEditDef
 #include "hellforge_supply.h" /* SDK 72: HfSupplyRack, what one box from a mod's supply rack gives (supply_rack) */
 #include "hellforge_preview.h" /* SDK 46: HfPreviewFit, an item's size and place in the Armory's 3D preview */
 #include "hellforge_tips.h" /* SDK 51: HfTipDef, a loading screen tip (add_tip) */
+#include "hellforge_worn.h" /* SDK 98: HfPlayer (find_players), HF_BONE_... and HfWornDef (add_worn) */
 
 /* SDK 96 entity_set_down: where and how a unit stands (docs/modding/world.md "Set a vehicle down"). */
 typedef struct HfSetDown
@@ -1961,6 +1962,13 @@ typedef struct HfApi
     /* SDK 96 entity_set_down (world.md): entity_spawn with a lean. A walker or driver of add_mover that its body drives is
      * held in that very pose, height, heading and lean, until it is first driven. The id, or 0 refused (logged). */
     uint32_t (*entity_set_down)(HfMod* mod, uint64_t entity_resource, const HfSetDown* how);
+    /* ---- SDK 98: the players and what they wear (docs/modding/worn.md; check hf->size) --------------------------- */
+    /* find_players: the players in the session and their Helldivers now, up to capacity of them in out; how many were
+     * written. size is sizeof(HfPlayer). Any thread; on the ship too. */
+    uint32_t (*find_players)(HfMod* mod, HfPlayer* out, uint32_t capacity, uint32_t size);
+    /* add_worn: from then on the parts of a backpack follow the bones of whoever wears it, on every machine that runs the
+     * mod. Once per item, from hellforge_mod_init. Its id, or 0 refused (logged). */
+    uint32_t (*add_worn)(HfMod* mod, const HfWornDef* def);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
