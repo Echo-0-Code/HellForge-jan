@@ -789,6 +789,13 @@ static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
 
 #include "movers_land.c" /* MvLanded: when a carried or falling unit may be moved */
 
+static void MvInsideTell(const MvUnit* m, const MvDef* def, const HfSightHit* hit)
+{
+    const SeUnitNameFn name = (SeUnitNameFn)ApiFunction(&g_mvMod, "UnitResourceName"); /* g_mvFromHandle knows the unit */
+    ApiLog(def->mod, "mover: unit %u starts inside unit %u (%.2f m up, %.1f m away, type 0x%016llX): not a wall or ground to it", m->entity, hit->unit,
+        (double)(hit->position[2] - m->pos[2]), (double)AiFlat(hit->position, m->pos), (unsigned long long)(name && g_mvFromHandle ? name(hit->unit) : 0));
+}
+
 /* One start-spot ray: each non-level unit other than its own that stops it is listed as one it stands inside. */
 static void MvInsideRay(MvUnit* m, const MvDef* def, const float from[3], const float to[3])
 {
@@ -804,8 +811,7 @@ static void MvInsideRay(MvUnit* m, const MvDef* def, const float from[3], const 
         if (i == m->insideCount && m->insideCount < 4)
         {
             m->inside[m->insideCount++] = hit.unit;
-            ApiLog(def->mod, "mover: unit %u starts inside unit %u (%.2f m up): not a wall or ground to it", m->entity, hit.unit,
-                (double)(hit.position[2] - m->pos[2]));
+            MvInsideTell(m, def, &hit);
         }
         how.ignore[n] = hit.unit;
     }
