@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51229241504"
-          TAG: "test-ff564b1"
-          TARGET: "ff564b1bbdc61ec6ffc47ac46c3052a33f825989"
-          TITLE: "Test build ff564b1, SDK 91: cargo hook, more vehicle table room (run 51229241504)"
+          RUN_ID: "51233897472"
+          TAG: "test-63d8b4a"
+          TARGET: "63d8b4abedb5426b406597aacf0a1c86af5b3319"
+          TITLE: "Test build 63d8b4a, SDK 93: orbital drop, empty hovercraft, seat arc fix (run 51233897472)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
