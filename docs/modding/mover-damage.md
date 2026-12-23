@@ -68,3 +68,29 @@ one gun sees no targets and holds its fire. Give the player's own gun with `add_
 
 `SeatCollection.own_weapon` says for each seat whether a passenger keeps the weapon in hand. The FRV has 1 at seats 1, 2
 and 3. A 0 puts it away, for a gunner inside a closed hull. Not yet seen in game.
+
+## A passenger's firing arc (SDK 88)
+
+The game lets a passenger fire all round, through the roof and the crew too. `mover_seat_arc` keeps one seat's fire to
+its door. Call it once a seat on every machine, after `add_mover`:
+
+```c
+const HfSeatArc left = {sizeof left, 2, -90, 70, -40, 20}; /* seat 2: 70 degrees either side of the left door */
+api->mover_seat_arc(mod, MY_GUNSHIP, &left);
+```
+
+| `HfSeatArc` | What it sets |
+|---|---|
+| `seat` | The seat, 0 the driver's, as `mover_closed_seats` counts them |
+| `center` | Degrees right of the nose the arc centres on; a left door's is -90 |
+| `yaw` | Degrees either side of it, 2 to 180; 0 takes the arc away again |
+| `pitch_min`, `pitch_max` | Degrees down (negative) and up; -90 and 90 are no limit |
+
+- The angles are the craft's own, so the arc rolls and turns with it. They are the camera's, not the muzzle's.
+- Outside the arc the trigger does nothing and a burst ends. A held trigger fires again 1° back inside.
+- A weapon that fires when its trigger is let go, such as a charged one, still fires that shot at the edge.
+- The view itself still turns all round, and grenades and stratagems are not held.
+- `seat_arc_state` gives a HUD this machine's `yaw`, `pitch` and `outside`. Show it, or the held trigger looks broken.
+- It is for the weapon in hand. `add_fixed_gun` has its own arc (`aim_center`, `aim_yaw`).
+
+Not yet seen in game.

@@ -416,6 +416,24 @@ static void MoversEmptyFixture(void)
     assert(fabsf(m->jet.trim * 50 * 50 - 0.25f) < 1e-4f); /* half the speed, a quarter of the lift */
     d.auto_land_s = 3;
     assert(!JtCoasts(m, &d, 0));
+    /* the seat's last input doesn't fly on one that coasts, but does on its rail, and on any other */
+    d.mouse_steer = 1;
+    assert(!JtLeft(m, &d));
+    d.auto_land_s = -1;
+    assert(JtLeft(m, &d));
+    m->seatLocal = 1;
+    assert(!JtLeft(m, &d));
+    m->seatAge = 0.3;
+    assert(JtLeft(m, &d));
+    m->jet.launch = HF_LAUNCH_RAIL;
+    assert(!JtLeft(m, &d));
+    /* a copy keeps the trim of the path it flies: 1 g level at its speed */
+    m->speed = 100; m->vz = 0;
+    JtCopy(m, &d, 0.1f);
+    assert(fabsf(m->jet.trim * 100 * 100 - 1) < 1e-4f);
+    m->speed = m->vz = 0;
+    JtCopy(m, &d, 0.1f);
+    assert(m->jet.trim == 0);
     free(m);
 }
 
@@ -485,8 +503,34 @@ static void MoversBorderFixture(void)
     memset(&g_br, 0, sizeof g_br);
 }
 
+static void MoversSeatArcFixture(void)
+{
+    const float w[16] = {0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 50, 60, 70, 1}; /* its nose along the world's x */
+    const float ahead[3] = {1, 0, 0}, left[3] = {0, 1, 0}, down[3] = {0, 0.7071f, -0.7071f};
+    float yaw, pitch;
+    SaAngles(w, ahead, &yaw, &pitch);
+    assert(fabsf(yaw) < 0.01f && fabsf(pitch) < 0.01f);
+    SaAngles(w, left, &yaw, &pitch);
+    assert(fabsf(yaw + 90) < 0.01f);
+    SaAngles(w, down, &yaw, &pitch);
+    assert(fabsf(yaw + 90) < 0.01f && fabsf(pitch + 45) < 0.01f);
+    HfSeatArc door = {sizeof door, 2, -90, 70, -40, 20};
+    assert(!SaOutside(&door, -90, 0, 0) && !SaOutside(&door, -21, 0, 0) && SaOutside(&door, -19, 0, 0) && SaOutside(&door, 90, 0, 0));
+    assert(!SaOutside(&door, -159, 0, 0) && SaOutside(&door, 179, 0, 0) && SaOutside(&door, -90, 21, 0) && SaOutside(&door, -90, -41, 0));
+    assert(SaOutside(&door, -20.5f, 0, 1) && !SaOutside(&door, -22, 0, 1)); /* stopped at the edge: free again 1 degree in */
+    HfSeatArc tail = {sizeof tail, 3, 180, 30, -90, 90};
+    assert(!SaOutside(&tail, -170, -89, 0) && !SaOutside(&tail, 170, 89, 0) && SaOutside(&tail, 0, 0, 0));
+    HfSeatArc all = {sizeof all, 1, 0, 180, -90, 45};
+    assert(!SaOutside(&all, 180, 0, 1) && SaOutside(&all, 0, 50, 0));
+    door.yaw = 1; assert(SaRefusal(NULL, 1, &door) != NULL);
+    door.yaw = 70; door.seat = 22; assert(SaRefusal(NULL, 1, &door) != NULL);
+    door.seat = 2; door.pitch_max = -40; assert(SaRefusal(NULL, 1, &door) != NULL);
+    assert(SaRefusal(NULL, 1, NULL) != NULL);
+}
+
 static void MoversFixture(void)
 {
+    MoversSeatArcFixture();
     MoversEjectFixture();
     MoversBorderFixture();
     MoversEmptyFixture();

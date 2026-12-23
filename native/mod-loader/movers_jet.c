@@ -13,6 +13,16 @@ static int JtVtol(const MvConf* d) { return d->mode == HF_MOVE_PLANE && d->vtol.
 /* How far its nozzles are down, 0 .. 1: under 30 degrees not, from 60 fully. A plane without them: 0. */
 static float JtDown(const MvUnit* m) { return MvClamp((m->jet.nozzle - 30.0f) / 30.0f, 0, 1); }
 
+#define JT_LEFT_S 0.25    /* s without its pilot's input: the seat is empty, whatever seatLocal last said */
+
+/* 1 when the pilot of a plane that coasts is out of the seat. The two seconds a seat's last input holds (HV_SEAT_S) would
+ * fly it on at that throttle and, without the pilot's view, level. On its rail and its gear nothing coasts. */
+static int JtLeft(const MvUnit* m, const MvConf* d)
+{
+    if (d->mode != HF_MOVE_PLANE || d->auto_land_s >= 0 || !d->mouse_steer || m->jet.launch == HF_LAUNCH_RAIL) return 0;
+    return !m->seatLocal || m->seatAge > JT_LEFT_S;
+}
+
 /* A plane nobody flies whose auto_land_s is negative coasts, throttle closed and stick centred: its wings keep the angle
  * and bank they flew level flight with, so their lift fades with its speed squared and its path falls away. */
 static int JtCoasts(MvUnit* m, const MvConf* d, int onGround)

@@ -115,8 +115,8 @@ static void MvEngine(MvUnit* m)
     SkEngineParameters(m->entity, MvClamp(m->engPower, 0, 1), fabsf(m->speed));
 }
 
-/* SDK 64: control's camera (HfMoverCamera). While this machine's Helldiver sits in the driver's seat of a mover with
- * camera.back or camera.up, the camera unit (terminal_camera.c: the main world's unit whose pose the frame renders
+/* SDK 64: control's camera (HfMoverCamera). While this machine's Helldiver sits in the driver's seat (SDK 88: or in one of
+ * camera.seats) of a mover with camera.back or camera.up, the camera unit (terminal_camera.c: the main world's unit whose pose the frame renders
  * with) is moved back along its view and up, just before each frame renders (joint_poses.c's render step), after the
  * game has set it. The view's direction stays the game's, so the mouse aims as before. The way back is cast from the
  * game's own camera spot: ground or a wall between stops it VW_CAM_GAP short. */
@@ -164,18 +164,28 @@ static void ViewCameraRender(HfMod* mod, void* user)
     g_tcamUpdate(world, unit);
 }
 
-/* ViewSeat, every update of a mover with a camera block: this machine's Helldiver drives it, so its camera applies. */
+/* This machine's Helldiver sits where the mover's camera block applies. */
 static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
 {
     if (g_vwCamHooked == 0)
     {
         const LONG ok = ApiOnRender(&g_mvMod, ViewCameraRender, NULL) ? 1 : -1;
         InterlockedExchange(&g_vwCamHooked, ok);
-        if (ok > 0) Note("movers: driver camera (camera.back / camera.up) set before each frame renders");
+        if (ok > 0) Note("movers: a mover's camera (camera.back / camera.up) set before each frame renders");
     }
     if (g_vwCamHooked < 0) return;
     g_vwCamUnit = m->unit; g_vwCamBack = d->cam_back; g_vwCamUp = d->cam_up;
     g_vwCamSeen = GetTickCount64();
+}
+
+/* Every update of a mover: its camera block applies in the driver's seat, or (SDK 88) in the seats camera.seats names. */
+static void ViewCameraTick(const MvUnit* m)
+{
+    const MvConf* d = &g_mvDefs[m->def - 1].def;
+    if (d->cam_back <= 0 && d->cam_up == 0) return;
+    const uint32_t others = d->cam_seats & ~1u, node = others ? KitGameNode(m) : 0;
+    if ((node > 1 && node <= 32 && (others >> (node - 1) & 1)) || ((d->cam_seats == 0 || (d->cam_seats & 1)) && ViewLocalDriver(m)))
+        ViewCameraSeen(m, d);
 }
 
 /* No gear row for a HellForge-moved vehicle (traced 5 Dec, game-code/VEHICLE-GEARS-TRACE.md). The game's driver HUD
@@ -246,8 +256,6 @@ static int ViewSeat(MvUnit* m, const float in[3], float dt)
 {
     const MvDef* def = m->def ? &g_mvDefs[m->def - 1] : NULL;
     m->seatLocal = def != NULL && def->def.mouse_steer && ViewLocalDriver(m);
-    if (def != NULL && (def->def.cam_back > 0 || def->def.cam_up != 0) && (def->def.mouse_steer ? m->seatLocal : ViewLocalDriver(m)))
-        ViewCameraSeen(m, &def->def);
     if (!m->seatLocal) { m->seatLever = 0; m->viewBearOk = 0; m->viewBearRate = 0; m->seatStrafe = 0; return 0; }
     m->seatLift = HvLiftKeys();
     /* this machine's pilot sits in it: it is flown, lever closed and hands off included, so a hovering helicopter

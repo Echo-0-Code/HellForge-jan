@@ -199,6 +199,45 @@ static inline int hf_hook_DesertionUpdate(HfMod* mod, HfFn_DesertionUpdate detou
     return hf_hook_function_(mod, "DesertionUpdate", (void*)detour, (void**)original, priority);
 }
 
+/* HelldiverTriggerUpdate (game.dll+0xA59290; hook or call). Each frame, for each Helldiver played on this machine:
+ * starts and stops the weapon in hand from the fire button. A passenger of a vehicle fires through it too; a vehicle's
+ * own guns do not.
+ *   trigger  a Helldiver's trigger record: +0x0C its entity
+ *   dt       seconds since the last update
+ * From Ghidra: its one caller 0xA3E620; HellForge's mover_seat_arc (movers_arc.c). */
+typedef void (*HfFn_HelldiverTriggerUpdate)(void* trigger, float dt);
+static inline HfFn_HelldiverTriggerUpdate hf_fn_HelldiverTriggerUpdate(HfMod* mod) { return (HfFn_HelldiverTriggerUpdate)hf_function_(mod, "HelldiverTriggerUpdate"); }
+static inline int hf_hook_HelldiverTriggerUpdate(HfMod* mod, HfFn_HelldiverTriggerUpdate detour, HfFn_HelldiverTriggerUpdate* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "HelldiverTriggerUpdate", (void*)detour, (void**)original, priority);
+}
+
+/* HelldiverMayFire (game.dll+0xA58F00; hook or call). Whether what the Helldiver is doing lets the weapon in hand fire.
+ * Asked every frame the fire button is down and nothing fires yet.
+ *   trigger  a Helldiver's trigger record: +0x0C its entity
+ * From Ghidra: its callers 0xA59290, 0xA58E90 and 0x1097EE0; HellForge's mover_seat_arc (movers_arc.c). */
+typedef uint8_t (*HfFn_HelldiverMayFire)(void* trigger);
+static inline HfFn_HelldiverMayFire hf_fn_HelldiverMayFire(HfMod* mod) { return (HfFn_HelldiverMayFire)hf_function_(mod, "HelldiverMayFire"); }
+static inline int hf_hook_HelldiverMayFire(HfMod* mod, HfFn_HelldiverMayFire detour, HfFn_HelldiverMayFire* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "HelldiverMayFire", (void*)detour, (void**)original, priority);
+}
+
+/* HelldiverIsFiring (game.dll+0xA58DC0; call only). 1 (its lowest bit) while the Helldiver's weapon in hand is firing.
+ *   trigger  a Helldiver's trigger record: +0x0C its entity
+ * From Ghidra: 0xA59290 asks it before a start and before a stop; HellForge's mover_seat_arc (movers_arc.c). */
+typedef uint8_t (*HfFn_HelldiverIsFiring)(void* trigger);
+static inline HfFn_HelldiverIsFiring hf_fn_HelldiverIsFiring(HfMod* mod) { return (HfFn_HelldiverIsFiring)hf_function_(mod, "HelldiverIsFiring"); }
+
+/* HelldiverStopFiring (game.dll+0xA58ED0; call only). Lets go of the Helldiver's trigger if it is firing (the same stop
+ * as the fire button's); 1 when it was.
+ *   trigger  a Helldiver's trigger record: +0x0C its entity
+ *   unused   NULL
+ * From Ghidra: its code, which ends in 0xA59D20 as the button's release does; HellForge's mover_seat_arc
+ * (movers_arc.c). */
+typedef uint8_t (*HfFn_HelldiverStopFiring)(void* trigger, void* unused);
+static inline HfFn_HelldiverStopFiring hf_fn_HelldiverStopFiring(HfMod* mod) { return (HfFn_HelldiverStopFiring)hf_function_(mod, "HelldiverStopFiring"); }
+
 /* FireProjectile (game.dll+0x13A8F50; call only). Fires a projectile. Host only, in a mission, with the projectile's
  * package loaded. hf->spawn_projectile is the checked way to call it.
  *   system     the projectile system: hf_global_ProjectileSystem (running while its running field is 1)

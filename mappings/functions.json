@@ -190,6 +190,52 @@
       "meaning": "Each frame: the deserters' shells, then this machine's Helldiver against the mission border, its 10 s warning and its desertion",
       "source": "Ghidra: the caller 0x13F76E0 and its string rpc_pawn_deserting; HellForge's mover_border (movers_border.c)"
     },
+    "HelldiverTriggerUpdate": {
+      "rva": "0xA59290",
+      "code": "48 8B C4 48 89 58 10 48 89 70 18 48 89 78 20 55 41 54 41 55 41 56 41 57 48 8D 68 A1 48 81 EC A0 00 00 00 0F 29 70 C8 0F 29 78 B8 44 0F 29 40 A8",
+      "returns": "void",
+      "params": [
+        {"name": "trigger", "type": "void*", "meaning": "a Helldiver's trigger record: +0x0C its entity"},
+        {"name": "dt", "type": "float", "meaning": "seconds since the last update"}
+      ],
+      "hook": true,
+      "meaning": "Each frame, for each Helldiver played on this machine: starts and stops the weapon in hand from the fire button. A passenger of a vehicle fires through it too; a vehicle's own guns do not",
+      "source": "Ghidra: its one caller 0xA3E620; HellForge's mover_seat_arc (movers_arc.c)"
+    },
+    "HelldiverMayFire": {
+      "rva": "0xA58F00",
+      "code": "48 89 5C 24 20 57 48 83 EC 20 8B 41 0C 3B 05 49 AD A2 02 0F 84 4E 01 00 00",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "trigger", "type": "void*", "meaning": "a Helldiver's trigger record: +0x0C its entity"}
+      ],
+      "hook": true,
+      "meaning": "Whether what the Helldiver is doing lets the weapon in hand fire. Asked every frame the fire button is down and nothing fires yet",
+      "source": "Ghidra: its callers 0xA59290, 0xA58E90 and 0x1097EE0; HellForge's mover_seat_arc (movers_arc.c)"
+    },
+    "HelldiverIsFiring": {
+      "rva": "0xA58DC0",
+      "code": "48 83 EC 08 8B 41 0C 3B 05 8F AE A2 02 75 07 32 C0 48 83 C4 08 C3 3B 05 44 AE",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "trigger", "type": "void*", "meaning": "a Helldiver's trigger record: +0x0C its entity"}
+      ],
+      "hook": false,
+      "meaning": "1 (its lowest bit) while the Helldiver's weapon in hand is firing",
+      "source": "Ghidra: 0xA59290 asks it before a start and before a stop; HellForge's mover_seat_arc (movers_arc.c)"
+    },
+    "HelldiverStopFiring": {
+      "rva": "0xA58ED0",
+      "code": "40 53 48 83 EC 20 48 8B D9 E8 E2 FE FF FF 84 C0 75 06 48 83 C4 20 5B C3 45 33 C0 48 8B CB E8 2D 0E 00 00 B0 01 48",
+      "returns": "uint8_t",
+      "params": [
+        {"name": "trigger", "type": "void*", "meaning": "a Helldiver's trigger record: +0x0C its entity"},
+        {"name": "unused", "type": "void*", "meaning": "NULL"}
+      ],
+      "hook": false,
+      "meaning": "Lets go of the Helldiver's trigger if it is firing (the same stop as the fire button's); 1 when it was",
+      "source": "Ghidra: its code, which ends in 0xA59D20 as the button's release does; HellForge's mover_seat_arc (movers_arc.c)"
+    },
     "FireProjectile": {
       "rva": "0x13A8F50",
       "code": "4C 8B DC 4D 89 63 18 4D 89 6B 20 55 41 56 41 57 49 8D AB 28 F6 FF FF 48 81 EC C0 0A 00 00 48 8B 05 9B 30 29 01 48 33 C4 48 89 85 30 09 00 00 4C 8B 25 22 3F 0D 02 4D 8B F1 4D 8B E8 44 8B FA 41 80 7C 24 28 00 0F 84 10 08 00 00",

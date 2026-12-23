@@ -101,8 +101,9 @@ The border's `radius` depends on the difficulty. HellForge's log says it once a 
 ## With nobody aboard
 
 - `control.auto_land_s` 0 or more: after that many seconds it glides down, lands and brakes to a stop.
-- Negative: it coasts. Its throttle closes and its stick centres, so its wings keep the angle and bank they had. It slows,
-  their lift fades with its speed squared, and it falls away to the ground.
+- Negative: it coasts from the moment its pilot is out of the seat. Its throttle closes and its stick centres, so its
+  wings keep the angle and bank they had. It slows, their lift fades with its speed squared, and it falls away to the
+  ground.
 
 ## Lost engines and speed
 

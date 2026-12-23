@@ -55,12 +55,9 @@ static uintptr_t EjMotion(uintptr_t game, uint32_t avatar)
 /* The vehicle a Helldiver sits in, or 0: its seater record names it, and has no node to go to once seated. */
 static uint32_t EjSeatOf(uintptr_t game, uint32_t avatar)
 {
-    uintptr_t manager, records;
-    uint32_t index, at[7];
-    if (!KitSeatersReviewed(game) || !EvpPtr(game + KIT_SEATERS, &manager) || !EvpHash(manager + 0x20, avatar, 8, 4, &index) || !EvpPtr(manager + 0x48, &records) ||
-        SafeRead(records + (uintptr_t)index * 0x40, at, sizeof at))
-        return 0;
-    return at[0] && at[6] == 0xFFFFFFFFu && EvpAlive(at[0]) ? at[0] : 0;
+    uint32_t node;
+    const uint32_t craft = KitSeated(game, avatar, &node);
+    return craft && EvpAlive(craft) ? craft : 0;
 }
 
 /* The game puts a rider who has ground under the feet down there, knocked over, and its short ray down also meets the

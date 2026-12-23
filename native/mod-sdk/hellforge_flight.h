@@ -1,4 +1,5 @@
-/* HellForge mod SDK: leaving a craft in the air, and flying past the mission border (SDK 88, docs/modding/jets.md).
+/* HellForge mod SDK: leaving a craft in the air, flying past the mission border and a seat's firing arc (SDK 88,
+ * docs/modding/jets.md, mover-damage.md).
  * hellforge_move.h includes it. Set size first; a field left 0 takes its default. */
 #ifndef HELLFORGE_FLIGHT_H
 #define HELLFORGE_FLIGHT_H
@@ -50,5 +51,26 @@ typedef struct HfBorderState
     float edge_distance;  /* m to the edge of the map */
     float radius;         /* m from the middle of the map to the border; 0 while unknown */
 } HfBorderState;
+
+/* mover_seat_arc: a passenger's own weapon fires only while the camera looks inside this arc. Angles are the craft's. */
+typedef struct HfSeatArc
+{
+    uint32_t size;        /* sizeof(HfSeatArc) */
+    uint32_t seat;        /* 0 .. 21, 0 the driver's, as mover_closed_seats counts them */
+    float center;         /* degrees right of the nose the arc centres on, -180 .. 180: a left door's -90 */
+    float yaw;            /* degrees either side of it, 2 .. 180 (180: all round); 0 takes the seat's arc away */
+    float pitch_min;      /* degrees, -90 .. 90: -90 no limit below */
+    float pitch_max;      /* 90 no limit above */
+} HfSeatArc;
+
+/* seat_arc_state: this machine's Helldiver in a seat with an arc, for a HUD. */
+typedef struct HfSeatArcState
+{
+    uint32_t size;        /* sizeof(HfSeatArcState) */
+    uint32_t active;      /* 1 in such a seat; the rest is 0 otherwise */
+    uint32_t seat;
+    uint32_t outside;     /* 1: the weapon holds its fire */
+    float yaw, pitch;     /* degrees the camera looks right of the nose, and up */
+} HfSeatArcState;
 
 #endif

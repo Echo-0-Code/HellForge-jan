@@ -39,6 +39,7 @@ typedef struct MvConf
     /* SDK 62: values that were fixed in code */
     float auto_land_s, land_rate, roll_rate, view_turn_gain, view_turn_max; /* control */
     float cam_back, cam_up; /* SDK 64: camera */
+    uint32_t cam_seats;     /* SDK 88: camera.seats */
     float takeoff_speed, landing_speed, wheel_brake, air_brake, climb_max, pull_up, push_down, alpha_max, path_gain, glide; /* plane (angles in radians) */
     float spool_time;     /* heli */
     uint32_t heli_pitch;  /* SDK 64: heli.mouse_pitch */

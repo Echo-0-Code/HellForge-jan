@@ -28,6 +28,11 @@ On `dev`, since 0.5.0-beta.
   ([jets](docs/modding/jets.md#ejecting)).
 - **Past the mission border (SDK 88).** `mover_border` gives a mover's riders more time past the border, and
   `border_state` gives the seconds left ([jets](docs/modding/jets.md#past-the-mission-border)).
+- **A passenger's firing arc (SDK 88).** `mover_seat_arc` lets a passenger's own weapon fire only inside an arc of the
+  craft, and `seat_arc_state` tells a HUD when it holds fire
+  ([passenger's arc](docs/modding/mover-damage.md#a-passengers-firing-arc-sdk-88)).
+- **A gunner's camera (SDK 88).** `HfMoverDef.camera.seats` moves the camera in other seats than the driver's
+  ([movers](docs/modding/movers.md#the-drivers-camera-sdk-64)).
 - **Jets (SDK 86).** Planes fly up to 200 m/s, take off from a launch sled (`plane.launch`) and hover on swivelling
   nozzles (`plane.vtol`, `mover_nozzles`). `mover_nose` snaps the nose off the flight path. `mover_thrust` takes planes
   and hovers, and `mover_speed` slows one craft ([jets](docs/modding/jets.md)).
