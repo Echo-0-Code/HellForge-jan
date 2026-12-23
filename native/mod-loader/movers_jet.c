@@ -13,6 +13,31 @@ static int JtVtol(const MvConf* d) { return d->mode == HF_MOVE_PLANE && d->vtol.
 /* How far its nozzles are down, 0 .. 1: under 30 degrees not, from 60 fully. A plane without them: 0. */
 static float JtDown(const MvUnit* m) { return MvClamp((m->jet.nozzle - 30.0f) / 30.0f, 0, 1); }
 
+/* A plane nobody flies whose auto_land_s is negative coasts, throttle closed and stick centred: its wings keep the angle
+ * and bank they flew level flight with, so their lift fades with its speed squared and its path falls away. */
+static int JtCoasts(MvUnit* m, const MvConf* d, int onGround)
+{
+    if (m->driver != HF_DRIVER_NONE || d->auto_land_s >= 0 || onGround) return 0;
+    m->steer = m->jet.steer;
+    return 1;
+}
+
+/* While flown: the bank, and the lift a centred stick gives, level load (its weight along the path) over V^2. */
+static void JtTrim(MvUnit* m, float V, float level)
+{
+    if (m->driver == HF_DRIVER_NONE) return;
+    m->jet.steer = m->steer;
+    m->jet.trim = level / fmaxf(V * V, 1.0f);
+}
+
+/* The wings' pull in g: what the pilot asks (`asked`), or what coasting leaves of it. */
+static float JtPull(MvUnit* m, const MvConf* d, float V, float level, float asked, int onGround)
+{
+    if (JtCoasts(m, d, onGround)) return m->jet.trim * V * V;
+    JtTrim(m, V, level);
+    return asked;
+}
+
 /* The wings carry a pull and a turn together: the load is sqrt(n^2 + turn^2) g. Its weight comes first, then what is
  * left goes to the pull (n) and the turn in the shares asked. The most: pull_up, or what the airspeed (and nozzles) lift. */
 static float FlLoad(MvUnit* m, const MvConf* d, float n, float level, float lift, float turn)

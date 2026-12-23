@@ -125,7 +125,8 @@ typedef struct HfMoverControl
                            * Not HF_MOVE_WHEELS */
     float start_delay;    /* seconds after its spawn before HellForge moves it (a hellpod's landing; default 0) */
     float auto_land_s;    /* flier: seconds with nobody flying it (its crew dead or gone) before it comes down
-                           * (default 3; negative: never) */
+                           * (default 3; negative: never. A plane then flies on with its throttle closed and its stick
+                           * centred, slower and slower, until it hits the ground: SDK 86) */
     float land_rate;      /* heli: m/s it sinks coming down on its own (default half its climb_rate; an airship ~1) */
     float roll_rate;      /* plane: its fastest roll, degrees a second (default 90, a light jet's) */
     float view_turn_gain; /* mouse_steer plane: turn rate asked, rad/s, per radian between its heading and the view's

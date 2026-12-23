@@ -62,6 +62,12 @@ With nobody aboard it slows down level, swings its nozzles down and lands straig
 `pitch` and `yaw` in degrees, `time` in seconds and `brake`, the m/s² it costs. The flight path keeps following the
 controls meanwhile. Call it on the machine that flies the plane.
 
+## With nobody aboard
+
+- `control.auto_land_s` 0 or more: after that many seconds it glides down, lands and brakes to a stop.
+- Negative: it coasts. Its throttle closes and its stick centres, so its wings keep the angle and bank they had. It slows,
+  their lift fades with its speed squared, and it falls away to the ground.
+
 ## Lost engines and speed
 
 Each call changes one craft, and each needs calling on every machine:

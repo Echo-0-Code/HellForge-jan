@@ -328,8 +328,27 @@ static void MoversNozzleFixture(void)
     free(m);
 }
 
+/* A plane its pilot left coasts only with auto_land_s negative and off the ground, on its last bank and trim. */
+static void MoversEmptyFixture(void)
+{
+    MvConf d = {.mode = HF_MOVE_PLANE, .auto_land_s = -1};
+    MvUnit* m = calloc(1, sizeof *m);
+    assert(m != NULL);
+    m->driver = HF_DRIVER_SEAT; m->steer = 0.5f;
+    assert(!JtCoasts(m, &d, 0));
+    JtTrim(m, 100, 1);
+    m->driver = HF_DRIVER_NONE; m->steer = 0;
+    assert(!JtCoasts(m, &d, 1) && m->steer == 0);
+    assert(JtCoasts(m, &d, 0) && m->steer == 0.5f);
+    assert(fabsf(m->jet.trim * 50 * 50 - 0.25f) < 1e-4f); /* half the speed, a quarter of the lift */
+    d.auto_land_s = 3;
+    assert(!JtCoasts(m, &d, 0));
+    free(m);
+}
+
 static void MoversFixture(void)
 {
+    MoversEmptyFixture();
     MoversJetRefusalFixture();
     MoversLoadFixture();
     MoversNozzleFixture();

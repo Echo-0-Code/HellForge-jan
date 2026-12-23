@@ -64,6 +64,7 @@ typedef struct MvJet
     float hoverCut, speedCut;  /* mover_hover_thrust's and mover_speed's lost share (speedCut: any mover) */
     float v[3];                /* its velocity this update */
     float ask, engine;         /* m/s2: the lift its path asks (FlWings), its engine's push (FlPlaneDrive) */
+    float steer, trim;         /* its pilot's last bank and level lift over V^2, which it coasts with (JtCoasts) */
     float turn;                /* the turn its wings can hold, g sideways (FlLoad) */
     float noseLeft, noseAsk[2], nose[2], noseBrake; /* mover_nose: seconds; pitch and yaw, radians */
 } MvJet;

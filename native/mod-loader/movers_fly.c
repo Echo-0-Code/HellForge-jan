@@ -67,7 +67,8 @@ static void FlWings(MvUnit* m, const MvConf* d, const float v[3], int onGround, 
     if (m->znSink > 0) want = -asinf(MvClamp(m->znSink / fmaxf(V, 1.0f), 0, sinf(climbMax)));
     want = MvClamp(fminf(want, (h->height_max - alt) / 30.0f * climbMax), -climbMax, climbMax); /* its ceiling */
     const float most = weight * V * V / (d->stall_speed * d->stall_speed); /* the wings' most lift, in g */
-    float n = weight * cosf(gamma) + V / MV_G * d->path_gain * (want - gamma);
+    const float level = weight * cosf(gamma);
+    float n = JtPull(m, d, V, level, level + V / MV_G * d->path_gain * (want - gamma), onGround);
     if (onGround) n = fmaxf(n, 0); /* on its gear the ground holds it down, not the wings */
     /* SDK 62: rolling on its gear its wings sit flat; only a pull-up at takeoff_speed or faster rotates it off */
     if (onGround && (V < d->takeoff_speed || want <= 0.01f)) n = fminf(n, 0.9f * weight);
