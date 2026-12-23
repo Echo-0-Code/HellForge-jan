@@ -3,9 +3,11 @@
  * own machine finds it and takes the damage, as only that one may change its health. Included by movers.c. */
 
 #define CR_WINDOW_S 0.1f /* a contact lasts several physics steps: what it takes within this is one impact */
+#define CR_SAMPLE_S 0.004f /* CR_SAMPLES of these cover the window */
 #define CR_QUIET_S 0.5f  /* after an impact, or a body just taken over, before the next one counts */
 #define CR_BURN_S 0.5f
 #define CR_HITS 32
+_Static_assert(CR_SAMPLES * CR_SAMPLE_S > CR_WINDOW_S, "the kept updates cover the window");
 #define CR_KIND 7u       /* the damage kind and arguments the game's own kill at 0x883913 passes to ApplyDamage */
 #define CR_NOBODY 0x7FFFu
 #define CR_DEAD (-1)     /* an amount that kills whatever the health */
@@ -54,23 +56,54 @@ static void CrImpact(MvUnit* m, const CrRow* row, const float w[16])
     c->quiet = CR_QUIET_S;
 }
 
-/* The change of its velocity to v that no push explains, summed over two updates: an impulse the engine applies one
- * update later then cancels out. 1 while an impact is being summed. */
+/* Adds what an update left unexplained, updates shorter than CR_SAMPLE_S together. */
+static void CrKeep(MvCrash* c, const float left[3], float dt)
+{
+    if (c->kept[c->at].dt >= CR_SAMPLE_S) { c->at = (c->at + 1) % CR_SAMPLES; memset(&c->kept[c->at], 0, sizeof c->kept[0]); }
+    c->kept[c->at].dt += dt;
+    for (int k = 0; k < 3; k++) c->kept[c->at].v[k] += left[k];
+}
+
+/* The unexplained change over the last CR_WINDOW_S, the oldest update by its part: the same at every frame rate. */
+static void CrLost(const MvCrash* c, float sum[3])
+{
+    float room = CR_WINDOW_S;
+    memset(sum, 0, 3 * sizeof *sum);
+    for (uint32_t i = 0; i < CR_SAMPLES && room > 0; i++)
+    {
+        const MvCrashKept* at = &c->kept[(c->at + CR_SAMPLES - i) % CR_SAMPLES];
+        if (at->dt <= 0) return;
+        const float part = MvClamp(room / at->dt, 0, 1);
+        for (int k = 0; k < 3; k++) sum[k] += part * at->v[k];
+        room -= at->dt;
+    }
+}
+
+static float CrDot(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+/* Keeps this update's change of velocity that no push explains, and finds an impact: its hit is the most speed lost
+ * within one CR_WINDOW_S. The engine applies an impulse one update later, so the sum is off by one push at most.
+ * 1 while an impact is being summed. */
 static int CrSum(MvCrash* c, float mass, float safe, const float v[3], float dt)
 {
-    float sum[3], against = 0, all = 0;
+    float left[3], sum[3], before[3];
     for (int k = 0; k < 3; k++)
     {
-        const float left = v[k] - c->v[k] - (mass > 0 ? c->push[k] / mass : 0);
-        sum[k] = left + c->left[k];
-        against += sum[k] * c->v[k];
-        all += sum[k] * sum[k];
-        c->left[k] = left; c->v[k] = v[k];
-        if (c->window > 0) c->hit[k] += left;
+        left[k] = v[k] - c->v[k] - (mass > 0 ? c->push[k] / mass : 0);
+        c->v[k] = v[k];
     }
+    CrKeep(c, left, dt);
+    CrLost(c, sum);
     if (c->quiet > 0) { c->quiet -= dt; return 0; }
-    if (c->window > 0) { c->window -= dt; return 1; }
-    if (against >= 0 || all <= safe * safe) return 0;
+    const float all = CrDot(sum, sum);
+    if (c->window > 0)
+    {
+        if (all > CrDot(c->hit, c->hit)) memcpy(c->hit, sum, sizeof sum);
+        c->window -= dt;
+        return 1;
+    }
+    for (int k = 0; k < 3; k++) before[k] = v[k] - sum[k];
+    if (CrDot(sum, before) >= 0 || all <= safe * safe) return 0; /* shoved along, or a soft one */
     memcpy(c->hit, sum, sizeof sum);
     c->window = CR_WINDOW_S;
     return 1;

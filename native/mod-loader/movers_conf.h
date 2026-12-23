@@ -54,19 +54,24 @@ typedef struct MvConf
     HfMoverVtol vtol;
 } MvConf;
 
-/* SDK 86: one plane's launch sled, nozzles and nose snap (movers_jet.c). */
-/* SDK 87: a gun's lock-on on this machine (movers_lock.c): what its crosshair holds, for how long, and out of sight how
- * long; on: the locked target its next round flies to (the host's also a joiner's) */
+/* SDK 87: what a body lately lost of its speed (movers_crash.c). */
+#define CR_SAMPLES 32
+typedef struct MvCrashKept { float v[3], dt; } MvCrashKept;
 typedef struct MvCrash
 {
     uint32_t armed;       /* it has had a driver */
     float push[3];        /* newton seconds this update's own pushes gave it (HvPush) */
-    float v[3], left[3];  /* its velocity at the last update, and what that update left unexplained */
+    float v[3];           /* its velocity at the last update */
+    uint32_t at;          /* the newest of kept: what the last updates left unexplained */
+    MvCrashKept kept[CR_SAMPLES];
     float hit[3], window; /* the impact being summed, and the seconds it still may last */
     float quiet;          /* seconds until the next impact counts */
 } MvCrash;
+/* SDK 87: a gun's lock-on on this machine (movers_lock.c): what its crosshair holds, for how long, and out of sight how
+ * long; on: the locked target its next round flies to (the host's also a joiner's) */
 typedef struct MvGunLock { uint32_t target, on; float held, lost, scan; } MvGunLock;
 
+/* SDK 86: one plane's launch sled, nozzles and nose snap (movers_jet.c). */
 typedef struct MvJet
 {
     uint32_t launch, ready, asked; /* HF_LAUNCH_..; ready: the nozzles' start values are in; asked: an angle was */
