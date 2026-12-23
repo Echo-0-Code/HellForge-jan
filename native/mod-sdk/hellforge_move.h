@@ -259,7 +259,7 @@ typedef struct HfMoverHover
                            * many degrees off the surface it vents (no lift, no righting). 0: straight up, never vents */
     float nose_follow;    /* SDK 67, with control.mouse_steer: degrees its nose tips up or down toward the crosshair's
                            * point, so a gun fixed to the nose aims a little up and down (0: it stays level), 0 .. 30 */
-    float rest_height;    /* SDK 92, a skirt: its root over the ground with the lift fan off, 0.2 .. height. With nobody in
+    float rest_height;    /* SDK 92, a skirt or skids: its root over the ground with its fans off, 0.02 .. height. With nobody in
                            * the driver's seat (and no mod or AI driving) it sets down and friction holds it. 0: it hovers on */
     float rest_friction;  /* SDK 92: the friction of the skirt it rests on, 0.05 .. 2 (default 0.6, rubber on dirt: it holds
                            * slopes up to about 27 degrees) */
