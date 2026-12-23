@@ -549,7 +549,12 @@ static void MoversSpanFixture(void)
     HvPath h = {&unit, &d, p, 0, 1, 2, 5, -1e9f, 0, 0, 0};
     HvSpan(&h); assert(fabsf(h.along - 4.2f) < 0.01f && fabsf(h.side - 1.8f) < 0.01f);
     HvPlanVz(&h, 3, 0, 4); assert(h.best < -1e8f);                              /* a rock 3 m to its side */
+    unit.height = 0.95f;
     HvPlanVz(&h, 1, 0, 4); assert(fabsf(h.best - sqrtf(1.2f * 5 * 4.05f)) < 0.01f); /* under it: it can stop at the top */
+    /* 0.5 s ahead at 2 m/s: a bank may take half its speed more, a step it rides over not */
+    h.best = -1e9f; HvPlanVz(&h, 0, 4.3f, 2); assert(fabsf(h.best - (sqrtf(1.2f * 5 * 2.05f) + 1)) < 0.01f);
+    h.best = -1e9f; HvPlanVz(&h, 0, 4.3f, 0.5f); assert(fabsf(h.best - sqrtf(1.2f * 5 * 0.55f)) < 0.01f);
+    assert(!HvWalled(&unit, &d, p, 0, 5, 0.4f)); /* no higher than step_up: no rays */
     unit.yaw = 1.5707963f; HvSpan(&h); assert(fabsf(h.along - 1.8f) < 0.01f && fabsf(h.side - 4.2f) < 0.01f); /* sideways */
     d.half_width = 0; HvSpan(&h); assert(h.along == 4.2f && h.side == 4.2f);
 }
