@@ -642,6 +642,7 @@ static void BehaviourWatch(void)
     uint64_t stack[8] = {0};
     if (thread != NULL)
     {
+        FreezeBegin();
         if (SuspendThread(thread) != (DWORD)-1)
         {
             CONTEXT context = {0};
@@ -650,6 +651,7 @@ static void BehaviourWatch(void)
             if (rsp != 0) SafeRead(rsp, stack, sizeof stack);
             ResumeThread(thread);
         }
+        FreezeEnd();
         CloseHandle(thread);
     }
     HMODULE module = NULL;

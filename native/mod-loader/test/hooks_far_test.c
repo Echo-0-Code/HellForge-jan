@@ -38,6 +38,34 @@ static void FarStubsFixture(void)
     VirtualFree(code, 0, MEM_RELEASE);
 }
 
+/* What suspends threads waits for one that already does: two at once can suspend each other for ever. Each runs on a
+ * thread of its own while this one holds the freeze, and must not get past it. */
+__attribute__((noinline)) static int FreezeTarget(int a) { return a + 1; }
+static int (*g_freezeOriginal)(int);
+static int FreezeDetour(int a) { return g_freezeOriginal(a) + 100; }
+static DWORD WINAPI FreezeByWrite(void* at) { uint8_t byte = 7; return (DWORD)JournalPut((uintptr_t)at, &byte, 1); }
+static DWORD WINAPI FreezeByHook(void* at) { return (DWORD)HookEnable(at); }
+static DWORD WINAPI FreezeByGrowth(void* at) { (void)at; return (DWORD)ApplyGrowthPatches(NULL, 0, NULL, 0); }
+static void FreezeOrderFixture(void)
+{
+    static uint8_t byte;
+    assert(MH_CreateHook((void*)FreezeTarget, (void*)FreezeDetour, (void**)&g_freezeOriginal) == MH_OK);
+    const struct { LPTHREAD_START_ROUTINE run; void* at; } kinds[] = {{FreezeByWrite, &byte}, {FreezeByHook, (void*)FreezeTarget}, {FreezeByGrowth, NULL}};
+    for (size_t i = 0; i < sizeof kinds / sizeof *kinds; i++)
+    {
+        FreezeBegin();
+        HANDLE thread = CreateThread(NULL, 0, kinds[i].run, kinds[i].at, 0, NULL);
+        assert(thread != NULL && WaitForSingleObject(thread, 100) == WAIT_TIMEOUT);
+        FreezeEnd();
+        DWORD result = 1;
+        assert(WaitForSingleObject(thread, 10000) == WAIT_OBJECT_0 && GetExitCodeThread(thread, &result) && result == 0);
+        CloseHandle(thread);
+    }
+    int (*volatile target)(int) = FreezeTarget;
+    assert(*(volatile uint8_t*)&byte == 7 && target(1) == 102);
+    puts("PASS freeze order: one thread at a time suspends the others");
+}
+
 /* D3D12Core.dll 10.0.19041.7291's functions that mods hook: their first bytes as they are in the DLL, as many as a far
  * jump must move. The code after them here takes the stack down again and returns the argument, or, for one that loads
  * the security cookie, what it loaded. */
@@ -209,6 +237,7 @@ static void FarFormsFixture(void)
 static void FarHookFixture(void)
 {
     FarStubsFixture();
+    FreezeOrderFixture();
     FarCoreFixture();
     FarFormsFixture();
     puts("PASS far hooks: stubs taken over; D3D12Core.dll's 14 hooked functions and every form that depends on its place moved; refusals leave the code");

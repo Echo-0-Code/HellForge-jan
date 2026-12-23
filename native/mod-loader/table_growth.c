@@ -142,6 +142,7 @@ static int PauseOtherThreads(HANDLE* paused, int capacity)
 static void ResumeThreads(HANDLE* paused, int count)
 {
     for (int i = 0; i < count; i++) { ResumeThread(paused[i]); CloseHandle(paused[i]); }
+    FreezeEnd();
 }
 
 /* Whether a paused thread stands inside one of the instructions (it would resume on half an old instruction). */
@@ -213,6 +214,7 @@ static int ApplyGrowthPatches(const GrowthPatch* patches, int count, const Growt
 {
     if (!GrowthPatchesReviewed(patches, count)) return 1;
     static HANDLE paused[GROWTH_MAX_THREADS];
+    FreezeBegin(); /* until ResumeThreads */
     int held = PauseOtherThreads(paused, GROWTH_MAX_THREADS);
     if (held < 0) { ResumeThreads(paused, held == -1 ? 0 : -1 - held); return 1; }
     for (int t = 0; t < held; t++)

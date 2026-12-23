@@ -82,9 +82,13 @@ static int FreezeSample(HANDLE thread, CONTEXT* context, uint64_t* stack, size_t
 {
     int got = 0;
     context->ContextFlags = CONTEXT_CONTROL;
-    if (SuspendThread(thread) == (DWORD)-1) return 0;
-    if (GetThreadContext(thread, context)) { got = 1; SafeRead(context->Rsp, stack, size); }
-    ResumeThread(thread);
+    FreezeBegin();
+    if (SuspendThread(thread) != (DWORD)-1)
+    {
+        if (GetThreadContext(thread, context)) { got = 1; SafeRead(context->Rsp, stack, size); }
+        ResumeThread(thread);
+    }
+    FreezeEnd();
     return got;
 }
 
@@ -1001,6 +1005,7 @@ static int WatchThread(DWORD id, uintptr_t field, uintptr_t record)
     int set = 0;
     const char* why = "";
     CONTEXT context = {0};
+    FreezeBegin();
     if (SuspendThread(thread) != (DWORD)-1)
     {
         context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
@@ -1018,6 +1023,7 @@ static int WatchThread(DWORD id, uintptr_t field, uintptr_t record)
         ResumeThread(thread);
     }
     else why = " (could not suspend the thread)";
+    FreezeEnd();
     NoteDiagnostic("difficulty: watchpoint install thread=%lu Dr0=0x%llx Dr1=0x%llx Dr2=0x%llx Dr7=0x%llx set=%s%s", id,
         (unsigned long long)context.Dr0, (unsigned long long)context.Dr1, (unsigned long long)context.Dr2,
         (unsigned long long)context.Dr7, set ? "yes" : "no", why);
@@ -1037,6 +1043,7 @@ static int ClearWatchThread(DWORD id)
     HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, id);
     if (thread == NULL) return 0;
     int cleared = 0;
+    FreezeBegin();
     if (SuspendThread(thread) != (DWORD)-1)
     {
         CONTEXT context = {0};
@@ -1049,6 +1056,7 @@ static int ClearWatchThread(DWORD id)
         }
         ResumeThread(thread);
     }
+    FreezeEnd();
     CloseHandle(thread);
     return cleared;
 }

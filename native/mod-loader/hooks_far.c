@@ -7,6 +7,7 @@ static HANDLE g_farThreads[FAR_THREADS];
 static int g_farThreadCount;
 static void FarSuspend(void)
 {
+    FreezeBegin(); /* until FarResume */
     g_farThreadCount = 0;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return;
@@ -36,6 +37,7 @@ static void FarResume(void)
 {
     for (int i = 0; i < g_farThreadCount; i++) { ResumeThread(g_farThreads[i]); CloseHandle(g_farThreads[i]); }
     g_farThreadCount = 0;
+    FreezeEnd();
 }
 
 /* Appends an absolute jump (jmp [rip+0]; target), 14 bytes. */
@@ -316,9 +318,9 @@ static int FarPatch(uintptr_t target, size_t moved, void* detour, const char** h
         memcpy((void*)target, patch, moved);
         VirtualProtect((void*)target, moved, protect, &protect);
         FlushInstructionCache(GetCurrentProcess(), (void*)target, moved);
-        NoteRewrite(target, moved);
     }
     FarResume();
+    if (!bad) NoteRewrite(target, moved); /* it takes locks: a suspended thread may hold them */
     *how = bad ? "the code cannot be made writable" : "a far jump and a trampoline";
     return bad;
 }

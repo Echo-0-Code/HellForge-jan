@@ -289,6 +289,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A freeze while the game starts.** Two of HellForge's threads could pause each other while both changed game code, and
+  the game stopped responding for good. Now one waits for the other.
 - **Vehicles set down by a mod stay there.** A walker or driver spawned with `entity_spawn` could slide for many metres
   before HellForge moved it, and a parked one crept down slopes
   ([movers](docs/modding/movers.md)).

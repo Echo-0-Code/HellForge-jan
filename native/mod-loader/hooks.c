@@ -49,7 +49,10 @@ static MH_STATUS HookEnable(void* target)
     if (t_hookBatch == 0 || !HookInGame(target))
     {
         if (t_hookBatch) InterlockedIncrement(&g_hookNow); /* counted in the next apply's line */
-        return MH_EnableHook(target);
+        FreezeBegin();
+        MH_STATUS now = MH_EnableHook(target);
+        FreezeEnd();
+        return now;
     }
     MH_STATUS status = MH_QueueEnableHook(target);
     if (status != MH_OK) return status;
@@ -71,7 +74,9 @@ static void HooksFlush(const char* why)
     LONG now = InterlockedExchange(&g_hookNow, 0);
     LARGE_INTEGER from, to, rate;
     QueryPerformanceCounter(&from);
+    FreezeBegin();
     MH_STATUS status = MH_ApplyQueued();
+    FreezeEnd();
     QueryPerformanceCounter(&to), QueryPerformanceFrequency(&rate);
     g_hookAppliedAt = GetTickCount64();
     Note("hooks: %ld put in together (%s), the threads stopped %.1f ms; %ld outside game.dll went in at once since%s", (long)count, why,

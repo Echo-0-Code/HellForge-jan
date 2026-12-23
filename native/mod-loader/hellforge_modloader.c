@@ -153,6 +153,7 @@ static HfApi g_api;
 
 /* ---- patch sites (the difficulty diagnostics) ------------------------------------------------------------------- */
 
+#include "freeze_lock.c" /* one thread at a time suspends others */
 #include "patch_registry.c" /* B.2: the writes the difficulty install makes, for the site audit */
 
 /* ---- arrays whose entries never move ---------------------------------------------------------------------------- */
