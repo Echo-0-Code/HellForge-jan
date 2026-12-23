@@ -227,6 +227,9 @@ static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float 
 }
 
 static float HvGroundAt(const MvUnit* m, float x, float y, float z, float fallback);
+
+#include "movers_rest.c" /* SDK 92: it sets down when nobody drives it (HvWant) */
+
 /* A hover on land plans its climb over the path ahead. Its spring holds only the gap under its root and pushes at most
  * 0.95 g, so a 3 m bank at speed needs its climb begun about 2 s out. It reads the ground under its body, near rays in
  * three lanes across its reach (rocks), far rays to HV_PLAN_S, and rises it saw earlier that are not yet behind it.
@@ -240,7 +243,7 @@ static void HvPlanVz(HvPath* h, float gx, float gy, float gz)
 {
     const float rx = gx - h->p[0], ry = gy - h->p[1], x = rx * h->ux + ry * h->uy, side = fabsf(rx * h->uy - ry * h->ux);
     if (x < -h->d->reach - 0.1f || side > h->d->reach + 0.1f) return;
-    const float dz = gz + h->m->targetHeight - h->p[2], t = fmaxf(x - h->d->reach, 0.0f) / h->vh, fall = 0.5f * h->acc * t * t;
+    const float dz = gz + HvWant(h->m, h->d) - h->p[2], t = fmaxf(x - h->d->reach, 0.0f) / h->vh, fall = 0.5f * h->acc * t * t;
     const float vz = dz > 0.02f ? (dz + HV_PLAN_PAD - fall) / fmaxf(t, 0.05f)   /* a rise: a little over it */
                    : dz > 0 ? (dz - fall) / fmaxf(t, 0.05f) : -sqrtf(2.0f * h->acc * -dz);
     if (vz > h->best) { h->best = vz; h->bestDz = dz; }
@@ -285,7 +288,7 @@ static void HvPlan(MvUnit* m, const MvDef* def, const float p[3], const float v[
     const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
     if (!m->engaged || m->lost > 0 || m->waterDepth > 0 || MvFlier(d->mode) || vh < 1.0f) { memset(m->planSeen, 0, sizeof m->planSeen); return; }
     HvPath h = {m, d, p, v[0] / vh, v[1] / vh, vh, HV_PLAN_ACC * 0.95f * MV_G, -1e9f, 0};
-    const float under = surface + m->targetHeight - p[2];   /* the ground under it now: only how fast it may sink */
+    const float under = surface + HvWant(m, d) - p[2];   /* the ground under it now: only how fast it may sink */
     if (under <= 0) { h.best = -sqrtf(2.0f * h.acc * -under); h.bestDz = under; }
     HvPlanRays(&h, surface);
     HvPlanSeen(&h);
@@ -311,7 +314,7 @@ static float HvGap(MvUnit* m, const MvDef* def, const float p[3], const float v[
         m->engaged = 1;
         ApiLog(def->mod, "mover: unit %u: %s %.2f m under it: it hovers", m->entity, m->waterDepth > 0 ? "water" : "ground", (double)gap);
     }
-    m->targetHeight = MvClamp(m->targetHeight + m->lift * def->def.hover.climb_rate * dt, def->def.hover.height_min, def->def.hover.height_max);
+    RsLift(m, &def->def, dt);
     if (m->engaged && m->lost > 0 && m->lost <= dt) ApiLog(def->mod, "mover: unit %u: no surface in reach: it holds its height and stops", m->entity);
     if (m->engaged && m->lost > HV_LOST_S) { m->engaged = 0; ApiLog(def->mod, "mover: unit %u: no surface in reach for %.0f s: it lets go", m->entity, (double)HV_LOST_S); }
     return gap;
@@ -440,16 +443,21 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
         return;
     }
     m->status = HF_MOVER_MOVING;
+    m->empty = RsEmpty(m, def);
+    RsFan(m, d, gap, dt);
+    RsLog(m, def);
+    const float want = HvWant(m, d);
     float n[3];
     HvTargetUp(m, d, w, n);
     HvNoseFollow(m, w + 4, n);
     HvVent(m, def, w + 8, n);
-    /* heave: the weight its data leaves, plus a spring-damper toward its height (hover.height, moved by lift) */
+    /* heave: the weight its data leaves, plus a spring-damper toward its height (hover.height, moved by lift; HvWant) */
     const float wn = MV_TAU * d->hover.stiffness;
-    const float low = gap > m->targetHeight + 1.0f ? -0.15f * MV_G : -0.55f * MV_G; /* far above: it sinks, it doesn't dive */
-    float lift = MvClamp(wn * wn * (m->targetHeight - gap) - 2 * d->hover.damping * wn * v[2], low, 0.95f * MV_G);
-    const float up = d->hover.climb_max, down = d->hover.sink_max;
-    if (m->climbWant > v[2] - 0.3f && (m->climbPush > 0 || m->climbWant > v[2])) /* HvPlan */
+    /* far above it sinks, it doesn't dive; with its fan off it falls */
+    const float low = fminf(gap > want + 1.0f ? -0.15f * MV_G : -0.55f * MV_G, -0.95f * MV_G * m->down);
+    float lift = MvClamp(wn * wn * (want - gap) - 2 * d->hover.damping * wn * (v[2] - RsAlong(m, p, v)), low, 0.95f * MV_G);
+    const float up = d->hover.climb_max, down = d->hover.sink_max + m->down * RS_FALL;
+    if (m->down <= 0 && m->climbWant > v[2] - 0.3f && (m->climbPush > 0 || m->climbWant > v[2])) /* HvPlan */
         lift = fmaxf(lift, MvClamp(m->climbPush + 2 * d->hover.damping * wn * (m->climbWant - v[2]), low, 0.95f * MV_G));
     if (v[2] > up) lift = fminf(lift, fmaxf(-2.0f * (v[2] - up), low));
     if (v[2] < -down) lift = fmaxf(lift, fminf(2.0f * (-down - v[2]), 0.95f * MV_G));
@@ -460,7 +468,9 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     if (len > 1e-3f) { fl[0] /= len; fl[1] /= len; HvDrive(m, def, fl, v, dt, a, &yawRate); }
     float c[3];
     HvCushion(m, d, w + 8, az, c);
-    const float j[3] = {(a[0] + c[0]) * mass * dt, (a[1] + c[1]) * mass * dt, c[2] * mass * dt};
+    a[0] += c[0]; a[1] += c[1];
+    RsSkid(m, d, v, w[10], gap, dt, a);
+    const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, c[2] * mass * dt};
     HvPush(m, j, NULL);
     HvAttitude(m, d, w, om, n, yawRate, dt);
     m->speed = len > 1e-3f ? v[0] * fl[0] + v[1] * fl[1] : 0;
@@ -478,7 +488,7 @@ static void HvLog(MvUnit* m, const MvDef* def, float dt)
     m->sinceLog = 0;
     /* where it is and how fast it climbs: a craft the game still carries (a Pelican's cargo) shows its path only here */
     ApiLog(def->mod, "mover: unit %u %s %s, %.2f m over %s (target %.2f, water query %.2f), speed %.1f, throttle %.2f, steer %.2f, driver %u, at %.1f %.1f %.1f, vz %.1f", m->entity, MvFlier(def->def.mode) ? "flight" : MvVessel(def->def.mode) ? "sail" : "hover",
-        m->engaged ? "on" : "off", (double)m->height, m->waterDepth > 0 ? "water" : "ground", (double)m->targetHeight, (double)MvWaterAt(m->pos[0], m->pos[1], m->pos[2]),
+        m->engaged ? "on" : "off", (double)m->height, m->waterDepth > 0 ? "water" : "ground", (double)HvWant(m, &def->def), (double)MvWaterAt(m->pos[0], m->pos[1], m->pos[2]),
         (double)m->speed, (double)m->throttle, (double)m->steer, m->driver, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2], (double)m->vz);
 }
 
@@ -489,7 +499,7 @@ static void HvCopy(MvUnit* m, const MvDef* def, float dt)
 {
     const float vz = m->vz;
     MvReadPose(m, dt);
-    m->status = HF_MOVER_REMOTE; m->engaged = 0;
+    m->status = HF_MOVER_REMOTE; m->engaged = 0; m->downRead = 0;
     m->throttle = m->lift = 0; m->driver = HF_DRIVER_NONE; /* left from when this machine moved it */
     if (m->arrive.phase && (m->arrive.away += dt) > FA_AWAY_S) m->arrive.phase = 0; /* its new machine lands it */
     if (MvFlier(def->def.mode)) { m->vz = vz; FlCopyClimb(m, dt); JtCopy(m, &def->def, dt); } /* it eases vz itself, for the thrust */

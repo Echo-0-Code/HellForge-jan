@@ -26,6 +26,8 @@ On `dev`, since 0.5.0-beta.
   ([world](docs/modding/world.md#where-a-player-pings)).
 - **Helicopters fly themselves in (SDK 90).** With `add_fly_in`, a called-in helicopter needs no Pelican. It comes from
   400 m away and lands at the drop spot ([jets](docs/modding/jets.md#flying-in)).
+- **Empty hovercraft set down (SDK 92).** With `hover.rest_height`, a skirted craft's lift fan runs down once nobody
+  drives it, and friction holds it on slopes. Before, one could slide away ([movers](docs/modding/movers.md#hover-vehicles)).
 - **Ejecting (SDK 88).** `mover_eject` throws a rider out of a craft with its speed and brings them down on a parachute
   ([jets](docs/modding/jets.md#ejecting)).
 - **Past the mission border (SDK 88).** `mover_border` gives a mover's riders more time past the border, and

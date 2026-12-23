@@ -26,7 +26,7 @@ static int ApiMoverHeight(HfMod* mod, uint32_t entity, float metres)
     int done = 0;
     if (d != NULL && d->mode == HF_MOVE_HOVER)
     {
-        m->targetHeight = metres < 0 ? d->hover.height : MvClamp(metres, d->hover.height_min, d->hover.height_max);
+        m->targetHeight = metres < 0 ? d->hover.height : MvClamp(metres, RsLowest(d), d->hover.height_max);
         done = 1;
     }
     else if (d != NULL && !MvPhysical(d->mode) && (d->ride_height > 0 || metres > 0 || m->rideWant >= 0)) /* one raised before may go back to 0 */

@@ -14,6 +14,7 @@ static void MvChanges(const MvConf* was, const MvConf* now, char* out, size_t si
         {"plane.landing_speed", offsetof(MvConf, landing_speed)}, {"plane.wheel_brake", offsetof(MvConf, wheel_brake)},
         {"plane.bank_max", offsetof(MvConf, bank_max)}, {"heli.thrust_max", offsetof(MvConf, thrust_max)},
         {"body.side_grip", offsetof(MvConf, side_grip)}, {"hover.vent_tilt", offsetof(MvConf, vent_tilt)}, {"hover.nose_follow", offsetof(MvConf, nose_follow)},
+        {"hover.rest_height", offsetof(MvConf, rest_height)}, {"hover.rest_friction", offsetof(MvConf, rest_friction)},
         {"body.unit_inertia yaw", offsetof(MvConf, unit_inertia[0])}, {"body.unit_inertia roll", offsetof(MvConf, unit_inertia[1])},
         {"body.unit_inertia pitch", offsetof(MvConf, unit_inertia[2])}, {"hover.height", offsetof(MvConf, hover.height)},
         {"gear_height / hover.height_min", offsetof(MvConf, hover.height_min)}, {"ceiling / hover.height_max", offsetof(MvConf, hover.height_max)},
