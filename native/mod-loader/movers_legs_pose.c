@@ -33,10 +33,10 @@ typedef struct LgDef
 typedef struct LgUnit
 {
     uint32_t entity, unit, disabled, kind; /* kind: 0 the first gait, 1 gait2 */
-    float phase, gait, speed, brace, fold, braceWant, foldWant, braceRate, last[3], lastFwd[2], bodyRest[16];
+    float phase, gait, raise, speed, brace, fold, braceWant, foldWant, braceRate, last[3], lastFwd[2], bodyRest[16];
     float legOff[HF_LEGS_MAX];             /* each leg's phase now, moving to its gait's */
     float lost[HF_LEGS_MAX];               /* 0 walking .. 1 held up as a lost leg (disabled), moving there */
-    float under[HF_LEGS_MAX], land[HF_LEGS_MAX]; /* SDK 101: world height of the ground under each foot and where it steps to */
+    float ahead[HF_LEGS_MAX], under[HF_LEGS_MAX], land[HF_LEGS_MAX]; /* SDK 101: world height of the ground under each foot and where it steps to */
     float miss[HF_LEGS_MAX];               /* seconds since a ray last found it (LG_MISS_S and over: no ground known) */
     float ground[HF_LEGS_MAX], from[HF_LEGS_MAX]; /* m each foot stands over its level point, and stood as it lifted off */
     float way[3];                          /* grounded: the body's speed ahead, to its right (m/s) and turn rate (rad/s, + left), smoothed */
@@ -47,6 +47,7 @@ typedef struct LgUnit
     uint32_t barLeg, boxed;                /* boxed: the ways found barred, from boxAt (LgBoxed) */
     float barAge, boxAt[3];
     float listAge;                         /* since the moving units round it were listed for its feet's rays */
+    float lean[2];                         /* level: the gradient the body leans with now */
     float leanSum[2];                      /* level: the held turn, 1/s2 about world x and y */
     float leanMost;                        /* and the most of it */
     uint8_t cut[HF_LEGS_MAX];              /* SDK 103: HF_LEG_OFF_KNEE or HF_LEG_OFF_HIP once it broke off */
@@ -177,6 +178,7 @@ static void LgCycle(LgUnit* s, const HfLegsDef* d, float turn, float k, float dt
 {
     const float step = fmaxf(fabsf(s->speed), fabsf(turn) * d->turn_reach), dir = s->speed < -0.05f ? -1.0f : 1.0f;
     s->gait += ((step > 0.15f ? fminf(step / d->speed, 1.0f) : 0.0f) - s->gait) * k;
+    s->raise = s->gait;
     s->phase += dir * (step > 0.15f ? fmaxf(step, 0.6f) : 0.0f) * LgDutyOf(d, s->kind) * dt / d->stride;
 }
 
@@ -236,7 +238,7 @@ static void LgFoot(const LgUnit* s, const HfLegsDef* d, uint32_t i, float foot[3
     const float high = s->cut[i] ? 0 : d->lost_lift > 0 ? d->lost_lift : LgLiftOf(d, s->kind); /* a stump stays as the leg stood */
     foot[0] = base[0] + out[0] * (widen + away);
     foot[1] = base[1] + out[1] * (widen + away);
-    foot[2] = base[2] + (dz * s->gait + s->ground[i]) * (1 - w) + high * w;
+    foot[2] = base[2] + (dz * s->raise + s->ground[i]) * (1 - w) + high * w;
     foot[(d->flags & HF_LEGS_X_FORWARD) ? 0 : 1] += LgGrounded(d) ? 0 : dy * s->gait * (1 - w);
     for (int k = 0; k < 2; k++) foot[k] += s->step[i][k] * (1 - w); /* 0 unless they find the ground */
     if (s->fold > 0 && (d->flags & HF_LEGS_FOLDS))
@@ -265,6 +267,8 @@ static float LgOver(const HfLegsDef* d, const float* root, const float p[3], flo
     return fminf(fmaxf(over, -d->ground_down), d->ground_up);
 }
 
+#define LG_RISEN 0.3f
+
 /* The height over its level point one foot should have now: on the ground under it while planted, from there to the ground
  * it steps to while it swings, never through ground in between. Standing still it is on the ground under it. */
 static float LgWants(const LgUnit* s, const HfLegsDef* d, uint32_t i, const float* root, float base)
@@ -277,7 +281,10 @@ static float LgWants(const LgUnit* s, const HfLegsDef* d, uint32_t i, const floa
     const float land = LgOver(d, root, there, base, s->land[i]);
     const float arc = LgLiftOf(d, s->kind) * powf(fmaxf(0.0f, sinf(MV_PI * u)), 1.2f);
     const float path = s->from[i] + (land - s->from[i]) * u * u * (3 - 2 * u);
-    return under + (fmaxf(path, under - 0.5f * arc) - under) * s->gait;
+    /* up first: by LG_RISEN of the swing it is as high as the highest ground still before it (LgAhead) */
+    const float high = fmaxf(land, LgOver(d, root, foot, base, s->ahead[i])), up = fminf(u / LG_RISEN, 1);
+    const float over = high > s->from[i] ? s->from[i] + (high - s->from[i]) * up * up * (3 - 2 * up) : path;
+    return under + (fmaxf(fmaxf(path, over), under - 0.5f * arc) - under) * s->gait;
 }
 
 /* Each foot's height moved on. Lost ground (a drop, a cliff) brings it back level. */
@@ -324,14 +331,58 @@ static int LgSlope(const LgUnit* s, const HfLegsDef* d, const float* root, float
     return 1;
 }
 
-/* HfLegsDef.level: the turn (1/s2, about world x and y) that holds a body whose up is `up` and which turns at `om` upright
- * on ground of this slope. The body's own springs push it along the ground, so what holds against them is summed up, at
- * most the turn its weight on the feet of one side gives (leanMost): more would lift it off them. */
-static void LgLevelTurn(LgUnit* s, const HfLegsDef* d, const float up[3], const float om[3], const float slope[2], float dt, float out[2])
+#define LG_REACH 0.9f  /* of ground_up and ground_down: the body leans to keep its feet within this */
+#define LG_LEAN_S 0.4f /* s in which it takes up a new lean, so a rock under one foot doesn't jerk it */
+
+/* Where the feet on known ground stand, a swinging one where it lands: world places, z the height the root has
+ * where it stands on that ground. Their number. */
+static uint32_t LgSpots(const LgUnit* s, const HfLegsDef* d, const float* root, float p[HF_LEGS_MAX][3])
+{
+    uint32_t n = 0;
+    for (uint32_t i = 0; i < d->leg_count; i++)
+    {
+        float foot[3], there[3], u;
+        if (s->miss[i] >= LG_MISS_S || ((s->disabled >> i) & 1)) continue;
+        LgFoot(s, d, i, foot); LgLanding(s, d, i, foot, there);
+        const int swings = s->gait > 0.1f && LgSwings(s, d, i, &u);
+        LgWorld(d, root, swings ? there : foot, p[n]);
+        p[n++][2] = (swings ? s->land[i] : s->under[i]) - ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2] * root[10];
+    }
+    return n;
+}
+
+/* The least share of the slope a body that rides on its feet (body_sink) must lean with for all of them to reach their ground,
+ * the lowest and the highest at once: it rides higher or lower for that too (LgRideOff). */
+static float LgReachShare(const LgUnit* s, const HfLegsDef* d, const float* root, const float slope[2])
+{
+    float p[HF_LEGS_MAX][3], share = 0;
+    const uint32_t n = LgSpots(s, d, root, p);
+    const float most = LG_REACH * (d->ground_up + d->ground_down);
+    for (uint32_t i = 0; i < n; i++)
+        for (uint32_t k = 0; k < n; k++)
+        {
+            const float by = slope[0] * (p[i][0] - p[k][0]) + slope[1] * (p[i][1] - p[k][1]); /* what leaning fully takes off their difference */
+            const float past = p[i][2] - p[k][2] - most;
+            if (past > 0 && by > 0) share = fmaxf(share, past / by);
+        }
+    return share;
+}
+
+/* HfLegsDef.level: the gradient the body leans with on ground of this slope: what is over `level`, and no more than its feet need. */
+static void LgLean(LgUnit* s, const HfLegsDef* d, const float* root, const float slope[2], float dt)
 {
     const float steep = sqrtf(slope[0] * slope[0] + slope[1] * slope[1]), free = tanf(d->level * MV_DEG);
-    const float keep = steep > free ? 1.0f - free / steep : 0; /* the share of the slope it leans with */
-    float n[3] = {-slope[0] * keep, -slope[1] * keep, 1}, miss[3];
+    float share = steep > free ? 1.0f - free / steep : 0;
+    if (share > 0 && d->body_sink > 0) share = fminf(share, LgReachShare(s, d, root, slope));
+    for (int k = 0; k < 2; k++) s->lean[k] += (slope[k] * share - s->lean[k]) * (1.0f - expf(-dt / LG_LEAN_S));
+}
+
+/* The turn (1/s2, about world x and y) that holds a body whose up is `up` and which turns at `om` at its lean (LgLean). The
+ * body's own springs push it along the ground, so what holds against them is summed up, at most the turn its weight on the
+ * feet of one side gives (leanMost): more would lift it off them. */
+static void LgLevelTurn(LgUnit* s, const float up[3], const float om[3], float dt, float out[2])
+{
+    float n[3] = {-s->lean[0], -s->lean[1], 1}, miss[3];
     LgNorm(n);
     LgCross(up, n, miss);
     for (int k = 0; k < 2; k++)

@@ -5,7 +5,6 @@
 #define LG_ROOM 1.0f     /* m beyond its next step a foot must have room, so it stops before its feet are at the wall */
 #define LG_FOOT 0.5f     /* m, half the width of the way a foot needs */
 #define LG_ROOM_S 0.1f   /* s between two looks for that room */
-#define LG_UPHILL 1.0f   /* m over its level place a foot's own ground may be, for the next step to count from there */
 #define LG_STOP 3.0f     /* times its brake it stops with there */
 #define LG_AWAY 2.0f     /* m from where it was barred: a new place (LgBoxed) */
 #define LG_OUT 15.0f     /* m a boxed in one may push through from there */
@@ -21,7 +20,7 @@ static float LgStepUp(const HfLegsDef* d) { return fmaxf(1.25f * d->ground_up, 0
 
 /* The ground's world height at a foot's place p (root frame): 1 found, -1 it is higher than a step, 0 none within reach. The ray
  * starts at the hip's height, so it meets the roof of a low building too. A step counts from its level place, or from the
- * ground at `from` it stands on, up to LG_UPHILL higher: at the foot of a slope the body leans only once its feet are on it. */
+ * ground at `from` it stands on, up to ground_up higher: on a slope the body leans less than the ground. */
 static int LgFind(const LgLook* k, uint32_t i, const float p[3], float from, float* z)
 {
     const HfLegsDef* d = k->d;
@@ -32,7 +31,7 @@ static int LgFind(const LgLook* k, uint32_t i, const float p[3], float from, flo
     const float up = fmaxf(d->legs[i].hip[2] - base, d->ground_up + 0.5f);
     const float top[3] = {at[0], at[1], at[2] + up}, low[3] = {at[0], at[1], at[2] - d->ground_down - 1.0f};
     if (!g_lgRay(k->m, top, low, z)) return 0;
-    return *z > fmaxf(at[2], fminf(from, at[2] + LG_UPHILL)) + LgStepUp(d) ? -1 : 1;
+    return *z > fmaxf(at[2], fminf(from, at[2] + d->ground_up)) + LgStepUp(d) ? -1 : 1;
 }
 
 /* Nothing stands `over` metres above the ground between two places (root frame, ground at world heights za and zb), as wide as a
@@ -100,6 +99,18 @@ static void LgPick(const LgLook* k, LgUnit* s, uint32_t i)
     s->dodgeTo[i][0] = base[0] - straight[0]; s->dodgeTo[i][1] = base[1] - straight[1];
 }
 
+/* The highest ground a swinging foot still passes on its way to where it lands (LgWants lifts it over). */
+static float LgAhead(const LgLook* k, uint32_t i, const float foot[3], const float there[3], float under)
+{
+    float high = under, z;
+    for (int part = 1; part <= 3; part++)
+    {
+        const float f = 0.25f * (float)part, p[3] = {foot[0] + (there[0] - foot[0]) * f, foot[1] + (there[1] - foot[1]) * f, foot[2]};
+        if (LgFind(k, i, p, under, &z) > 0) high = fmaxf(high, z);
+    }
+    return high;
+}
+
 /* LgFeel's look at the ground under each foot of a walker whose root stands at `root`, and where a swinging one comes down. */
 static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* root)
 {
@@ -115,7 +126,9 @@ static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* 
         s->under[i] = under; s->miss[i] = 0;
         LgPick(&k, s, i);
         LgLanding(s, d, i, foot, there);
-        s->land[i] = LgSwings(s, d, i, &u) && LgFind(&k, i, there, under, &land) > 0 ? land : under;
+        const int swings = LgSwings(s, d, i, &u);
+        s->land[i] = swings && LgFind(&k, i, there, under, &land) > 0 ? land : under;
+        s->ahead[i] = swings ? LgAhead(&k, i, foot, there, under) : under;
     }
     s->rayed = 1;
 }
