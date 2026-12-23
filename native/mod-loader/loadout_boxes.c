@@ -35,6 +35,7 @@
 #define LB_NONE 0xFFFFFFFFu
 
 #define LB_CONSTRUCT 0x18E18F0u   /* (O, position, anchor, pivot) */
+#define LB_CLOSE 0x18E1DC0u       /* (O): the Armory screen closes, whatever page it is on */
 #define LB_SETUP 0x18E1FF0u       /* (O): labels, items and preview cells, on each show */
 #define LB_UPDATE 0x1456BB0u      /* (screen, dt) */
 #define LB_NAV 0x18E2DE0u         /* (O, input, cursor) -> 1 moved, 2 confirm */
@@ -45,6 +46,7 @@
 
 static const ActPin kLbPins[] = {
     {0, LB_CONSTRUCT, "488bc448895810488968184889702057"}, {0, LB_SETUP, "4055535641564157488d6c24c94881ec"},
+    {0, LB_CLOSE, "48895c240848896c2410488974241857"},
     {0, LB_UPDATE, "40534883ec60488b056b620202488bd9"}, {0, LB_NAV, "48895c24084889742410574883ec2048"},
     {0, LB_SELECT, "48896c241857415641574883ec208ba9"}, {0, LB_HIDE, "488bc448896818574883ec700fb6ea48"},
     {0, LB_HIGHLIGHT, "4c8bdc555657498d6ba14881ecb00000"},
@@ -103,6 +105,7 @@ static int g_lbShown;           /* our boxes are set up on a WEAPONRY overview n
 static int g_lbParked;          /* let go when the Armory closed; set up again when it runs */
 static uint32_t g_lbSlot = LB_NONE; /* our preview renderer slot while they show */
 static LbConstructFn g_lbConstruct;
+static LbOFn g_lbClose;
 static LbOFn g_lbSetup;
 static LbUpdateFn g_lbUpdate;
 static LbNavFn g_lbNav;
@@ -421,6 +424,14 @@ static void LbHideDetour(uintptr_t o, uint8_t hide)
     LbRelease();
 }
 
+/* Closing takes the game's 3 images out of the renderer's list and every box off its Gui. One of ours left in the list
+ * crashes the game when it hands out new textures, on the next change of the render size. */
+static void LbCloseDetour(uintptr_t o)
+{
+    if (o == g_lbO) LbRelease(), g_lbParked = 0;
+    g_lbClose(o);
+}
+
 /* The highlight animates a box from 326 to 500 wide and back; set_loadout_layout's widths take their place. */
 static void LbHighlightDetour(uintptr_t box, uint8_t on)
 {
@@ -448,6 +459,7 @@ static int LbHookAll(void)
 {
     int widths = g_lbLayout.box_width > 0.0f || g_lbLayout.wide_width > 0.0f;
     return LoaderHook("loadout boxes: build", g_game + LB_CONSTRUCT, (void*)LbConstructDetour, (void**)&g_lbConstruct) ||
+           LoaderHook("loadout boxes: close", g_game + LB_CLOSE, (void*)LbCloseDetour, (void**)&g_lbClose) ||
            LoaderHook("loadout boxes: set-up", g_game + LB_SETUP, (void*)LbSetupDetour, (void**)&g_lbSetup) ||
            LoaderHook("loadout boxes: update", g_game + LB_UPDATE, (void*)LbUpdateDetour, (void**)&g_lbUpdate) ||
            LoaderHook("loadout boxes: moves", g_game + LB_NAV, (void*)LbNavDetour, (void**)&g_lbNav) ||

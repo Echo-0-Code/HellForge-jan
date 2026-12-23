@@ -82,6 +82,7 @@ per-box calls.
 | Per frame | 0x1456BB0 | 0x18DC5D0 on box +0x1158; the hover test 0x178F970 covers +0x110 only |
 | Selection | +0x9458, 0x18E2F90, 0x18E2DE0 | the game's index stays -1 while an extra box is selected |
 | Highlight | 0x18E1150 | animates the box from 326 to 500 wide; `wide_width` and `box_width` replace those |
+| Close | 0x18E1DC0, with the Armory screen | each box's image leaves the thumbnail manager's list (+0x2B80) before its Gui goes; 0x1943710 does it for an extra box |
 | Mode | +0x945C | 0 WEAPONRY, 1 APPAREL; the extra boxes show on WEAPONRY only |
 
 - A confirm on an extra box writes index 0, opens the page (0x1457350) and picks the box's mod tab on the bar.
