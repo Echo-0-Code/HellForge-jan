@@ -112,6 +112,39 @@ static void MoversBodyGradeFixture(void)
     assert(walker.grade == 0);
 }
 
+/* The turn a tank reaches on the spot, asked for `want` rad/s, against tyres that drag with `drag` of its tracks' grip. */
+static float TestTracksTurn(const MvDef* def, float want, float inertia, float drag)
+{
+    const float dt = 1 / 60.0f, k = 8 * dt, mass = def->def.hover.mass, most = drag * def->def.grip * MV_G * 0.5f * def->def.tread * dt / inertia;
+    const MvUnit m = {.physics = 1, .turning = want};
+    float rate = 0;
+    for (int i = 0; i < 360; i++)
+    {
+        const float gap = (want - rate) * mass * inertia;
+        rate += (gap * k + MvSkid(&m, def, gap * (1 - k), mass, dt)) / (mass * inertia);
+        rate = MvToward(rate, 0, most);
+    }
+    return rate;
+}
+
+/* A 1,750 t tank that wants 4 degrees/s gets it, as a quick one does, without turning faster than asked; more drag than
+ * its tracks can push holds it, and a tank that wants no turn gets no push. */
+static void MoversSkidFixture(void)
+{
+    MvDef def = {.asked = HF_MOVE_TRACKS};
+    def.def.grip = 0.7f; def.def.tread = 11.2f; def.def.hover.mass = 1750000;
+    const float slow = 4 * MV_DEG, quick = 40 * MV_DEG;
+    const float got = TestTracksTurn(&def, slow, 48, 0.5f);
+    assert(got > 0.85f * slow && got <= slow);
+    assert(TestTracksTurn(&def, -slow, 48, 0.5f) == -got);
+    assert(TestTracksTurn(&def, slow, 48, 0) <= slow * 1.001f);
+    const float fast = TestTracksTurn(&def, quick, 48, 0.5f);
+    assert(fast > 0.95f * quick && fast <= quick);
+    assert(TestTracksTurn(&def, slow, 48, 2) == 0);
+    const MvUnit still = {.physics = 1};
+    assert(MvSkid(&still, &def, 1e6f, 1750000, 1 / 60.0f) == 0);
+}
+
 /* A body-frame pose (rows pa at pat) composed with a local one: the child's body-frame rows and point. */
 static void MoversLegsCompose(const float pa[9], const float pat[3], const HfJointPose* p, float rows[9], float at[3])
 {
@@ -1361,6 +1394,7 @@ static void MoversFixture(void)
     MoversRefusalFixture();
     MoversMathFixture();
     MoversBodyGradeFixture();
+    MoversSkidFixture();
     MoversLegsFixture();
     MoversBreakFixture();
     MoversStumpFixture();
