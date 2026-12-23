@@ -57,7 +57,8 @@ Without these fields every foot steps to one flat height, level with the unit's 
 
 - Keep `ground_up` and `ground_down` within what the leg can bend. A foot past the leg's length stops short of the ground.
 - The points must be in the unit's root frame.
-- Feet pass Helldivers and enemies. Every machine casts the rays for its own copy, so nothing is sent.
+- Feet pass Helldivers, enemies and other vehicles. A prop is ground or a wall like any rock, also one that can be destroyed,
+  such as a tree or a container. Every machine casts the rays for its own copy, so nothing is sent.
 - A planted foot stays on its spot while the body moves and turns over it, and stands there when the walker stops. Slower
   than `speed` the steps get shorter, down to a quarter of `stride`; slower still they come less often.
 

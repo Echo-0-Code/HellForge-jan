@@ -11,6 +11,7 @@
 #define MV_ZONE_SLOTS 24 /* damage zones on one mover: armour plates and rotors need more than guns do */
 #define MV_INPUT_S 0.5     /* a mod's input holds this long */
 #define MV_SOLID_S 0.5     /* how often the moving units near a mover are listed */
+#define MV_NEAR_M 20.0f    /* how near: metres */
 #define MV_LAND_S 0.5      /* a falling unit's landing samples: seconds apart, */
 #define MV_LAND_M 0.25f    /* the most its root may move between two to count as landed, */
 #define MV_LAND_MAX_S 60.0f /* and how long it waits before HellForge moves it anyway */
@@ -175,7 +176,8 @@ static int MvSolid(const MvUnit* m, uint32_t unit)
     if (g_mvFromHandle && g_mvFromHandle(unit) == NULL) return 0;
     if (g_mvFromHandle && g_mvLevel && g_mvLevel(unit) != NULL) return 1;
     for (uint32_t i = 0; i < m->mobileCount; i++) if (m->mobile[i] == unit) return 0;
-    for (uint32_t i = 0; i < m->insideCount; i++) if (m->inside[i] == unit) return 0;
+    /* one with a physics body can't stand in another solid: what its start rays met is beside it (run 381: a prop) */
+    for (uint32_t i = 0; !m->physics && i < m->insideCount; i++) if (m->inside[i] == unit) return 0;
     return 1;
 }
 
@@ -381,14 +383,20 @@ static void MvAlign(MvUnit* m, const MvConf* d, float dt)
     MvSettle(&m->roll, &m->rollRate, MvClamp(atanf(z[2] - z[3]), -lim, lim), d, dt);
 }
 
-/* The moving units around it (Helldivers, enemies, other movers), which its rays pass. */
+/* The moving units around it (Helldivers, enemies, other movers), which its rays pass. Not what has health but no side: such
+ * a prop, a tree or a container, stands like a rock, and a Jericho's foot walked through one (run 381). */
 static void MvListMobile(MvUnit* m)
 {
-    HfFind q = {sizeof q, HF_FIND_HOSTILE | HF_FIND_FRIENDLY | HF_FIND_NEUTRAL, 0, 0, {m->pos[0], m->pos[1], m->pos[2]}, 20.0f};
+    HfFind q = {sizeof q, HF_FIND_HOSTILE | HF_FIND_FRIENDLY, 0, 0, {m->pos[0], m->pos[1], m->pos[2]}, MV_NEAR_M};
     HfFoundEnemy f[32];
     const uint32_t n = ApiFindEntities(&g_mvMod, &q, f, 32);
     m->mobileCount = 0;
     for (uint32_t i = 0; i < n && i < 32; i++) if (f[i].unit) m->mobile[m->mobileCount++] = f[i].unit;
+    for (int i = 0; i < MV_UNITS && m->mobileCount < 32; i++) /* a mod's own may have no side */
+    {
+        const MvUnit* o = &g_mvUnits[i];
+        if (o != m && o->entity && o->unit && hypotf(o->pos[0] - m->pos[0], o->pos[1] - m->pos[1]) < MV_NEAR_M) m->mobile[m->mobileCount++] = o->unit;
+    }
 }
 
 /* ---- the root ---- */
