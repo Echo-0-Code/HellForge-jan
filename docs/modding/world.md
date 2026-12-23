@@ -359,6 +359,20 @@ uint32_t box = HF_API(mod)->entity_spawn(mod, HF_ENTITY_SUPPLIES, at, facing);
 - A resource with a network type is seen by every player. The log says when one exists on this machine only.
 - At most 32 spawns a second across all mods.
 
+### Set a vehicle down
+
+`entity_set_down` (SDK 96) spawns an entity in a pose with a lean, given by its `ahead` and `up` directions. A walker or
+driver of `add_mover` that is moved through its physics body keeps that pose, height and lean included, until it is
+first driven. Without it, a long vehicle rocks from wheel to wheel on uneven ground.
+
+```c
+HfSetDown how = {sizeof how, {x, y, z}, {0, 1, 0.02f}, {0, -0.02f, 1}, {0, 0, 1.2f}, {2.0f, 0.8f, 2.0f}};
+uint32_t tank = HF_API(mod)->entity_set_down(mod, my_tank, &how);
+```
+
+`balance` is the way from the root to the body's centre of mass, and `unit_inertia` its yaw, roll and pitch inertia per
+kg. Values far over the real ones make it shake. The rules of `entity_spawn` apply.
+
 ## Seeking missiles
 
 SDK 81 lets a mod pick what a guided round flies at, using the points the game's own guided weapons aim at. All four

@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 95
+#define HF_MOD_SDK_VERSION 96
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1172,6 +1172,16 @@ typedef struct HfEditDef
 #include "hellforge_preview.h" /* SDK 46: HfPreviewFit, an item's size and place in the Armory's 3D preview */
 #include "hellforge_tips.h" /* SDK 51: HfTipDef, a loading screen tip (add_tip) */
 
+/* SDK 96 entity_set_down: where and how a unit stands (docs/modding/world.md "Set a vehicle down"). */
+typedef struct HfSetDown
+{
+    uint32_t size;            /* sizeof(HfSetDown) */
+    float position[3];        /* its root */
+    float ahead[3], up[3];    /* its axes; made square to each other, any length */
+    float balance[3];         /* from the root to its body's centre of mass, right, ahead and up, metres */
+    float unit_inertia[3];    /* its body's yaw, roll and pitch inertia, m2 per kg, as body.unit_inertia; 0: that turn isn't held */
+} HfSetDown;
+
 typedef struct HfApi
 {
     uint32_t version; /* HF_MOD_SDK_VERSION of the loader; functions are only ever added at the end. */
@@ -1948,6 +1958,9 @@ typedef struct HfApi
     /* fixed_gun_sound: plays one shot's sound of a unit's fixed gun, for a round the mod fires itself. On this machine only,
      * so every machine calls it. Game thread. 0 done, 1 when it has no such gun or no shot sound. */
     int (*fixed_gun_sound)(HfMod* mod, uint32_t entity, uint32_t gun);
+    /* SDK 96 entity_set_down (world.md): entity_spawn with a lean. A walker or driver of add_mover that its body drives is
+     * held in that very pose, height, heading and lean, until it is first driven. The id, or 0 refused (logged). */
+    uint32_t (*entity_set_down)(HfMod* mod, uint64_t entity_resource, const HfSetDown* how);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

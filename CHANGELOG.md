@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Setting a vehicle down with a lean (SDK 96).** A mod can spawn a vehicle leaning as the ground does, and it keeps that
+  pose until it is first driven ([world calls](docs/modding/world.md#set-a-vehicle-down)).
 - **Vehicle fights (SDK 87).** Guns lock on from a seat, impacts damage fliers, hovers and boats, and an AI gun holds
   its fire while a player sits at it. Broken parts can slow a vehicle, burn it or silence its guns
   ([lock-on, crashes and broken parts](docs/modding/mover-damage.md)).
