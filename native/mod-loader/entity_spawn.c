@@ -71,7 +71,9 @@ static uint32_t EsSpawn(HfMod* mod, const char* what, uint64_t resource, const f
     _Alignas(16) uint8_t d[0x58];
     EsInfo(d, pose);
     uint32_t out = 0;
+    g_mvPlacing = 1; /* movers_land.c MvPlaced */
     ((uint32_t* (*)(uint32_t*, uint64_t, void*))fn)(&out, resource, d);
+    g_mvPlacing = 0;
     if (!out || !EvpAlive(out)) { ApiLog(mod, "%s(%016llx): the game made no entity", what, r); return 0; }
     ApiLog(mod, "%s(%016llx): entity %u at (%.1f, %.1f, %.1f)%s", what, r, out, pose[12], pose[13], pose[14],
         networked ? "" : ", this machine only (no network type)");

@@ -68,13 +68,21 @@ static float RsAlong(const MvUnit* m, const float p[3], const float v[3])
     return m->down * MvClamp((next - here) / RS_AHEAD, -RS_FALL, 0.5f * RS_FALL);
 }
 
-/* The level speed back to the spot it stands on. The wheels' springs push after HellForge did, so on a slope a craft
- * whose speed alone is cancelled creeps down it. */
-static void RsSpot(MvUnit* m, const float v[3], float touch, float back[2])
+/* The level speed back to the spot it stands on; one that doesn't stand has its spot where it is. The wheels' springs push
+ * after HellForge did, so on a slope a craft whose speed alone is cancelled creeps down it. */
+static void RsSpot(MvUnit* m, const float v[3], int stands, float back[2])
 {
-    const int stands = m->down >= 1.0f && touch > 0 && v[0] * v[0] + v[1] * v[1] < RS_STILL * RS_STILL;
-    if (!stands || (m->flSpot[0] == 0 && m->flSpot[1] == 0)) { m->flSpot[0] = m->pos[0]; m->flSpot[1] = m->pos[1]; }
+    if (!stands || v[0] * v[0] + v[1] * v[1] >= RS_STILL * RS_STILL || (m->flSpot[0] == 0 && m->flSpot[1] == 0)) memcpy(m->flSpot, m->pos, 8);
     back[0] = RS_SPOT * (m->flSpot[0] - m->pos[0]); back[1] = RS_SPOT * (m->flSpot[1] - m->pos[1]);
+}
+
+/* The same for a walker or driver pushed through its body (MvBodyTick), standing still by its own drive. It goes back at
+ * most as fast as it may move and still count as standing. The Ark crept 1.2 cm/s down a 1.2 degree slope (run 119f). */
+static void RsParked(MvUnit* m, const float v[3], float back[2])
+{
+    RsSpot(m, v, fabsf(m->speed) < 0.01f && fabsf(m->side) < 0.01f && fabsf(m->turning) < 0.001f, back);
+    const float l = hypotf(back[0], back[1]);
+    if (l > RS_STILL) { back[0] *= RS_STILL / l; back[1] *= RS_STILL / l; }
 }
 
 /* What the skirt's friction takes from its level push a (m/s2, the slope's pull in it): at most what stops it. Empty and
@@ -86,7 +94,7 @@ static void RsSkid(MvUnit* m, const MvConf* d, const float v[3], float upZ, floa
     float grip = d->rest_friction * MV_G * fmaxf(upZ, 0) * m->down * touch;
     if (m->empty && !m->holding) grip = fmaxf(grip, d->brake); /* holding, HvDrive has braked it already */
     float back[2];
-    RsSpot(m, v, touch, back);
+    RsSpot(m, v, m->down >= 1.0f && touch > 0, back);
     const float x = v[0] + a[0] * dt - back[0], y = v[1] + a[1] * dt - back[1], l = sqrtf(x * x + y * y);
     if (l < 1e-6f) return;
     const float cut = fminf(grip, l / dt) / l;
