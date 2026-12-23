@@ -745,6 +745,7 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     g_hvVelocity(m->body, v, om);
     memcpy(m->pos, w + 12, 12);
     m->yaw = atan2f(-w[4], w[5]);
+    m->vz = v[2]; /* mover_state's vertical_speed */
     MvDriver(m, def, dt);
     const float top = MvTop(m, d, dt);
     MvSpeedTurn(m, def, top, dt);

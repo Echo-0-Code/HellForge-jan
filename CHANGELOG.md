@@ -291,6 +291,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Vertical speed after an orbital drop.** `mover_state` kept a landed walker's or tank's last falling speed as its
+  `vertical_speed`. It now gives the speed the vehicle has.
 - **A freeze while the game starts.** Two of HellForge's threads could pause each other while both changed game code, and
   the game stopped responding for good. Now one waits for the other.
 - **Vehicles set down by a mod stay there.** A walker or driver spawned with `entity_spawn` could slide for many metres

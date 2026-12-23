@@ -88,23 +88,33 @@ static void RsParked(MvUnit* m, const float v[3], float back[2])
     if (l > RS_STILL) { back[0] *= RS_STILL / l; back[1] *= RS_STILL / l; }
 }
 
+static int RsDriven(const MvUnit* m)
+{
+    return m->throttle != 0 || m->steer != 0 || m->strafe != 0 || m->speed != 0 || m->side != 0 || m->turning != 0;
+}
+/* The small turn, in world axes, from the pose w to the pose s. */
+static void RsTurnTo(const float w[16], const float s[16], float turn[3])
+{
+    for (int i = 0; i < 3; i++) turn[i] = 0;
+    for (int a = 0; a < 3; a++)
+        for (int i = 0; i < 3; i++) turn[i] += 0.5f * (w[4 * a + (i + 1) % 3] * s[4 * a + (i + 2) % 3] - w[4 * a + (i + 2) % 3] * s[4 * a + (i + 1) % 3]);
+}
 /* A unit a mod set down with entity_set_down keeps that pose, height and lean too, until it is first driven; 1 while it does.
  * A long body on four stiff wheels stands on two opposite ones on uneven ground and rocks onto a third: the Ark went from
  * 0.5 to 5.8 degrees in 10 s that way (simulated). Held between the two, its wheels carry it and the hold needs little force. */
 static int RsSetDown(MvUnit* m, const float w[16], const float v[3], const float om[3], float mass, float dt)
 {
     if (!m->set.on) return 0;
-    if (m->throttle != 0 || m->steer != 0 || m->strafe != 0 || m->speed != 0 || m->side != 0 || m->turning != 0) { m->set.on = 0; return 0; }
+    if (RsDriven(m)) { m->set.on = 0; return 0; }
     const float* s = m->set.pose;
     const float k = fminf(RS_SET_SHARE, 30.0f * dt);
-    float off[3], turn[3] = {0}, arm[3] = {0};
+    float off[3], turn[3], arm[3] = {0};
+    RsTurnTo(w, s, turn);
     for (int i = 0; i < 3; i++)
     {
         off[i] = s[12 + i] - w[12 + i];
         for (int a = 0; a < 3; a++) arm[i] += w[4 * a + i] * m->set.balance[a];
     }
-    for (int a = 0; a < 3; a++) /* the turn from its axes now to those it was set down with */
-        for (int i = 0; i < 3; i++) turn[i] += 0.5f * (w[4 * a + (i + 1) % 3] * s[4 * a + (i + 2) % 3] - w[4 * a + (i + 2) % 3] * s[4 * a + (i + 1) % 3]);
     const float away = sqrtf(off[0] * off[0] + off[1] * off[1] + off[2] * off[2]), wide = sqrtf(turn[0] * turn[0] + turn[1] * turn[1] + turn[2] * turn[2]);
     const float pull = away * RS_SET > RS_STILL ? RS_STILL / away : RS_SET, wind = wide * RS_SET > RS_SET_TURN ? RS_SET_TURN / wide : RS_SET;
     float j[3], t[3] = {0};

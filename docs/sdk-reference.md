@@ -436,6 +436,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `add_orbital_drop`: `int (HfMod* mod, const HfOrbitalDropDef* def)`. add_orbital_drop: a ground vehicle that is its stratagem's own transport falls from orbit, brakes and lands on level ground. After its add_mover, on every machine. 0 done, 1 refused (logged).
 - `drop_state`: `int (HfMod* mod, uint32_t entity, HfDropState* state)`. drop_state: how far a vehicle's drop is, on any machine. 0 with *state filled, 1 when it has no add_orbital_drop.
 - `fixed_gun_sound`: `int (HfMod* mod, uint32_t entity, uint32_t gun)`. fixed_gun_sound: plays one shot's sound of a unit's fixed gun, for a round the mod fires itself. On this machine only, so every machine calls it. Game thread. 0 done, 1 when it has no such gun or no shot sound.
+- `entity_set_down`: `uint32_t (HfMod* mod, uint64_t entity_resource, const HfSetDown* how)`. SDK 96 entity_set_down (world.md): entity_spawn with a lean. A walker or driver of add_mover that its body drives is held in that very pose, height, heading and lean, until it is first driven. The id, or 0 refused (logged).
 
 ## Functions
 

@@ -86,8 +86,9 @@ static void DropLandedFixture(void)
     assert(m != NULL && def != NULL);
     d.explosion = 7; d.stand = 2;
     m->drop = (MvDrop){.phase = HF_DROP_BRAKING, .height = 0.5f, .speed = 3, .burn = 0.3f};
+    m->vz = -2.25f;
     DrLanded(m, def, &d, w);
-    assert(m->drop.phase == HF_DROP_DOWN && m->drop.burn == 0 && g_drBlastCount == 0);
+    assert(m->drop.phase == HF_DROP_DOWN && m->drop.burn == 0 && m->vz == 0 && g_drBlastCount == 0);
     m->drop.phase = HF_DROP_BRAKING; m->drop.mine = 1; m->driver = HF_DRIVER_ARRIVE;
     DrLanded(m, def, &d, w);
     assert(m->driver == HF_DRIVER_NONE && g_drBlastCount == 1 && g_drBlasts[0].type == 7 && fabsf(g_drBlasts[0].at[2] - 24.5f) < 1e-3f);

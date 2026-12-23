@@ -213,7 +213,7 @@ static void DrMoveRoot(MvUnit* m, const HfOrbitalDropDef* d, float dt)
 static void DrLanded(MvUnit* m, const MvDef* def, const HfOrbitalDropDef* d, const float w[16])
 {
     m->drop.phase = HF_DROP_DOWN;
-    m->drop.burn = m->drop.speed = 0;
+    m->drop.burn = m->drop.speed = m->vz = 0;
     if (!m->drop.mine) return;
     m->driver = HF_DRIVER_NONE;
     m->landOk = 0; m->landWait = 0;
