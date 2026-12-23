@@ -146,6 +146,33 @@ static float DrClose(const HfOrbitalDropDef* d, const float from[3], const float
     return DrRough(&s, from[2]);
 }
 
+/* Moves `spot` to the place `at` off `from` when that is less rough, no closer to a vehicle and inside the map. */
+static void DrTry(const HfOrbitalDropDef* d, const float from[3], const float at[2], float spot[3], const BrMap* map, FiGroundFn ground)
+{
+    const float x = from[0] + at[0], y = from[1] + at[1];
+    float z = from[2];
+    if (hypotf(at[0], at[1]) > d->search || DrCrowd(d, x, y) > DrCrowd(d, spot[0], spot[1])) return;
+    if (map != NULL && fmaxf(fabsf(x - map->middle), fabsf(y - map->middle)) + d->radius > map->half - FI_EDGE) return;
+    const float rough = DrClose(d, from, at, g_drGrid.rough, ground, &z);
+    if (rough >= g_drGrid.rough) return;
+    g_drGrid.rough = rough;
+    spot[0] = x; spot[1] = y; spot[2] = z;
+}
+
+/* No level place on the grid: looks between its places too, round the one taken, in steps that halve. */
+static void DrRefine(const HfOrbitalDropDef* d, const float from[3], float spot[3], const BrMap* map, FiGroundFn ground)
+{
+    for (float step = g_drGrid.step / 2; step > 0.7f && g_drGrid.rough < 1e9f && g_drGrid.rough > d->uneven; step /= 2)
+    {
+        const float round[2] = {spot[0] - from[0], spot[1] - from[1]};
+        for (int k = 0; k < 9; k++)
+        {
+            const float at[2] = {round[0] + (float)(k % 3 - 1) * step, round[1] + (float)(k / 3 - 1) * step};
+            if (k != 4) DrTry(d, from, at, spot, map, ground);
+        }
+    }
+}
+
 /* Moves `spot` to the nearest place that is level enough, or the least rough one looked at: the metres it moved. */
 static float DrPlan(const HfOrbitalDropDef* d, float spot[3], const BrMap* map, FiGroundFn ground)
 {
@@ -165,6 +192,7 @@ static float DrPlan(const HfOrbitalDropDef* d, float spot[3], const BrMap* map, 
         if (rough < best) { best = g_drGrid.rough = rough; spot[0] = from[0] + at[0]; spot[1] = from[1] + at[1]; spot[2] = z; }
         if (last) break;
     }
+    DrRefine(d, from, spot, map, ground);
     g_drGrid.crowd = DrCrowd(d, spot[0], spot[1]);
     return hypotf(spot[0] - from[0], spot[1] - from[1]);
 }

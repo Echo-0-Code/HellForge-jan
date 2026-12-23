@@ -14,6 +14,7 @@ static volatile LONG g_lgBroken; /* a leg broke off since the start */
 static volatile LONG g_lgDefCount, g_lgHooked; /* hooked: 0 not yet, 1 scene and render, -1 render only */
 static LgUnit g_lgUnits[MV_UNITS];
 static SRWLOCK g_lgLock = SRWLOCK_INIT;
+#define LG_PUSH 3.0f /* m, legs_push at most each way */
 static LgSceneFn g_lgScene;
 
 /* A joint by its name, or by "#" and its id in 8 hex digits. */
@@ -31,7 +32,7 @@ static const LgDef* LgDefOfUnit(const MvUnit* m)
     return g != NULL && !g->gone ? g : NULL;
 }
 
-/* One unit's poses for this frame (kept in s): the body bobbing, braced low or lifted by its rise joint, each leg. */
+/* One unit's poses for this frame (kept in s): the body bobbing, braced low, lifted by its rise joint or pushed, each leg. */
 static void LgPose(LgUnit* s, const LgDef* g, float dt)
 {
     const HfLegsDef* d = &g->def;
@@ -44,7 +45,7 @@ static void LgPose(LgUnit* s, const LgDef* g, float dt)
     float rise = 0, r[16];
     if (g->rise && ApiJointPose(&g_mvMod, s->unit, g->rise, HF_POSE_LOCAL, r) && isfinite(r[11]) && fabsf(r[11] - d->rise_z) < 3.0f) rise = r[11] - d->rise_z;
     if (!s->bodyRead) s->bodyRead = ApiJointPose(&g_mvMod, s->unit, g->body, HF_POSE_LOCAL, s->bodyRest);
-    if (s->bodyRead) { HfJointPose b; memcpy(&b, s->bodyRest, sizeof b); b.position[2] += off + rise; LgKeep(s, g->body, &b); }
+    if (s->bodyRead) { HfJointPose b; memcpy(&b, s->bodyRest, sizeof b); b.position[0] += s->push[0]; b.position[1] += s->push[1]; b.position[2] += off + rise; LgKeep(s, g->body, &b); }
     for (uint32_t i = 0; i < d->leg_count; i++) LgLeg(s, g, i, off);
 }
 
@@ -408,6 +409,28 @@ static void LgLose(LgUnit* s, uint32_t leg, uint32_t how)
     if (how) return;
     s->cut[leg] = 0;
     memset(&s->piece[leg], 0, sizeof s->piece[leg]);
+}
+
+/* SDK 105, legs_push: where the body is drawn over its feet, right and ahead, from the next frame on. */
+static int ApiLegsPush(HfMod* mod, uint32_t entity, float right, float ahead)
+{
+    int done = 1;
+    if (!(fabsf(right) <= LG_PUSH && fabsf(ahead) <= LG_PUSH)) { ApiLog(mod, "legs_push: refused: right and ahead -3 .. 3 m"); return 1; }
+    if (MvInDrive(mod, "legs_push")) return 1;
+    AcquireSRWLockShared(&g_mvLock);
+    AcquireSRWLockExclusive(&g_lgLock);
+    for (int i = 0; i < MV_UNITS; i++)
+    {
+        const MvUnit* m = &g_mvUnits[i];
+        const LgDef* g = m->entity == entity && m->unit ? LgDefOfUnit(m) : NULL;
+        if (!g) continue;
+        LgUnit* s = LgUnitAt(i, m, g);
+        s->push[0] = right; s->push[1] = ahead;
+        done = 0;
+    }
+    ReleaseSRWLockExclusive(&g_lgLock);
+    ReleaseSRWLockShared(&g_mvLock);
+    return done;
 }
 
 /* The leg state of each of entity's units on this machine, under the lock: set the pose (leg < 0) or a disabled leg. */

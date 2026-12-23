@@ -15,6 +15,8 @@ On `dev`, since 0.5.0-beta.
 - **Upstream HellForge up to 21 December.** This version has upstream's `dev` branch up to #675. Upstream's SDK 22 and 23
   calls (#600, #601) are this HellForge's own, under the names and SDK numbers they already had here. Its new
   `HfProjectile.title` and `provider_...` calls (#617) are SDK 104.
+- **A walker rocks back as its gun fires (SDK 105).** A mod can push a walker's body over its planted feet, and the knees bend
+  for it ([legs](docs/modding/legs.md)).
 - **A walker's leg breaks off (SDK 103).** A mod can break a leg at the knee or at the hip, whichever half took more damage.
   The part falls beside the walker, lies there a while and sinks into the ground, and the stump stays
   ([legs](docs/modding/legs.md#a-leg-that-breaks-off-sdk-103)).
@@ -375,6 +377,8 @@ On `dev`, since 0.5.0-beta.
   3 to 3.5 m and drops a place only for ground that lies under it. The log says how level the chosen place is.
 - **Orbital drops keep off other vehicles.** The search for a landing place looked through vehicles and mechs, so a second
   big walker could land on the first one's deck. It now stays clear of each one, standing, wrecked or still falling.
+- **Orbital drops on rough ground.** With no level place on its grid, the search now looks between the grid's places too. It
+  finds a level one more often, and a less rough one otherwise.
 - **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
   game took its sudden start for an impact. It now gets up to speed over a third of a second.
 - **Sliding after an orbital drop.** Nothing held a walker or tank until it had come to rest by itself, so on uneven
