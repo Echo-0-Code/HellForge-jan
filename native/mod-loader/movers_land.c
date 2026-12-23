@@ -1,27 +1,32 @@
 /* When a root-writing mover may start on a unit the game delivers (docs/modding/movers.md "start_delay"). Included by
  * movers.c before MvUnitTick. */
 
-/* 1 when a record of the TransportComponent manager (mappings/globals.json, TransportManager) has the entity as its cargo.
- * The game's detach (0x6DAB90) puts its "no entity" there as it lets go. */
-static int MvCargoOf(uintptr_t manager, uint32_t entity)
+/* 1 when a Pelican has the entity as its cargo: a record of the TransportComponent manager (mappings/globals.json,
+ * TransportManager) names it, and the record's owner is in `shuttles`, the VehicleShuttle manager (DropAnchors), which has
+ * every Pelican and nothing else. The game's detach (0x6DAB90) puts its "no entity" in a Pelican's record as it lets go.
+ * Hellpods are transports too, but keep what they brought as their cargo for good, long after they are down. */
+static int MvCargoOf(uintptr_t manager, uintptr_t shuttles, uint32_t entity)
 {
     uint32_t count = 0;
-    uintptr_t records = 0;
-    if (!manager || SafeRead(manager + 8, &count, 4) || SafeRead(manager + 0x40, &records, 8) || !records) return 0;
+    uintptr_t records = 0, owners = 0;
+    if (!manager || !shuttles || SafeRead(manager + 8, &count, 4) || SafeRead(manager + 0x40, &records, 8) || !records ||
+        SafeRead(manager + 0x38, &owners, 8) || !owners) return 0;
     for (uint32_t i = 0; i < count && i < 1024; i++)
     {
-        uint32_t cargo = 0;
+        uint32_t cargo = 0, carrier = 0, row = 0;
+        uintptr_t owner = 0;
         if (SafeRead(records + (uintptr_t)i * 0x40 + 8, &cargo, 4)) return 0;
-        if (cargo == entity) return 1;
+        if (cargo != entity || SafeRead(owners + (uintptr_t)i * 8, &owner, 8) || !owner || SafeRead(owner + 8, &carrier, 4)) continue;
+        if (GameMapFind(shuttles + 0x30, carrier, 8, 4, &row)) return 1;
     }
     return 0;
 }
 
 static int MvCarried(uint32_t entity)
 {
-    const uintptr_t global = ApiGlobal(&g_mvMod, "TransportManager");
-    uintptr_t manager = 0;
-    return global && !SafeRead(global, &manager, 8) && MvCargoOf(manager, entity);
+    const uintptr_t global = ApiGlobal(&g_mvMod, "TransportManager"), anchors = ApiGlobal(&g_mvMod, "DropAnchors");
+    uintptr_t manager = 0, shuttles = 0;
+    return global && anchors && !SafeRead(global, &manager, 8) && !SafeRead(anchors, &shuttles, 8) && MvCargoOf(manager, shuttles, entity);
 }
 
 static const MvSet* g_mvSetting; /* inside entity_set_down: how the unit is set down */
@@ -39,7 +44,7 @@ static int MvPlaced(MvUnit* m, float dt)
 }
 
 /* A drop pod or Pelican still carries a unit after start_delay: roots written then fight its fall, and it falls through the
- * ground. A root-writing mover starts only once no transport holds it and its root holds still between two samples: under
+ * ground. A root-writing mover starts only once no Pelican holds it and its root holds still between two samples: under
  * a hovering Pelican the root holds still too. A sentry stays its pod's child for good, so its parent says nothing. */
 static int MvLanded(MvUnit* m, const MvDef* def, float dt)
 {

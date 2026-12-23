@@ -55,6 +55,8 @@ public partial class MainWindow
         AddModsButton.IsEnabled = paths.InstallRoot != null;
         InitializeModSearch();
         InitializeModpacks();
+        InitializeModSelection();
+        InitializeModPresets();
         WatchMods();
     }
 
@@ -156,6 +158,7 @@ public partial class MainWindow
         modRowPlaces.Clear();
         ModsList.MinHeight = 0;
         DrawModpacks(modsData);
+        ShowModTools();
         if (paths.ModsFolder == null)
         {
             ModsSummary.Text = "Mods load in installations made with HellForge-Setup, from the installation's mods folder.";
@@ -180,6 +183,7 @@ public partial class MainWindow
         (modStatuses, modStatusesWritten) = (data.Statuses, data.StatusesWritten);
         (premiumOwnership, premiumAccountRead, premiumChecksAtSession) = (data.Premium, true, data.PremiumAtSession);
         var mods = data.Mods;
+        FindModNeeds(mods);
         var active = ModCatalog.Active(mods);
         ModsSummary.Text = ModsSummaryText(mods.Count, active.Count, data.Problems.Count);
         ModsDigestText.Text = data.Compared;
@@ -395,12 +399,12 @@ public partial class MainWindow
             modRowsToDraw.Enqueue(() =>
             {
                 var row = ModRow(mod, place, panel, rows, all);
-                row.IsVisible = ModMatches(mod);
+                row.IsVisible = ModShown(mod);
                 rows.Add((mod, row));
                 modRowsDrawn.Add((mod, row));
                 modRowPlaces[mod.Id] = (place, panel, rows, all);
                 panel.Children.Add(row);
-                if (ModFilterActive) ApplyModFilter();
+                if (ModsFiltered) ApplyModFilter();
             });
         }
         section.Children.Add(panel);
@@ -435,7 +439,7 @@ public partial class MainWindow
 
     Border ModRow(ModManifest mod, int number, StackPanel panel, List<(ModManifest Mod, Border Row)> rows, List<ModManifest> all)
     {
-        var grid = new Grid { ColumnDefinitions = new("Auto,Auto,Auto,Auto,*,Auto,Auto"), RowDefinitions = new("Auto,Auto") };
+        var grid = new Grid { ColumnDefinitions = new("Auto,Auto,Auto,Auto,*,Auto,Auto"), RowDefinitions = new("Auto,Auto,Auto") };
         var row = new Border
         {
             Background = RowFill, BorderBrush = RowEdge, BorderThickness = new(1), CornerRadius = new(4),
@@ -450,8 +454,9 @@ public partial class MainWindow
             Background = Brushes.Transparent
         };
         ToolTip.SetTip(handle, "Drag the mod to change the load order: higher wins.");
+        Selectable(row, mod);
         Draggable(row, mod, panel, rows, all);
-        grid.Children.Add(handle);
+        grid.Children.Add(WithTick(mod, row, handle));
 
         var place = new TextBlock { Text = number.ToString(), Width = 26, FontSize = 12, Foreground = Grey, TextAlignment = TextAlignment.Right,
             VerticalAlignment = VerticalAlignment.Center, Margin = new(0, 0, 8, 0) };
@@ -483,6 +488,11 @@ public partial class MainWindow
         if (modStatuses.TryGetValue(mod.Id, out var status))
             text.Children.Add(new TextBlock { Text = (runner.IsRunning ? "In game: " : "Last session: ") + status, FontSize = 12, Foreground = Light,
                 TextTrimming = TextTrimming.CharacterEllipsis, MaxLines = 1 });
+        if (luaCompatibilitySkips.TryGetValue(mod.Id, out var skipped))
+        {
+            text.Children.Add(new TextBlock { Text = "Skipped last launch", FontSize = 12, Foreground = Orange });
+            text.Children.Add(Translation.Kept(new TextBlock { Text = skipped.Reason, FontSize = 12, TextWrapping = TextWrapping.Wrap, Foreground = Light }));
+        }
         text.Tapped += (_, _) =>
         {
             if (modDragged) { modDragged = false; return; } // the end of a drag, not a click
@@ -513,6 +523,13 @@ public partial class MainWindow
             Grid.SetColumn(details, 4);
             Grid.SetColumnSpan(details, 3);
             grid.Children.Add(details);
+        }
+        if (NeedLines(mod) is { } needs)
+        {
+            Grid.SetRow(needs, 2);
+            Grid.SetColumn(needs, 4);
+            Grid.SetColumnSpan(needs, 3);
+            grid.Children.Add(needs);
         }
         return row;
     }
@@ -558,6 +575,7 @@ public partial class MainWindow
         if (mod.HasDataSpec || mod.DataFiles.Count > 0) tags.Add(("DATA", "#5FD08A"));
         if (mod.Archive != null) tags.Add(("ZIP", "#9AA0A8"));
         if (mod.Premium.Count > 0) tags.Add(PremiumTag(mod));
+        tags.AddRange(NeedTags(mod));
         return tags;
     }
 
@@ -841,8 +859,8 @@ public partial class MainWindow
         {
             modDragged = false;
             pressed = null;
-            // hidden rows have no place on screen to drop between, so the order is not dragged while searching
-            if (modsLocked || paths.ModsFolder == null || rows.Count < 2 || ModFilterActive || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
+            // hidden rows have no place on screen to drop between, so the order is not dragged while the list is filtered
+            if (modsLocked || ModsFiltered || paths.ModsFolder == null || rows.Count < 2 || !e.GetCurrentPoint(row).Properties.IsLeftButtonPressed) return;
             pressed = e.GetPosition(panel);
         };
         row.PointerMoved += (_, e) =>

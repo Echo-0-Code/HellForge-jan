@@ -349,6 +349,9 @@ refused. At most 256 packages are held, counting the ones HellForge loads for re
 resident within 90 seconds fails. The session's mods may name up to 2,048 packages of their own and patched ones;
 any past that are logged as an error and refused.
 
+A package only a `LoadoutPackage` record names is requested once the entity data is loaded. Before that the answer is
+`HF_PACKAGE_LOADING` and nothing is requested, so call again (in a mission start handler, say).
+
 Loading is per machine:
 what your mod loads is not told to other players. In co-op HellForge does share the packages it holds for each player's
 edits, mods and actions, so friends load them too: [Co-op in game](../multiplayer-in-game.md#assets-in-co-op).

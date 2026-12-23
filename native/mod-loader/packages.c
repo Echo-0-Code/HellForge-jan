@@ -158,8 +158,9 @@ static int PackageResident(uint64_t id)
 static int LoadoutPackageNamed(uint64_t package)
 {
     uintptr_t region = g_region;
-    const Component* c = LastComponentNamed("LoadoutPackageComponentData");
-    if (package == 0 || region == 0 || c == NULL || c->stride < 16 || c->records == 0 || c->records > 65536 ||
+    Component loaded;
+    const Component* c = &loaded;
+    if (package == 0 || region == 0 || !LoadedComponentNamed("LoadoutPackageComponentData", &loaded) || c->stride < 16 || c->records == 0 || c->records > 65536 ||
         c->recordOffset != c->indices * 16) return 0;
     uint8_t head[32];
     uint32_t index, extent;
@@ -441,6 +442,7 @@ static void HeapTrimTick(void); /* perf_heap_trim.c */
 static void ArmoryHoldTick(void); /* perf_armory_hold.c */
 static void EnemyDensityTick(void); /* perf_steer_lod.c: HELLFORGE_PERF_DENSITY only */
 static void CopyUnitNamesTick(void); /* copy_units.c: copies found by their id (minefield mines) */
+static void ProviderTick(void); /* provider.c */
 static void TickDetour(void* manager, float dt)
 {
     InterlockedExchange64(&g_tickLast, (LONG64)GetTickCount64());
@@ -454,6 +456,7 @@ static void TickDetour(void* manager, float dt)
      * the table while the other writes it. */
     if (g_difficultyState == 1 && g_game != 0) DifficultyDelta(g_game);
     UiTick();
+    ProviderTick();
     ArmoryDiagTick();
     SpanRescueTick();
     ShieldBlockTick(dt);
@@ -515,9 +518,19 @@ static int ApiOnGameThread(HfMod* mod, HfTickCallback callback, void* user)
     return 1;
 }
 
-/* SDK 6: a catalogue package, or a mod's own (SDK 17), loaded and held for the session. */
+/* Whether a package can't be judged yet: neither the catalogue's nor a mod's, and the entity data, whose LoadoutPackage
+ * records may name it, not loaded. */
+static int PackageUnjudged(uint64_t package)
+{
+    return g_region == 0 && g_regionSize != 0 && LastComponentNamed("LoadoutPackageComponentData") != NULL &&
+        CataloguePackage(package) == NULL;
+}
+
+/* SDK 6: a catalogue package, or a mod's own (SDK 17), loaded and held for the session. One that can't be judged
+ * yet is still loading: the mod asks again, and gets the answer once the entity data is there. */
 static int ApiLoadPackage(HfMod* mod, uint64_t package)
 {
+    if (PackageUnjudged(package)) return HF_PACKAGE_LOADING;
     const char *name, *why;
     int state = PackageWant(package, &name, &why);
     if (state == PKG_FAILED) ApiLog(mod, "load_package(%016llx, %s): %s", (unsigned long long)package, name, why);

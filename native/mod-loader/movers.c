@@ -686,12 +686,13 @@ static void MvDriver(MvUnit* m, const MvDef* def, float dt)
 #include "movers_wheels.c" /* SDK 60: wheeled vehicles on the game's own physics (MvDriver, MvSounds) */
 
 /* A tracked vehicle on a wheeled body pivots against its tyres' sideways grip: the yaw impulse its tracks would add to
- * beat that skid, grip x weight on a 1.5 m half-track lever, while it turns slower than it wants. */
-static float MvSkid(const MvUnit* m, const MvDef* def, float yawRate, float mass, float dt)
+ * beat that skid, at most grip x weight on a 1.5 m half-track lever, and no more than the `gap` (kg m2/s) that is left to
+ * the turn it wants: a tank slow to turn wants less than any fixed allowance. */
+static float MvSkid(const MvUnit* m, const MvDef* def, float gap, float mass, float dt)
 {
-    const float miss = m->turning - yawRate;
-    if (def->asked != HF_MOVE_TRACKS || fabsf(m->turning) < 0.05f || fabsf(miss) < 0.05f) return 0;
-    return copysignf(def->def.grip * mass * MV_G * (def->def.tread > 0 ? 0.5f * def->def.tread : 1.5f) * dt, miss);
+    if (def->asked != HF_MOVE_TRACKS || fabsf(m->turning) < 0.005f) return 0;
+    const float most = def->def.grip * mass * MV_G * (def->def.tread > 0 ? 0.5f * def->def.tread : 1.5f) * dt;
+    return MvClamp(gap, -most, most);
 }
 
 /* A walker or driver whose physics body undid its moves: the body is pushed toward the speed, sideways speed and turn
@@ -723,7 +724,8 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
     /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
     const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
-    float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, fminf(dt, HV_STEP_MOST))};
+    const float gap = (m->turning - om[2]) * mass * yawInertia;
+    float t[3] = {0, 0, gap * k + MvSkid(m, def, gap * (1 - k), mass, fminf(dt, HV_STEP_MOST))};
     LgPushBody(m, def, w, v, mass, fminf(dt, HV_STEP_MOST), j);
     LgTurnBody(m, d, w, om, mass, fminf(dt, HV_STEP_MOST), t);
     const float got = v[0] * fx + v[1] * fy;

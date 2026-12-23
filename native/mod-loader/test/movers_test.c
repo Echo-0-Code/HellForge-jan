@@ -112,6 +112,39 @@ static void MoversBodyGradeFixture(void)
     assert(walker.grade == 0);
 }
 
+/* The turn a tank reaches on the spot, asked for `want` rad/s, against tyres that drag with `drag` of its tracks' grip. */
+static float TestTracksTurn(const MvDef* def, float want, float inertia, float drag)
+{
+    const float dt = 1 / 60.0f, k = 8 * dt, mass = def->def.hover.mass, most = drag * def->def.grip * MV_G * 0.5f * def->def.tread * dt / inertia;
+    const MvUnit m = {.physics = 1, .turning = want};
+    float rate = 0;
+    for (int i = 0; i < 360; i++)
+    {
+        const float gap = (want - rate) * mass * inertia;
+        rate += (gap * k + MvSkid(&m, def, gap * (1 - k), mass, dt)) / (mass * inertia);
+        rate = MvToward(rate, 0, most);
+    }
+    return rate;
+}
+
+/* A 1,750 t tank that wants 4 degrees/s gets it, as a quick one does, without turning faster than asked; more drag than
+ * its tracks can push holds it, and a tank that wants no turn gets no push. */
+static void MoversSkidFixture(void)
+{
+    MvDef def = {.asked = HF_MOVE_TRACKS};
+    def.def.grip = 0.7f; def.def.tread = 11.2f; def.def.hover.mass = 1750000;
+    const float slow = 4 * MV_DEG, quick = 40 * MV_DEG;
+    const float got = TestTracksTurn(&def, slow, 48, 0.5f);
+    assert(got > 0.85f * slow && got <= slow);
+    assert(TestTracksTurn(&def, -slow, 48, 0.5f) == -got);
+    assert(TestTracksTurn(&def, slow, 48, 0) <= slow * 1.001f);
+    const float fast = TestTracksTurn(&def, quick, 48, 0.5f);
+    assert(fast > 0.95f * quick && fast <= quick);
+    assert(TestTracksTurn(&def, slow, 48, 2) == 0);
+    const MvUnit still = {.physics = 1};
+    assert(MvSkid(&still, &def, 1e6f, 1750000, 1 / 60.0f) == 0);
+}
+
 /* A body-frame pose (rows pa at pat) composed with a local one: the child's body-frame rows and point. */
 static void MoversLegsCompose(const float pa[9], const float pat[3], const HfJointPose* p, float rows[9], float at[3])
 {
@@ -807,18 +840,27 @@ static void MoversWheelBrakeFixture(void)
     assert(a[0] == 1 && m.flSpot[0] == 12);
 }
 
-/* A transport's cargo is carried until its record lets go of it; records past the count and a missing manager say nothing. */
+/* A Pelican's cargo is carried until its record lets go of it; a hellpod's never is (it keeps the record once it is down,
+ * run 365b); records past the count and a missing manager say nothing. */
 static void MoversCargoFixture(void)
 {
-    static uint8_t records[3 * 0x40], manager[0x48];
-    const uint32_t count = 2, tank = 598, none = 0x7FFFFFFFu;
-    const uint8_t* at = records;
-    memcpy(manager + 8, &count, 4); memcpy(manager + 0x40, &at, 8);
+    static uint8_t records[3 * 0x40], manager[0x48], shuttles[0x48], pelican[0x10], pod[0x10];
+    static uint32_t slots[4 * 2] = {~0u, 0, ~0u, 0, ~0u, 0, ~0u, 0}; /* the shuttles' map: entity, index */
+    const uint32_t count = 2, tank = 598, mine = 942, none = 0x7FFFFFFFu, map[3] = {4, ~0u, 1}, carriers[2] = {940, 597};
+    const uint8_t *at = records, *owners[3] = {pod, pelican, pelican};
+    const void *list = owners, *table = slots;
+    const uintptr_t m = (uintptr_t)manager, sh = (uintptr_t)shuttles;
+    memcpy(manager + 8, &count, 4); memcpy(manager + 0x38, &list, 8); memcpy(manager + 0x40, &at, 8);
+    memcpy(pod + 8, &carriers[0], 4); memcpy(pelican + 8, &carriers[1], 4);
+    memcpy(shuttles + 0x30, &table, 8); memcpy(shuttles + 0x38, map, 12);
+    slots[(597 & 3) * 2] = 597;
+    memcpy(records + 8, &mine, 4);
     memcpy(records + 0x40 + 8, &tank, 4);
-    assert(MvCargoOf((uintptr_t)manager, tank) && !MvCargoOf((uintptr_t)manager, tank + 1) && !MvCargoOf(0, tank));
+    assert(MvCargoOf(m, sh, tank) && !MvCargoOf(m, sh, tank + 1) && !MvCargoOf(0, sh, tank) && !MvCargoOf(m, 0, tank));
+    assert(!MvCargoOf(m, sh, mine));
     memcpy(records + 0x40 + 8, &none, 4);
     memcpy(records + 0x80 + 8, &tank, 4); /* a freed record */
-    assert(!MvCargoOf((uintptr_t)manager, tank));
+    assert(!MvCargoOf(m, sh, tank));
 }
 
 /* SDK 87: an impact is what the pushes don't explain, also when the engine applies a push one update late. */
@@ -1574,6 +1616,7 @@ static void MoversFixture(void)
     MoversRefusalFixture();
     MoversMathFixture();
     MoversBodyGradeFixture();
+    MoversSkidFixture();
     MoversLegsFixture();
     MoversBreakFixture();
     MoversStumpFixture();

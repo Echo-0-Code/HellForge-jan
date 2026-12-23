@@ -8,6 +8,9 @@ static float DropRock(float x, float y, float top) { (void)top; return hypotf(x 
 static float DropRoof(float x, float y, float top) { (void)y; (void)top; return x > 4 ? 45 : 20; }
 static float DropRough(float x, float y, float top) { (void)top; return 20 + 3 * sinf(x) * cosf(y); }
 
+static float DropGap(float x, float y, float top) { (void)y; (void)top; return fabsf(x - 9) > 13 ? 28 : 20; } /* cliffs either side: it fits only 8 to 10 m along x */
+static float DropShelf(float x, float y, float top) { (void)top; return hypotf(x - 10, y) < 14 ? 20 : hypotf(x + 30, y) < 14 ? 20 : 20 + 5 * (sinf(x) > 0); } /* two level places, 10 and 30 m off */
+
 static HfOrbitalDropDef DropDef(void)
 {
     const MvConf c = {.mode = HF_MOVE_TRACKS, .hover.mass = 400000};
@@ -26,6 +29,10 @@ static void DropPlaceFixture(void)
     float rock[3] = {0, 0, 20};
     const float moved = DrPlan(&d, rock, NULL, DropRock);
     assert(moved > 5 && moved < 25 && hypotf(rock[0] - 3, rock[1]) >= 12);
+    float gap[3] = {0, 0, 20};
+    assert(DrPlan(&d, gap, NULL, DropGap) < 10.1f && fabsf(gap[0] - 9) <= 1.1f && g_drGrid.rough == 0); /* a narrow place near by, not a wide one far off */
+    float shelf[3] = {0, 0, 20};
+    assert(DrPlan(&d, shelf, NULL, DropShelf) < 12.5f && shelf[0] > 7 && g_drGrid.rough <= d.uneven);
     float roof[3] = {0, 0, 20};
     DrPlan(&d, roof, NULL, DropRoof);
     assert(roof[0] <= 4 - 12 + 0.1f && roof[0] > -20); /* never on the roof beside it */
@@ -38,6 +45,30 @@ static void DropPlaceFixture(void)
     float edge[3] = {30, 0, 20};
     DrPlan(&d, edge, &map, DropFlat);
     assert(edge[0] + 12 <= 60 - FI_EDGE + 0.1f);
+}
+
+/* A place on or against a vehicle is no place, however level (run 367: the second Anansi landed on the first one's deck). */
+static void DropVehiclesFixture(void)
+{
+    const HfOrbitalDropDef d = DropDef();
+    float beside[3] = {100, 50, 20};
+    g_drVehicleCount = 0;
+    DrVehicle(106, 50, 9);
+    const float moved = DrPlan(&d, beside, NULL, DropFlat), away = hypotf(beside[0] - 106, beside[1] - 50);
+    assert(moved > 14 && moved < 19 && away >= 12 + 9 && beside[0] < 100 && g_drGrid.crowd == 0); /* the near side, and only as far as it must */
+    float rough[3] = {0, 0, 20};
+    g_drVehicleCount = 0;
+    DrVehicle(6, 0, 9);
+    DrPlan(&d, rough, NULL, DropRough); /* nowhere level: still not on the vehicle */
+    assert(hypotf(rough[0] - 6, rough[1]) >= 12 + 9 && g_drGrid.crowd == 0);
+    float full[3] = {0, 0, 20};
+    g_drVehicleCount = 0;
+    DrVehicle(3, 0, 60);
+    assert(DrPlan(&d, full, NULL, DropFlat) > 35 && full[0] < -35 && g_drGrid.crowd > 25); /* none free: as far off as it can */
+    while (g_drVehicleCount < DR_VEHICLES) DrVehicle(500, 500, 9);
+    DrVehicle(0, 0, 9);
+    assert(g_drVehicleCount == DR_VEHICLES);
+    g_drVehicleCount = 0;
 }
 
 typedef struct DropEnd { int down; float time, hit, most, leap; } DropEnd; /* leap: the most its speed changed in one update in the air */
@@ -99,7 +130,8 @@ static void DropStartFixture(void)
     assert(DrStart(&d, 20, 0) == 4 && DrStart(&d, 20, DrPace(&d, 20)) <= 0);
 }
 
-/* Down, it is let go and its explosion waits for the lock; another machine only follows it. */
+/* Down, it is let go and its explosion waits for the lock; another machine only follows it. Its mover starts at once, as on
+ * a unit a mod set down (MvPlaced): on wheels that roll freely the Anansi slid 7.4 m in the 8 s MvLanded waited (run 340). */
 static void DropLandedFixture(void)
 {
     MvUnit* m = calloc(1, sizeof *m);
@@ -111,9 +143,10 @@ static void DropLandedFixture(void)
     m->drop = (MvDrop){.phase = HF_DROP_BRAKING, .height = 0.5f, .speed = 3, .burn = 0.3f};
     m->vz = -2.25f;
     DrLanded(m, def, &d, w);
-    assert(m->drop.phase == HF_DROP_DOWN && m->drop.burn == 0 && m->vz == 0 && g_drBlastCount == 0);
+    assert(m->drop.phase == HF_DROP_DOWN && m->drop.burn == 0 && m->vz == 0 && g_drBlastCount == 0 && !m->placed);
     m->drop.phase = HF_DROP_BRAKING; m->drop.mine = 1; m->driver = HF_DRIVER_ARRIVE;
     DrLanded(m, def, &d, w);
+    assert(m->placed == 1 && m->landWait == 0);
     assert(m->driver == HF_DRIVER_NONE && g_drBlastCount == 1 && g_drBlasts[0].type == 7 && fabsf(g_drBlasts[0].at[2] - 24.5f) < 1e-3f);
     g_drBlastCount = 0;
     free(def);
@@ -162,6 +195,7 @@ static void DropFixture(void)
 {
     CarryFixture();
     DropPlaceFixture();
+    DropVehiclesFixture();
     DropFallFixture();
     DropStartFixture();
     DropLandedFixture();

@@ -20,7 +20,7 @@ public partial class MainWindow
         ModSearchBox.TextChanged += (_, _) =>
         {
             modSearchTerms = (ModSearchBox.Text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            ApplyModFilter();
+            FilterMods();
         };
         ModSearchBox.KeyDown += (_, e) =>
         {
@@ -48,8 +48,8 @@ public partial class MainWindow
 
     void ApplyModFilter()
     {
-        foreach (var (mod, row) in modRowsDrawn) row.IsVisible = ModMatches(mod);
+        foreach (var (mod, row) in modRowsDrawn) row.IsVisible = ModShown(mod);
         foreach (var (count, rows, total) in modGroupCounts)
-            count.Text = ModFilterActive ? $"{rows.Count(r => r.Row.IsVisible)} of {total}" : total.ToString();
+            count.Text = ModsFiltered ? $"{rows.Count(r => r.Row.IsVisible)} of {total}" : total.ToString();
     }
 }

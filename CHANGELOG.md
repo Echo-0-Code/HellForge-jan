@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Upstream HellForge up to 21 December.** This version has upstream's `dev` branch up to #675. Upstream's SDK 22 and 23
+  calls (#600, #601) are this HellForge's own, under the names and SDK numbers they already had here. Its new
+  `HfProjectile.title` and `provider_...` calls (#617) are SDK 104.
 - **A walker's leg breaks off (SDK 103).** A mod can break a leg at the knee or at the hip, whichever half took more damage.
   The part falls beside the walker, lies there a while and sinks into the ground, and the stump stays
   ([legs](docs/modding/legs.md#a-leg-that-breaks-off-sdk-103)).
@@ -215,9 +218,23 @@ On `dev`, since 0.5.0-beta.
   fires the gun, so a driver can fire it alone and a gunner who climbs in takes it over.
 - **Modpacks: a mod installed under one pack starts off in the others.** A new testing mod no longer turns on in a
   gaming pack.
+- Mods can use `InteractableComponentData` and `InteractableMinigameComponentData` by name for entity parts,
+  owned records and prompt or minigame edits.
+- **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
+  them from a Windows font (Microsoft YaHei, or JhengHei on Traditional Chinese Windows) the first time a screen draws
+  them (#634).
+- **Skip incompatible Lua mods.** The default-on Experimental setting skips confirmed Lua runtime mismatches for the
+  current launch without changing the Mods page switches. Check Console or the mod's row to see why it was skipped.
+  Moving a declared Lua dependency for launch does not prevent unrelated live mod changes (#628, #664).
 - **The in-game editor's key can be changed.** It is still F8. On the editor's SETTINGS tab, click "Key that opens and
   closes the editor" and press the key you want, or Escape to keep yours. RESET TO F8 puts F8 back. The game no longer
   gets the key you pick (#592).
+- Mod authors can group their settings with existing fields on supported Browse item pages in the
+  in-game editor (#617).
+- **Edit copied projectile stats in F8 (#618).** The changes stay on the copy, and Local Stats replays them
+  even if the copy's numeric ID changes.
+- **Item presets in the F8 editor (#610).** Save and reuse applied stat edits for individual items without replacing your
+  other items' settings.
 - **Super Earth is playable.** Its seven mega cities now offer missions at every difficulty, as in the live war's
   Battle for Super Earth. Super Earth stays Super Earth's: an enemy attacks it. In All planets open the Illuminate
   attack. In Custom planets you can give Super Earth any enemy, with that enemy's subfactions and surges, like any
@@ -249,6 +266,11 @@ On `dev`, since 0.5.0-beta.
     G-142 Pyrotech.
   - The Orbital Airburst Strike and Eagle Cluster Bomb have their Shrapnel count and Shrapnel cone. Every explosion
     that shows a shrapnel count has its Shrapnel cone too.
+- **Search, filters, bulk actions and presets on the Mods page.** Search by name or id, and show only mods that are on,
+  off or of one kind. Tick several mods, or Ctrl- and Shift-click rows, to enable, disable or remove them at once.
+  Presets save which mods are on and their order under a name. Switching to one shows what changes first, and never
+  installs or deletes a mod. Export list... writes your mods to a file a friend imports as a preset
+  ([presets](docs/mods.md#presets-and-mod-lists)) (#633).
 
 ### Changed
 
@@ -294,6 +316,8 @@ On `dev`, since 0.5.0-beta.
   files did (`editor-catalog.stamp`), not before every session.
 - **A package timeline for slow loads.** `package-timeline.tsv` in the session's log folder has when each game package
   appears, finishes loading and goes; `modloader.log` names each load's slowest packages.
+- **Linux setup adds HellForge to the app menu, with an icon.** It writes
+  `~/.local/share/applications/hellforge.desktop` and `~/.local/share/icons/hicolor/512x512/apps/hellforge.png` (#623).
 - **GameGuard's leftover files are removed.** HellForge never runs GameGuard, and the live game uses Easy Anti-Cheat.
   The launcher now deletes GameGuard's files from your game copy (an early version copied them), from a Steam download of the game
   setup kept, and from Steam's own HELLDIVERS 2 when that runs Easy Anti-Cheat. A Steam game of another build keeps
@@ -315,6 +339,14 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Units that come by hellpod start moving at once.** Walkers, tracked units and walking mines stood still for a minute after
+  landing. HellForge took their hellpod for a Pelican that still carries them. It now waits for Pelicans only.
+- **Calling some modded units crashed the host.** A unit that adds health to a game type without it (such as the Scuttler
+  mines and the Packhound) needs starting values of its own. HellForge looked for memory near the game's, and found none once
+  the game had filled it. They now go in the game's own list, which grows. A unit that can't get them is refused at load.
+- **Searching the stratagem picker.** A mod's search box and filter work on the stratagem picker again. HellForge took its own
+  change to the picker's code for another game build's and left the picker's list alone. Five more game functions that
+  HellForge changes are no longer refused to mods for the same reason.
 - **A walker no longer climbs buildings.** Its feet took a low roof for ground and its body leaned with it. Now they step round
   what is too tall for a leg, and at a wall, a building or a deep drop it stops, level
   ([legs](docs/modding/legs.md#walls-and-tall-rocks)).
@@ -325,12 +357,26 @@ On `dev`, since 0.5.0-beta.
 - **A walker's body and a wheeled mover's tyres reach the game's wheels.** HellForge looked for the engine's vehicle calls in
   the wrong module and refused them. So a walker stayed on its springs instead of its feet, a mod's tyre grip was never set,
   and a wheeled vehicle's steering was cut more at speed than meant.
+- **No false "refused" for a package asked for at start.** `load_package` refused a package that only a game entity names
+  when a mod asked before the entity data was loaded. It now answers that the package is still loading, and judges it once
+  the data is there. With so many mod items that the game's package table had to grow, it refused such packages for the
+  whole session; that is fixed too.
 - **Tanks slow down uphill.** A tracked vehicle that HellForge pushes through its physics body drove up any slope at full
   speed. `tracks.power` now limits it there too, forward and backward. Level, downhill and braking stay as they were.
+- **Slow tanks turn.** A tracked vehicle on a physics body stopped being helped against its tyres' sideways grip once it was
+  within 2.9 degrees per second of the turn it wanted. A tank that asks for 4 barely moved. It now gets the turn it asks for
+  on level ground, as far as its tracks' grip allows.
 - **The view when a gunner switches seats.** On a tall vehicle whose mod moves the gunners' camera out, the view dropped
   under the hull for a moment and flew back out. In some seats it stayed there. It now stays outside.
+- **Orbital drops land nearer to the beacon.** The search looked only every 6 to 8 m for a big vehicle, and one rock it met
+  could rule out good places next to it. A tank could come down 20 m farther off than it had to. The search now looks every
+  3 to 3.5 m and drops a place only for ground that lies under it. The log says how level the chosen place is.
+- **Orbital drops keep off other vehicles.** The search for a landing place looked through vehicles and mechs, so a second
+  big walker could land on the first one's deck. It now stays clear of each one, standing, wrecked or still falling.
 - **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
   game took its sudden start for an impact. It now gets up to speed over a third of a second.
+- **Sliding after an orbital drop.** Nothing held a walker or tank until it had come to rest by itself, so on uneven
+  ground it could roll away for seconds after its landing. HellForge now holds it from the moment it touches down.
 - **Vertical speed after an orbital drop.** `mover_state` kept a landed walker's or tank's last falling speed as its
   `vertical_speed`. It now gives the speed the vehicle has.
 - **A freeze while the game starts.** Two of HellForge's threads could pause each other while both changed game code, and
@@ -491,9 +537,22 @@ On `dev`, since 0.5.0-beta.
   `lut` cell), and HellForge writes the number that layer has on each player's machine.
 - **find_enemies and other position reads see every unit class.** A unit's position was read for two pinned classes
   only, so units of other classes were left out. The scene-graph offset now comes from each class's own getter.
+- An interrupted Sync Inventory could leave the normal game unable to connect on Windows, even after uninstall.
+  A second process now retries cleanup if the capture dies. Uninstall checks the redirect and certificate before
+  deleting HellForge. After a power loss, use **Play > Clean up**.
+- **Editor changes past 8192 are kept.** A session now takes 32768 stats edits, four times as many. A Local Stats file
+  over it was refused whole at the next start, so every editor change seemed reverted. The Mods page now names the
+  count and the limit, and the editor warns when a save goes past it (#665).
+- **Editor presets keep every saved change.** Enemy family swaps in spawn compositions, the patrol and straggler
+  settings and other fields HD2R Editor has no key for were left out of a preset and its change count. They are
+  written under HellForge's own keys now, which HD2R Editor skips and HellForge reads back (#663).
 - **Mods' explosions and projectiles in the editor's pickers.** A mod's explosions were missing from the explosion picker
   when the game loaded its projectiles after its entities. The editor now looks again once they load. Mods' projectiles
   are in the projectile picker too, under Mods, with their names.
+- **Sandboxed sessions keep the loadout and settings when one file can't be written back (#649).** One file in the
+  installation that was read-only or held by another program (a sync client, an antivirus scan) stopped the whole copy
+  back after a sandboxed session. The next launch then started from an empty profile. Read-only files are
+  now replaced, a held file is tried again, and one that still fails no longer stops the rest. `session.log` names it.
 - **Windows Sandbox leaves less data after a normal quit (#586, #587).** Finished sessions no longer keep a second
   copy of the verified shader cache. The next launch still reuses the saved copy.
 - **No more crash at start with Hell Forge Difficulty and mod attachments (#574).** Level 11's mission countdown and
@@ -559,6 +618,9 @@ On `dev`, since 0.5.0-beta.
   zip replaced during that reading no longer breaks the page, and an error while adding is a line in the log (#635).
 - **The Mods list stays where it was when a mod changes.** Switching, moving, removing or updating a mod draws the list
   again. The rows in view now stay in place, and the switch or button that had the keyboard focus keeps it (#635).
+- **Mods' boosters can be picked in the loadout (#651, #659).** Picking a booster a mod added with `add_booster` (the
+  booster example's, for one) went back to no booster or the one picked before. The loadout sent any booster past the
+  game's 20 as "no booster". It now sends the mod's.
 
 ### For mod makers
 
@@ -581,6 +643,14 @@ On `dev`, since 0.5.0-beta.
   game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
   `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
   the build, for mapped globals too (#597, #604).
+- **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
+  changing its identity or what fires it.
+- **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse
+  item page. The editor can report when a setting takes effect and whether the mod saved it.
+- **A manifest can say which mods it requires and where it loads.** `requires` names mods with the versions that
+  work, and `loadAfter` and `loadBefore` place the mod next to others. The Mods page and the Console warn when one is
+  not met, and Fix order moves the mod on the player's click
+  ([required mods and load order](docs/modding/concepts.md#required-mods-and-load-order)) (#632).
 - **An added weapon's armory traits can be set.** `hf_record` and `hf_set` on `LoadoutEntry` reach the weapon's own
   loadout entry, so its trait labels (armour penetration, Explosive, Stun...) change for that weapon only. Before, both
   found no record ([what it shares](docs/modding/content.md#what-it-shares)) (#597).
@@ -620,15 +690,40 @@ On `dev`, since 0.5.0-beta.
   the 32 entries, and a nested `any:` refuses the mod. The docs also no longer say that an `item:` the game data
   doesn't name is never owned: it is owned once the synced inventory holds it
   ([premium content](docs/modding/concepts.md#premium-content)) (#635).
+- **Attachments on weapons with weapon levels.** An attachment a mod adds to a primary was held but missing from its
+  Customize screen. It now shows there from weapon level 1 (#636).
+- **The loadout screen's stratagem slots by name.** `hf_fn_` now reaches 20 more of the game's functions. They build a
+  lobby card's loadout panel, show a loadout on it and write it back, and move its focus and hover. Others put a
+  stratagem in a card's slot and send the card's loadout to the lobby, or open the stratagem selection and take its
+  input. The rest set up the slot widgets and their outlines, and read menu input and the cursor. Ten can be hooked
+  ([SDK reference](docs/sdk-reference.md#functions)) (#630).
+- **The in-mission stratagem list by name.** `hf_fn_` now reaches 13 more of the game's functions. They load, copy and
+  empty a player's stratagem list, use one of its entries as its beacon activates or ends, and start its cooldown.
+  Others tell whether an entry can be used now and whether the Eagles have uses left, and open and update the HUD's
+  list. Twelve can be hooked ([SDK reference](docs/sdk-reference.md#functions)) (#631).
+- **Stratagem balls, the ship inventory and the input by name.** `hf_global_` now reaches three more of the game's
+  objects. `StratagemBallManager` keeps each stratagem ball's stratagem with its row in the player's stratagem list,
+  and `ShipInventoryManager` holds lists of stratagem types that the in-mission list checks before it lets one be
+  used. `InputState` says whether the player last used a mouse or a gamepad. Two functions set a ball's stratagem and
+  tell whether a ball holds a row of a player's list. They are for calling, not hooking
+  ([SDK reference](docs/sdk-reference.md#globals)) (#637).
 
 ### For launcher developers
 
+- **`mods` lists each mod's dependency problems.** `dependencyProblems` gives each unmet `requires`, `loadAfter` or
+  `loadBefore` with its kind, the other mods, the page's text and a `fixOrder` for `mod-order`
+  ([external launchers](docs/external-launchers.md#mod-dependencies)) (#632).
+- `mods-stage` reports launch-only Lua skips in `compatibilitySkips` and dependency warnings in `notices`.
+  It moves declared Bingus and HD2Runtime dependencies ahead of their add-ons without changing saved order (#628, #664).
 - **result.json says how much of the shader cache a sandboxed session dropped.** `sandboxShaderCacheDiscardedBytes`
   is the size of the verified duplicate of `pipeline_library.cache` removed after a normal exit and a successful
   copy-back; it is absent otherwise ([external launchers](docs/external-launchers.md)) (#587).
 - **A mod's `premium` requirement in `mods` can be an `any:` list.** `requirement` may read
   `any:item:<mixId>,item:<mixId>`, owned when one of them is; its `name` reads like "item 1 or item 2"
   ([external launchers](docs/external-launchers.md)) (#635).
+- **Presets and mod lists from the CLI.** `mod-presets` lists the presets with what switching to each would change.
+  `mod-preset --name <name>` saves, switches to, renames or deletes one. `mod-list` exports the enabled mods or imports
+  a list as a preset ([external launchers](docs/external-launchers.md#presets-and-mod-lists)) (#633).
 
 ## 0.5.0-beta (2026-11-18)
 

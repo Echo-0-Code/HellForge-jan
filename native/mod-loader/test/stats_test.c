@@ -10,6 +10,7 @@
 #include "loadout_record_test.c"
 #include "shield_filter_test.c"
 #include "live_sync_test.c"
+#include "copied_projectile_fields_fixture.c"
 #include "channel_test.c"
 #include "handover_test.c" /* after channel_test.c: its synthetic game.dll */
 #include "movers_test.c"
@@ -25,7 +26,9 @@
 #include "rounds_test.c"
 #include "own_shots_test.c"
 #include "deploys_test.c"
+#include "secondary_paints_test.c"
 #include "network_types_test.c"
+#include "network_own_types_test.c"
 #include "table_growth_test.c"
 #include "state_moves_test.c"
 #include "crash_notes_test.c"
@@ -44,6 +47,7 @@
 #include "worn_test.c" /* after moved_fields_test.c: its maps and layout */
 #include "generation_capacity_test.c"
 #include "nav_carvers_test.c"
+#include "pattern_content_test.c"
 #include "stratagem_codes_test.c"
 #include "difficulty_codes_test.c"
 #include "stratagem_rearm_test.c"
@@ -2312,6 +2316,14 @@ static void LuaBridgeFixture(void)
     assert(hellforge_lua_owner("WeaponMagazineComponentData", 0, &owners) == 0xA1 && owners == 1);
     assert(hellforge_lua_owner("WeaponMagazine", 1, &owners) == 0xB2 && owners == 2);
     assert(hellforge_lua_owner("WeaponMagazineComponentData", 3, &owners) == 0 && owners == 0);
+    { /* a grown table's vanilla records keep their owners */
+        const Component vanilla = *m;
+        uint32_t size;
+        memcpy(&size, m->header + 16, 4);
+        GrowComponentProfile(m->index, m->indices, m->indices + 4, size + 64);
+        assert(m->indices == vanilla.indices + 4 && hellforge_lua_owner("WeaponMagazineComponentData", 0, &owners) == 0xA1 && owners == 1);
+        *m = vanilla;
+    }
     g_region = savedRegion;
 
     /* load_package takes a package a vanilla LoadoutPackage record names (+8), not any other id */
@@ -2333,6 +2345,22 @@ static void LuaBridgeFixture(void)
         assert(LoadoutPackageNamed(melee) && !LoadoutPackageNamed(other) && !LoadoutPackageNamed(0));
         const RefPackage* named = CataloguePackage(melee);
         assert(named != NULL && named->id == melee && CataloguePackage(melee) == named && CataloguePackage(other) == NULL);
+        /* HellForge grew the table (table_growth.c): the profile has the grown layout, the loaded data the vanilla one */
+        const Component vanilla = *l;
+        GrowComponentProfile(28, 2, 5, extent + 48);
+        assert(l->indices == 5 && l->recordOffset == 80 && LoadoutPackageNamed(melee) && !LoadoutPackageNamed(other));
+        GrowComponentProfile(28, 5, 9, extent + 112); /* and again */
+        assert(l->indices == 9 && LoadoutPackageNamed(melee) && !LoadoutPackageNamed(other));
+        *l = vanilla;
+        /* asked for before the entity data is there: not refused, judged once it is */
+        const uint64_t savedSize = g_regionSize;
+        const int heldBefore = g_heldCount;
+        g_region = 0;
+        g_regionSize = sizeof lp;
+        assert(ApiLoadPackage(lua, other) == HF_PACKAGE_LOADING && g_heldCount == heldBefore);
+        g_region = (uintptr_t)lp;
+        assert(ApiLoadPackage(lua, other) == 0 && g_heldCount == heldBefore);
+        g_regionSize = savedSize;
         g_componentCount--;
         g_region = savedRegion;
     }
@@ -5338,6 +5366,7 @@ static void ProjectileWaitFixture(void)
 
 int main(int argc, char** argv)
 {
+    CopiedProjectileFieldsFixture();
     strcpy(g_build, "25480438");
     /* the fixtures write entries of these growable arrays directly, as the game's tables would hold them */
     assert(WeaponRoom(4096) && NetworkTypeRoom());
@@ -5354,6 +5383,7 @@ int main(int argc, char** argv)
     LiveCodeFixture();
     EditsForgetFixture();
     NetTypesFixture();
+    SecondaryPaintsFixture();
     HotDataFixture();
     CopyNamesFixture();
     ContentNumbersFixture();
@@ -5372,6 +5402,7 @@ int main(int argc, char** argv)
     ExplosionCoverFixture();
     BeamArcFixture();
     ContentWeaponsFixture();
+    PatternContentFixture();
     ContentDifficultyFixture();
     ContentMovedOwnershipFixture();
     StratagemHeldFixture();
@@ -5621,6 +5652,7 @@ int main(int argc, char** argv)
     TerrainFixture();
     NetSwitchFixture();
     NetworkTypesFixture();
+    NetworkOwnTypesFixture();
     NetworkWidthFixture();
     GrowthMagicFixture();
     GrowthLookupFixture();
