@@ -99,24 +99,33 @@ static void LgFeel(MvUnit* m, float dt)
     ReleaseSRWLockExclusive(&g_lgLock);
 }
 
-/* HfLegsDef.level: adds to t the turn that holds a walker's physics body upright (MvBodyTick). w: its root, om: its spin. */
-static void LgLevel(const MvUnit* m, const MvConf* c, const float w[16], const float om[3], float mass, float dt, float t[3])
+/* HfLegsDef.level: the turn impulse that holds a walker's physics body upright, added to t. w: its root, om: its spin. */
+static void LgLevel(const LgDef* g, LgUnit* s, const MvConf* c, const float w[16], const float om[3], float dt, float t[3])
 {
-    const LgDef* g = g_lgDefCount ? LgDefOfUnit(m) : NULL;
-    if (g == NULL || !(g->def.level > 0)) return;
-    float slope[2], a[2], reach = 0;
+    float slope[2], reach = 0;
     const float roll = c->unit_inertia[1] > 0 ? c->unit_inertia[1] : 0.8f, pitch = c->unit_inertia[2] > 0 ? c->unit_inertia[2] : 1.0f;
     for (uint32_t i = 0; i < g->def.leg_count; i++) reach += hypotf(g->def.legs[i].foot[0], g->def.legs[i].foot[1]) / (float)g->def.leg_count;
-    AcquireSRWLockExclusive(&g_lgLock);
-    LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
-    if (LgSlope(s, &g->def, w, slope))
+    if (!LgSlope(s, &g->def, w, slope)) { s->leanSum[0] = s->leanSum[1] = 0; return; } /* in the air, or on ground it does not know */
+    s->leanMost = MV_G * 0.7f * reach / fmaxf(roll, pitch);
+    float a[2];
+    LgLevelTurn(s, &g->def, w + 8, om, slope, dt, a);
+    const float right = (a[0] * w[0] + a[1] * w[1]) * pitch, ahead = (a[0] * w[4] + a[1] * w[5]) * roll;
+    for (int k = 0; k < 3; k++) t[k] += (w[k] * right + w[4 + k] * ahead) * dt;
+}
+
+/* MvBodyTick's turn impulse t given to the body, with what keeps a levelled walker upright. */
+static void LgTurnBody(const MvUnit* m, const MvConf* c, const float w[16], const float om[3], float mass, float dt, float t[3])
+{
+    const LgDef* g = g_lgDefCount ? LgDefOfUnit(m) : NULL;
+    if (g != NULL && g->def.level > 0)
     {
-        LgLevelTurn(s, &g->def, w + 8, om, slope, MV_G * 0.7f * reach / fmaxf(roll, pitch), dt, a);
-        const float right = (a[0] * w[0] + a[1] * w[1]) * pitch, ahead = (a[0] * w[4] + a[1] * w[5]) * roll;
-        for (int k = 0; k < 3; k++) t[k] += (w[k] * right + w[4 + k] * ahead) * mass * dt;
+        float hold[3] = {0};
+        AcquireSRWLockExclusive(&g_lgLock);
+        LgLevel(g, LgUnitAt((int)(m - g_mvUnits), m, g), c, w, om, dt, hold);
+        ReleaseSRWLockExclusive(&g_lgLock);
+        for (int k = 0; k < 3; k++) t[k] += hold[k] * mass;
     }
-    else s->leanSum[0] = s->leanSum[1] = 0; /* in the air, or on ground it does not know */
-    ReleaseSRWLockExclusive(&g_lgLock);
+    g_hvAngular(m->body, t);
 }
 
 /* HF_LEGS_CARRIES: `w`, the root's pose its fixed guns and zones stand in, lowered as the brace lowers its body. */

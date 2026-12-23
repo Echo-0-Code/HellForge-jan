@@ -28,6 +28,7 @@ typedef struct LgUnit
     float ground[HF_LEGS_MAX], from[HF_LEGS_MAX]; /* m each foot stands over its level point, and stood as it lifted off */
     float listAge;                         /* since the moving units round it were listed for its feet's rays */
     float leanSum[2];                      /* level: the held turn, 1/s2 about world x and y */
+    float leanMost;                        /* and the most of it */
     int haveLast, bodyRead, count, phased, rayed;
     uint32_t node[LG_POSES];
     HfJointPose pose[LG_POSES];
@@ -263,34 +264,32 @@ static float LgOver(const HfLegsDef* d, const float* root, const float p[3], flo
     return fminf(fmaxf(over, -d->ground_down), d->ground_up);
 }
 
-/* Each foot's height over its level point moved on: on the ground under it while planted, from there to the ground it
- * steps to while it swings, never through ground in between. Lost ground (a drop, a cliff) brings it back level. */
+/* The height over its level point one foot should have now: on the ground under it while planted, from there to the ground
+ * it steps to while it swings, never through ground in between. Standing still it is on the ground under it. */
+static float LgWants(const LgUnit* s, const HfLegsDef* d, uint32_t i, const float* root, float base)
+{
+    float foot[3], there[3], u;
+    LgFoot(s, d, i, foot);
+    const float under = LgOver(d, root, foot, base, s->under[i]);
+    if (!LgSwings(s, d, i, &u)) return under;
+    LgLanding(s, d, i, foot, there);
+    const float land = LgOver(d, root, there, base, s->land[i]), k = s->speed < -0.05f ? 1.0f - u : u;
+    const float arc = LgLiftOf(d, s->kind) * powf(fmaxf(0.0f, sinf(MV_PI * u)), 1.2f);
+    const float path = s->from[i] + (land - s->from[i]) * k * k * (3 - 2 * k);
+    return under + (fmaxf(path, under - 0.5f * arc) - under) * s->gait;
+}
+
+/* Each foot's height moved on. Lost ground (a drop, a cliff) brings it back level. */
 static void LgTread(LgUnit* s, const HfLegsDef* d, const float* root, float dt)
 {
-    if (!LgGrounded(d)) return;
-    for (uint32_t i = 0; i < d->leg_count; i++)
+    for (uint32_t i = 0; LgGrounded(d) && i < d->leg_count; i++)
     {
-        const float base = ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2];
-        float foot[3], there[3], u, want = 0;
+        float u;
         s->miss[i] += dt;
         const int known = s->rayed && s->miss[i] < LG_MISS_S;
-        LgFoot(s, d, i, foot);
-        LgLanding(s, d, i, foot, there);
-        const int swings = LgSwings(s, d, i, &u);
-        if (known)
-        {
-            const float under = LgOver(d, root, foot, base, s->under[i]);
-            want = under;
-            if (swings)
-            {
-                const float land = LgOver(d, root, there, base, s->land[i]), k = s->speed < -0.05f ? 1.0f - u : u;
-                const float arc = LgLiftOf(d, s->kind) * powf(fmaxf(0.0f, sinf(MV_PI * u)), 1.2f);
-                const float path = s->from[i] + (land - s->from[i]) * k * k * (3 - 2 * k);
-                want += (fmaxf(path, under - 0.5f * arc) - under) * s->gait; /* standing still it is on the ground under it */
-            }
-        }
+        const float want = known ? LgWants(s, d, i, root, ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2]) : 0;
         s->ground[i] += (want - s->ground[i]) * (1.0f - expf(-dt * 15.0f));
-        if (!swings) s->from[i] = s->ground[i];
+        if (!LgSwings(s, d, i, &u)) s->from[i] = s->ground[i];
     }
 }
 
@@ -326,8 +325,8 @@ static int LgSlope(const LgUnit* s, const HfLegsDef* d, const float* root, float
 
 /* HfLegsDef.level: the turn (1/s2, about world x and y) that holds a body whose up is `up` and which turns at `om` upright
  * on ground of this slope. The body's own springs push it along the ground, so what holds against them is summed up, at
- * most the turn its weight on the feet of one side gives (`most`): more would lift it off them. */
-static void LgLevelTurn(LgUnit* s, const HfLegsDef* d, const float up[3], const float om[3], const float slope[2], float most, float dt, float out[2])
+ * most the turn its weight on the feet of one side gives (leanMost): more would lift it off them. */
+static void LgLevelTurn(LgUnit* s, const HfLegsDef* d, const float up[3], const float om[3], const float slope[2], float dt, float out[2])
 {
     const float steep = sqrtf(slope[0] * slope[0] + slope[1] * slope[1]), free = tanf(d->level * MV_DEG);
     const float keep = steep > free ? 1.0f - free / steep : 0; /* the share of the slope it leans with */
@@ -336,7 +335,7 @@ static void LgLevelTurn(LgUnit* s, const HfLegsDef* d, const float up[3], const 
     LgCross(up, n, miss);
     for (int k = 0; k < 2; k++)
     {
-        s->leanSum[k] = fminf(fmaxf(s->leanSum[k] + 130.0f * miss[k] * dt, -most), most);
+        s->leanSum[k] = fminf(fmaxf(s->leanSum[k] + 130.0f * miss[k] * dt, -s->leanMost), s->leanMost);
         out[k] = s->leanSum[k] + 40.0f * fminf(fmaxf(miss[k], -0.2f), 0.2f) - 6.0f * om[k];
     }
 }
@@ -460,6 +459,15 @@ static const char* LgRefusal83(const HfLegsDef* d, uint32_t (*node)(const char*)
     return NULL;
 }
 
+/* The same for the fields of SDK 99 and 101, each only in a def that has them. */
+static const char* LgRefusal99(const HfLegsDef* d)
+{
+    if (d->size >= LG_SDK99_END && !(d->lost_lift >= 0 && d->lost_lift < 100 && fabsf(d->lost_out) < 100)) return "lost_lift 0 .. 100 m, lost_out -100 .. 100 m";
+    if (d->size < sizeof *d) return NULL;
+    if (!AiIn(d->ground_up, 0, 20) || !AiIn(d->ground_down, 0, 20) || !AiIn(d->level, 0, 30)) return "ground_up and ground_down 0 .. 20 m, level 0 .. 30 degrees";
+    return d->level > 0 && !LgGrounded(d) ? "level needs ground_up or ground_down" : NULL;
+}
+
 /* Why a def is refused, or NULL. An SDK 68 def (its smaller size) is whole up to brace_widen, an SDK 83 one up to rise_z. */
 static const char* LgRefusal(const HfLegsDef* d, uint32_t (*node)(const char*))
 {
@@ -468,9 +476,7 @@ static const char* LgRefusal(const HfLegsDef* d, uint32_t (*node)(const char*))
     if (!(d->stride > 0 && d->speed > 0 && d->duty > 0.05f && d->duty < 0.95f)) return "stride, speed > 0 and duty 0.05 .. 0.95";
     for (uint32_t i = 0; i < d->leg_count; i++)
         if (!node(d->legs[i].femur) || !node(d->legs[i].tibia) || !(d->legs[i].phase >= 0 && d->legs[i].phase < 1)) return "a leg's femur, tibia or phase (0 .. 1)";
-    if (d->size >= LG_SDK99_END && !(d->lost_lift >= 0 && d->lost_lift < 100 && fabsf(d->lost_out) < 100)) return "lost_lift 0 .. 100 m, lost_out -100 .. 100 m";
-    if (d->size >= sizeof *d && !(d->ground_up >= 0 && d->ground_up <= 20 && d->ground_down >= 0 && d->ground_down <= 20 && d->level >= 0 && d->level <= 30))
-        return "ground_up and ground_down 0 .. 20 m, level 0 .. 30 degrees";
-    if (d->size >= sizeof *d && d->level > 0 && !LgGrounded(d)) return "level needs ground_up or ground_down";
+    const char* later = LgRefusal99(d);
+    if (later != NULL) return later;
     return d->size < LG_SDK83_END ? NULL : LgRefusal83(d, node);
 }

@@ -276,12 +276,12 @@ static void MoversTreadFixture(void)
         {
             const float rise = rises[r], dt = 1.0f / (float)fps, slope[2] = {0, rise};
             float a = 0, om = 0, z = 0.2f, v = 0, most = 0;
-            memset(&s, 0, sizeof s);
+            memset(&s, 0, sizeof s); s.leanMost = 2.3f;
             for (int f = 0; f < 12 * fps; f++)
             {
                 const float up[3] = {0, -sinf(a), cosf(a)}, spin[3] = {om, 0, 0}; /* a: about x, nose up */
                 float out[2] = {0, 0};
-                LgLevelTurn(&s, &d, up, spin, slope, 2.3f, dt, out);
+                LgLevelTurn(&s, &d, up, spin, slope, dt, out);
                 for (int sub = 0; sub < 8; sub++)
                 {
                     const float h = dt / 8;
