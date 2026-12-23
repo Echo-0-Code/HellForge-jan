@@ -135,7 +135,7 @@ static void JpUpdateTree(uintptr_t world, uint32_t unit)
     }
 }
 
-static void WnRender(void); /* worn_parts.c */
+static void WnFrame(void); /* worn_parts.c */
 
 /* The callbacks of one stage, with pose_joint applying at once. */
 static void JpRun(uint32_t stage)

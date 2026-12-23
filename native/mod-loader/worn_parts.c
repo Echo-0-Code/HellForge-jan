@@ -8,7 +8,6 @@
 #define WN_NAME 48
 #define WN_SCAN 0.1f           /* s between two looks at who wears what */
 #define WN_UNIT_RESOURCE 0x30u /* a unit's resource */
-#define WN_KIND 0x28u          /* its header: 2 for a unit with meshes and joints */
 #define WN_GRAPH 0x34u         /* its header: where its scene graph is */
 #define WN_GRAPH_START 16u     /* the scene graph's arrays, after its count */
 #define WN_INVENTORY_ROW 0x30u
@@ -38,10 +37,6 @@ static WnFit g_wnFits[WN_WEARERS]; /* the main thread's */
 static uint32_t g_wnHidden[WN_WEARERS * WN_PIECE_TYPES], g_wnHiddenCount; /* the game thread's */
 static float g_wnSince;
 static volatile LONG g_wnTicking;
-typedef void (*WnHandOverFn)(void* world, void* context);
-static WnHandOverFn g_wnHandOver;
-static int g_wnHooked; /* the hand-over: 0 not yet, 1 hooked, -1 not */
-static int g_wnPlaced; /* this frame's parts are placed */
 
 /* ---- the maths: rows are axes, and a point is a row in front of them ---------------------------------------------- */
 
@@ -100,21 +95,26 @@ static int g_wnReviewed; /* 0 not checked, 1 as reviewed, -1 not */
 
 static int WnReviewed(void)
 {
+    static const int pins[] = {SDK_PIN_UnitResourceLoad, SDK_PIN_UnitResourceGraph, SDK_PIN_UnitGraphArrays};
     if (g_wnReviewed == 0)
     {
-        g_wnReviewed = PinMapped(SDK_PIN_UnitResourceLoad) && PinMapped(SDK_PIN_UnitResourceGraph) && PinMapped(SDK_PIN_UnitGraphArrays) ? 1 : -1;
-        if (g_wnReviewed < 0) Note("worn parts: off; the engine's unit resources are not the reviewed ones");
+        g_wnReviewed = 1;
+        for (int i = 0; i < 3; i++)
+            if (!PinMapped(pins[i]))
+            {
+                g_wnReviewed = -1;
+                Note("worn parts: off; the engine's unit resources are not the reviewed ones (%s)", kSdkPins[pins[i]].name);
+            }
     }
     return g_wnReviewed > 0;
 }
 
-/* The scene graph in a live unit's resource. */
+/* The scene graph in a live unit's resource. WnRestNode holds each node against the live unit's names. */
 static int WnGraphOf(uint32_t unit, WnGraph* g)
 {
     const uintptr_t object = g_tcamUnit(unit);
     uintptr_t resource;
-    uint8_t kind;
-    if (!object || !EvpPtr(object + WN_UNIT_RESOURCE, &resource) || SafeRead(resource + WN_KIND, &kind, 1) || kind != 2) return 0;
+    if (!object || !EvpPtr(object + WN_UNIT_RESOURCE, &resource)) return 0;
     const uint32_t at = EvpU32(resource + WN_GRAPH, 0);
     g->count = at ? EvpU32(resource + at, 0) : 0;
     if (g->count == 0 || g->count > 4096) return 0;
@@ -312,32 +312,6 @@ static void WnFrame(void)
     ReleaseSRWLockShared(&g_wnLock);
 }
 
-/* In the scene update, before the engine hands the frame's poses over. Mods' hooks of the same function run first. */
-static void WnHandOverDetour(void* world, void* context)
-{
-    if (g_wnDefCount && g_jpState > 0 && (uintptr_t)world == g_tcamWorld()) { WnFrame(); g_wnPlaced = 1; }
-    g_wnHandOver(world, context);
-}
-
-/* joint_poses.c, at the end of the render step's poses: the parts again when a mod posed something in it (it may be a
- * bone), or for the first time when the hand-over is not hooked or did not run. */
-static void WnRender(void)
-{
-    if (!g_wnPlaced || g_jpTouchedCount) WnFrame();
-    g_wnPlaced = 0;
-}
-
-/* Hooked once a mod has a worn item and joint poses are on. */
-static void WnHandOverInstall(void)
-{
-    if (g_wnHooked != 0 || g_wnDefCount == 0 || g_jpState <= 0) return;
-    const int pin = SDK_PIN_SceneHandOver;
-    const uintptr_t at = PinMapped(pin) ? ApiModuleBase(kSdkPins[pin].module, NULL) + kSdkPins[pin].rva : 0;
-    g_wnHooked = at && !LoaderHook("worn parts", at, (void*)WnHandOverDetour, (void**)&g_wnHandOver) ? 1 : -1;
-    Note(g_wnHooked > 0 ? "worn parts: placed before the frame's poses go to the renderer"
-        : "worn parts: the engine's hand-over is not the reviewed code; placed in the render step, up to a frame late in the picture");
-}
-
 /* ---- who wears what ------------------------------------------------------------------------------------------------ */
 
 static uint32_t WnUnitOf(uintptr_t game, uint32_t entity, uint64_t* resource)
@@ -432,7 +406,6 @@ static void WnTick(HfMod* mod, float dt, void* user)
     WnWearer now[WN_WEARERS];
     if ((g_wnSince += dt) < WN_SCAN || !game) return;
     g_wnSince = 0;
-    WnHandOverInstall();
     AcquireSRWLockExclusive(&g_wnLock);
     const uint32_t count = WnScan(game, now);
     memcpy(g_wnWearers, now, sizeof now[0] * count);
