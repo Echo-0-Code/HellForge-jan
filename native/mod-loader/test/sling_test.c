@@ -118,6 +118,8 @@ static void SlingGroundFixture(void)
     l.v[0] = 5;
     SlMove(&l, 1, 2, dt);
     assert(l.v[0] == 0);
+    const float shelf[3] = {l.p[0] + 0.4f, l.p[1] - 0.4f, l.p[2] - 1.0f}, under[3] = {l.p[0], l.p[1], l.p[2] - 1.8f}, beside[3] = {l.p[0] + 1.5f, l.p[1], l.p[2] - 1.0f};
+    assert(SlStandsOn(&l, shelf) && !SlStandsOn(&l, under) && !SlStandsOn(&l, beside)); /* a rack's own box; what it comes down on; a crate */
     l = (SlLoad){.kind = kSlingRack, .line = 9.5f, .want = 8, .p = {0, 0, 0}};
     const float hook[3] = {0, 0, 5}, hv[3] = {0};
     float dir[3];
@@ -143,6 +145,12 @@ static void SlingRefusalFixture(void)
     in = good; in.line = 50;
     assert(SlRefusal(&in, &heli, &row) != NULL);
     in = good; in.cargo_count = 0;
+    assert(SlRefusal(&in, &heli, &row) != NULL);
+    static HfSlingCargo many[HF_SLING_CARGO + 1];
+    for (unsigned i = 0; i <= HF_SLING_CARGO; i++) { many[i] = cargo; many[i].entity = 0x100 + i; }
+    in = good; in.cargo = many; in.cargo_count = HF_SLING_CARGO;
+    assert(SlRefusal(&in, &heli, &row) == NULL && row.cargo[HF_SLING_CARGO - 1].entity == 0x100 + HF_SLING_CARGO - 1);
+    in.cargo_count++;
     assert(SlRefusal(&in, &heli, &row) != NULL);
     in = good; in.size = 8;
     assert(SlRefusal(&in, &heli, &row) != NULL);

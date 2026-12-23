@@ -135,7 +135,7 @@ an `HF_MOVE_HELI` mover of your own mod. Call it on every machine, after `add_mo
 | `reach` | Metres from the hook it can take a load up to, 2 to 60 | `line` + 2 |
 | `max_mass` | kg it may lift, up to (`heli.thrust_max` - 1) x `body.mass` | none, set it |
 | `climb_rate` | m/s it climbs at with `max_mass` | 1.3 |
-| `cargo`, `cargo_count` | The kinds of thing it lifts, up to 16 | none, set them |
+| `cargo`, `cargo_count` | The kinds of thing it lifts, up to 64 | none, set them |
 
 | `HfSlingCargo` | What it sets |
 |---|---|

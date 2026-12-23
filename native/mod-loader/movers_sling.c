@@ -11,6 +11,7 @@
 #define SL_EASE 0.15f   /* seconds the rotor takes to carry a changed load */
 #define SL_RUB 0.6f     /* friction of a load dragged over the ground */
 #define SL_SIDE 0.6f    /* metres a load keeps from a wall */
+#define SL_GIRTH 1.0f   /* metres from its middle to what still stands on it */
 #define SL_REST_V 0.2f  /* m/s under which it lies still, */
 #define SL_REST_S 0.3f  /* for this long, and it has come down */
 #define SL_LOST_S 20.0f /* seconds it falls at most */
@@ -82,13 +83,35 @@ static void SlMove(SlLoad* l, int wall, float ground, float dt)
     l->still = speed < SL_REST_V && l->v[2] < SL_REST_V ? l->still + dt : 0;
 }
 
+/* Whether a unit with its root at `at` stands on the load. The boxes on a rack are units with bodies of their own: read as
+ * ground they would lift it a little each update, read as a wall they would hold it. */
+static int SlStandsOn(const SlLoad* l, const float at[3])
+{
+    const float up = at[2] - (l->p[2] - l->kind.top);
+    return hypotf(at[0] - l->p[0], at[1] - l->p[1]) < SL_GIRTH && up > -0.05f && up < l->kind.top + 0.5f;
+}
+
+/* The first thing on the ray that can stop it: no character, and nothing that stands on it. */
+static int SlFirst(const SlLoad* l, HfSight* how, const float from[3], const float to[3], HfSightHit* hit)
+{
+    float w[16];
+    for (int k = 0; k < 8; k++)
+    {
+        memset(hit, 0, sizeof *hit);
+        if (ApiLineOfSight(&g_mvMod, from, to, how, hit) != HF_SIGHT_BLOCKED || !isfinite(hit->position[2])) return 0;
+        if (hit->unit == 0 || (!HvPasses(hit->unit) && !(ApiJointPose(&g_mvMod, hit->unit, 0, HF_POSE_WORLD, w) && SlStandsOn(l, w + 12)))) return 1;
+        how->skip_from = hit->distance + 0.01f;
+    }
+    return 0;
+}
+
 /* The ground under it, from half a metre over its root. */
 static float SlGround(const SlLoad* l)
 {
     HfSight how = {sizeof how, {l->unit, 0, 0, 0}, 0, 0};
     const float z = l->p[2] - l->kind.top, from[3] = {l->p[0], l->p[1], z + 0.5f}, to[3] = {l->p[0], l->p[1], z - HV_REACH};
-    float top;
-    return HvFirstSurface(&how, from, to, &top) ? top : -1e9f;
+    HfSightHit hit;
+    return SlFirst(l, &how, from, to, &hit) ? hit.position[2] : -1e9f;
 }
 
 /* Whether something stands in its way within this update. */
@@ -96,12 +119,11 @@ static int SlWall(const SlLoad* l, uint32_t craftUnit, float dt)
 {
     const float speed = hypotf(l->v[0], l->v[1]);
     if (speed < SL_REST_V) return 0;
-    const HfSight how = {sizeof how, {l->unit, craftUnit, 0, 0}, 0, 0};
+    HfSight how = {sizeof how, {l->unit, craftUnit, 0, 0}, 0, 0};
     const float reach = dt + SL_SIDE / speed, z = l->p[2] - 0.5f * l->kind.top + 0.1f;
     const float from[3] = {l->p[0], l->p[1], z}, to[3] = {l->p[0] + l->v[0] * reach, l->p[1] + l->v[1] * reach, z};
     HfSightHit hit;
-    memset(&hit, 0, sizeof hit);
-    return ApiLineOfSight(&g_mvMod, from, to, &how, &hit) == HF_SIGHT_BLOCKED && (hit.unit == 0 || !HvPasses(hit.unit));
+    return SlFirst(l, &how, from, to, &hit);
 }
 
 static void SlPlace(const SlLoad* l)
