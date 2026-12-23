@@ -371,6 +371,8 @@ On `dev`, since 0.5.0-beta.
 - **Orbital drops land nearer to the beacon.** The search looked only every 6 to 8 m for a big vehicle, and one rock it met
   could rule out good places next to it. A tank could come down 20 m farther off than it had to. The search now looks every
   3 to 3.5 m and drops a place only for ground that lies under it. The log says how level the chosen place is.
+- **Orbital drops keep off other vehicles.** The search for a landing place looked through vehicles and mechs, so a second
+  big walker could land on the first one's deck. It now stays clear of each one, standing, wrecked or still falling.
 - **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
   game took its sudden start for an impact. It now gets up to speed over a third of a second.
 - **Sliding after an orbital drop.** Nothing held a walker or tank until it had come to rest by itself, so on uneven
