@@ -8,7 +8,6 @@
 #define WN_NAME 48
 #define WN_SCAN 0.1f           /* s between two looks at who wears what */
 #define WN_UNIT_RESOURCE 0x30u /* a unit's resource */
-#define WN_KIND 0x28u          /* its header: 2 for a unit with meshes and joints */
 #define WN_GRAPH 0x34u         /* its header: where its scene graph is */
 #define WN_GRAPH_START 16u     /* the scene graph's arrays, after its count */
 #define WN_INVENTORY_ROW 0x30u
@@ -96,21 +95,26 @@ static int g_wnReviewed; /* 0 not checked, 1 as reviewed, -1 not */
 
 static int WnReviewed(void)
 {
+    static const int pins[] = {SDK_PIN_UnitResourceLoad, SDK_PIN_UnitResourceGraph, SDK_PIN_UnitGraphArrays};
     if (g_wnReviewed == 0)
     {
-        g_wnReviewed = PinMapped(SDK_PIN_UnitResourceLoad) && PinMapped(SDK_PIN_UnitResourceGraph) && PinMapped(SDK_PIN_UnitGraphArrays) ? 1 : -1;
-        if (g_wnReviewed < 0) Note("worn parts: off; the engine's unit resources are not the reviewed ones");
+        g_wnReviewed = 1;
+        for (int i = 0; i < 3; i++)
+            if (!PinMapped(pins[i]))
+            {
+                g_wnReviewed = -1;
+                Note("worn parts: off; the engine's unit resources are not the reviewed ones (%s)", kSdkPins[pins[i]].name);
+            }
     }
     return g_wnReviewed > 0;
 }
 
-/* The scene graph in a live unit's resource. */
+/* The scene graph in a live unit's resource. WnRestNode holds each node against the live unit's names. */
 static int WnGraphOf(uint32_t unit, WnGraph* g)
 {
     const uintptr_t object = g_tcamUnit(unit);
     uintptr_t resource;
-    uint8_t kind;
-    if (!object || !EvpPtr(object + WN_UNIT_RESOURCE, &resource) || SafeRead(resource + WN_KIND, &kind, 1) || kind != 2) return 0;
+    if (!object || !EvpPtr(object + WN_UNIT_RESOURCE, &resource)) return 0;
     const uint32_t at = EvpU32(resource + WN_GRAPH, 0);
     g->count = at ? EvpU32(resource + at, 0) : 0;
     if (g->count == 0 || g->count > 4096) return 0;

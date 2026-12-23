@@ -43,7 +43,7 @@ static const SdkPin kSdkPins[] = {
     {"UnitLinkStores", "helldivers2.exe", 0x1AF454u, "4C 89 B6 D0 01 00 00 49 8B 86 D8 01 00 00 48 89 86 E0 01 00 00 49 89 B6 D8 01 00 00"},
     {"UnitResourceLoad", "helldivers2.exe", 0x2C0E45u, "48 8B F1 48 8B 49 30 4C 89 A4 24 E8 2A 00 00"},
     {"UnitResourceGraph", "helldivers2.exe", 0x1FB5F0u, "8B 41 34 48 03 C1 C3"},
-    {"UnitGraphArrays", "helldivers2.exe", 0x1FB600u, "48 8B 02 4C 8D 42 10 8B D0 89 01 44 8B C8 48 C1 E2 06 4C 89 41 08 4A 8D 04 02 48 03 D0 48 89 41 10 48 89 51 18 4A 8D 04 8A 48 89 41 20"},
+    {"UnitGraphArrays", "helldivers2.exe", 0x1FB600u, "8B 02 4C 8D 42 10 8B D0 89 01 44 8B C8 48 C1 E2 06 4C 89 41 08 4A 8D 04 02 48 03 D0 48 89 41 10 48 89 51 18 4A 8D 04 8A 48 89 41 20"},
     {"SceneHandOver", "helldivers2.exe", 0x1B20E0u, "48 8B C4 48 89 50 10 55 53 57 48 8D 68 C8 48 81 EC 20 01 00 00 48 89 70 E0 48 8D 55 A8 4C 89 60 D8 0F 57 C0 4C 89 70 C8 45 33 E4 4C 8B F1"},
     {"FirstPersonBlock", "game.dll", 0x82652Au, "48 69 C0 B8 01 00 00 49 8D BA 70 6A 54 00"},
     {"FirstPersonStore", "game.dll", 0x82656Cu, "44 88 77 70"},
