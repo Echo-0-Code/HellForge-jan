@@ -259,6 +259,9 @@ On `dev`, since 0.5.0-beta.
   ([movers](docs/modding/movers.md#helicopters-and-planes)).
 - **A mover waits until its Pelican lets go.** Under a hovering Pelican a vehicle hangs still, which counted as landed, so
   HellForge could start moving a walker or a tank in the air ([movers](docs/modding/movers.md#describe-how-it-moves)).
+- **A crash after the Armory with an extra loadout box, when the picture size changes.** With a box such as Melee
+  Slot's MELEE, the game could crash once the Armory had been closed and the render size then changed, for example
+  while quitting.
 - **Hooks in Direct3D go in at every start.** Windows can load `D3D12Core.dll` among the game's own memory, and at some
   starts none was free near it. Four hooks were then refused, so Enemy Shaders drew no frost and Frame Generation was
   incomplete. HellForge now keeps memory free there, and its fallback moves any usual function start
