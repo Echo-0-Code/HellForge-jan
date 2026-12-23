@@ -3,7 +3,7 @@
  * unit and before the frame renders, or it trails a frame behind: that is the engine's script render step, which the
  * terminal camera hooks for the same reason (terminal_camera.c, whose pins this file shares). The poses are set with
  * the engine's set_local_pose, and each unit touched is updated once, after every callback, with the units hanging on it
- * (JpUpdateTree). worn_parts.c places worn items' parts after that. Included by world_calls.c. */
+ * (JpUpdateTree). worn_parts.c places worn items' parts. Included by world_calls.c. */
 
 #define JP_HAS_NODE 0x1FE590u
 #define JP_NODE 0x1FE5E0u
@@ -127,10 +127,10 @@ static void JpUpdateTree(uintptr_t world, uint32_t unit)
     }
 }
 
-static void WnFrame(void); /* worn_parts.c */
+static void WnRender(void); /* worn_parts.c */
 
 /* The frame's poses: the queued ones, then the callbacks', then one update of each unit they touched; the parts of worn
- * items last, on the bones as they now are. */
+ * items last, where they are not placed already. */
 static void JpFrame(void)
 {
     static JpCallback callbacks[JP_CALLBACKS];
@@ -152,7 +152,7 @@ static void JpFrame(void)
     uintptr_t world = g_jpTouchedCount ? g_tcamWorld() : 0;
     for (uint32_t i = 0; i < g_jpTouchedCount && world; i++)
         if (!JpUnderTouched(g_jpTouched[i])) JpUpdateTree(world, g_jpTouched[i]);
-    WnFrame();
+    WnRender();
     LONG dropped = InterlockedExchange(&g_jpDropped, 0);
     if (dropped) Note("joint poses: %ld pose(s) queued past %d in a frame were dropped", dropped, JP_QUEUE);
 }

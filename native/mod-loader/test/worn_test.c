@@ -17,6 +17,7 @@ typedef struct WtUnit
 } WtUnit;
 static WtUnit g_wt[WT_UNITS];
 static uint32_t g_wtUpdates;
+static int g_wtCatchUp; /* the pack's next update brings it to its moved bone */
 
 static uint32_t WtHandle(int unit) { return 0x400001u + (uint32_t)unit; }
 static WtUnit* WtOf(uint32_t handle)
@@ -39,6 +40,12 @@ static uintptr_t WtMain(void) { return 1; }
 static void WtUpdate(uintptr_t world, uintptr_t object)
 {
     (void)world;
+    if (g_wtCatchUp && (uintptr_t)g_wt[WT_PACK].object == object)
+    {
+        g_wtCatchUp = 0;
+        for (uint32_t i = 0; i < g_wt[WT_PACK].count; i++) g_wt[WT_PACK].now[i][12] += 0.25f;
+        return;
+    }
     for (int i = 0; i < WT_UNITS; i++) if ((uintptr_t)g_wt[i].object == object) { assert(g_wt[i].updated == 0); g_wt[i].updated = ++g_wtUpdates; }
 }
 
@@ -254,6 +261,32 @@ static void WornDefsCheck(HfMod* mod)
     WnForget(mod);
 }
 
+/* Placed before the engine's hand-over, for the main world only; the render step does it when that did not, and again after
+ * a mod's pose. A pack whose root catches up with its bone in the update has its parts placed on the bone all the same. */
+static uint32_t g_wtHanded;
+static void WtHandOver(void* world, void* context) { (void)world; (void)context; g_wtHanded = g_wt[WT_PACK].updated; }
+static void WtNewFrame(void) { g_wtUpdates = 0; g_wtHanded = 0; for (int i = 0; i < WT_UNITS; i++) g_wt[i].updated = 0; }
+
+static void HandOverCheck(void)
+{
+    float at[16], want[16], rest[16];
+    WtUnits(); WtWear(0);
+    memset(g_wnFits, 0, sizeof g_wnFits);
+    g_wnHandOver = WtHandOver; g_jpTouchedCount = 0; g_wnPlaced = 0;
+    WtNewFrame(); WnHandOverDetour((void*)2, NULL); assert(!g_wtHanded && !g_wnPlaced);
+    WnRender(); assert(g_wt[WT_PACK].updated && !g_wnPlaced);
+    WtNewFrame(); WnHandOverDetour((void*)1, NULL); assert(g_wtHanded && g_wnPlaced);
+    WtNewFrame(); WnRender(); assert(!g_wt[WT_PACK].updated && !g_wnPlaced);
+    WnHandOverDetour((void*)1, NULL); JpTouch(WtHandle(WT_BODY));
+    WtNewFrame(); WnRender(); assert(g_wt[WT_PACK].updated);
+    g_jpTouchedCount = 0;
+    WtNewFrame(); g_wtCatchUp = 1; WnFrame(); assert(!g_wtCatchUp);
+    WtStands(WT_PACK, WT_PLATE, WT_BOSS, at);
+    WtMul(g_wtPack[WT_PLATE], g_wtBody[WT_BACK], rest); memcpy(want, rest, sizeof want);
+    assert(WtNear(at, want, 16));
+    g_wnHandOver = NULL;
+}
+
 /* A stand-in game: Helldiver 7 on this machine, in first person and down, wears pack 9; body 5, off the player list, wears one too. */
 static void WornScanCheck(uint8_t* game, uint8_t* exe)
 {
@@ -330,6 +363,7 @@ static void WornPartsFixture(void)
     WornFollowCheck();
     WornOffCheck(2, 3, 1);
     HangingUnitsCheck();
+    HandOverCheck();
     WornScanCheck(game, exe);
     WornDefsCheck(&g_mods[1]);
     WnForget(mod);
@@ -340,5 +374,5 @@ static void WornPartsFixture(void)
     VirtualFree(image, 0, MEM_RELEASE); VirtualFree(game, 0, MEM_RELEASE); VirtualFree(exe, 0, MEM_RELEASE);
     puts("PASS worn parts: each part keeps its place on its bone in every pose and is the model's own at rest; off the wearer they go to "
         "the model's pose or are folded; a missing bone and a part on a part fold them once; units hanging on a posed one are updated "
-        "after it, once each; the wearers, a dead one included, and a player's state read from the game's records; refusals");
+        "after it, once each; the parts are placed before the frame's poses are handed over; the wearers, a dead one included, and a player's state read from the game's records; refusals");
 }
