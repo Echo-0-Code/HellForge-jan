@@ -91,6 +91,15 @@ static const BrMap* FiMap(BrMap* map)
     return game && EvpPtr(game + WC_GAME, &g) && EvpPtr(g + MV_GAME_LEVEL, &level) && BrLevelMap(level, map) ? map : NULL;
 }
 
+/* Metres from p along the level `way` to the mission border: 0 past it, no end to them without a mission's map. */
+static float FiRoom(const float p[3], const float way[2])
+{
+    BrMap map;
+    if (!FiMap(&map)) return 1e9f;
+    const float x = p[0] - map.middle, y = p[1] - map.middle, along = x * way[0] + y * way[1], in = map.radius * map.radius - x * x - y * y;
+    return in > 0 ? sqrtf(along * along + in) - along : 0;
+}
+
 static void FiCallBegin(const float* position, const void* record)
 {
     if ((!g_fiCount && !g_drCount) || position == NULL) return;

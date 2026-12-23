@@ -59,6 +59,9 @@ On `dev`, since 0.5.0-beta.
 - **Jets (SDK 86).** Planes fly up to 200 m/s, take off from a launch sled (`plane.launch`) and hover on swivelling
   nozzles (`plane.vtol`, `mover_nozzles`). `mover_nose` snaps the nose off the flight path. `mover_thrust` takes planes
   and hovers, and `mover_speed` slows one craft ([jets](docs/modding/jets.md)).
+- **A launch sled finds its own way out.** A Pelican sets a plane down facing any way, sometimes at a rock. Its sled now
+  turns it to the longest clear line first, and the booster waits until it is up on its rail
+  ([jets](docs/modding/jets.md#launch-sled)).
 - **Gun kick and spread (SDK 86).** `recoil_impulse` rocks a light body with each round, and `fixed_gun_spread` changes
   a gun's cone while it plays ([movers](docs/modding/movers.md#fixed-weapons)).
 - **Thrust per craft (SDK 85).** `mover_thrust` sets one helicopter's share of its `thrust_max`, so a craft that lost

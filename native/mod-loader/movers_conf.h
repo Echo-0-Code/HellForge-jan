@@ -110,6 +110,8 @@ typedef struct MvJet
 {
     uint32_t launch, ready, asked; /* HF_LAUNCH_..; ready: the nozzles' start values are in; asked: an angle was */
     float railAt[3], railYaw, burn;
+    uint32_t looked;           /* headings its sled has looked along for the longest clear line (JtTurn) */
+    float worth, clear, turnBy, turnLeft; /* the best one's: metres less the turn's cost, metres, radians; seconds */
     float nozzle, want, water, brakeLeft; /* degrees now and asked; seconds */
     float hover;               /* 0 .. 1: how much of its control is a hover's */
     float hoverCut, speedCut;  /* mover_hover_thrust's and mover_speed's lost share (speedCut: any mover) */

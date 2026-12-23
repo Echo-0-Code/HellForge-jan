@@ -293,7 +293,7 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
     const float vf = v[0] * fl[0] + v[1] * fl[1];
     float az;
     memcpy(m->jet.v, v, sizeof m->jet.v);
-    if (JtLaunch(m, def, w + 12, dt, a, &yawRate, n))
+    if (JtLaunch(m, def, w, dt, a, &yawRate, n))
     {
         const float push[3] = {a[0] * mass * dt, a[1] * mass * dt, a[2] * mass * dt};
         HvPush(m, push, NULL);

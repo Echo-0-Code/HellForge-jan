@@ -163,9 +163,10 @@ typedef struct HfMoverSounds
     uint32_t blocked;     /* a step, wall, slope or water stops it */
 } HfMoverSounds;
 
-/* SDK 86, HfMoverPlane.launch: a rocket booster on a rail, for a take-off with no runway. Once it has sat down, the plane
- * rides `height` up on its rail with its nose at `pitch` and waits. Its pilot's first throttle over half lights the
- * booster, once a craft. HfMoverState.launch tells the mod when to show and drop the sled. */
+/* SDK 86, HfMoverPlane.launch: a rocket booster on a rail, for a take-off with no runway. Once it has sat down, HellForge
+ * turns the plane to the longest clear line round it (HF_LAUNCH_NONE until then), a few seconds at most. It then rides
+ * `height` up on its rail with its nose at `pitch` and waits. Its pilot's first throttle over half lights the booster,
+ * once a craft. HfMoverState.launch tells the mod when to show and drop the sled. */
 typedef struct HfMoverLaunch
 {
     float accel;          /* m/s2 it gains along the rail, its weight already carried (0: no sled) */

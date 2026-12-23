@@ -6,6 +6,14 @@
 #define JT_HOVER_PITCH 0.1745f /* radians: a hovering jet's nose follows the view 10 degrees either way */
 #define JT_SETTLE 0.3f    /* metres over its gear: a height asked below this lets the engine idle, and it sits */
 #define JT_NOSE_RATE 2.0f /* rad/s: how fast mover_nose swings the nose */
+#define JT_LOOK_M 300.0f    /* metres of its rail's line it looks along */
+#define JT_LOOK_LOW 0.0873f /* radians: a flatter rail's line is looked along at 5 degrees */
+#define JT_LOOK_SIDE 8.0f   /* metres either side of that line its wings need clear */
+#define JT_LOOK_WAYS 36u    /* headings, one an update */
+#define JT_TURN_RATE 0.6f   /* rad/s its sled turns it at */
+#define JT_TURN_COST 5.0f   /* metres of clear line that one more radian of turning must win */
+#define JT_TURN_NEAR 0.0087f /* radians off the way it wants that count as there */
+#define JT_TURN_LATE 3.0f   /* seconds over its time a turn, or its rise onto the rail, may take: blocked, it launches as it then is */
 #define JT_STALL_TURN 1.15f /* g: at a stall its wings still bank it this much, so it isn't left without a turn */
 
 static int JtVtol(const MvConf* d) { return d->mode == HF_MOVE_PLANE && d->vtol.thrust > 0; }
@@ -61,40 +69,114 @@ static float FlLoad(MvUnit* m, const MvConf* d, float n, float level, float lift
 
 static void JtSend(uint32_t entity, float degrees, uint32_t launched); /* movers_jet_api.c */
 
-/* 1 while the sled holds or pushes the plane: a[0..2] is its whole push, m/s2, and n the up it rights itself to. */
-static int JtLaunch(MvUnit* m, const MvDef* def, const float p[3], float dt, float a[3], float* yawRate, float n[3])
+static float FiRoom(const float p[3], const float way[2]); /* movers_fly_in.c */
+
+/* Metres of the rail's line at `yaw`, from its root at `at`, with nothing solid on it and inside the mission border. */
+static float JtClear(const MvUnit* m, const float at[3], float yaw, float pitch)
+{
+    const float up = fmaxf(pitch, JT_LOOK_LOW), way[2] = {-sinf(yaw), cosf(yaw)}, level = JT_LOOK_M * cosf(up);
+    float clear = fminf(JT_LOOK_M, FiRoom(at, way));
+    for (int side = -1; side <= 1; side++)
+    {
+        const float from[3] = {at[0] + side * JT_LOOK_SIDE * way[1], at[1] - side * JT_LOOK_SIDE * way[0], at[2]};
+        const float to[3] = {from[0] + level * way[0], from[1] + level * way[1], from[2] + JT_LOOK_M * sinf(up)};
+        float z;
+        if (MvRay(m, from, to, &z)) clear = fminf(clear, fmaxf(0, z - from[2]) / sinf(up));
+    }
+    return clear;
+}
+
+/* A Pelican sets a plane down facing any way (it flies in from a random side), so its sled first turns it to the
+ * longest clear line, on its gear. 1 while it looks or turns. A pilot's throttle waits for the rail. */
+static int JtTurn(MvUnit* m, const MvDef* def, float dt, float* yawRate)
+{
+    MvJet* j = &m->jet;
+    if (j->looked < JT_LOOK_WAYS)
+    {
+        const HfMoverLaunch* s = &def->def.launch;
+        const float at[3] = {j->railAt[0], j->railAt[1], m->lastSurface + s->height}, turn = MvWrap((float)j->looked * MV_TAU / JT_LOOK_WAYS);
+        const float clear = JtClear(m, at, j->railYaw + turn, s->pitch * MV_DEG), worth = clear - JT_TURN_COST * fabsf(turn);
+        if (j->looked++ == 0 || worth > j->worth) { j->worth = worth; j->clear = clear; j->turnBy = turn; }
+        j->turnLeft = fabsf(j->turnBy) / JT_TURN_RATE + JT_TURN_LATE;
+        *yawRate = 4 * MvWrap(j->railYaw - m->yaw);
+        return 1;
+    }
+    const float left = MvWrap(j->railYaw + j->turnBy - m->yaw);
+    if (fabsf(left) > JT_TURN_NEAR && (j->turnLeft -= dt) > 0) { *yawRate = MvClamp(2 * left, -JT_TURN_RATE, JT_TURN_RATE); return 1; }
+    ApiLog(def->mod, "mover: unit %u turned its launch rail %.0f of %.0f degrees, %.0f m clear ahead", m->entity,
+        (double)(MvWrap(m->yaw - j->railYaw) / MV_DEG), (double)(j->turnBy / MV_DEG), (double)j->clear);
+    j->railYaw = j->turnLeft > 0 ? j->railYaw + j->turnBy : m->yaw;
+    return 0;
+}
+
+/* The push that holds it at its spot on the sled, its weight not counted. */
+static void JtHold(const MvJet* j, const float p[3], float a[3])
+{
+    for (int k = 0; k < 3; k++) a[k] = MvClamp((MvClamp(4 * (j->railAt[k] - p[k]), -3, 3) - j->v[k]) / 0.1f, -JT_HOLD_A, JT_HOLD_A);
+}
+
+/* Before its rail: 1 while the plane w stands on its gear and its sled looks or turns, with its push, turn and up. */
+static int JtStands(MvUnit* m, const MvDef* def, const float w[16], float dt, float a[3], float* yawRate, float n[3])
+{
+    const MvConf* d = &def->def;
+    MvJet* j = &m->jet;
+    if (j->looked == 0)
+    {
+        j->railYaw = m->yaw;
+        j->railAt[0] = w[12]; j->railAt[1] = w[13]; j->railAt[2] = m->lastSurface + d->hover.height_min;
+        /* nose up already, it stood on its rail on another machine: it stays as it is */
+        const float up = sinf(d->launch.pitch * MV_DEG);
+        if (up > 0 && w[6] > 0.8f * up && m->height > 0.5f * (d->hover.height_min + d->launch.height)) return 0;
+    }
+    if (!JtTurn(m, def, dt, yawRate)) return 0;
+    JtHold(j, w + 12, a);
+    HvTargetUp(m, d, w, n);
+    return 1;
+}
+
+/* On its rail: the pilot's throttle lights the booster, once the plane has risen. */
+static void JtLight(MvUnit* m, const MvDef* def, const float w[16], float dt)
+{
+    const HfMoverLaunch* s = &def->def.launch;
+    MvJet* j = &m->jet;
+    const int risen = w[14] > j->railAt[2] - 0.2f && w[6] > 0.9f * sinf(s->pitch * MV_DEG) - 0.02f;
+    j->turnLeft = risen ? 0 : j->turnLeft - dt;
+    if (j->turnLeft > 0 || m->driver == HF_DRIVER_NONE || m->throttle <= 0.5f) return;
+    j->launch = HF_LAUNCH_BURN;
+    MvSound(m->entity, def->def.sounds.boost);
+    JtSend(m->entity, 0, 1);
+    ApiLog(def->mod, "mover: unit %u leaves its launch rail (%.1f m/s2 for %.1f s)", m->entity, (double)s->accel, (double)s->time);
+}
+
+/* 1 while the sled holds or pushes the plane at the pose w: a[0..2] is its whole push, m/s2, and n the up it rights
+ * itself to. */
+static int JtLaunch(MvUnit* m, const MvDef* def, const float w[16], float dt, float a[3], float* yawRate, float n[3])
 {
     const MvConf* d = &def->def;
     const HfMoverLaunch* s = &d->launch;
     MvJet* j = &m->jet;
-    const float* v = j->v;
     if (d->mode != HF_MOVE_PLANE || s->accel <= 0 || j->launch == HF_LAUNCH_DONE) return 0;
+    const float weight = MV_G * (1.0f - d->hover.carried), up = s->pitch * MV_DEG, * v = j->v;
+    m->flThrust = 1.0f - d->hover.carried; m->flAoa = 0; m->targetHeight = m->height;
+    m->flIdle = m->driver != HF_DRIVER_NONE ? 0 : m->flIdle + dt;
     if (j->launch == HF_LAUNCH_NONE)
     {
-        j->launch = HF_LAUNCH_RAIL; j->burn = s->time; j->railYaw = m->yaw;
-        j->railAt[0] = p[0]; j->railAt[1] = p[1]; j->railAt[2] = m->lastSurface + s->height;
+        if (JtStands(m, def, w, dt, a, yawRate, n)) { a[2] += weight; return 1; }
+        j->launch = HF_LAUNCH_RAIL; j->burn = s->time; j->turnLeft = JT_TURN_LATE;
+        j->railAt[2] = m->lastSurface + s->height;
     }
-    if (j->launch == HF_LAUNCH_RAIL && m->driver != HF_DRIVER_NONE && m->throttle > 0.5f)
-    {
-        j->launch = HF_LAUNCH_BURN;
-        MvSound(m->entity, d->sounds.boost);
-        JtSend(m->entity, 0, 1);
-        ApiLog(def->mod, "mover: unit %u leaves its launch rail (%.1f m/s2 for %.1f s)", m->entity, (double)s->accel, (double)s->time);
-    }
-    const float up = s->pitch * MV_DEG, dir[3] = {-sinf(j->railYaw) * cosf(up), cosf(j->railYaw) * cosf(up), sinf(up)};
-    if (j->launch == HF_LAUNCH_RAIL)
-        for (int k = 0; k < 3; k++) a[k] = MvClamp((MvClamp(4 * (j->railAt[k] - p[k]), -3, 3) - v[k]) / 0.1f, -JT_HOLD_A, JT_HOLD_A);
+    if (j->launch == HF_LAUNCH_RAIL) JtLight(m, def, w, dt);
+    const float dir[3] = {-sinf(j->railYaw) * cosf(up), cosf(j->railYaw) * cosf(up), sinf(up)};
+    if (j->launch == HF_LAUNCH_RAIL) JtHold(j, w + 12, a);
     else
     {
         const float along = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
         for (int k = 0; k < 3; k++) a[k] = s->accel * dir[k] - 4 * (v[k] - along * dir[k]); /* nothing off the rail's line */
         if ((j->burn -= dt) <= 0) j->launch = HF_LAUNCH_DONE;
     }
-    a[2] += MV_G * (1.0f - d->hover.carried);
+    a[2] += weight;
     *yawRate = 4 * MvWrap(j->railYaw - m->yaw);
     n[0] = -dir[0] * tanf(up); n[1] = -dir[1] * tanf(up); n[2] = cosf(up);
-    m->flThrust = 1.0f - d->hover.carried; m->flAoa = 0; m->targetHeight = m->height;
-    m->flIdle = m->driver != HF_DRIVER_NONE ? 0 : m->flIdle + dt;
     return 1;
 }
 

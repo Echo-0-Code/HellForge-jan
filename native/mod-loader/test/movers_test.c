@@ -440,6 +440,39 @@ static void MoversEmptyFixture(void)
     free(m);
 }
 
+/* A launch rail (movers_jet.c JtLaunch) with nothing to hit and no mission's map: it looks all round, stays as it stands,
+ * rises, and only then takes the pilot's throttle. */
+static void MoversRailFixture(void)
+{
+    const float dt = 1 / 60.0f, up = 20 * MV_DEG;
+    MvDef* def = calloc(1, sizeof *def);
+    MvUnit* m = calloc(1, sizeof *m);
+    assert(def != NULL && m != NULL);
+    def->def = (MvConf){.mode = HF_MOVE_PLANE, .launch = {27, 3, 20, 1.8f}, .hover = {.height_min = 0.5f}};
+    float w[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0.5f, 1}, a[4], rate, n[3];
+    m->driver = HF_DRIVER_SEAT; m->throttle = 1; m->height = 0.5f;
+    for (uint32_t i = 0; i < JT_LOOK_WAYS; i++) assert(JtLaunch(m, def, w, dt, a, &rate, n) && m->jet.launch == HF_LAUNCH_NONE);
+    assert(m->jet.turnBy == 0 && m->jet.clear == JT_LOOK_M);
+    assert(JtLaunch(m, def, w, dt, a, &rate, n) && m->jet.launch == HF_LAUNCH_RAIL && a[2] > MV_G);
+    w[5] = w[10] = cosf(up); w[6] = sinf(up); w[9] = -sinf(up);
+    assert(JtLaunch(m, def, w, dt, a, &rate, n) && m->jet.launch == HF_LAUNCH_RAIL); /* nose up, still low */
+    w[14] = m->height = 1.8f;
+    assert(JtLaunch(m, def, w, dt, a, &rate, n) && m->jet.launch == HF_LAUNCH_BURN);
+    /* one another machine had on its rail stays there: this machine neither lowers nor turns it */
+    memset(&m->jet, 0, sizeof m->jet);
+    m->throttle = 0; m->yaw = 1;
+    assert(JtLaunch(m, def, w, dt, a, &rate, n) && m->jet.launch == HF_LAUNCH_RAIL && m->jet.looked == 0 && rate == 0);
+    /* it turns the way it found, no faster than its rate; one that can't turn is let go after its time, as it stands */
+    m->jet = (MvJet){.looked = JT_LOOK_WAYS, .railYaw = 1, .turnBy = 1.5f, .turnLeft = 1.5f / JT_TURN_RATE + JT_TURN_LATE};
+    float waited = 0;
+    while (JtTurn(m, def, dt, &rate)) { assert(rate == JT_TURN_RATE); waited += dt; assert(waited < 6); }
+    assert(waited > 5 && m->jet.railYaw == 1);
+    m->jet.railYaw = 1; m->jet.turnLeft = 1; m->yaw = 2.496f;
+    assert(!JtTurn(m, def, dt, &rate) && m->jet.railYaw == 2.5f);
+    free(m);
+    free(def);
+}
+
 /* Out of a jet at `speed` along x and `climb` m/s up, under the game's gravity: the time down from `height`, the
  * fastest fall after the first second, and the speed it lands with. */
 static void MoversFall(const float start[3], float height, float dt, float* time, float* fastest, float* landing)
@@ -787,6 +820,7 @@ static void MoversFixture(void)
     MoversEjectFixture();
     MoversBorderFixture();
     MoversEmptyFixture();
+    MoversRailFixture();
     MoversJetRefusalFixture();
     MoversLoadFixture();
     MoversNozzleFixture();
