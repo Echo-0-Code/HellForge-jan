@@ -407,4 +407,4 @@ static int ApiDropState(HfMod* mod, uint32_t entity, HfDropState* state)
 }
 
 /* The table's entries of SDK 93 (ApiInit). */
-#define DR_API ApiAddOrbitalDrop, ApiDropState, ApiFixedGunSound
+#define DR_API ApiAddOrbitalDrop, ApiDropState, ApiFixedGunSound, ApiEntitySetDown

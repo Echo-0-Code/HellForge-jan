@@ -71,7 +71,7 @@ static uint32_t EsSpawn(HfMod* mod, const char* what, uint64_t resource, const f
     _Alignas(16) uint8_t d[0x58];
     EsInfo(d, pose);
     uint32_t out = 0;
-    g_mvPlacing = 1; /* movers_land.c MvPlaced */
+    g_mvPlacing = 1; /* movers_land.c MvPlaced; g_mvSetting, entity_set_down's pose */
     ((uint32_t* (*)(uint32_t*, uint64_t, void*))fn)(&out, resource, d);
     g_mvPlacing = 0;
     if (!out || !EvpAlive(out)) { ApiLog(mod, "%s(%016llx): the game made no entity", what, r); return 0; }
@@ -86,4 +86,33 @@ static uint32_t ApiEntitySpawn(HfMod* mod, uint64_t resource, const float positi
     float pose[16];
     EsFacingPose(pose, position, facing);
     return EsSpawn(mod, "entity_spawn", resource, pose);
+}
+
+/* SDK 96: the pose of a set-down, ahead and up made square to each other. 0: not a pose. */
+static int EsSetPose(float pose[16], const HfSetDown* how)
+{
+    const float* a = how->ahead;
+    const float* u = how->up;
+    float r[3] = {a[1] * u[2] - a[2] * u[1], a[2] * u[0] - a[0] * u[2], a[0] * u[1] - a[1] * u[0]};
+    const float lr = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]), la = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    if (!isfinite(lr) || !isfinite(la) || la < 1e-4f || lr < 1e-4f) return 0;
+    for (int k = 0; k < 3; k++) { pose[k] = r[k] / lr; pose[4 + k] = a[k] / la; pose[12 + k] = how->position[k]; }
+    pose[8] = pose[1] * pose[6] - pose[2] * pose[5]; pose[9] = pose[2] * pose[4] - pose[0] * pose[6]; pose[10] = pose[0] * pose[5] - pose[1] * pose[4];
+    pose[3] = pose[7] = pose[11] = 0; pose[15] = 1;
+    return 1;
+}
+
+static uint32_t ApiEntitySetDown(HfMod* mod, uint64_t resource, const HfSetDown* how)
+{
+    float pose[16];
+    MvSet set = {1, {0}, {0}, {0}};
+    const char* why = how == NULL || how->size < sizeof *how ? "no HfSetDown, or its size is not set" : EsSetPose(pose, how) ? NULL : "ahead and up are not two directions";
+    for (int k = 0; why == NULL && k < 3; k++)
+        if (!(fabsf(how->balance[k]) <= 100) || !(how->unit_inertia[k] >= 0 && how->unit_inertia[k] <= 1e4f)) why = "balance is -100 .. 100 m, unit_inertia 0 .. 10,000 m2 per kg";
+    if (why != NULL) { ApiLog(mod, "entity_set_down(%016llx): refused: %s", (unsigned long long)resource, why); return 0; }
+    memcpy(set.pose, pose, sizeof set.pose); memcpy(set.balance, how->balance, sizeof set.balance); memcpy(set.inertia, how->unit_inertia, sizeof set.inertia);
+    g_mvSetting = &set;
+    const uint32_t entity = EsSpawn(mod, "entity_set_down", resource, pose);
+    g_mvSetting = NULL;
+    return entity;
 }

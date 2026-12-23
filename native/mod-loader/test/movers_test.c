@@ -681,6 +681,55 @@ static void MoversParkedFixture(void)
     assert(m.flSpot[0] == 15 && back[0] == 0);
 }
 
+static float g_setPush[3];
+static void SetPush(uint32_t body, const float push[3], const float* at) { (void)body; (void)at; memcpy(g_setPush, push, 12); }
+
+/* entity_set_down's pose comes back at 20 to 144 updates a second, lean, height and all, with gravity left over; the first drive ends it. */
+static void MoversSetDownFixture(void)
+{
+    const HvAngularFn turn = g_hvAngular;
+    const HvImpulseFn push = g_hvImpulse;
+    g_hvAngular = RightAngular; g_hvImpulse = SetPush;
+    for (int fps = 20; fps <= 144; fps += 31)
+    {
+        MvUnit unit;
+        memset(&unit, 0, sizeof unit);
+        const float dt = 1.0f / fps, lean = 0.05f;
+        unit.set.on = 1; unit.set.balance[2] = 10;
+        for (int k = 0; k < 3; k++) unit.set.inertia[k] = 1;
+        const float pose[16] = {cosf(lean), 0, -sinf(lean), 0, 0, 1, 0, 0, sinf(lean), 0, cosf(lean), 0, 5, 6, 7, 1};
+        memcpy(unit.set.pose, pose, sizeof pose);
+        float roll = 0, spin = 0, mass[3] = {5, 6, 17}, v[3] = {0}, root[3] = {0};
+        for (int i = 0; i < 8 * fps; i++)
+        {
+            const float c = cosf(roll), s = sinf(roll), om[3] = {0, spin, 0};
+            root[0] = mass[0] - 10 * s; root[1] = mass[1]; root[2] = mass[2] - 10 * c;
+            const float w[16] = {c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, root[0], root[1], root[2], 1};
+            assert(RsSetDown(&unit, w, v, om, 1, dt));
+            spin += g_rightSpin[1]; roll += spin * dt;
+            for (int k = 0; k < 3; k++) { v[k] += g_setPush[k] - (k == 2 ? 0.1f * dt : 0); mass[k] += v[k] * dt; }
+        }
+        assert(fabsf(roll - lean) < 0.001f && fabsf(root[0] - 5) < 0.02f && fabsf(root[2] - 7) < 0.02f);
+        const float still[3] = {0};
+        unit.throttle = 1;
+        assert(!RsSetDown(&unit, pose, still, still, 1, dt) && !unit.set.on);
+        unit.throttle = 0;
+        assert(!RsSetDown(&unit, pose, still, still, 1, dt));
+    }
+    g_hvAngular = turn; g_hvImpulse = push;
+}
+
+/* The pose of a set-down: square axes whatever length its two directions have, and no pose from one direction. */
+static void SetPoseFixture(void)
+{
+    HfSetDown how = {sizeof how, {1, 2, 3}, {0, 2, 0.2f}, {0, 0, 5}, {0}, {0}};
+    float p[16];
+    assert(EsSetPose(p, &how) && p[0] == 1 && p[12] == 1 && p[14] == 3 && p[15] == 1);
+    assert(fabsf(p[4] * p[8] + p[5] * p[9] + p[6] * p[10]) < 1e-6f && fabsf(p[6] - 0.0995f) < 1e-3f && p[9] < 0 && p[10] > 0.99f);
+    how.up[2] = 0; how.up[1] = 1; how.ahead[2] = 0;
+    assert(!EsSetPose(p, &how));
+}
+
 /* A unit a mod set down starts once its body is there, one without a body after a landing sample's time. */
 static void MoversPlacedFixture(void)
 {
@@ -703,6 +752,8 @@ static void MoversFixture(void)
 {
     MoversParkedFixture();
     MoversPlacedFixture();
+    MoversSetDownFixture();
+    SetPoseFixture();
     FlyInFixture();
     DropFixture();
     SlingFixture();

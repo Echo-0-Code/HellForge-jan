@@ -8,6 +8,9 @@
 #define RS_TOUCH 0.2f   /* metres more, and it has left the ground */
 #define RS_STILL 0.3f   /* m/s under which, set down, it keeps its spot */
 #define RS_SPOT 2.0f    /* m/s per metre it is drawn back to it */
+#define RS_SET 8.0f     /* 1/s: how fast one entity_set_down put there is drawn back to its pose */
+#define RS_SET_TURN 0.05f /* rad/s, at most */
+#define RS_SET_SHARE 0.5f /* the share of what is missing one update makes up */
 #define RS_AHEAD 0.1f   /* seconds ahead it reads the slope it slides along */
 #define RS_FALL 12.0f   /* m/s over sink_max it may fall with the fan off: nothing holds it up */
 #define RS_SAT 0.02f    /* metres over its rest height a height set by mover_height still counts as set down */
@@ -83,6 +86,40 @@ static void RsParked(MvUnit* m, const float v[3], float back[2])
     RsSpot(m, v, fabsf(m->speed) < 0.01f && fabsf(m->side) < 0.01f && fabsf(m->turning) < 0.001f, back);
     const float l = hypotf(back[0], back[1]);
     if (l > RS_STILL) { back[0] *= RS_STILL / l; back[1] *= RS_STILL / l; }
+}
+
+/* A unit a mod set down with entity_set_down keeps that pose, height and lean too, until it is first driven; 1 while it does.
+ * A long body on four stiff wheels stands on two opposite ones on uneven ground and rocks onto a third: the Ark went from
+ * 0.5 to 5.8 degrees in 10 s that way (simulated). Held between the two, its wheels carry it and the hold needs little force. */
+static int RsSetDown(MvUnit* m, const float w[16], const float v[3], const float om[3], float mass, float dt)
+{
+    if (!m->set.on) return 0;
+    if (m->throttle != 0 || m->steer != 0 || m->strafe != 0 || m->speed != 0 || m->side != 0 || m->turning != 0) { m->set.on = 0; return 0; }
+    const float* s = m->set.pose;
+    const float k = fminf(RS_SET_SHARE, 30.0f * dt);
+    float off[3], turn[3] = {0}, arm[3] = {0};
+    for (int i = 0; i < 3; i++)
+    {
+        off[i] = s[12 + i] - w[12 + i];
+        for (int a = 0; a < 3; a++) arm[i] += w[4 * a + i] * m->set.balance[a];
+    }
+    for (int a = 0; a < 3; a++) /* the turn from its axes now to those it was set down with */
+        for (int i = 0; i < 3; i++) turn[i] += 0.5f * (w[4 * a + (i + 1) % 3] * s[4 * a + (i + 2) % 3] - w[4 * a + (i + 2) % 3] * s[4 * a + (i + 1) % 3]);
+    const float away = sqrtf(off[0] * off[0] + off[1] * off[1] + off[2] * off[2]), wide = sqrtf(turn[0] * turn[0] + turn[1] * turn[1] + turn[2] * turn[2]);
+    const float pull = away * RS_SET > RS_STILL ? RS_STILL / away : RS_SET, wind = wide * RS_SET > RS_SET_TURN ? RS_SET_TURN / wide : RS_SET;
+    float j[3], t[3] = {0};
+    for (int i = 0; i < 3; i++) /* v is the balance point's, the pose the root's */
+        j[i] = mass * k * (pull * off[i] - (v[i] - (om[(i + 1) % 3] * arm[(i + 2) % 3] - om[(i + 2) % 3] * arm[(i + 1) % 3])));
+    for (int a = 0; a < 3; a++)
+    {
+        const float* e = w + 4 * a; /* right: pitch, ahead: roll, up: yaw */
+        float spin = 0;
+        for (int i = 0; i < 3; i++) spin += e[i] * k * (wind * turn[i] - om[i]);
+        for (int i = 0; i < 3; i++) t[i] += e[i] * spin * mass * m->set.inertia[2 - a];
+    }
+    HvPush(m, j, NULL);
+    g_hvAngular(m->body, t);
+    return 1;
 }
 
 /* What the skirt's friction takes from its level push a (m/s2, the slope's pull in it): at most what stops it. Empty and

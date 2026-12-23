@@ -24,6 +24,7 @@ static int MvCarried(uint32_t entity)
     return global && !SafeRead(global, &manager, 8) && MvCargoOf(manager, entity);
 }
 
+static const MvSet* g_mvSetting; /* inside entity_set_down: how the unit is set down */
 static uint32_t g_mvPlacing; /* 1 inside a mod's entity_spawn (entity_spawn.c): the spawn event comes before it returns */
 
 /* A unit a mod set down with entity_spawn has no fall to wait out, and one on wheels that roll freely never comes to rest
