@@ -11,7 +11,8 @@
 /* HfTurretDef.aimer: who aims it */
 #define HF_AIM_AI 0u     /* the game's turret AI picks targets, aims and fires (a sentry's) */
 #define HF_AIM_PLAYER 1u /* only the player in `seat`; its own sight is shut */
-#define HF_AIM_BOTH 2u   /* the player in `seat`, and the AI while that seat is empty */
+#define HF_AIM_BOTH 2u   /* the AI while the host's `seat` is empty (SDK 87: it holds its fire while a player sits there,
+                          * whose own gun there is an add_fixed_gun) */
 #define HF_AIM_CUSTOM 3u /* only the mod's code; its own sight is shut */
 
 /* HfTurretDef.face (SDK 41): which way it rests once it lands */
@@ -29,7 +30,7 @@ typedef struct HfTurretDef
     uint64_t host;          /* an entity to carry it (a mover, a vehicle, an object), or 0 */
     uint32_t mount_slot;    /* host: the MountComponentData slot it goes in, 0 .. 4 */
     uint32_t attach_node;   /* host: the node it attaches to (a joint's name hash), or 0 for the slot's own */
-    uint32_t seat;          /* HF_AIM_PLAYER and HF_AIM_BOTH: the host's seat that aims it, counted from 1 */
+    uint32_t seat;          /* HF_AIM_PLAYER and HF_AIM_BOTH: the host's seat, 1 the driver's (mover_closed_seats' bit + 1) */
     float yaw_speed;        /* its fastest sideways turn, degrees a second */
     float pitch_speed;      /* its fastest turn up and down, degrees a second */
     float pitch_coupling;   /* how much pitching slows while it turns sideways (an exponent) */

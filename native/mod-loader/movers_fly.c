@@ -291,7 +291,7 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
     if (JtLaunch(m, def, w + 12, dt, a, &yawRate, n))
     {
         const float push[3] = {a[0] * mass * dt, a[1] * mass * dt, a[2] * mass * dt};
-        g_hvImpulse(m->body, push, NULL);
+        HvPush(m, push, NULL);
         HvAttitude(m, d, w, om, n, yawRate, dt);
         m->speed = vf; m->turning = om[2];
         return;
@@ -300,7 +300,7 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
     else { az = FlHeliHeave(m, d, w + 12, gap, v[2], dt); FlHeliPush(m, def, fl, v, dt, a, &yawRate); }
     yawRate += m->znSpin; /* a broken tail rotor's torque turns it whatever the pedals do */
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt};
-    g_hvImpulse(m->body, j, NULL);
+    HvPush(m, j, NULL);
     if (plane && onGround && m->flThrust < 0.95f * (1.0f - d->hover.carried)) HvTargetUp(m, d, w, n);
     else if (!plane && (m->flParked || (onGround && m->targetHeight <= FL_GEAR))) FlRestUp(m, d, w, n);
     else FlUp(m, d, fl, v, plane ? a : a + 2, yawRate, n);

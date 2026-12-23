@@ -401,7 +401,7 @@
         {"name": "id", "type": "uint32_t", "meaning": "the behaviour (1 .. 693; HellForge's own from 694)"},
         {"name": "dt", "type": "float", "meaning": "the frame's time"}
       ],
-      "hook": false,
+      "hook": true,
       "meaning": "Updates an entity's behaviour, switching on its id through a 693-entry table, on the machine with authority over the entity. HellForge points its id check at a stub for behaviours of its own (hf->add_behaviour)",
       "source": "HellForge's behaviours (behaviours.c)"
     },

@@ -650,6 +650,19 @@
       "appliesVerified": false,
       "appliesSource": "entities copy their type's records when they are made"
     },
+    "SeatCollection": {
+      "component": "SeatCollectionComponentData",
+      "index": 286,
+      "stride": 424,
+      "layout": "25480438",
+      "meaning": "a vehicle's seats: which built-in seat set it has, and what each of up to 22 seats allows",
+      "fields": {
+        "own_weapon": {"offset": 273, "type": "u8", "count": 22, "meaning": "per seat, the driver's first: 1 keeps the Helldiver's own weapon out there, 0 puts it away (an FRV: 1 at seats 1, 2 and 3)", "verified": false, "source": "Ghidra: 0xA81C50 reads it for the seat a Helldiver sits in; its callers 0xA7ED65 and 0xA81BF7 hide the held weapon (0xA95910) when it is 0"}
+      },
+      "applies": "respawn",
+      "appliesVerified": false,
+      "appliesSource": "read when a Helldiver sits down, from the record its vehicle was made with"
+    },
     "Mount": {
       "component": "MountComponentData",
       "index": 283,

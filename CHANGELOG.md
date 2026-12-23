@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Vehicle fights (SDK 87).** Guns lock on from a seat, impacts damage fliers, hovers and boats, and an AI gun holds
+  its fire while a player sits at it. Broken parts can slow a vehicle, burn it or silence its guns
+  ([lock-on, crashes and broken parts](docs/modding/mover-damage.md)).
 - **Size of carried units.** `Attachable` has `keep_scale`: a unit made smaller or bigger with `Unit` `scale_min` keeps
   that size when a hellpod or Pelican delivers it ([reference](docs/sdk-reference.md#hfattachable)).
 - **Walk animation speed.** `Locomotion` has `animation_speed_turn_range`, `animation_speed_straight`,

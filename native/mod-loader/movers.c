@@ -116,6 +116,10 @@ typedef struct MvUnit
      * (negative: its def's) */
     float rideOff, rideWant;
     MvJet jet;
+    MvGunLock gunLockOn[MV_KIT_SLOTS]; /* SDK 87, with what a joiner's seat locked and what a joiner last sent */
+    uint32_t gunRemoteLock[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentLock[MV_KIT_SLOTS];
+    float znSlow, znBurn, znBurnAge; uint32_t znGunsOut; /* SDK 87: broken zones' lost speed share, fire and guns */
+    MvCrash crash;                                       /* SDK 87 (movers_crash.c) */
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -566,7 +570,7 @@ static float MvTop(MvUnit* m, const MvConf* d, float dt)
     m->boosting = d->boost_speed > 0 && m->boost > 0.5f && m->boostLeft > 0 && m->throttle > 0.05f;
     m->boostLeft = m->boosting ? m->boostLeft - dt : fminf(d->boost_time, m->boostLeft + dt * 0.5f);
     if (m->boosting && !was) MvSound(m->entity, d->sounds.boost);
-    return (m->boosting ? d->boost_speed : d->speed) * (1.0f - m->jet.speedCut);
+    return (m->boosting ? d->boost_speed : d->speed) * (1.0f - m->jet.speedCut) * (1.0f - m->znSlow);
 }
 
 static void MvBlocked(MvUnit* m, const MvDef* def)
@@ -731,7 +735,7 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
     const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
     const float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, fminf(dt, HV_STEP_MOST))};
-    g_hvImpulse(m->body, j, NULL);
+    HvPush(m, j, NULL);
     g_hvAngular(m->body, t);
     const float got = v[0] * fx + v[1] * fy;
     m->status = fabsf(m->speed) > 0.5f && fabsf(got) < 0.1f * fabsf(m->speed) ? HF_MOVER_BLOCKED : HF_MOVER_MOVING;
@@ -770,6 +774,8 @@ static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 static void KitTick(MvUnit* m, float dt); /* movers_kit.c */
 static void KitTake(void);               /* movers_kit.c */
 static void ZnBlasts(void);              /* movers_kit.c */
+static void CrTick(MvUnit* m, float dt); /* movers_crash.c */
+static void CrHits(void);                /* movers_crash.c */
 
 /* Twice a second: the moving units near it, whether the game moved it, whether its body takes over. 1: its update ends. */
 static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
@@ -897,13 +903,14 @@ static void MvTick(HfMod* mod, float dt, void* user)
                 (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
             memset(m, 0, sizeof *m);
         }
-        if (m->entity) { MvUnitTick(m, dt); KitTick(m, dt); }
+        if (m->entity) { MvUnitTick(m, dt); KitTick(m, dt); CrTick(m, dt); }
         MmPublish(m, i, dt);
     }
     MvSyncSend(dt);
     ViewCenteringBack(); /* movers_view.c: the player's camera setting, once nobody flies by mouse here */
     ReleaseSRWLockExclusive(&g_mvLock);
     ZnBlasts(); /* movers_kit.c: listeners run inside each explosion and may call mover_state */
+    CrHits();   /* movers_crash.c: the same for damage */
 }
 
 static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
@@ -1109,6 +1116,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 }
 
 #include "movers_kit.c" /* SDK 47: fixed guns and damage zones (MvUnitOf, g_hvImpulse, ActLocalAvatar) */
+#include "movers_crash.c" /* SDK 87: after movers_kit.c; impacts and fire */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
 #include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
 

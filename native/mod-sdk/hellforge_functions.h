@@ -351,7 +351,7 @@ static inline int hf_hook_StartAbility(HfMod* mod, HfFn_StartAbility detour, HfF
     return hf_hook_function_(mod, "StartAbility", (void*)detour, (void**)original, priority);
 }
 
-/* BehaviourUpdate (game.dll+0x472F60; call only). Updates an entity's behaviour, switching on its id through a
+/* BehaviourUpdate (game.dll+0x472F60; hook or call). Updates an entity's behaviour, switching on its id through a
  * 693-entry table, on the machine with authority over the entity. HellForge points its id check at a stub for
  * behaviours of its own (hf->add_behaviour).
  *   ctx  {EntityInfo*, P*}: P the behaviour record + 8 (P+0 the stage)
@@ -360,6 +360,10 @@ static inline int hf_hook_StartAbility(HfMod* mod, HfFn_StartAbility detour, HfF
  * From HellForge's behaviours (behaviours.c). */
 typedef void (*HfFn_BehaviourUpdate)(void* ctx, uint32_t id, float dt);
 static inline HfFn_BehaviourUpdate hf_fn_BehaviourUpdate(HfMod* mod) { return (HfFn_BehaviourUpdate)hf_function_(mod, "BehaviourUpdate"); }
+static inline int hf_hook_BehaviourUpdate(HfMod* mod, HfFn_BehaviourUpdate detour, HfFn_BehaviourUpdate* original, int32_t priority)
+{
+    return hf_hook_function_(mod, "BehaviourUpdate", (void*)detour, (void**)original, priority);
+}
 
 /* BehaviourStage (game.dll+0x48EE50; call only). Moves an entity's behaviour to a stage, switching on its id through a
  * 693-entry table. HellForge points its id check at a stub for behaviours of its own.

@@ -28,7 +28,7 @@ static const SdkFunction kSdkFunctions[] = {
     {"SetGuidanceTarget", "game.dll", 0x919940u, "40 55 3B 15 EC A2 B6 02 49 8B E8 4C 8B 15 86 D2 A0 02 75 07 B8 FF FF FF FF EB 75 45 8B 8A 48 08 00 00 33 C9 45 8B 9A 50", 0},
     {"RackReleaseItem", "game.dll", 0x9374D0u, "40 53 57 41 56 48 83 EC 40 3B 15 55 C7 B4 02 41 8B F8 8B DA 4C 8B F1 0F 84 27 01 00 00 44 8B 41 30 44 8B 51 38 48 89 6C", 0},
     {"StartAbility", "game.dll", 0x7CAF40u, "4C 8B DC 49 89 5B 18 55 56 57 41 55 41 56 48 81 EC B0 00 00 00 48 8B 05 B4 10 E7 01 48 33 C4 48 89 84 24 90 00 00 00 3B", 1},
-    {"BehaviourUpdate", "game.dll", 0x472F60u, "4C 8B DC 55 57 49 8D AB D8 FE FF FF 48 81 EC 18 02 00 00 48 8B 05 96 90 1C 02 48 33 C4 48 89 85 E0 00 00 00 FF CA 48 8B", 0},
+    {"BehaviourUpdate", "game.dll", 0x472F60u, "4C 8B DC 55 57 49 8D AB D8 FE FF FF 48 81 EC 18 02 00 00 48 8B 05 96 90 1C 02 48 33 C4 48 89 85 E0 00 00 00 FF CA 48 8B", 1},
     {"BehaviourStage", "game.dll", 0x48EE50u, "40 55 53 57 48 8D AC 24 30 FF FF FF 48 81 EC D0 01 00 00 FF CA 41 8B F8 48 8B D9 81 FA B4 02 00 00 0F 87 ?? ?? ?? ?? 48", 0},
     {"BehaviourEvent", "game.dll", 0x4966D0u, "48 89 7C 24 18 55 48 8D AC 24 C0 F6 FF FF 48 81 EC 40 0A 00 00 FF CA 48 8B F9 81 FA B4 02 00 00 0F 87 ?? ?? ?? ?? 48 63", 0},
     {"BehaviourResume", "game.dll", 0x493BE0u, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55 48 8B EC 48 83 EC 60 48 8B D9 81 FA 1A 01 00 00 0F 8F ?? ?? ?? ?? 0F 84", 0},

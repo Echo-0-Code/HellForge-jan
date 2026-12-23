@@ -190,6 +190,35 @@ static int ApiHomingTarget(HfMod* mod, uint32_t slot, uint32_t target, uint32_t 
     return 1;
 }
 
+/* SDK 87: the mod's guiding rule for this projectile, made at its first guided round. 0 when there is no room. */
+static uint32_t SkGuideRule(HfMod* mod, uint32_t type, float turn, float arm)
+{
+    const ActRule rule = {0, type, ACT_GUIDED, HF_SHOT_MULTIPLAYER, mod, {0}, 0, 1, 1, 1, 1, 1, turn * MV_DEG, 0, 0, arm, 1.0f};
+    uint32_t id = 0;
+    AcquireSRWLockShared(&g_actRulesLock);
+    for (int k = 0; k < g_actRuleCount; k++)
+    {
+        const ActRule* r = &g_actRules[k];
+        if (r->homing == ACT_GUIDED && r->mod == mod && r->projectile == type && r->turn == rule.turn && r->arm == arm) id = r->id;
+    }
+    ReleaseSRWLockShared(&g_actRulesLock);
+    return id ? id : ActAddRule(mod, &rule, NULL, "lock-on");
+}
+
+/* The round OwnShotFire just fired steers to `target` until one of them is gone; then it flies on straight. */
+static void SkGuide(HfMod* mod, uint32_t type, float turn, float arm, uint32_t target)
+{
+    const uint32_t slot = g_ownShotSlot;
+    uintptr_t system;
+    uint64_t creditor = 0;
+    if (slot > 0x7FF || !EvpPtr(ApiModuleBase("game.dll", NULL) + 0x347CEA8u, &system)) return;
+    if (EvpU32(system + 0xE5040 + (uintptr_t)slot * 4, 0) != type || SafeRead(system + 0x4D040 + (uintptr_t)slot * 0xC8, &creditor, 8)) return;
+    const uint32_t rule = SkGuideRule(mod, type, turn, arm);
+    if (!rule) return;
+    if (g_actTrackedCount < ACT_TRACKED)
+        g_actTracked[g_actTrackedCount++] = (ActTracked){(int)slot, type, target, rule, creditor, 0, GetTickCount64(), 0, 0, 1};
+}
+
 /* A pose whose forward (Y) is `direction`, its up as near world up as it allows; 0 for no direction. */
 static int SkPose(float pose[16], const float position[3], const float direction[3])
 {

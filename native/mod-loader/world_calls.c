@@ -529,6 +529,7 @@ static void WorldCallsStart(void)
 #include "damage_ap.c"     /* SDK 75: after this file (g_wcMod) */
 #include "turrets.c"       /* SDK 37: after movers.c (AiIn via ai_orders.c); fields.c (its edits) comes first */
 #include "turrets_live.c"  /* SDK 41: after turrets.c and movers.c (MvFrame, MvSetRoot) */
+#include "turrets_seat.c"  /* SDK 87: after turrets_live.c, movers.c (SeatsMask) and behaviour_turret.c */
 #include "visibility.c"    /* SDK 55: after this file (WcGameThread); behaviours.c (BhvMapFind) comes first */
 #include "item_traits.c"   /* SDK 34: after this file; fields.c (its deferred edits) and registry.c (the mods' texts) come first */
 #include "list_filter.c"   /* SDK 38: after item_traits.c (ItStub, ItPoint, ItCallsTo); stratagems.c (its table) comes first */

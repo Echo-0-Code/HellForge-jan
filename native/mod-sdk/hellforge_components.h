@@ -308,6 +308,18 @@ HF_ASSERT_OFFSET(HfTag, tags, 0);
 HF_ASSERT_OFFSET(HfTag, on_destroyed_tags, 512);
 #define HF_TYPE_Tag_on_destroyed_tags HF_TYPE_U64
 
+/* SeatCollectionComponentData (component 286, 424-byte records): a vehicle's seats: which built-in seat set it has, and what each of up to 22 seats allows */
+#define HfSeatCollection_INFO "SeatCollectionComponentData", 25480438u
+typedef struct HfSeatCollection
+{
+    uint8_t _unknown_00[273];
+    uint8_t own_weapon[22];                      /* +0x111 per seat, the driver's first: 1 keeps the Helldiver's own weapon out there, 0 puts it away (an FRV: 1 at seats 1, 2 and 3) (unverified) [respawn?] */
+    uint8_t _unknown_127[129];
+} HfSeatCollection;
+HF_ASSERT_SIZE(HfSeatCollection, 424);
+HF_ASSERT_OFFSET(HfSeatCollection, own_weapon, 273);
+#define HF_TYPE_SeatCollection_own_weapon HF_TYPE_U8
+
 /* MountComponentData (component 283, 120-byte records): what an entity carries: five 24-byte slots, each made a child entity at spawn */
 #define HfMount_INFO "MountComponentData", 25480438u
 typedef struct HfMount

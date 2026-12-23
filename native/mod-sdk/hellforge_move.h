@@ -418,6 +418,25 @@ _Static_assert(sizeof(HfMoverDef) == 400, "HfMoverDef keeps its SDK 62 size: new
 
 #define HF_GUN_FALLBACK_SEATS 3u /* SDK 53: HfFixedGunDef.fallback_seats */
 
+/* SDK 87: a gun's lock-on (HfFixedGunDef.lock). The seat that fires it locks the hostile nearest its crosshair, in the
+ * open: a target behind a wall or the ground is never locked, and is let go after half a second out of the cone or out of
+ * sight. fixed_gun_state's lock_target and lock_progress show it. */
+#define HF_LOCK_ANY 0u    /* HfGunLock.targets */
+#define HF_LOCK_GROUND 1u /* only those with ground less than 3 m under them */
+#define HF_LOCK_AIR 2u    /* only the others */
+typedef struct HfGunLock
+{
+    float range;          /* metres it reaches, 10 .. 600 (0: no lock-on) */
+    float cone;           /* degrees either side of the crosshair, 1 .. 60 (default 10) */
+    float time;           /* seconds a target is held before it is locked, 0.1 .. 30 (default 1.5) */
+    float turn_rate;      /* degrees a second a round fired at a locked target steers, up to 1440 (0: it flies straight).
+                           * It steers on the host; the other machines see it fly straight */
+    float arm_distance;   /* metres a round flies before it steers, 0 .. 100 */
+    uint32_t targets;     /* HF_LOCK_ANY, HF_LOCK_GROUND or HF_LOCK_AIR */
+    uint32_t required;    /* 1: it only fires with a target locked */
+    uint32_t reserved;    /* 0 */
+} HfGunLock;
+
 typedef struct HfFixedGunDef
 {
     uint32_t size;        /* sizeof(HfFixedGunDef) */
@@ -467,6 +486,7 @@ typedef struct HfFixedGunDef
      * `recoil` spreads its push over the time between rounds instead (0: none) */
     float recoil_impulse;
     float reserved_86;    /* 0 */
+    HfGunLock lock;       /* SDK 87 (an SDK 86 size gets none) */
 } HfFixedGunDef;
 
 #define HF_GUN_AIM_NOSE 0u /* SDK 56: HfFixedGunDef.aim: along the nose (converge, as before) */
@@ -475,6 +495,7 @@ typedef struct HfFixedGunDef
 #define HF_FIXED_GUN_DEF_SIZE_56 ((uint32_t)offsetof(HfFixedGunDef, game_seat))
 #define HF_FIXED_GUN_DEF_SIZE_64 ((uint32_t)offsetof(HfFixedGunDef, aim_center))
 #define HF_FIXED_GUN_DEF_SIZE_72 ((uint32_t)offsetof(HfFixedGunDef, magazine))
+#define HF_FIXED_GUN_DEF_SIZE_86 ((uint32_t)offsetof(HfFixedGunDef, lock))
 
 /* fixed_gun_state's answer: one gun on one unit */
 typedef struct HfFixedGunState
@@ -492,21 +513,28 @@ typedef struct HfFixedGunState
     /* SDK 80 */
     uint32_t magazine_rounds; /* rounds in the loaded magazine (with no magazines: rounds) */
     float reload_left;    /* seconds until the magazine change ends (0: none running) */
+    /* SDK 87, a gun with a lock: what its seat's crosshair holds (this machine's seat; the host also a joiner's, locked) */
+    uint32_t lock_target; /* the entity being locked, or locked (0: none) */
+    float lock_progress;  /* 0 .. 1; 1 is locked */
 } HfFixedGunState;
 
 #define HF_FIXED_GUN_STATE_SIZE_53 ((uint32_t)offsetof(HfFixedGunState, spin))
 #define HF_FIXED_GUN_STATE_SIZE_56 ((uint32_t)offsetof(HfFixedGunState, magazine_rounds))
+#define HF_FIXED_GUN_STATE_SIZE_80 ((uint32_t)offsetof(HfFixedGunState, lock_target))
 
 /* SDK 47: damage zones on a mover's units (add_damage_zone): spheres in its frame that take the hits landing in them
  * (HF_ON_DAMAGE_PRE's position, before armour) and break, with an effect. Host. */
 #define HF_ZONE_PLAIN 0u   /* breaks with no effect (armour that soaks hits) */
 #define HF_ZONE_ENGINE 1u  /* broken: a flier loses power and comes down at `sink` (a helicopter autorotates) */
 #define HF_ZONE_CONTROL 2u /* broken: it spins at `spin` and comes down at `sink` (a helicopter's tail rotor) */
+#define HF_ZONE_SLOW 3u    /* SDK 87, broken: it loses the share `slow` of its speed (a track, a wheel); two multiply */
+#define HF_ZONE_FIRE 4u    /* SDK 87, broken: the vehicle takes `burn` damage a second until repair_zones */
+#define HF_ZONE_GUN_OUT 5u /* SDK 87, broken: the fixed guns in `guns` don't fire until repair_zones */
 
 typedef struct HfDamageZoneDef
 {
     uint32_t size;        /* sizeof(HfDamageZoneDef) */
-    uint32_t effect;      /* HF_ZONE_PLAIN, _ENGINE or _CONTROL */
+    uint32_t effect;      /* HF_ZONE_PLAIN, _ENGINE, _CONTROL, _SLOW, _FIRE or _GUN_OUT */
     uint64_t entity;      /* the mover entity (add_mover it first) */
     float center[3];      /* metres in the mover's frame (x right, y forward, z up) */
     float radius;         /* hits within this many metres of center land in it (a rotor: of its disc, 0.2 m thick; default 0.5) */
@@ -521,7 +549,25 @@ typedef struct HfDamageZoneDef
     float strike_speed;   /* a unit it touches (a building): moving toward it slower than this, m/s, it is pushed back
                            * unharmed; faster, the zone breaks at once (0: units strike like trees) */
     uint32_t strike_explosion; /* the explosion such a fast hit sets off where it touches, to wreck the building (0: none) */
+    /* SDK 87 (an SDK 86 size gets the fields above). They work on the machine that moves the unit */
+    float slow;           /* _SLOW: the share of its top speed it loses, 0 .. 1 (default 0.4). Not for HF_MOVE_WHEELS and _GAME */
+    float burn;           /* _FIRE: damage a second the vehicle takes, 1 .. 100000 (default 50) */
+    uint32_t guns;        /* _GUN_OUT: bit N: add_fixed_gun's gun N + 1 (0: every gun) */
+    uint32_t reserved_87; /* 0 */
 } HfDamageZoneDef;
+#define HF_DAMAGE_ZONE_DEF_SIZE_86 ((uint32_t)offsetof(HfDamageZoneDef, slow))
+
+/* SDK 87: add_mover_crash: a mover pushed through its body (HOVER, HELI, PLANE, BOAT) takes damage when it hits something.
+ * The impact is the speed it loses at once, beyond what its engine, wings and weight explain. */
+typedef struct HfMoverCrashDef
+{
+    uint32_t size;        /* sizeof(HfMoverCrashDef) */
+    uint32_t explosion;   /* the explosion a wreck sets off, HF_EXPLOSION_.. or add_explosion's (0: none) */
+    uint64_t entity;      /* the mover entity (add_mover it first) */
+    float safe_speed;     /* m/s: an impact up to this does nothing, 1 .. 100 */
+    float wreck_speed;    /* m/s: from this one it is destroyed, more than safe_speed and up to 200. Between them it takes
+                           * its max health x (v2 - safe2) / (wreck2 - safe2), as the energy of the impact grows */
+} HfMoverCrashDef;
 
 /* zone_state's answer: one zone on one unit */
 typedef struct HfZoneState

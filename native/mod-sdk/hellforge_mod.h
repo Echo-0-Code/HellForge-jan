@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 86
+#define HF_MOD_SDK_VERSION 87
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1906,6 +1906,10 @@ typedef struct HfApi
     int (*mover_nose)(HfMod* mod, uint32_t entity, const HfMoverNose* nose);
     /* fixed_gun_spread: the cone from now on, 0 .. 30 degrees; negative back to the gun's own. gun 0: every gun. Host. */
     int (*fixed_gun_spread)(HfMod* mod, uint32_t entity, uint32_t gun, float degrees);
+    /* ---- SDK 87 (mover-damage.md, hellforge_move.h) ---- Also gun lock-on, zones that slow, burn or silence a gun. */
+    /* add_mover_crash: impacts damage a HOVER, HELI, PLANE or BOAT mover, on the machine that moves it. Call it again to
+     * replace it. 0 done, 1 refused (logged). */
+    int (*add_mover_crash)(HfMod* mod, const HfMoverCrashDef* def);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

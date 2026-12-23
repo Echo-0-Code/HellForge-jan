@@ -22,6 +22,8 @@
 typedef struct KitGun { HfMod* mod; HfFixedGunDef def; uint32_t slot; int orphan; struct KitGun* next; } KitGun; /* orphan: its mod was taken out; next: live_slots.c */
 typedef struct KitZone { HfMod* mod; HfDamageZoneDef def; uint32_t slot; int orphan; struct KitZone* next; } KitZone;
 
+static void SkGuide(HfMod* mod, uint32_t type, float turn, float arm, uint32_t target); /* seeking.c */
+
 static KitGun g_kitGuns[KIT_GUNS];
 static volatile LONG g_kitGunCount;
 static KitZone g_kitZones[KIT_ZONES];
@@ -211,14 +213,17 @@ static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
     }
     KitToWorld(w, muzzle, 1, at);
     KitToWorld(w, dir, 0, wd);
+    g_ownShotSlot = OWN_NO_SLOT;
     if (ActSpawnProjectile(g->mod, d->projectile, at, wd, m->unit) == 0) return 0; /* past its own vehicle, as vanilla's guns */
+    const uint32_t locked = m->gunLockOn[g->slot].on;
+    if (locked && d->lock.turn_rate > 0) SkGuide(g->mod, d->projectile, d->lock.turn_rate, d->lock.arm_distance, locked);
     if ((d->recoil > 0 || d->recoil_impulse > 0) && m->body && !m->remote) /* a copy's body is set from its sender's pose: no push here */
     {
         float back[3];
         const float kick = d->recoil * period + d->recoil_impulse; /* newton seconds, against the bore */
         const float l = fmaxf(sqrtf(wd[0] * wd[0] + wd[1] * wd[1] + wd[2] * wd[2]), 1e-3f);
         for (int k = 0; k < 3; k++) back[k] = -kick * wd[k] / l;
-        g_hvImpulse(m->body, back, at);
+        HvPush(m, back, at);
     }
     return 1;
 }
@@ -229,35 +234,38 @@ static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
  * (its own player's or a joiner's) fires the gun. Fliers are physics bodies the engine replicates, so both machines
  * have the unit and its seats in the same place. */
 #define KIT_CHANNEL "@hellforge.guns"
-#define KIT_ASK_VERSION 3u /* 3 (SDK 56): with the seat's wanted turret aim */
+#define KIT_ASK_VERSION 4u /* 4 (SDK 87): with the seat's wanted turret aim and its locked target */
 #define KIT_ASK_S 0.2f
 #define KIT_ASK_AIM_S 0.1f   /* a VIEW gun's aim moved more than KIT_ASK_AIM_DEG: told again this soon */
 #define KIT_ASK_AIM_DEG 0.5f
 #define KIT_ASK_HOLD 0.5f
 #define KIT_INBOX 64
-typedef struct KitAsk { uint8_t version, slot, seat, held; uint32_t network; int16_t yaw, pitch; } KitAsk; /* seat 1 .., 0 left; aim centidegrees */
+typedef struct KitAsk { uint8_t version, slot, seat, held; uint32_t network; int16_t yaw, pitch; uint32_t target; } KitAsk; /* seat 1 .., 0 left; aim centidegrees; target a network id */
 static KitAsk g_kitInbox[KIT_INBOX];
 static uint32_t g_kitInboxCount;
 static SRWLOCK g_kitInboxLock = SRWLOCK_INIT;
 
-/* A joiner: this machine's seat, trigger and (SDK 56) wanted turret aim on the gun, to the host. */
-static void KitAskHost(MvUnit* m, uint32_t slot, uint32_t seat, int held, const float aim[2], float dt)
+/* A joiner: this machine's seat, trigger, wanted turret aim and locked target (0: none) on the gun, to the host. */
+static void KitAskHost(MvUnit* m, uint32_t slot, uint32_t seat, int held, const float aim[2], uint32_t lock, float dt)
 {
-    const int same = seat == m->gunSentSeat[slot] && (held != 0) == m->gunSentHeld[slot];
+    const int same = seat == m->gunSentSeat[slot] && lock == m->gunSentLock[slot] && (held != 0) == m->gunSentHeld[slot];
     const int moved = seat && (fabsf(aim[0] - m->gunSentYaw[slot]) > KIT_ASK_AIM_DEG || fabsf(aim[1] - m->gunSentPitch[slot]) > KIT_ASK_AIM_DEG);
     m->gunSent[slot] -= dt;
     if (same && (!seat || m->gunSent[slot] > 0) && !(moved && m->gunSent[slot] <= KIT_ASK_S - KIT_ASK_AIM_S)) return;
     uint32_t unit = 0, network = WC_NO_NETWORK;
     if (!WcEntity(m->entity, &unit, &network) || network == WC_NO_NETWORK) return; /* no network id yet: asked again next update */
+    uint32_t lockUnit = 0, lockNetwork = WC_NO_NETWORK;
+    if (lock && !WcEntity(lock, &lockUnit, &lockNetwork)) lockNetwork = WC_NO_NETWORK;
     /* wrapped, not clamped: a tail gun's yaw runs past 180, and the host's KitArcYaw turns it back into the arc */
     const KitAsk ask = {KIT_ASK_VERSION, (uint8_t)slot, (uint8_t)seat, (uint8_t)(held != 0), network,
-        (int16_t)lroundf(remainderf(aim[0], 360.0f) * 100), (int16_t)lroundf(MvClamp(aim[1], -90, 90) * 100)};
+        (int16_t)lroundf(remainderf(aim[0], 360.0f) * 100), (int16_t)lroundf(MvClamp(aim[1], -90, 90) * 100), lockNetwork};
     char hex[sizeof ask * 2 + 1], line[64 + sizeof hex];
     ChannelHex((const uint8_t*)&ask, sizeof ask, hex);
     snprintf(line, sizeof line, "send\t%s\thost\t%s", KIT_CHANNEL, hex);
     LiveQueue(line);
     m->gunSentSeat[slot] = (uint8_t)seat;
     m->gunSentHeld[slot] = (uint8_t)(held != 0);
+    m->gunSentLock[slot] = lock;
     m->gunSentYaw[slot] = aim[0]; m->gunSentPitch[slot] = aim[1];
     m->gunSent[slot] = KIT_ASK_S;
 }
@@ -294,6 +302,7 @@ static void KitTake(void)
         m->gunRemoteHeld[in[k].slot][in[k].seat - 1] = in[k].held;
         m->gunRemoteYaw[in[k].slot][in[k].seat - 1] = in[k].yaw / 100.0f;
         m->gunRemotePitch[in[k].slot][in[k].seat - 1] = in[k].pitch / 100.0f;
+        m->gunRemoteLock[in[k].slot][in[k].seat - 1] = in[k].target == WC_NO_NETWORK ? 0 : ApiEntityOfNetwork(NULL, in[k].target);
     }
 }
 
@@ -326,6 +335,11 @@ static int KitViewAim(const MvUnit* m, const HfFixedGunDef* d, const float w[16]
     return 1;
 }
 
+#include "movers_lock.c" /* SDK 87 */
+
+/* What one seat does with a gun: its number (0: nobody), its locked target, its trigger and its wanted aim. */
+typedef struct KitSeat { uint32_t seat, lock; int held; float aim[2]; } KitSeat;
+
 /* Whether the gun's trigger is held this update, by whoever sits in its highest-priority taken seat (m->gunSeat), and
  * (SDK 56) that seat's wanted aim for a VIEW gun. A joiner only knows its own seat; the host also has the joiners'
  * (KitTake). */
@@ -334,21 +348,23 @@ static int KitHeld(MvUnit* m, const KitGun* g, const float w[16], float dt, int 
     const uint32_t s = g->slot, mine = KitSeatOf(m, &g->def, w);
     const int pressed = mine && KitTrigger(g->def.trigger);
     float myAim[2] = {m->gunYaw[s], m->gunPitch[s]};
-    const int view = g->def.aim == HF_GUN_AIM_VIEW && mine && KitViewAim(m, &g->def, w, myAim);
-    if (joiner) KitAskHost(m, s, mine, pressed, myAim, dt);
-    uint32_t top = 0;
-    int held = 0;
-    want[0] = m->gunYaw[s]; want[1] = m->gunPitch[s];
+    if (g->def.aim == HF_GUN_AIM_VIEW && mine) KitViewAim(m, &g->def, w, myAim);
+    const uint32_t myLock = LkTick(m, g, w, dt, mine != 0);
+    if (joiner) KitAskHost(m, s, mine, pressed, myAim, myLock, dt);
+    const KitSeat me = {mine, myLock, pressed, {myAim[0], myAim[1]}};
+    KitSeat top = {0, 0, 0, {m->gunYaw[s], m->gunPitch[s]}};
     for (uint32_t i = MV_GUN_SEATS; i-- > 0;)
     {
         const int theirs = !joiner && m->gunRemote[s][i] > 0;
         if (theirs) m->gunRemote[s][i] -= dt;
-        if (mine == i + 1) { top = i + 1, held = pressed; if (view) want[0] = myAim[0], want[1] = myAim[1]; }
-        else if (theirs) { top = i + 1, held = m->gunRemoteHeld[s][i]; want[0] = m->gunRemoteYaw[s][i]; want[1] = m->gunRemotePitch[s][i]; }
+        if (mine == i + 1) top = me;
+        else if (theirs) top = (KitSeat){i + 1, m->gunRemoteLock[s][i], m->gunRemoteHeld[s][i], {m->gunRemoteYaw[s][i], m->gunRemotePitch[s][i]}};
     }
-    m->gunSeat[s] = (uint8_t)top;
-    m->gunSeated[s] = top != 0;
-    return held;
+    memcpy(want, top.aim, sizeof top.aim);
+    m->gunSeat[s] = (uint8_t)top.seat;
+    m->gunSeated[s] = top.seat != 0;
+    m->gunLockOn[s].on = top.lock && EvpAlive(top.lock) ? top.lock : 0;
+    return top.held && (!g->def.lock.required || m->gunLockOn[s].on);
 }
 
 /* SDK 80: a round is loaded: rounds left, and with magazines, in the magazine and no change running. */
@@ -418,7 +434,7 @@ static void KitFire(MvUnit* m, const KitGun* g, const float w[16], float dt, int
     const uint32_t s = g->slot;
     float want[2];
     m->gunWait[s] = fmaxf(m->gunWait[s] - dt, -dt);
-    const int held = KitHeld(m, g, w, dt, joiner, want) && !m->gunLock[s]; /* SDK 66: fixed_gun_lock */
+    const int held = KitHeld(m, g, w, dt, joiner, want) && !m->gunLock[s] && !(m->znGunsOut >> s & 1); /* fixed_gun_lock, a broken HF_ZONE_GUN_OUT */
     if (held && !m->gunHeld[s]) m->gunBurst[s] = d->burst ? d->burst : 0xFFFFFFFFu; /* a new press */
     m->gunHeld[s] = (uint8_t)held;
     KitReload(m, g, dt);
@@ -478,7 +494,7 @@ static int ZnBump(MvUnit* m, const KitZone* z, const float hub[3], const HfSight
     if (toward > z->def.strike_speed) return 0;
     const float dv = fmaxf(toward, 0) + 1.0f, mass = g_mvDefs[m->def - 1].def.hover.mass;
     const float j[3] = {-d[0] / l * dv * mass, -d[1] / l * dv * mass, -d[2] / l * dv * mass};
-    g_hvImpulse(m->body, j, NULL);
+    HvPush(m, j, NULL);
     return 1;
 }
 
@@ -606,8 +622,12 @@ static int KitViewGun(uint64_t resource)
 /* A zone broke: its effect on the unit (the slowest sink of all broken zones, their spins added). */
 static void ZnBreak(MvUnit* m, const struct KitZone* z)
 {
-    if (z->def.effect != HF_ZONE_PLAIN) m->znSink = m->znSink > 0 ? fminf(m->znSink, z->def.sink) : z->def.sink;
+    const uint32_t guns = z->def.guns ? z->def.guns : ~0u;
+    if (z->def.effect == HF_ZONE_ENGINE || z->def.effect == HF_ZONE_CONTROL) m->znSink = m->znSink > 0 ? fminf(m->znSink, z->def.sink) : z->def.sink;
     if (z->def.effect == HF_ZONE_CONTROL) m->znSpin += z->def.spin * MV_DEG;
+    if (z->def.effect == HF_ZONE_SLOW) m->znSlow = 1 - (1 - m->znSlow) * (1 - z->def.slow);
+    if (z->def.effect == HF_ZONE_FIRE) m->znBurn += z->def.burn;
+    if (z->def.effect == HF_ZONE_GUN_OUT) m->znGunsOut |= guns;
 }
 
 /* Whether a hit at `local` lands in the zone. A rotor (strike_damage) is a thin disc, not a sphere, so a 3.6 m main
@@ -642,7 +662,7 @@ static void ZnCount(MvUnit* m, const KitZone* z, int32_t amount)
     if (*hp > 0 && *hp <= amount)
     {
         ZnBreak(m, z);
-        static const char* const kEffect[] = {"", ": it comes down", ": it spins and comes down"};
+        static const char* const kEffect[] = {"", ": it comes down", ": it spins and comes down", ": it is slower", ": it burns", ": its guns are out"};
         ApiLog(z->mod, "damage zone %u on unit %u broke%s", z->slot + 1, m->entity, kEffect[z->def.effect]);
     }
     *hp = *hp > amount ? *hp - amount : 0;
@@ -760,6 +780,8 @@ static const char* KitGunRefusal(const HfMod* mod, const HfFixedGunDef* in, HfFi
     if (where) return where;
     where = KitAimRefusal(d);
     if (where) return where;
+    where = LkRefusal(&d->lock);
+    if (where) return where;
     where = KitPointsRefusal(d);
     if (where) return where;
     return KitSlot(mod, d->entity, 0) >= MV_KIT_SLOTS ? "8 guns on that mover already" : NULL;
@@ -808,6 +830,9 @@ static uint32_t ApiAddFixedGun(HfMod* mod, const HfFixedGunDef* in)
     if (d.game_seat) ApiLog(mod, "add_fixed_gun(%016llx): gun %u fires for the game seat at node %u", (unsigned long long)d.entity, slot + 1, d.game_seat - 1);
     if (d.magazine) ApiLog(mod, "add_fixed_gun(%016llx): gun %u loads %u-round magazines, %.1f s to change", (unsigned long long)d.entity, slot + 1,
         d.magazine, (double)KitReloadTime(&d));
+    if (d.lock.range > 0)
+        ApiLog(mod, "add_fixed_gun(%016llx): gun %u locks on within %.0f m and %.0f deg in %.1f s; its rounds steer %.0f deg/s", (unsigned long long)d.entity,
+            slot + 1, (double)d.lock.range, (double)d.lock.cone, (double)d.lock.time, (double)d.lock.turn_rate);
     if (d.spool > 0 || d.aim == HF_GUN_AIM_VIEW)
         ApiLog(mod, "add_fixed_gun(%016llx): gun %u spools up in %.1f s; aim %s", (unsigned long long)d.entity, slot + 1, (double)d.spool,
             d.aim == HF_GUN_AIM_VIEW ? "the camera's, within its arc" : "the nose");
@@ -821,8 +846,10 @@ static uint32_t ApiAddFixedGun(HfMod* mod, const HfFixedGunDef* in)
 static HfFixedGunState KitStateOf(const MvUnit* m, const HfFixedGunDef* d, uint32_t s)
 {
     const uint32_t loaded = d->magazine && d->magazine < d->rounds ? d->magazine : d->rounds;
+    const MvGunLock* lock = &m->gunLockOn[s];
     const HfFixedGunState state = {sizeof state, m->kitInit ? m->gunRounds[s] : d->rounds, d->rounds, m->gunFiring[s], m->gunSeated[s],
-        m->gunSeat[s], m->gunSpin[s], m->gunYaw[s], m->gunPitch[s], m->kitInit ? m->gunMag[s] : loaded, m->gunReload[s]};
+        m->gunSeat[s], m->gunSpin[s], m->gunYaw[s], m->gunPitch[s], m->kitInit ? m->gunMag[s] : loaded, m->gunReload[s],
+        lock->on ? lock->on : lock->target, lock->on ? 1.0f : lock->target ? MvClamp(lock->held / d->lock.time, 0, 1) : 0};
     return state;
 }
 
@@ -936,17 +963,21 @@ static int ApiFixedGunSetRounds(HfMod* mod, uint32_t entity, uint32_t gun, uint3
 
 static const char* ZnRefusal(const HfMod* mod, const HfDamageZoneDef* in, HfDamageZoneDef* d)
 {
-    if (in == NULL || in->size < sizeof(HfDamageZoneDef) || in->entity == 0) return "no HfDamageZoneDef, its size or its entity";
-    *d = *in;
+    if (in == NULL || in->size < HF_DAMAGE_ZONE_DEF_SIZE_86 || in->entity == 0) return "no HfDamageZoneDef, its size or its entity";
+    memset(d, 0, sizeof *d);
+    memcpy(d, in, in->size < sizeof *d ? in->size : sizeof *d);
+    d->size = sizeof *d;
     if (d->radius == 0) d->radius = 0.5f;
     if (d->health == 0) d->health = 500;
     if (d->scale == 0) d->scale = 1;
     if (d->sink == 0) d->sink = 5;
     if (d->spin == 0) d->spin = 60;
+    if (d->slow == 0) d->slow = 0.4f;
+    if (d->burn == 0) d->burn = 50;
     if (!KitDefOf(d->entity)) return "add_mover it first";
-    if (d->effect > HF_ZONE_CONTROL || !AiIn(d->radius, 0.05f, 20) || d->health < 1 || d->health > 1000000 || !AiIn(d->scale, -1, 10) ||
+    if (d->effect > HF_ZONE_GUN_OUT || !AiIn(d->slow, 0, 1) || !AiIn(d->burn, 1, 100000) || !AiIn(d->radius, 0.05f, 20) || d->health < 1 || d->health > 1000000 || !AiIn(d->scale, -1, 10) ||
         !AiIn(d->sink, 0.5f, 30) || !AiIn(d->spin, -720, 720) || !AiIn(d->strike_damage, 0, 1) || !AiIn(d->strike_speed, 0, 50))
-        return "effect PLAIN, ENGINE or CONTROL, radius 0.05 .. 20, health 1 .. 1000000, scale -1 .. 10, sink 0.5 .. 30, spin -720 .. 720, strike_damage 0 .. 1, strike_speed 0 .. 50";
+        return "effect PLAIN .. GUN_OUT, slow 0 .. 1, burn 1 .. 100000, radius 0.05 .. 20, health 1 .. 1000000, scale -1 .. 10, sink 0.5 .. 30, spin -720 .. 720, strike_damage 0 .. 1, strike_speed 0 .. 50";
     return KitSlot(mod, d->entity, 1) >= MV_ZONE_SLOTS ? "24 zones on that mover already" : NULL;
 }
 
@@ -979,7 +1010,7 @@ static uint32_t ApiAddDamageZone(HfMod* mod, const HfDamageZoneDef* in)
     ReleaseSRWLockExclusive(&g_kitAddLock);
     if (full) { ApiLog(mod, "add_damage_zone: refused: %d zones already", KIT_ZONES); return 0; }
     if (taken) { ApiLog(mod, "add_damage_zone: refused: that mover has all its zones already"); return 0; }
-    static const char* const kEffect[] = {"plain", "engine", "control"};
+    static const char* const kEffect[] = {"plain", "engine", "control", "slow", "fire", "gun out"};
     ApiLog(mod, "add_damage_zone(%016llx): zone %u, %s, %.2f m at %.2f %.2f %.2f, %d health, x%.2f to the vehicle", (unsigned long long)d.entity, slot + 1,
         kEffect[d.effect], (double)d.radius, (double)d.center[0], (double)d.center[1], (double)d.center[2], d.health, (double)(d.scale < 0 ? 0 : d.scale));
     return slot + 1;
@@ -1012,7 +1043,8 @@ static int ZnRepair(MvUnit* m, uint32_t zone)
     KitInit(m);
     for (LONG i = 0; i < g_kitZoneCount; i++)
         if (g_kitZones[i].def.entity == resource && (!zone || g_kitZones[i].slot == zone - 1)) { m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health; found = 1; }
-    m->znSink = m->znSpin = 0;
+    m->znSink = m->znSpin = m->znSlow = m->znBurn = 0;
+    m->znGunsOut = 0;
     for (LONG i = 0; i < g_kitZoneCount; i++)
         if (g_kitZones[i].def.entity == resource && m->znHealth[g_kitZones[i].slot] == 0) ZnBreak(m, &g_kitZones[i]);
     return found;
