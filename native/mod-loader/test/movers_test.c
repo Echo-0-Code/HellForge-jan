@@ -173,6 +173,9 @@ static void MoversAimHoldFixture(void)
     assert(fabsf(m.gunYaw[0] + 179) < 1e-3f);
     const HfFixedGunDef tail = {.aim = HF_GUN_AIM_VIEW, .aim_center = 180, .aim_yaw = 120};
     assert(fabsf(KitArcYaw(&tail, remainderf(240, 360)) - 240) < 1e-3f && fabsf(KitArcYaw(&tail, remainderf(70, 360)) - 70) < 1e-3f);
+    /* only the pilot's own view gun takes the view's pitch: a gunner's leaves the pilot the nose */
+    const HfFixedGunDef pilots = {.aim = HF_GUN_AIM_VIEW, .game_seat = 1}, gunners = {.aim = HF_GUN_AIM_VIEW, .game_seat = 5}, fixed = {.game_seat = 1};
+    assert(KitPilotViewGun(&full) && KitPilotViewGun(&pilots) && !KitPilotViewGun(&gunners) && !KitPilotViewGun(&fixed));
     MvDef def = {0};
     def.def.wheels.governor_fade = 1;
     m.hold = 1;
