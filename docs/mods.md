@@ -137,11 +137,11 @@ The page saves its switches, order and pack options in `mods/hellforge-mods.json
 A preset is a saved copy of which mods are on and their order. Switching changes the modpack in use. Presets on the
 bottom bar opens them.
 
-1. Set up your mods, type a name and click Save. A preset of the same name is replaced.
+1. Set up your mods, type a name and click Save. The same name replaces a preset.
 2. Click a preset's Switch to.... The card lists what changes, and the mods it has on that you lack.
 3. Click Switch. Its mods go on, in its order, and every other mod off.
 
-A preset never installs a mod. A missing one has GET IT when its manifest gives a link.
+A preset never installs a mod. A missing one has GET IT if its manifest has a link.
 
 To share your mods, click Export list...: the file lists the mods that are on, with their links.
 Your friend's Import list... makes it a preset. Presets wait until a session ends; Export works any time.
