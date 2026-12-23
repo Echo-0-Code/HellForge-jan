@@ -265,6 +265,7 @@ static void WornDefsCheck(HfMod* mod)
  * a mod's pose. A pack whose root catches up with its bone in the update has its parts placed on the bone all the same. */
 static uint32_t g_wtHanded;
 static void WtHandOver(void* world, void* context) { (void)world; (void)context; g_wtHanded = g_wt[WT_PACK].updated; }
+static void WtStep(void* app) { (void)app; }
 static void WtNewFrame(void) { g_wtUpdates = 0; g_wtHanded = 0; for (int i = 0; i < WT_UNITS; i++) g_wt[i].updated = 0; }
 
 static void HandOverCheck(void)
@@ -272,19 +273,73 @@ static void HandOverCheck(void)
     float at[16], want[16], rest[16];
     WtUnits(); WtWear(0);
     memset(g_wnFits, 0, sizeof g_wnFits);
-    g_wnHandOver = WtHandOver; g_jpTouchedCount = 0; g_wnPlaced = 0;
-    WtNewFrame(); WnHandOverDetour((void*)2, NULL); assert(!g_wtHanded && !g_wnPlaced);
-    WnRender(); assert(g_wt[WT_PACK].updated && !g_wnPlaced);
-    WtNewFrame(); WnHandOverDetour((void*)1, NULL); assert(g_wtHanded && g_wnPlaced);
-    WtNewFrame(); WnRender(); assert(!g_wt[WT_PACK].updated && !g_wnPlaced);
-    WnHandOverDetour((void*)1, NULL); JpTouch(WtHandle(WT_BODY));
-    WtNewFrame(); WnRender(); assert(g_wt[WT_PACK].updated);
-    g_jpTouchedCount = 0;
+    g_jpHandOver = WtHandOver; g_jpStep = WtStep; g_jpTouchedCount = 0; g_jpPosed = 0;
+    WtNewFrame(); JpHandOverDetour((void*)2, NULL); assert(!g_wtHanded && !g_jpPosed);
+    JpStepDetour(NULL); assert(g_wt[WT_PACK].updated && !g_jpPosed);
+    WtNewFrame(); JpHandOverDetour((void*)1, NULL); assert(g_wtHanded && g_jpPosed);
+    WtNewFrame(); JpStepDetour(NULL); assert(!g_wt[WT_PACK].updated && !g_jpPosed);
+    JpHandOverDetour((void*)1, NULL); JpTouch(WtHandle(WT_BODY));
+    WtNewFrame(); JpStepDetour(NULL); assert(g_wt[WT_PACK].updated && g_jpTouchedCount == 0);
     WtNewFrame(); g_wtCatchUp = 1; WnFrame(); assert(!g_wtCatchUp);
     WtStands(WT_PACK, WT_PLATE, WT_BOSS, at);
     WtMul(g_wtPack[WT_PLATE], g_wtBody[WT_BACK], rest); memcpy(want, rest, sizeof want);
     assert(WtNear(at, want, 16));
-    g_wnHandOver = NULL;
+}
+
+/* on_pose: what each callback found, in the order they ran. */
+static struct { uint32_t stage, body, pack, posed, updated; } g_wtSeen[8];
+static uint32_t g_wtSeenCount;
+
+static void WtOnStage(HfMod* mod, void* user)
+{
+    static const HfJointPose pose = {.axes = {1, 0, 0, 0, 1, 0, 0, 0, 1}, .scale = {1, 1, 1}};
+    const uint32_t stage = (uint32_t)(uintptr_t)user, i = g_wtSeenCount++;
+    assert(i < 8);
+    g_wtSeen[i].stage = stage; g_wtSeen[i].body = g_wt[WT_BODY].updated; g_wtSeen[i].pack = g_wt[WT_PACK].updated;
+    if (stage == HF_POSE_STAGE_RIDERS || stage == HF_POSE_STAGE_DONE) g_wtSeen[i].posed = (uint32_t)ApiPoseJoint(mod, WtHandle(WT_BODY), HF_BONE_CHEST, &pose);
+    if (stage == JP_RENDER || stage == HF_POSE_STAGE_DONE) g_wtSeen[i].updated = (uint32_t)ApiUpdateUnitPose(mod, WtHandle(WT_BODY));
+}
+
+/* A rider's solve: its update is seen at once, and the stage's own update follows only for what is posed after it. */
+static void WtOnSolve(HfMod* mod, void* user)
+{
+    const HfJointPose pose = {.axes = {1, 0, 0, 0, 1, 0, 0, 0, 1}, .scale = {1, 1, 1}};
+    (void)user;
+    assert(ApiPoseJoint(mod, WtHandle(WT_BODY), HF_BONE_CHEST, &pose) && !g_wt[WT_BODY].updated);
+    assert(ApiUpdateUnitPose(mod, WtHandle(WT_BODY)) == 1 && g_wt[WT_BODY].updated && g_wt[WT_ARMOUR].updated && g_jpTouchedCount == 0);
+    assert(!ApiUpdateUnitPose(mod, WtHandle(WT_UNITS)));
+}
+
+static void StagesCheck(HfMod* mod)
+{
+    const LONG had = g_jpCallbackCount;
+    const LONG wanted = g_jpHandOverWanted;
+    WtUnits(); g_wnWearerCount = 0;
+    WtHang(WT_CAPE, WT_BODY); WtHang(WT_ARMOUR, WT_BODY);
+    assert(!ApiOnPose(mod, 0, WtOnStage, NULL) && !ApiOnPose(mod, HF_POSE_STAGE_DONE + 1, WtOnStage, NULL) && !ApiOnPose(mod, 1, NULL, NULL));
+    for (uintptr_t stage = HF_POSE_STAGE_DONE; stage > 0; stage--) assert(ApiOnPose(mod, (uint32_t)stage, WtOnStage, (void*)stage)); /* the order they run in is not this one */
+    assert(ApiOnRender(mod, WtOnStage, (void*)(uintptr_t)JP_RENDER) && g_jpHandOverWanted);
+    assert(!ApiUpdateUnitPose(mod, WtHandle(WT_BODY))); /* not in a callback */
+
+    WtNewFrame(); g_wtSeenCount = 0;
+    JpHandOverDetour((void*)1, NULL);
+    assert(g_wtSeenCount == 4);
+    for (uint32_t i = 0; i < 4; i++) assert(g_wtSeen[i].stage == i + 1);
+    assert(!g_wtSeen[1].body && g_wtSeen[1].posed == 1 && g_wtSeen[2].body); /* a suit reads the rider as posed */
+    assert(!g_wtSeen[3].posed && !g_wtSeen[3].updated);                      /* the last stage only reads */
+    JpStepDetour(NULL);
+    assert(g_wtSeenCount == 5 && g_wtSeen[4].stage == JP_RENDER && !g_wtSeen[4].updated);
+
+    WtNewFrame(); g_wtSeenCount = 0; /* no hand-over this frame: the stages that pose, once, in the render step */
+    JpStepDetour(NULL);
+    assert(g_wtSeenCount == 4 && g_wtSeen[0].stage == 1 && g_wtSeen[2].stage == 3 && g_wtSeen[2].body && g_wtSeen[3].stage == JP_RENDER);
+
+    JpForget(mod);
+    assert(g_jpCallbackCount == had);
+    assert(ApiOnPose(mod, HF_POSE_STAGE_RIDERS, WtOnSolve, NULL));
+    WtNewFrame(); JpHandOverDetour((void*)1, NULL); JpStepDetour(NULL);
+    JpForget(mod);
+    g_jpHandOver = NULL; g_jpStep = NULL; g_jpHandOverWanted = wanted;
 }
 
 /* A stand-in game: Helldiver 7 on this machine, in first person and down, wears pack 9; body 5, off the player list, wears one too. */
@@ -364,6 +419,7 @@ static void WornPartsFixture(void)
     WornOffCheck(2, 3, 1);
     HangingUnitsCheck();
     HandOverCheck();
+    StagesCheck(mod);
     WornScanCheck(game, exe);
     WornDefsCheck(&g_mods[1]);
     WnForget(mod);
@@ -374,5 +430,5 @@ static void WornPartsFixture(void)
     VirtualFree(image, 0, MEM_RELEASE); VirtualFree(game, 0, MEM_RELEASE); VirtualFree(exe, 0, MEM_RELEASE);
     puts("PASS worn parts: each part keeps its place on its bone in every pose and is the model's own at rest; off the wearer they go to "
         "the model's pose or are folded; a missing bone and a part on a part fold them once; units hanging on a posed one are updated "
-        "after it, once each; the parts are placed before the frame's poses are handed over; the wearers, a dead one included, and a player's state read from the game's records; refusals");
+        "after it, once each; the parts are placed before the frame's poses are handed over; on_pose's stages run in order, each on the poses the one before left, and its last only reads; the wearers, a dead one included, and a player's state read from the game's records; refusals");
 }

@@ -3,10 +3,6 @@
  * All Helldivers are one unit; body types differ only in the units that hang on it. In first person the game hides the
  * backpack's unit itself (0x826450). Included by world_calls.c after movers.c (KitSeated). */
 
-/* Parts are placed near the end of the main world's scene update, before the engine hands the frame's poses to the renderer.
- * In the render step a unit that moved has its poses handed over already, and the renderer takes both in no order (0x1E9540):
- * a part could be drawn where it was a frame ago. */
-
 #define WN_DEFS 64
 #define WN_WEARERS 16
 #define WN_NAME 48
@@ -38,14 +34,10 @@ static WnDef g_wnDefs[WN_DEFS];
 static uint32_t g_wnDefCount, g_wnSerial;
 static WnWearer g_wnWearers[WN_WEARERS];
 static uint32_t g_wnWearerCount;
-static WnFit g_wnFits[WN_WEARERS]; /* the render step's */
+static WnFit g_wnFits[WN_WEARERS]; /* the main thread's */
 static uint32_t g_wnHidden[WN_WEARERS * WN_PIECE_TYPES], g_wnHiddenCount; /* the game thread's */
 static float g_wnSince;
 static volatile LONG g_wnTicking;
-typedef void (*WnHandOverFn)(void* world, void* context);
-static WnHandOverFn g_wnHandOver;
-static int g_wnHooked; /* the hand-over: 0 not yet, 1 hooked, -1 not */
-static int g_wnPlaced; /* this frame's parts are placed */
 
 /* ---- the maths: rows are axes, and a point is a row in front of them ---------------------------------------------- */
 
@@ -298,7 +290,7 @@ static void WnPlaceOn(const WnFit* fit, uintptr_t world)
     }
 }
 
-/* Every wearer's parts are placed. */
+/* Every wearer's parts are placed (joint_poses.c calls it after the last stage that poses). */
 static void WnFrame(void)
 {
     if (g_wnDefCount == 0) return;
@@ -314,32 +306,6 @@ static void WnFrame(void)
         WnPlaceOn(fit, world);
     }
     ReleaseSRWLockShared(&g_wnLock);
-}
-
-/* In the scene update, before the engine hands the frame's poses over. Mods' hooks of the same function run first. */
-static void WnHandOverDetour(void* world, void* context)
-{
-    if (g_wnDefCount && g_jpState > 0 && (uintptr_t)world == g_tcamWorld()) { WnFrame(); g_wnPlaced = 1; }
-    g_wnHandOver(world, context);
-}
-
-/* joint_poses.c, at the end of the render step's poses: the parts again when a mod posed something in it (it may be a
- * bone), or for the first time when the hand-over is not hooked or did not run. */
-static void WnRender(void)
-{
-    if (!g_wnPlaced || g_jpTouchedCount) WnFrame();
-    g_wnPlaced = 0;
-}
-
-/* Hooked once a mod has a worn item and joint poses are on. */
-static void WnHandOverInstall(void)
-{
-    if (g_wnHooked != 0 || g_wnDefCount == 0 || g_jpState <= 0) return;
-    const int pin = SDK_PIN_SceneHandOver;
-    const uintptr_t at = PinMapped(pin) ? ApiModuleBase(kSdkPins[pin].module, NULL) + kSdkPins[pin].rva : 0;
-    g_wnHooked = at && !LoaderHook("worn parts", at, (void*)WnHandOverDetour, (void**)&g_wnHandOver) ? 1 : -1;
-    Note(g_wnHooked > 0 ? "worn parts: placed before the frame's poses go to the renderer"
-        : "worn parts: the engine's hand-over is not the reviewed code; placed in the render step, up to a frame late in the picture");
 }
 
 /* ---- who wears what ------------------------------------------------------------------------------------------------ */
@@ -436,7 +402,6 @@ static void WnTick(HfMod* mod, float dt, void* user)
     WnWearer now[WN_WEARERS];
     if ((g_wnSince += dt) < WN_SCAN || !game) return;
     g_wnSince = 0;
-    WnHandOverInstall();
     AcquireSRWLockExclusive(&g_wnLock);
     const uint32_t count = WnScan(game, now);
     memcpy(g_wnWearers, now, sizeof now[0] * count);
@@ -499,6 +464,7 @@ static uint32_t ApiAddWorn(HfMod* mod, const HfWornDef* def)
     }
     if (why) { ApiLog(mod, "add_worn: refused: %s", why); return 0; }
     InterlockedExchange(&g_jpWanted, 1);
+    InterlockedExchange(&g_jpHandOverWanted, 1);
     if (InterlockedExchange(&g_wnTicking, 1) == 0) ApiOnGameThread(&g_wcMod, WnTick, NULL);
     return id;
 }

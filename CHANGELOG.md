@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Poses in time for the picture (SDK 100).** Mods can pose Helldivers, vehicles and suits just before the game draws them,
+  in a fixed order, so parts no longer trail a frame behind ([posing joints](docs/modding/world.md#posing-joints)).
 - **Suits and backpacks that move with the body (SDK 98).** A backpack's parts can follow the wearer's bones, so a mod can
   build a suit from a model and a list of joints. Mods can also find every player, their bones and what they wear
   ([worn parts](docs/modding/worn.md)).

@@ -781,7 +781,7 @@ static void WatchInstalls(void)
     if (g_fired[HF_EVENT_GAME_LOADED]) { InstallForgeCreditsColour(); InstallForgeCreditsRoll(); }
     if (g_fired[HF_EVENT_GAME_LOADED]) InstallLockedWarbonds();
     if (g_fired[HF_EVENT_GAME_LOADED]) { InstallModWarbonds(); CustomizeListInstall(); CustomizeGuardsWatch(); ContactGuardWatch(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallTerminal(); InstallTerminalCamera(); JointPosesInstall(); }
+    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallTerminal(); InstallTerminalCamera(); JointPosesInstall(); JpHandOverInstall(); }
     if (g_fired[HF_EVENT_GAME_LOADED]) { ShieldBlockInstall(); EventsInstall(); RearmInstall(); ExplosionCoverInstall(); }
     ExplosionCoverReport();
     AiPathBudgetWatch();
@@ -1120,7 +1120,7 @@ static void ApiInit(void)
         ApiAddStatusEffect, ApiAddEffectLooks, ApiAddEffectBuildup, ApiEffectState, ApiAddOption, ApiGetOption, ApiSetOption, ApiAiObey, ApiAiOrder, ApiAiState, IT_API, MV_API, TR_API, LF_API, HG_API, LB_API, MV_RAIL_API, PF_API, MV_KIT_API, ApiViewPose, TIPS_API, OPTIONS_API, VIS_API, ApiItemPick, ApiSetItemPick, MV_HOLD_API, ApiFixedGunSetRounds, MV_LEGS_API, ApiSoundKeys, ApiMoverHeight, ApiSupplyRack, ApiEntityRemove, ApiDamagePenetration, ApiEntitySpawn, ApiShieldSet, SK_API, ApiMoverClosedSeats,
         ApiAddBooster, ApiBoosterActive, ApiMoverThrust,
         ApiMoverSpeed, ApiMoverNozzles, ApiMoverHoverThrust, ApiMoverNose, ApiFixedGunSpread, ApiAddMoverCrash,
-        ApiMoverEject, ApiEjectState, ApiMoverBorder, ApiBorderState, ApiMoverSeatArc, ApiSeatArcState, ApiGetPing, ApiAddFlyIn, SL_API, DR_API, WN_API};
+        ApiMoverEject, ApiEjectState, ApiMoverBorder, ApiBorderState, ApiMoverSeatArc, ApiSeatArcState, ApiGetPing, ApiAddFlyIn, SL_API, DR_API, WN_API, JP_API};
 }
 
 /* One mod of the plan set up: its log opened, then a code mod's DLL loaded and its hellforge_mod_init called. */
