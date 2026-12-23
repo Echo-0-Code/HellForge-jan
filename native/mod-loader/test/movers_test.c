@@ -536,8 +536,9 @@ static void MoversRideFixture(void)
 
 /* The ground of MoversWallFixture: 1 a building 7 m high from y = 8 on, 2 a boulder 3.5 m high in the left feet's way, 3 rocks 1.5 m
  * high, 4 a slope of 25 degrees from y = 4 on, 5 a wall 12 m high and 0.4 m thin, 6 a drop of 8 m at y = 8, 7 a building beside
- * it, 8 walls all round it, 9 a slope of 15 degrees, 10 a building ahead and a boulder inside its right front foot. */
+ * it, 8 walls all round it, 9 a slope of 15 degrees, 10 a building ahead and a boulder inside its right front foot, 11 WallField's rocks. */
 static int g_wallKind;
+static float g_wallRock[40][4], g_wallTilt; /* where, radius, height */
 static float WallGround(float x, float y)
 {
     switch (g_wallKind)
@@ -551,6 +552,12 @@ static float WallGround(float x, float y)
     case 6: return y > 8 ? -8.0f : 0;
     case 7: return x > 9 ? 7.0f : 0;
     case 8: return hypotf(x, y + 12) > 11.5f ? 7.0f : 0;
+    case 11:
+    {
+        float top = 0;
+        for (int i = 0; i < 40; i++) if (hypotf(x - g_wallRock[i][0], y - g_wallRock[i][1]) < g_wallRock[i][2]) top = fmaxf(top, g_wallRock[i][3]);
+        return top + g_wallTilt * x;
+    }
     case 10: return y > 2 ? 7.0f : hypotf(x - 4.8f, y + 2.6f) < 1.6f ? 3.5f : 0;
     default: return 0;
     }
@@ -771,6 +778,68 @@ static void MoversFlipFixture(void)
         printf("flip: at %d fps a planted foot slid %.2f m at most; up 15 deg it leaned %.1f deg, a foot %.2f m in it\n", fps, (double)worst, k.lean, (double)in[0]);
         assert(worst < 0.15f && k.lean < 4 && in[0] < 0.3f && k.root[13] > 25);
     }
+    g_lgRay = ray;
+}
+
+/* 40 rocks low and tall strewn round a walker, half the time on a slope of 7 degrees; the same for the same seed. */
+static float WallRandom(unsigned* seed)
+{
+    *seed = *seed * 1664525u + 1013904223u;
+    return (float)(*seed >> 8) / 16777216.0f;
+}
+static void WallField(unsigned* seed)
+{
+    for (int i = 0; i < 40; i++)
+    {
+        float* rock = g_wallRock[i];
+        do { rock[0] = -35 + 70 * WallRandom(seed); rock[1] = -45 + 70 * WallRandom(seed); }
+        while (hypotf(fabsf(rock[0]) - 7.3f, fabsf(rock[1] + 12) - 6.9f) < 4);
+        rock[2] = 0.8f + 2 * WallRandom(seed);
+        rock[3] = i & 1 ? 0.5f + 1.5f * WallRandom(seed) : 3 + 4 * WallRandom(seed);
+    }
+}
+
+/* The Jericho driven about at random among rocks: no planted foot is dragged, or it ends up inside a tall one (runs 381, 381c). */
+static void MoversFieldFixture(void)
+{
+    static const int field[] = {21, 30, 46, 52}; /* where feet were dragged into one with LG_HASTE 1.8 */
+    const HfLegsDef d = WallWalker();
+    int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
+    static WallWalk k;
+    float slid = 0, deep = 0;
+    g_lgRay = WallRay;
+    for (size_t n = 0; n < sizeof field / sizeof *field; n++)
+    {
+        unsigned seed = 77u + 1013u * (unsigned)field[n];
+        float spot[4][2];
+        int stood[4] = {0};
+        for (int i = 0; i < 5; i++) WallRandom(&seed);
+        g_wallTilt = field[n] & 1 ? 0.12f : 0;
+        WallField(&seed);
+        WallStart(&k, 11);
+        k.root[14] = WallGround(0, -12);
+        for (int part = 0; part < 10; part++)
+        {
+            const float pick = WallRandom(&seed), ahead = pick < 0.55f ? 2.5f : pick < 0.75f ? -1.0f : 0;
+            const float side = WallRandom(&seed), turn = 0.14f * (ahead == 0 ? (side < 0.5f ? 1.0f : -1.0f) : (float)((int)(3 * side) - 1));
+            for (int f = 0; f < 150; f++)
+            {
+                WallStep(&k, &d, (const float[3]){ahead, 0, turn}, 1.0f / 30);
+                for (uint32_t i = 0; i < 4; i++)
+                {
+                    float foot[3], w[3], u;
+                    if (LgSwings(&k.s, &d, i, &u)) { stood[i] = 0; continue; }
+                    LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                    if (!stood[i]) memcpy(spot[i], w, sizeof spot[i]);
+                    stood[i] = 1;
+                    slid = fmaxf(slid, hypotf(w[0] - spot[i][0], w[1] - spot[i][1]));
+                    deep = fmaxf(deep, WallGround(w[0], w[1]) - w[2]);
+                }
+            }
+        }
+    }
+    printf("field: among rocks a planted foot slid %.2f m at most and stood %.2f m in one at most; leaned %.1f deg\n", (double)slid, (double)deep, k.lean);
+    assert(slid < 0.3f && deep < 2);
     g_lgRay = ray;
 }
 
@@ -1645,6 +1714,7 @@ static void MoversFixture(void)
     MoversSolidFixture();
     MoversWallFixture();
     MoversFlipFixture();
+    MoversFieldFixture();
     MoversModesFixture();
     MoversRefusalFixture();
     MoversMathFixture();
