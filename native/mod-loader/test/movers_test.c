@@ -659,8 +659,50 @@ static void MoversRightingFixture(void)
     g_hvAngular = was;
 }
 
+/* A walker standing on a slope is drawn back to its spot, never faster than RS_STILL, and lets go of it to drive or when shoved. */
+static void MoversParkedFixture(void)
+{
+    const float still[3] = {0.02f, 0, 0}, shoved[3] = {1.5f, 0, 0};
+    float back[2];
+    MvUnit m = {0};
+    m.pos[0] = 10; m.pos[1] = 20;
+    RsParked(&m, still, back);
+    assert(m.flSpot[0] == 10 && m.flSpot[1] == 20 && back[0] == 0 && back[1] == 0);
+    m.pos[0] = 10.05f;
+    RsParked(&m, still, back);
+    assert(m.flSpot[0] == 10 && fabsf(back[0] + 0.1f) < 1e-3f && back[1] == 0);
+    m.pos[0] = 14; m.pos[1] = 23;
+    RsParked(&m, still, back);
+    assert(fabsf(back[0] + 0.8f * RS_STILL) < 1e-3f && fabsf(back[1] + 0.6f * RS_STILL) < 1e-3f);
+    RsParked(&m, shoved, back);
+    assert(m.flSpot[0] == 14 && back[0] == 0 && back[1] == 0);
+    m.pos[0] = 15; m.speed = 0.5f;
+    RsParked(&m, still, back);
+    assert(m.flSpot[0] == 15 && back[0] == 0);
+}
+
+/* A unit a mod set down starts once its body is there, one without a body after a landing sample's time. */
+static void MoversPlacedFixture(void)
+{
+    const HvActorsFn actors = g_hvActors;
+    const HvResolvesFn resolves = g_hvResolves;
+    const HvUnitFn owner = g_hvUnit;
+    const HvRecordFn record = g_hvRecord;
+    const int state = g_hvState;
+    g_hvActors = TestUnitActors; g_hvResolves = TestActorResolves; g_hvUnit = TestActorUnit; g_hvRecord = TestActorRecord;
+    g_testActors[0] = 0x9000805Fu; g_testActors[1] = 0x80008060u; /* keyframed, static: no body to push */
+    g_hvState = 1;
+    MvUnit m = {0};
+    m.unit = 77; m.placed = 1;
+    assert(!MvPlaced(&m, 0.2f) && !MvPlaced(&m, 0.2f) && MvPlaced(&m, 0.2f) && m.sinceSolid == 0);
+    g_hvState = state;
+    g_hvActors = actors; g_hvResolves = resolves; g_hvUnit = owner; g_hvRecord = record;
+}
+
 static void MoversFixture(void)
 {
+    MoversParkedFixture();
+    MoversPlacedFixture();
     FlyInFixture();
     DropFixture();
     SlingFixture();

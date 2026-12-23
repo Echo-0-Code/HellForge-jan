@@ -289,6 +289,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Vehicles set down by a mod stay there.** A walker or driver spawned with `entity_spawn` could slide for many metres
+  before HellForge moved it, and a parked one crept down slopes
+  ([movers](docs/modding/movers.md)).
 - **Helicopters lift off level.** With `heli.mouse_pitch` nose mode, a craft flew off nose down when the view still
   pointed down from boarding. The nose now waits until the pilot moves the view
   ([mouse steering](docs/modding/movers.md#mouse-steering)).

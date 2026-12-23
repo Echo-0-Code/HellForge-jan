@@ -66,7 +66,7 @@ typedef struct MvUnit
     float flAoa;          /* a plane: its wing's angle of attack, radians: the nose over the flight path (movers_fly.c) */
     float flPitch;        /* a helicopter: its blades' share of their pitch, 0 flat on its gear to 1 flying */
     float flThrustCut;    /* SDK 85 mover_thrust: the share of its def's thrust_max this craft has lost (0: all of it left) */
-    float flSpot[2];      /* a helicopter on its gear: the spot its wheel brakes hold */
+    float flSpot[2];      /* the spot a helicopter on its gear, a hover set down or a parked walker keeps */
     float flLow;          /* a helicopter: seconds with its collective down within FL_REST of its gear */
     float pitchRate, rollRate; /* SDK 62: a walker's or driver's body tilt, settling to the ground (MvAlign) */
     uint32_t loggedDriver;
@@ -116,7 +116,7 @@ typedef struct MvUnit
     float whSlip; double whSlipAge;  /* the front tyres' slip angle, degrees (0 unread) */
     double whTyreAge;
     float landAt[3], landAge, landWait; /* where its root was at the last landing sample, and since when (MvLanded) */
-    uint32_t landOk, landTold;
+    uint32_t landOk, landTold, placed; /* placed: a mod set it down with entity_spawn (MvPlaced) */
     /* SDK 72 ride (MvRide): its root's height over pos (the ground it travels on), and the height mover_height asked
      * (negative: its def's) */
     float rideOff, rideWant;
@@ -748,7 +748,9 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     if (d->drive == NULL) m->side = d->mode == HF_MOVE_WALK ? m->strafe * d->strafe_speed : 0;
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
-    const float want[2] = {fx * m->speed - fy * m->side, fy * m->speed + fx * m->side};
+    float back[2];
+    RsParked(m, v, back);
+    const float want[2] = {fx * m->speed - fy * m->side + back[0], fy * m->speed + fx * m->side + back[1]};
     const float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
     /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
     const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
@@ -885,8 +887,8 @@ static void MvUnitTick(MvUnit* m, float dt)
     if (MvBodyModes(m, def, dt)) return;
     if (!m->started)
     {
-        if (!MvParent(m) || !MvLanded(m, def, dt)) { m->status = HF_MOVER_WAITING; return; }
-        m->started = 1;
+        if (!MvParent(m) || !(m->placed ? MvPlaced(m, dt) : MvLanded(m, def, dt))) { m->status = HF_MOVER_WAITING; return; }
+        m->started = 1; m->placed = 0;
         m->landOk = 0; m->landWait = 0; m->landTold = 0;
         memcpy(m->start, m->pos, 12);
         ApiLog(def->mod, "mover: unit %u moved by HellForge from %.1f %.1f %.1f", m->entity, (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
@@ -972,6 +974,7 @@ static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
                 m->rideWant = -1.0f; /* its def's ride height */
                 m->inputAge = 1e9; /* nor a mod: a zero age would read as a mod driving it for MV_INPUT_S */
                 m->remote = !e->authority && !MvPhysical(g_mvDefs[d].def.mode);
+                m->placed = g_mvPlacing;
                 FiSpawned(m);
                 DrSpawned(m, e->resource, e->authority);
                 break;

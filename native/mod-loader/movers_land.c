@@ -24,6 +24,19 @@ static int MvCarried(uint32_t entity)
     return global && !SafeRead(global, &manager, 8) && MvCargoOf(manager, entity);
 }
 
+static uint32_t g_mvPlacing; /* 1 inside a mod's entity_spawn (entity_spawn.c): the spawn event comes before it returns */
+
+/* A unit a mod set down with entity_spawn has no fall to wait out, and one on wheels that roll freely never comes to rest
+ * on uneven ground: the Ark slid 51 m in 22 s before MvLanded took it (run 119f). It starts as soon as its body is there,
+ * and through it, so no root is written; one without a body starts after a landing sample's time. */
+static int MvPlaced(MvUnit* m, float dt)
+{
+    if (MvCarried(m->entity)) { m->placed = 0; return 0; } /* a transport took it: it lands as others do */
+    m->landWait += dt;
+    if (HvReady() && HvChassis(m)) { m->sinceSolid = MV_SOLID_S; return 1; } /* MvSolidCheck takes the body this update */
+    return m->landWait >= MV_LAND_S;
+}
+
 /* A drop pod or Pelican still carries a unit after start_delay: roots written then fight its fall, and it falls through the
  * ground. A root-writing mover starts only once no transport holds it and its root holds still between two samples: under
  * a hovering Pelican the root holds still too. A sentry stays its pod's child for good, so its parent says nothing. */
