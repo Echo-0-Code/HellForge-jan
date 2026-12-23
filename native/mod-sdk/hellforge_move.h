@@ -432,7 +432,21 @@ typedef struct HfLegsDef
     float body_sink;       /* m, 0 .. 20: how far the body may be under that height before its wheels carry it, so how far a
                             * rock may stand over the mean ground and not lift it (0: off, it rests on its wheels) */
     float body_over;       /* m, -10 .. 10: it stands this much over its modelled height (negative: under) */
+    /* SDK 103: a leg that breaks off (legs_disable with HF_LEG_OFF_KNEE or HF_LEG_OFF_HIP). */
+    float break_lie;       /* s the part that came off lies on the ground before it sinks in, up to 600 (0: 20) */
+    float break_radius;    /* m, half its thickness: it lies this high (0: 0.3) */
+    float break_fling;     /* m/s its broken end is thrown outward (0: just enough to fall away from the body) */
+    float stump_sag;       /* degrees, 0 .. 60, the thigh that stays hangs lower than it stood */
 } HfLegsDef;
+
+/* legs_disable's `disabled` */
+#define HF_LEG_WALKS 0u
+#define HF_LEG_LIFTED 1u   /* held up off the ground */
+#define HF_LEG_OFF_KNEE 2u /* SDK 103: its tibia breaks off, falls and lies there; the femur stays as a stump */
+#define HF_LEG_OFF_HIP 3u  /* SDK 103: femur and tibia break off together */
+/* HfZoneState.half */
+#define HF_LEG_UPPER 1u /* hip to knee */
+#define HF_LEG_LOWER 2u /* knee to foot */
 
 #define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))
 _Static_assert(sizeof(HfMoverDef) == 400, "HfMoverDef keeps its SDK 62 size: new fields go in a block's spare room");
@@ -609,7 +623,9 @@ typedef struct HfZoneState
     int32_t health;       /* damage left before it breaks (0: broken) */
     int32_t max_health;   /* its health whole */
     uint32_t broken;      /* 1 once broken, until repair_zones */
+    uint32_t half;        /* SDK 103, a zone on a `leg`: the half that took more of the damage, HF_LEG_UPPER or HF_LEG_LOWER (0: none yet) */
 } HfZoneState;
+#define HF_ZONE_STATE_SIZE_47 ((uint32_t)offsetof(HfZoneState, half))
 
 
 /* mover_input: what a driver asks of it now. It holds for half a second; call it every update while driving. */

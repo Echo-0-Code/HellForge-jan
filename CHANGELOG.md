@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A walker's leg breaks off (SDK 103).** A mod can break a leg at the knee or at the hip, whichever half took more damage.
+  The part falls beside the walker, lies there a while and sinks into the ground, and the stump stays
+  ([legs](docs/modding/legs.md#a-leg-that-breaks-off-sdk-103)).
 - **A walker rides on its feet (SDK 102).** Its body can follow the mean height of the ground under its feet, so a rock under
   one foot no longer throws it up, and planted feet stay on their spot
   ([legs](docs/modding/legs.md#a-body-that-rides-on-its-feet-sdk-102)).

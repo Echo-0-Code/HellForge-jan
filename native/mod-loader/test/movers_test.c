@@ -163,8 +163,9 @@ static void MoversLegsFixture(void)
             LgPathOf(&g, i, femur, tibia, path);
             assert(fabsf(path[0][2] - fa[2]) < 1e-6f && fabsf(path[1][2] - ta[2]) < 1e-6f && fabsf(path[2][0] - want[0]) < 2e-3f && fabsf(path[2][2] - want[2]) < 2e-3f);
             const float shin[3] = {(path[1][0] + path[2][0]) / 2, (path[1][1] + path[2][1]) / 2 + 0.05f, (path[1][2] + path[2][2]) / 2};
-            assert(LgFromPath(path, shin) <= 0.05f && LgFromPath(path, shin) > 0.01f);
-            assert(fabsf(LgFromPath(path, (const float[3]){path[2][0], path[2][1], path[2][2] - 1}) - 1) < 0.02f); /* past the foot: from its tip */
+            uint32_t half;
+            assert(LgFromPath(path, shin, &half) <= 0.05f && LgFromPath(path, shin, &half) > 0.01f && half == HF_LEG_LOWER);
+            assert(fabsf(LgFromPath(path, (const float[3]){path[2][0], path[2][1], path[2][2] - 1}, &half) - 1) < 0.02f); /* past the foot: from its tip */
         }
         if (f == 100) assert(s.kind == 0);
     }
@@ -1176,6 +1177,98 @@ static void ViewCameraFixture(void)
     assert(ViewCameraStep(want, want, 3, dt, -40, dt) == want); /* backwards counts as fast */
 }
 
+/* SDK 103: what breaks off starts where the leg stood, keeps its shape, falls away from the walker, lies still on the ground
+ * and sinks into it when its time is up. A stump keeps its thigh and nothing under it. movers_legs_break.c. */
+static void MoversBreakFixture(void)
+{
+    static const float kPath[3][3] = {{1.85f, 1, 4.5f}, {4.3f, 2, 7.2f}, {7.4f, 3, 0}}, kFrom[3] = {0, 0, 0}, kStill[3] = {0, 0, 0};
+    for (int hip = 0; hip < 2; hip++)
+    {
+        const float turned = 0.6f, c = cosf(turned), n = sinf(turned);
+        const float femur[16] = {c, n, 0, 0, -n, c, 0, 0, 0, 0, 1, 0, 1.85f, 1, 4.5f, 1}, tibia[16] = {1, 0, 0, 0, 0, c, n, 0, 0, -n, c, 0, 4.3f, 2, 7.2f, 1};
+        const float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+        LgPiece p;
+        LgStands leg;
+        float w[16], was[3], d[3];
+        memcpy(leg.path, kPath, sizeof kPath); memcpy(leg.femur, femur, sizeof femur); memcpy(leg.tibia, tibia, sizeof tibia);
+        LgBreak(&p, hip, &leg, kFrom, kStill, 0, 0.3f);
+        for (int t = 0; t < 2; t++)
+        {
+            LgPieceAt(&p, t, root, w);
+            for (int k = 0; k < 16; k++) assert(fabsf(w[k] - (t ? tibia : femur)[k]) < 1e-3f);
+        }
+        for (int i = 0; i < 3; i++) p.ground[i] = 0;
+        float slept = 0;
+        for (int f = 0; f < 900 && p.lay <= 0; f++)
+        {
+            memcpy(was, p.at[0], sizeof was);
+            LgPieceMove(&p, 1 / 60.0f, 20, 0);
+            for (int i = 0; i < 3; i++)
+            {
+                LgSub(p.at[(i + 1) % 3], p.at[i], d);
+                assert(fabsf(LgLen(d) - p.apart[i]) < 0.1f && p.at[i][2] > -1e-3f);
+            }
+            LgSub(p.at[0], was, d);
+            assert(LgLen(d) < 0.35f); /* no jump: under 21 m/s */
+            slept = p.age;
+        }
+        assert(slept < 10 && p.lay > 0 && !p.gone);
+        assert(p.at[0][2] < 0.5f && hypotf(p.at[0][0], p.at[0][1]) > (hip ? 2.6f : 8.0f)); /* flat, and clear of the hull */
+        LgPieceAt(&p, 1, root, w);
+        const float lies = w[14];
+        LgPieceMove(&p, 1 / 60.0f, 20, 1); /* its walker is far off */
+        LgPieceAt(&p, 1, root, w);
+        assert(w[14] < lies);
+        for (int f = 0; f < 60 * 20; f++) LgPieceMove(&p, 1 / 60.0f, 20, 1);
+        assert(p.gone);
+        LgPieceAt(&p, 1, root, w);
+        assert(w[14] < -20);
+        HfJointPose local;
+        LgUnderParent(femur, tibia, &local);
+        float rows[9], at[3], f[9];
+        for (int r = 0; r < 3; r++) memcpy(f + 3 * r, femur + 4 * r, 12);
+        MoversLegsCompose(f, femur + 12, &local, rows, at);
+        for (int k = 0; k < 3; k++) assert(fabsf(at[k] - tibia[12 + k]) < 1e-3f && fabsf(rows[3 + k] - tibia[4 + k]) < 1e-3f);
+    }
+    uint32_t half = 0;
+    const float shin[3] = {6, 2.6f, 3.4f}, thigh[3] = {3, 1.5f, 6};
+    assert(LgFromPath(kPath, shin, &half) < 0.7f && half == HF_LEG_LOWER);
+    assert(LgFromPath(kPath, thigh, &half) < 0.7f && half == HF_LEG_UPPER);
+}
+
+/* A walker whose leg broke at the knee poses its body and thigh only, the knee end a little lower; at the hip, neither. */
+static void MoversStumpFixture(void)
+{
+    static LgDef g;
+    static LgUnit s;
+    HfLegsDef* d = &g.def;
+    *d = (HfLegsDef){.size = sizeof *d, .entity = 9, .body = "b", .body_at = {0, 0, 4}, .leg_count = 1, .stride = 3, .speed = 5, .lift = 1.5f, .duty = 0.5f, .lost_lift = 3, .stump_sag = 10};
+    HfLeg* L = &d->legs[0];
+    static const float kI[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1}, kHip[3] = {1.85f, 0, 4.5f}, kKnee[3] = {4.3f, 0, 7.2f}, kFoot[3] = {7.4f, 0, 0};
+    L->femur = "f"; L->tibia = "t";
+    memcpy(L->hip, kHip, 12); memcpy(L->knee, kKnee, 12); memcpy(L->foot, kFoot, 12); memcpy(L->femur_axes, kI, 36); memcpy(L->tibia_axes, kI, 36);
+    assert(LgRefusal(d, LgNode) == NULL);
+    HfLegsDef bad = *d; bad.stump_sag = 90;
+    assert(LgRefusal(&bad, LgNode) != NULL);
+    bad.size = (uint32_t)LG_SDK102_END;
+    assert(LgRefusal(&bad, LgNode) == NULL);
+    LgRest(&g);
+    g.femur[0] = 1; g.tibia[0] = 2;
+    LgLose(&s, 0, HF_LEG_OFF_KNEE); LgLose(&s, 0, HF_LEG_OFF_HIP);
+    assert(s.cut[0] == HF_LEG_OFF_KNEE && s.disabled == 1); /* the first break holds */
+    s.lost[0] = 1;
+    LgLeg(&s, &g, 0, 0);
+    assert(s.count == 1 && s.node[0] == 1);
+    const float* r = s.pose[0].axes;
+    const float end = 4.5f + 2.45f * r[2] + 2.7f * r[8];
+    assert(end < 7.0f && end > 6.0f); /* 10 degrees down from 7.2 m */
+    LgLose(&s, 0, HF_LEG_WALKS);
+    LgLose(&s, 0, HF_LEG_OFF_HIP);
+    s.count = 0;
+    LgLeg(&s, &g, 0, 0);
+    assert(s.count == 0);
+}
+
 static void MoversFixture(void)
 {
     ViewCameraFixture();
@@ -1214,4 +1307,6 @@ static void MoversFixture(void)
     MoversRefusalFixture();
     MoversMathFixture();
     MoversLegsFixture();
+    MoversBreakFixture();
+    MoversStumpFixture();
 }
