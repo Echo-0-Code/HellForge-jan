@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 90
+#define HF_MOD_SDK_VERSION 91
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1928,6 +1928,16 @@ typedef struct HfApi
     /* add_fly_in: a helicopter that is its stratagem's own transport comes from a distance and lands at the drop spot.
      * After its add_mover, on every machine. 0 done, 1 refused (logged). */
     int (*add_fly_in)(HfMod* mod, const HfFlyInDef* def);
+    /* ---- SDK 91 (jets.md, hellforge_flight.h) ---- */
+    /* add_sling: a cargo hook under a helicopter. After its add_mover, on every machine. 0 done, 1 refused (logged). */
+    int (*add_sling)(HfMod* mod, const HfSlingDef* def);
+    /* sling_attach: the helicopter `craft` takes the entity `cargo` on its line, or with 0 the nearest it can reach. On the
+     * machine that flies it; HellForge tells the others. 0 done, 1 refused (logged) or nothing in reach. Game thread. */
+    int (*sling_attach)(HfMod* mod, uint32_t craft, uint32_t cargo);
+    /* sling_release: lets its load go. 0 done, 1 when it has none. As sling_attach. */
+    int (*sling_release)(HfMod* mod, uint32_t craft);
+    /* sling_state: a craft's hook, load and nearest cargo, on any machine. 0 with *state filled, 1 when it has no sling. */
+    int (*sling_state)(HfMod* mod, uint32_t craft, HfSlingState* state);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

@@ -86,4 +86,44 @@ typedef struct HfFlyInDef
     float land_rate;      /* m/s it touches down at, 0.5 .. 4; 0 = 1.5 */
 } HfFlyInDef;
 
+/* SDK 91, add_sling: a cargo hook. A helicopter lifts what lies under it on a line and sets it down elsewhere
+ * (docs/modding/jets.md "Carrying cargo"). */
+#define HF_SLING_CARGO 16u    /* kinds a sling takes at most */
+
+/* One kind of thing it lifts. */
+typedef struct HfSlingCargo
+{
+    uint64_t entity;      /* its entity resource (HF_ENTITY_...) */
+    float mass;           /* kg it weighs on the line */
+    float body_mass;      /* kg of its physics body in the game, when that moves freely (an ammo box: 5); 0: it doesn't */
+    float top;            /* metres over its root the line holds it */
+    float drag_area;      /* m2 its shape catches the wind with (drag coefficient x area); 0 = none */
+} HfSlingCargo;
+
+typedef struct HfSlingDef
+{
+    uint32_t size;        /* sizeof(HfSlingDef) */
+    uint32_t cargo_count; /* 1 .. HF_SLING_CARGO */
+    uint64_t entity;      /* the craft: this mod's own add_mover with HF_MOVE_HELI, registered first */
+    const HfSlingCargo* cargo; /* copied */
+    float hook[3];        /* metres from its root: right, forward, up */
+    float line;           /* metres of line, 2 .. 40; 0 = 8 */
+    float reach;          /* metres from the hook it can take a load up to, 2 .. 60; 0 = line + 2 */
+    float max_mass;       /* kg it may lift */
+    float climb_rate;     /* m/s it climbs at with max_mass, up to its heli.climb_rate; 0 = 1.3 */
+    float reserved;
+} HfSlingDef;
+
+typedef struct HfSlingState
+{
+    uint32_t size;        /* sizeof(HfSlingState), set by the caller */
+    uint32_t cargo;       /* the entity on the line; 0: none */
+    uint32_t near_cargo;  /* with none: the nearest entity sling_attach would take; 0: none in reach */
+    float mass;           /* kg of cargo, or of near_cargo */
+    float pull;           /* newton the line pulls with (0 slack); only on the machine that flies the craft */
+    float line;           /* metres of line out */
+    float hook[3];        /* world: the line's upper end, */
+    float load[3];        /* and where it holds the load (the hook with none) */
+} HfSlingState;
+
 #endif

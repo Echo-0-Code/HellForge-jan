@@ -87,6 +87,8 @@ static void FlWings(MvUnit* m, const MvConf* d, const float v[3], int onGround, 
     m->targetHeight = m->height;
 }
 
+#include "movers_sling.c" /* SDK 91: a load on its line (HvPush, HvFirstSurface) */
+
 /* A helicopter's collective (Jan's design): the keys move the altitude where its thrust equals its weight, and it stays
  * there when they let go. Thrust falls with air density, exp(-alt / H). Real air's H is 8.4 km; H = height_max / ln
  * thrust_max puts its ceiling at height_max over flDatum. No ground effect: at this H its real 10 % would hold it 15 m
@@ -99,7 +101,7 @@ static float FlHeliHeave(MvUnit* m, const MvConf* d, const float p[3], float gap
     m->flIdle = m->driver != HF_DRIVER_NONE ? 0 : m->flIdle + dt;
     if (m->znSink > 0) m->flWant = fminf(m->flWant, alt) - m->znSink * dt; /* it can only come down */
     else if (FlUnmanned(m, d)) m->flWant -= d->land_rate * dt; /* nobody flies it: it lowers the collective at land_rate */
-    else m->flWant += m->lift * h->climb_rate * dt;
+    else m->flWant += m->lift * SlClimb(m, h->climb_rate) * dt;
     m->flWant = MvClamp(m->flWant, groundAlt - 2.0f, h->height_max); /* 2 m under the ground: it sits on its gear */
     m->targetHeight = m->flWant - groundAlt;
     /* The collective's floor still gives ~97 % of its weight at this H, so it would ride its gear springs at full droop.
@@ -120,8 +122,8 @@ static float FlHeliHeave(MvUnit* m, const MvConf* d, const float p[3], float gap
     const float thrust = m->flPitch * fminf(expf((m->flWant - alt) / scale), most); /* times its weight */
     m->flThrust = thrust * (1.0f - h->carried); /* SDK 56: mover_state's thrust, the share its rotor carries */
     float az = (1.0f - h->carried) * MV_G * thrust - 2 * h->damping * wn * vz;
-    if (m->znSink > 0) az = fmaxf(fminf(az, (1.0f - h->carried) * MV_G + 2.0f * (-m->znSink - vz)), 0); /* sinks at znSink */
-    return az;
+    if (m->znSink > 0) return fmaxf(fminf(az, (1.0f - h->carried) * MV_G + 2.0f * (-m->znSink - vz)), 0); /* sinks at znSink */
+    return SlLift(m, az, (1.0f - h->carried) * MV_G * m->flPitch * most);
 }
 
 /* A plane's horizontal push: thrust up to speed against quadratic drag, throttle below 0 brakes (air brakes aloft,
@@ -300,7 +302,7 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
         return;
     }
     if (plane) az = FlPlane(m, def, fl, dt, a, &yawRate);
-    else { az = FlHeliHeave(m, d, w + 12, gap, v[2], dt); FlHeliPush(m, def, fl, v, dt, a, &yawRate); }
+    else { SlCarry(m, w, v, om, mass, dt); az = FlHeliHeave(m, d, w + 12, gap, v[2], dt); FlHeliPush(m, def, fl, v, dt, a, &yawRate); }
     yawRate += m->znSpin; /* a broken tail rotor's torque turns it whatever the pedals do */
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt};
     HvPush(m, j, NULL);

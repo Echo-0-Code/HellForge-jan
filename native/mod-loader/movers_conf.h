@@ -79,6 +79,16 @@ typedef struct MvArrive
     float ahead, look;          /* the highest ground from under it to FA_AHEAD_S ahead (world z), and when to look again */
     float still, away;          /* seconds it rests on something, and another machine moves it */
 } MvArrive;
+/* SDK 91: what a helicopter's line does to it (movers_sling.c) */
+typedef struct MvSlung
+{
+    float pull;    /* m/s2 its line pulls it down by, eased: its rotor carries that too */
+    float share;   /* its load's mass over the sling's max_mass, 0 with none */
+    float climb;   /* m/s it climbs at with a full load */
+    float line;    /* newton, the line's pull in the last update */
+    float hook[3]; /* where its hook was in the last update, on a machine that only shows it */
+    uint32_t hookOk;
+} MvSlung;
 /* SDK 87: a gun's lock-on on this machine (movers_lock.c): what its crosshair holds, for how long, and out of sight how
  * long; on: the locked target its next round flies to (the host's also a joiner's) */
 typedef struct MvGunLock { uint32_t target, on; float held, lost, scan; } MvGunLock;

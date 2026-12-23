@@ -26,6 +26,8 @@ On `dev`, since 0.5.0-beta.
   ([world](docs/modding/world.md#where-a-player-pings)).
 - **Helicopters fly themselves in (SDK 90).** With `add_fly_in`, a called-in helicopter needs no Pelican. It comes from
   400 m away and lands at the drop spot ([jets](docs/modding/jets.md#flying-in)).
+- **Cargo hooks (SDK 91).** With `add_sling`, a helicopter lifts supply racks, boxes and other loads on a line and sets
+  them down ([jets](docs/modding/jets.md#carrying-cargo)).
 - **Ejecting (SDK 88).** `mover_eject` throws a rider out of a craft with its speed and brings them down on a parachute
   ([jets](docs/modding/jets.md#ejecting)).
 - **Past the mission border (SDK 88).** `mover_border` gives a mover's riders more time past the border, and
