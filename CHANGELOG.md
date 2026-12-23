@@ -280,6 +280,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Helicopters with a gunner's turret** (`heli.mouse_pitch` nose mode) fly by the pilot's view again: they brake to a
+  hover at a level view instead of coasting ([mouse steering](docs/modding/movers.md#mouse-steering)).
 - **Helicopters and hovercraft keep their height at a low frame rate.** The game's physics moves things at most 50 ms a
   frame, but HellForge pushed for the whole frame, so below 20 FPS they climbed
   ([movers](docs/modding/movers.md#helicopters-and-planes)).

@@ -620,11 +620,14 @@ static void KitTick(MvUnit* m, float dt)
     for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource && !g_kitGuns[i].orphan) KitFire(m, &g_kitGuns[i], w, dt, joiner);
 }
 
-/* SDK 56: whether the mover carries a gun aimed by the camera (HF_GUN_AIM_VIEW): mouse_steer then leaves the view's
- * pitch to the gun, and a helicopter's collective to Space and Control (movers_view.c). */
+/* Whether the gun follows the pilot's own camera. One another game seat fires (game_seat) follows that seat's. */
+static int KitPilotViewGun(const HfFixedGunDef* d) { return d->aim == HF_GUN_AIM_VIEW && d->game_seat <= 1; } /* the driver is node 0 */
+
+/* SDK 56: whether the mover carries a gun aimed by its pilot's camera (HF_GUN_AIM_VIEW): mouse_steer then leaves the
+ * view's pitch to the gun, and a helicopter's collective to Space and Control (movers_view.c). */
 static int KitViewGun(uint64_t resource)
 {
-    for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource && !g_kitGuns[i].orphan && g_kitGuns[i].def.aim == HF_GUN_AIM_VIEW) return 1;
+    for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource && !g_kitGuns[i].orphan && KitPilotViewGun(&g_kitGuns[i].def)) return 1;
     return 0;
 }
 

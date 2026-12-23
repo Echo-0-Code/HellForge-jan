@@ -493,7 +493,7 @@ gun.pivot[1] = 2.75f; gun.pivot[2] = 1.45f;    /* the turret's pivot; the muzzle
 - It slews at `aim_speed` and stops at the edge of its arc. With nobody in its seats it stays where it points.
 - A joiner's camera aims it too: the joiner's machine sends its aim to the host, which fires the shot.
 - `converge` doesn't apply. `spread` and `recoil` do.
-- A `mouse_steer` helicopter with a turret like this turns toward the view, but the view's pitch aims the gun.
+- A `mouse_steer` helicopter with its pilot's own turret turns toward the view, but the view's pitch aims the gun.
   Space and Control move its collective.
 
 SDK 72: `aim_center` turns the arc off the nose: degrees right of the nose it centres on (a left broadside gun -90, a
