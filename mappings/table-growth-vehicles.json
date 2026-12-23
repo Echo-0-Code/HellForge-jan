@@ -1,7 +1,7 @@
 {
  "build": "25480438",
  "game_dll_sha256": "2E2C3B7C2500646DADD5F2B4C6E0504DBB7E7896139F64CDDC0D1813C718F51E",
- "method": "Ghidra pass on the decoded game.dll: every instruction reading table 80 (entity state + 0xF126F8; 3, all lookups) and every use of the /18 magic 0xE38E38E38E38E38F classified by the table it reads (25; the other 22 read tables 70, 75, 108, 219, 245, 267 and 300). No default-record offset (0x860) and no other 0x120/0xE8 use next to a table 80 load. Tables 91, 225, 231 (25 Nov): every instruction reading them (91: 3 at entity state + 0xF12750; 225: 1 at +0xF12B80; 231: 2 at +0xF12BB0) and every use of their magics (/40 0xCCCCCCCCCCCCCCCD, /28 0x2492492492492493, /26 0x4EC4EC4EC4EC4EC5) classified by the table loaded next to it; only the listed ones read these tables. Table 91 has a default-record offset 0x123E0 = 16*40 + 20*3704 in its two lookup fallbacks. Table 279 (25 Nov): 1 load at entity state + 0xF12D30 (0x50FDE1, the lookup 0x50FDC0); the other 16 uses of the /28 magic read other tables. Tables 95 and 96 (23 Dec): every instruction holding their offset in the entity state (95: 2 at +0xF12770; 96: 3 at +0xF12778), all lookups; none in helldivers2.exe, and the code that takes the table list's own address (0x56953D, 0x569B7A, 0x747FEE, 0x9F1E26) reads tables 29 and 271 only. Neither has a default-record offset, so their record counts (written as half the slots) are not read by any constant. Table 95 masks (S a power of two, 64 at most: its probe bound is a signed byte). Table 96 adds its records' place (2*S, in 8-byte records) as a signed byte, which stops it at 63: `add r,58h; lea r,[t+r*8]` becomes one lea with a 32-bit offset, in the same 8 bytes; no branch leads between the two.",
+ "method": "Ghidra pass on the decoded game.dll: every instruction reading table 80 (entity state + 0xF126F8; 3, all lookups) and every use of the /18 magic 0xE38E38E38E38E38F classified by the table it reads (25; the other 22 read tables 70, 75, 108, 219, 245, 267 and 300). No default-record offset (0x860) and no other 0x120/0xE8 use next to a table 80 load. Tables 91, 225, 231 (25 Nov): every instruction reading them (91: 3 at entity state + 0xF12750; 225: 1 at +0xF12B80; 231: 2 at +0xF12BB0) and every use of their magics (/40 0xCCCCCCCCCCCCCCCD, /28 0x2492492492492493, /26 0x4EC4EC4EC4EC4EC5) classified by the table loaded next to it; only the listed ones read these tables. Table 91 has a default-record offset 0x123E0 = 16*40 + 20*3704 in its two lookup fallbacks. Table 279 (25 Nov): 1 load at entity state + 0xF12D30 (0x50FDE1, the lookup 0x50FDC0); the other 16 uses of the /28 magic read other tables. Tables 95 and 96 (23 Dec): every instruction holding their offset in the entity state (95: 2 at +0xF12770; 96: 3 at +0xF12778), all lookups; none in helldivers2.exe, and the code that takes the table list's own address (0x56953D, 0x569B7A, 0x747FEE, 0x9F1E26) reads tables 29 and 271 only. Neither has a default-record offset, so their record counts (written as half the slots) are not read by any constant. Table 95 masks (S a power of two, 64 at most: its probe bound is a signed byte). Table 96 adds its records' place (2*S, in 8-byte records) as a signed byte, which stops it at 63: `add r,58h; lea r,[t+r*8]` becomes one lea with a 32-bit offset, in the same 8 bytes; no branch leads between the two. Tables 132, 133, 242, 289, 299 and 317 (23 Dec), the next that more aircraft, exosuits and vehicles would fill: every instruction holding their offset (1, 9, 4, 3, 3 and 1), none in HellForge's own hooks or pins. Where a loop keeps the magic in a register, every load of that register in the function is a site, and the lookup is its only user. 299's third read adds the records' place into four field offsets. Only 242 has a default record (0x5380 = 16*64 + 32*636); its probe bound, a signed byte, becomes 127 at 128 slots, which finds every row while one is free. The other record counts are half the slots and not read by any constant.",
  "tables": {
   "80": {
    "name": "component 80 (vehicles)",
@@ -262,254 +262,6 @@
     }
    ]
   },
-  "225": {
-   "name": "component 225 (VehicleMotion)",
-   "growable": true,
-   "slots": 28,
-   "records": 14,
-   "stride": 456,
-   "rules": {
-    "max_slots": 127,
-    "slots_multiple_of": 1,
-    "pow2": false,
-    "magic64": false
-   },
-   "sites": [
-    {
-     "function": "0x507a90",
-     "what": "the lookup (entity -> record), 65-bit magic form",
-     "constants": [
-      {
-       "rva": "0x507ab8",
-       "bytes": "48b89324499224499224",
-       "imm_offset": 2,
-       "imm_size": 8,
-       "formula": "magic65(S)"
-      },
-      {
-       "rva": "0x507ad1",
-       "bytes": "48c1e804",
-       "imm_offset": 3,
-       "imm_size": 1,
-       "formula": "shift65(S)"
-      },
-      {
-       "rva": "0x507ad5",
-       "bytes": "6bc01c",
-       "imm_offset": 2,
-       "imm_size": 1,
-       "formula": "S"
-      },
-      {
-       "rva": "0x507b1b",
-       "bytes": "4183fa1c",
-       "imm_offset": 3,
-       "imm_size": 1,
-       "formula": "S"
-      },
-      {
-       "rva": "0x507b14",
-       "bytes": "83f81b",
-       "imm_offset": 2,
-       "imm_size": 1,
-       "formula": "S-1"
-      },
-      {
-       "rva": "0x507b2d",
-       "bytes": "4d8d8bc0010000",
-       "imm_offset": 3,
-       "imm_size": 4,
-       "formula": "16*S/m",
-       "divisor": 1
-      }
-     ]
-    }
-   ]
-  },
-  "231": {
-   "name": "component 231 (VehicleElectrics: FRVs, tanks, exosuits)",
-   "growable": true,
-   "slots": 26,
-   "records": 13,
-   "stride": 2592,
-   "rules": {
-    "max_slots": 127,
-    "slots_multiple_of": 1,
-    "pow2": false,
-    "magic64": true
-   },
-   "sites": [
-    {
-     "function": "0x5086c0",
-     "what": "the lookup (entity -> record)",
-     "constants": [
-      {
-       "rva": "0x5086e8",
-       "bytes": "48b8c54eecc44eecc44e",
-       "imm_offset": 2,
-       "imm_size": 8,
-       "formula": "magic64(S)"
-      },
-      {
-       "rva": "0x5086f5",
-       "bytes": "48c1ea03",
-       "imm_offset": 3,
-       "imm_size": 1,
-       "formula": "shift(S)"
-      },
-      {
-       "rva": "0x5086f9",
-       "bytes": "6bc21a",
-       "imm_offset": 2,
-       "imm_size": 1,
-       "formula": "S"
-      },
-      {
-       "rva": "0x50873b",
-       "bytes": "4183fa1a",
-       "imm_offset": 3,
-       "imm_size": 1,
-       "formula": "S"
-      },
-      {
-       "rva": "0x508734",
-       "bytes": "83f819",
-       "imm_offset": 2,
-       "imm_size": 1,
-       "formula": "S-1"
-      },
-      {
-       "rva": "0x50874d",
-       "bytes": "4d8d8ba0010000",
-       "imm_offset": 3,
-       "imm_size": 4,
-       "formula": "16*S/m",
-       "divisor": 1
-      }
-     ]
-    },
-    {
-     "function": "0x70fe70",
-     "what": "the lookup inlined in a loop; the magic is loaded before the loop and again at its end",
-     "constants": [
-      {
-       "rva": "0x71004a",
-       "bytes": "48bac54eecc44eecc44e",
-       "imm_offset": 2,
-       "imm_size": 8,
-       "formula": "magic64(S)"
-      },
-      {
-       "rva": "0x710b17",
-       "bytes": "48bac54eecc44eecc44e",
-       "imm_offset": 2,
-       "imm_size": 8,
-       "formula": "magic64(S)"
-      },
-      {
-       "rva": "0x7100ad",
-       "bytes": "48c1ea03",
-       "imm_offset": 3,
-       "imm_size": 1,
-       "formula": "shift(S)"
-      },
-      {
-       "rva": "0x7100b1",
-       "bytes": "6bc21a",
-       "imm_offset": 2,
-       "imm_size": 1,
-       "formula": "S"
-      },
-      {
-       "rva": "0x7100ef",
-       "bytes": "4183f91a",
-       "imm_offset": 3,
-       "imm_size": 1,
-       "formula": "S"
-      },
-      {
-       "rva": "0x7100e8",
-       "bytes": "83f819",
-       "imm_offset": 2,
-       "imm_size": 1,
-       "formula": "S-1"
-      },
-      {
-       "rva": "0x71023e",
-       "bytes": "4881c1a0010000",
-       "imm_offset": 3,
-       "imm_size": 4,
-       "formula": "16*S/m",
-       "divisor": 1
-      }
-     ]
-    }
-   ]
-  },
-  "279": {
-   "name": "component 279 (vehicles, 28 slots)",
-   "growable": true,
-   "slots": 28,
-   "records": 14,
-   "stride": 208,
-   "rules": {
-    "max_slots": 127,
-    "slots_multiple_of": 1,
-    "pow2": false,
-    "magic64": false
-   },
-   "sites": [
-    {
-     "function": "0x50fdc0",
-     "what": "the lookup (entity -> record), 65-bit magic form",
-     "constants": [
-      {
-       "rva": "0x50fde8",
-       "bytes": "48b89324499224499224",
-       "imm_offset": 2,
-       "imm_size": 8,
-       "formula": "magic65(S)"
-      },
-      {
-       "rva": "0x50fe01",
-       "bytes": "48c1e804",
-       "imm_offset": 3,
-       "imm_size": 1,
-       "formula": "shift65(S)"
-      },
-      {
-       "rva": "0x50fe05",
-       "bytes": "6bc01c",
-       "imm_offset": 2,
-       "imm_size": 1,
-       "formula": "S"
-      },
-      {
-       "rva": "0x50fe4b",
-       "bytes": "4183fa1c",
-       "imm_offset": 3,
-       "imm_size": 1,
-       "formula": "S"
-      },
-      {
-       "rva": "0x50fe44",
-       "bytes": "83f81b",
-       "imm_offset": 2,
-       "imm_size": 1,
-       "formula": "S-1"
-      },
-      {
-       "rva": "0x50fe5d",
-       "bytes": "4d8d8bc0010000",
-       "imm_offset": 3,
-       "imm_size": 4,
-       "formula": "16*S/m",
-       "divisor": 1
-      }
-     ]
-    }
-   ]
-  },
   "95": {
    "name": "component 95 (32 slots: the plasma bomb's)",
    "growable": true,
@@ -752,6 +504,1319 @@
        "imm_size": 8,
        "formula": "lea32(16*S)",
        "divisor": 3549728079
+      }
+     ]
+    }
+   ]
+  },
+  "132": {
+   "name": "component 132 (aircraft, 28 slots)",
+   "growable": true,
+   "slots": 28,
+   "records": 14,
+   "stride": 40,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 2,
+    "pow2": false,
+    "magic64": false
+   },
+   "sites": [
+    {
+     "function": "0x4fe950",
+     "what": "the lookup (entity -> record), 65-bit magic form",
+     "constants": [
+      {
+       "rva": "0x4fe966",
+       "bytes": "48b89324499224499224",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic65(S)"
+      },
+      {
+       "rva": "0x4fe97f",
+       "bytes": "48c1e804",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift65(S)"
+      },
+      {
+       "rva": "0x4fe983",
+       "bytes": "6bc01c",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fe9bb",
+       "bytes": "4183f91c",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fe9b4",
+       "bytes": "83f81b",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4fe9cc",
+       "bytes": "488d410e",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "16*S/m",
+       "divisor": 32
+      }
+     ]
+    }
+   ]
+  },
+  "133": {
+   "name": "component 133 (aircraft, 22 slots)",
+   "growable": true,
+   "slots": 22,
+   "records": 11,
+   "stride": 28,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x4fe9f0",
+     "what": "the lookup (entity -> record)",
+     "constants": [
+      {
+       "rva": "0x4fea06",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x4fea13",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x4fea17",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fea4b",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fea44",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4fea60",
+       "bytes": "480560010000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x4fea70",
+     "what": "the lookup by a pointer to the entity",
+     "constants": [
+      {
+       "rva": "0x4fea98",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x4feaa5",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x4feaa9",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4feaeb",
+       "bytes": "4183fa16",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4feae4",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4feafd",
+       "bytes": "4d8d8b60010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x71c130",
+     "what": "the lookup, inlined; its magic is loaded before the loop and again at the end of each round",
+     "constants": [
+      {
+       "rva": "0x71c183",
+       "bytes": "48baa38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x71c3ce",
+       "bytes": "48baa38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x71ca9d",
+       "bytes": "48baa38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x71c43f",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x71c443",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x71c47f",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x71c478",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x71c709",
+       "bytes": "498dba60010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x94eb90",
+     "what": "the lookup, inlined",
+     "constants": [
+      {
+       "rva": "0x94f39b",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x94f3ae",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x94f3b2",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x94f3eb",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x94f3e4",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x94f413",
+       "bytes": "498d8260010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0xacb220",
+     "what": "the lookup, inlined, its magic in r12",
+     "constants": [
+      {
+       "rva": "0xacb270",
+       "bytes": "49bca38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0xacb2c8",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0xacb2cc",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0xacb30b",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0xacb304",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0xacb338",
+       "bytes": "480560010000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0xb545b0",
+     "what": "the lookup, inlined",
+     "constants": [
+      {
+       "rva": "0xb546bf",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0xb546cf",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0xb546d3",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0xb5470b",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0xb54704",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0xb54741",
+       "bytes": "480560010000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x10063d0",
+     "what": "the lookup, inlined",
+     "constants": [
+      {
+       "rva": "0x100689c",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x1006923",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x10068ce",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x10068d2",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x100690f",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x1006908",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x10069b9",
+       "bytes": "498d8260010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x183d900",
+     "what": "the lookup, inlined",
+     "constants": [
+      {
+       "rva": "0x183db46",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x183dbcc",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x183db84",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x183db88",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x183dbbb",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x183dbb4",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x183dbe9",
+       "bytes": "498d8260010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x18448e0",
+     "what": "the lookup, inlined",
+     "constants": [
+      {
+       "rva": "0x1844976",
+       "bytes": "48baa38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x18449f1",
+       "bytes": "48baa38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x1844a39",
+       "bytes": "48baa38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x18449ae",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x18449b2",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x18449eb",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x18449e4",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x1844a47",
+       "bytes": "498d8260010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    }
+   ]
+  },
+  "225": {
+   "name": "component 225 (VehicleMotion)",
+   "growable": true,
+   "slots": 28,
+   "records": 14,
+   "stride": 456,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": false
+   },
+   "sites": [
+    {
+     "function": "0x507a90",
+     "what": "the lookup (entity -> record), 65-bit magic form",
+     "constants": [
+      {
+       "rva": "0x507ab8",
+       "bytes": "48b89324499224499224",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic65(S)"
+      },
+      {
+       "rva": "0x507ad1",
+       "bytes": "48c1e804",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift65(S)"
+      },
+      {
+       "rva": "0x507ad5",
+       "bytes": "6bc01c",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x507b1b",
+       "bytes": "4183fa1c",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x507b14",
+       "bytes": "83f81b",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x507b2d",
+       "bytes": "4d8d8bc0010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    }
+   ]
+  },
+  "231": {
+   "name": "component 231 (VehicleElectrics: FRVs, tanks, exosuits)",
+   "growable": true,
+   "slots": 26,
+   "records": 13,
+   "stride": 2592,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x5086c0",
+     "what": "the lookup (entity -> record)",
+     "constants": [
+      {
+       "rva": "0x5086e8",
+       "bytes": "48b8c54eecc44eecc44e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x5086f5",
+       "bytes": "48c1ea03",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x5086f9",
+       "bytes": "6bc21a",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x50873b",
+       "bytes": "4183fa1a",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x508734",
+       "bytes": "83f819",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x50874d",
+       "bytes": "4d8d8ba0010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x70fe70",
+     "what": "the lookup inlined in a loop; the magic is loaded before the loop and again at its end",
+     "constants": [
+      {
+       "rva": "0x71004a",
+       "bytes": "48bac54eecc44eecc44e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x710b17",
+       "bytes": "48bac54eecc44eecc44e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x7100ad",
+       "bytes": "48c1ea03",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x7100b1",
+       "bytes": "6bc21a",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x7100ef",
+       "bytes": "4183f91a",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x7100e8",
+       "bytes": "83f819",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x71023e",
+       "bytes": "4881c1a0010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    }
+   ]
+  },
+  "242": {
+   "name": "component 242 (vehicles, 64 slots)",
+   "growable": true,
+   "slots": 64,
+   "records": 33,
+   "stride": 636,
+   "rules": {
+    "max_slots": 128,
+    "slots_multiple_of": 1,
+    "pow2": true,
+    "magic64": false
+   },
+   "sites": [
+    {
+     "function": "0x50a0c0",
+     "what": "the lookup (entity -> record), masked",
+     "constants": [
+      {
+       "rva": "0x50a0cf",
+       "bytes": "4183e03f",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1@mask"
+      },
+      {
+       "rva": "0x50a10b",
+       "bytes": "4183f940",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "min(S,127)"
+      },
+      {
+       "rva": "0x50a104",
+       "bytes": "83f83f",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x50a123",
+       "bytes": "498d8200040000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x50a660, 0x5740b0, 0x5b1900",
+     "what": "the default record",
+     "constants": [
+      {
+       "rva": "0x50a66e",
+       "bytes": "480580530000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S+(R-1)*stride"
+      },
+      {
+       "rva": "0x575c96",
+       "bytes": "4981c380530000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S+(R-1)*stride"
+      },
+      {
+       "rva": "0x5b19b5",
+       "bytes": "480580530000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S+(R-1)*stride"
+      }
+     ]
+    }
+   ]
+  },
+  "279": {
+   "name": "component 279 (vehicles, 28 slots)",
+   "growable": true,
+   "slots": 28,
+   "records": 14,
+   "stride": 208,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": false
+   },
+   "sites": [
+    {
+     "function": "0x50fdc0",
+     "what": "the lookup (entity -> record), 65-bit magic form",
+     "constants": [
+      {
+       "rva": "0x50fde8",
+       "bytes": "48b89324499224499224",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic65(S)"
+      },
+      {
+       "rva": "0x50fe01",
+       "bytes": "48c1e804",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift65(S)"
+      },
+      {
+       "rva": "0x50fe05",
+       "bytes": "6bc01c",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x50fe4b",
+       "bytes": "4183fa1c",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x50fe44",
+       "bytes": "83f81b",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x50fe5d",
+       "bytes": "4d8d8bc0010000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    }
+   ]
+  },
+  "289": {
+   "name": "component 289 (aircraft, 22 slots)",
+   "growable": true,
+   "slots": 22,
+   "records": 11,
+   "stride": 4,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x511070",
+     "what": "the lookup (entity -> record)",
+     "constants": [
+      {
+       "rva": "0x511086",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x511093",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x511097",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x5110cb",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x5110c4",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x5110dc",
+       "bytes": "4883c058498d0482",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 2189725001
+      }
+     ]
+    },
+    {
+     "function": "0x5110f0",
+     "what": "the lookup by a pointer to the entity",
+     "constants": [
+      {
+       "rva": "0x511118",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x511125",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x511129",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x51116b",
+       "bytes": "4183fa16",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x511164",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x51117e",
+       "bytes": "4983c1584f8d0c8b",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 2341244239
+      }
+     ]
+    },
+    {
+     "function": "0x9cfdc0",
+     "what": "the lookup, inlined; its magic is loaded before the loop and again at the end of each round",
+     "constants": [
+      {
+       "rva": "0x9cfe02",
+       "bytes": "48baa38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x9d001f",
+       "bytes": "48baa38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x9cfe6a",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x9cfe6e",
+       "bytes": "6bc216",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x9cfeab",
+       "bytes": "4183f916",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x9cfea4",
+       "bytes": "83f815",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x9cfeff",
+       "bytes": "4883c358498d1c9a",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 2593951049
+      }
+     ]
+    }
+   ]
+  },
+  "299": {
+   "name": "component 299 (aircraft, 54 slots)",
+   "growable": true,
+   "slots": 54,
+   "records": 27,
+   "stride": 352,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x511950",
+     "what": "the lookup (entity -> record)",
+     "constants": [
+      {
+       "rva": "0x511966",
+       "bytes": "48b85f427b09ed25b497",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x511973",
+       "bytes": "48c1ea05",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x511977",
+       "bytes": "6bc236",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x5119ab",
+       "bytes": "4183f936",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x5119a4",
+       "bytes": "83f835",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x5119c3",
+       "bytes": "480560030000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x5119d0",
+     "what": "the lookup by a pointer to the entity",
+     "constants": [
+      {
+       "rva": "0x5119f8",
+       "bytes": "48b85f427b09ed25b497",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x511a05",
+       "bytes": "48c1ea05",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x511a09",
+       "bytes": "6bc236",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x511a4b",
+       "bytes": "4183fa36",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x511a44",
+       "bytes": "83f835",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x511a5d",
+       "bytes": "4d8d8b60030000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x6d1980",
+     "what": "the lookup, inlined, its record read at four fields",
+     "constants": [
+      {
+       "rva": "0x6d1c8d",
+       "bytes": "48b85f427b09ed25b497",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x6d1c9a",
+       "bytes": "48c1ea05",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x6d1c9e",
+       "bytes": "6bc236",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x6d1cdf",
+       "bytes": "4183f936",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x6d1cd8",
+       "bytes": "83f835",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x6d1d81",
+       "bytes": "488d81b4040000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S+k",
+       "divisor": 340
+      },
+      {
+       "rva": "0x6d1d88",
+       "bytes": "4c8d81b0040000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S+k",
+       "divisor": 336
+      },
+      {
+       "rva": "0x6d1d96",
+       "bytes": "488d9194040000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S+k",
+       "divisor": 308
+      },
+      {
+       "rva": "0x6d1da1",
+       "bytes": "4881c190040000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S+k",
+       "divisor": 304
+      }
+     ]
+    }
+   ]
+  },
+  "317": {
+   "name": "component 317 (exosuits, 6 slots)",
+   "growable": true,
+   "slots": 6,
+   "records": 3,
+   "stride": 1272,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x514460",
+     "what": "the lookup (entity -> record)",
+     "constants": [
+      {
+       "rva": "0x514476",
+       "bytes": "48b8abaaaaaaaaaaaaaa",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x514483",
+       "bytes": "48c1ea02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x5144cb",
+       "bytes": "4183f906",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x5144c4",
+       "bytes": "83f805",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x514487",
+       "bytes": "8d045203c0",
+       "imm_offset": 0,
+       "imm_size": 5,
+       "formula": "imul8(S)"
+      },
+      {
+       "rva": "0x5144dc",
+       "bytes": "4869c1f80400",
+       "imm_offset": 0,
+       "imm_size": 6,
+       "formula": "imul32(stride)"
+      },
+      {
+       "rva": "0x5144e2",
+       "bytes": "004883c0604903c2",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 42241353
       }
      ]
     }

@@ -15,6 +15,8 @@ enum
 {
     GROW_S = 1,              /* the probe bound */
     GROW_S_MINUS_1,          /* the wrap compare */
+    GROW_S_TO_127,           /* the probe bound of a table that goes to 128 slots, as the signed byte it is: 127 probes find
+                             * every entity while a row is free */
     GROW_MASK,               /* S - 1 as an and-mask (S a power of two) */
     GROW_INDEX_SCALED,       /* 16 * S / m: where the records start, as the code scales it (m 1: bytes; the stride: records;
                              * the scale of a lea chain), m the constant's divisor */
@@ -78,6 +80,7 @@ static uint64_t GrowthValue(uint8_t formula, uint32_t slots, uint32_t stride, ui
     {
     case GROW_S: return slots;
     case GROW_S_MINUS_1: return slots - 1u;
+    case GROW_S_TO_127: return slots < 0x7F ? slots : 0x7F;
     case GROW_MASK: *ok = slots != 0 && (slots & (slots - 1)) == 0; return slots - 1u;
     case GROW_INDEX_SCALED: *ok = divisor != 0 && 16ull * slots % divisor == 0; return divisor != 0 ? 16ull * slots / divisor : 0;
     case GROW_DEFAULT_OFFSET: *ok = records != 0; return last;
@@ -153,7 +156,7 @@ static int ThreadInside(HANDLE thread, const GrowthPatch* patches, int count)
 }
 
 #define GROWTH_MAX_THREADS 512
-#define GROWTH_MAX_CONSTANTS 32 /* the most any table has (scripts/ExportTableGrowth.py) */
+#define GROWTH_MAX_CONSTANTS 64 /* the most any table has (scripts/ExportTableGrowth.py) */
 
 /* A write while the other threads are paused: system calls and a copy only. A paused thread may hold any user lock (the
  * heap's, HellForge's rewrite list), so nothing here may take one; ApplyGrowthPatches records the rewrites (NoteRewrite)
