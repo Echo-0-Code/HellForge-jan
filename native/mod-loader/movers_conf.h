@@ -90,6 +90,7 @@ typedef struct MvDrop
     float spot[3], age;
     float height, speed, burn;    /* metres its feet are up, m/s down, its rockets' share */
     float still, lastZ;           /* seconds it no longer sinks */
+    float given;                  /* m/s down HellForge has started it with */
 } MvDrop;
 /* SDK 91: what a helicopter's line does to it (movers_sling.c) */
 typedef struct MvSlung

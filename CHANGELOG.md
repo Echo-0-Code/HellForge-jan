@@ -301,6 +301,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
+  game took its sudden start for an impact. It now gets up to speed over a third of a second.
 - **Vertical speed after an orbital drop.** `mover_state` kept a landed walker's or tank's last falling speed as its
   `vertical_speed`. It now gives the speed the vehicle has.
 - **A freeze while the game starts.** Two of HellForge's threads could pause each other while both changed game code, and

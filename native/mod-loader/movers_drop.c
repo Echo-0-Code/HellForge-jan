@@ -9,6 +9,9 @@
 #define DR_BODY_S 0.5f       /* seconds a new unit gets for its physics body to appear */
 #define DR_LONGEST 90.0f     /* seconds, and it is let go wherever it is */
 #define DR_REACH 1600.0f
+/* m/s one update adds as it starts to fall. A vehicle whose speed changes by 10 to 20 m/s between two updates (its
+ * VehicleMotion record, +0x128) takes impact damage from the game (0x7152F0): 90 m/s at once cost it 221 health. */
+#define DR_START 4.0f
 
 typedef struct DrRow { HfMod* mod; HfOrbitalDropDef def; } DrRow;
 typedef struct DrWait { uint32_t entity; float spot[3]; } DrWait;
@@ -158,6 +161,12 @@ static float DrPace(const HfOrbitalDropDef* d, float gap)
     return fminf(d->speed, sqrtf(d->land_speed * d->land_speed + 2 * d->brake * fmaxf(gap - DrPad(d), 0)));
 }
 
+/* m/s down this update adds to a start that has added `given` so far; 0 or less: it is as fast as it should be. */
+static float DrStart(const HfOrbitalDropDef* d, float gap, float given)
+{
+    return fminf(DR_START, DrPace(d, gap) - given);
+}
+
 /* Its rockets' share: none while it falls, all while it brakes, its weight at the end. */
 static float DrBurn(const HfOrbitalDropDef* d, float gap)
 {
@@ -185,10 +194,16 @@ static void DrPushBody(MvUnit* m, const MvDef* def, const HfOrbitalDropDef* d, c
     const float mass = def->def.hover.mass;
     if (!s->pushed)
     {
-        const float start[3] = {-v[0] * mass, -v[1] * mass, (-d->speed - v[2]) * mass};
+        const float more = DrStart(d, s->height, s->given);
+        if (more > 0)
+        {
+            const float still = s->given > 0 ? 0 : -mass; /* once: a push shows in its speed an update later */
+            const float start[3] = {still * v[0], still * v[1], -more * mass};
+            s->given += more;
+            HvPush(m, start, NULL);
+            return;
+        }
         s->pushed = 1;
-        HvPush(m, start, NULL);
-        return;
     }
     const float step = fminf(dt, HV_STEP_MOST), k = fminf(4.0f, 0.5f / dt);
     const DrNow now = {v[2], s->height};
