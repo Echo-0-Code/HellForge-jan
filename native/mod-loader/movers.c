@@ -119,7 +119,7 @@ typedef struct MvUnit
     float whSlip; double whSlipAge;  /* the front tyres' slip angle, degrees (0 unread) */
     double whTyreAge;
     float landAt[3], landAge, landWait; /* where its root was at the last landing sample, and since when (MvLanded) */
-    MvSet set;            /* entity_set_down: the pose it keeps until it is driven (movers_rest.c RsSetDown) */
+    MvSet set; MvStand stand; /* entity_set_down: the pose it keeps until it is driven (movers_rest.c RsSetDown) */
     uint32_t landOk, landTold, placed; /* placed: a mod set it down with entity_spawn (MvPlaced) */
     /* SDK 72 ride (MvRide): its root's height over pos (the ground it travels on), and the height mover_height asked
      * (negative: its def's) */
@@ -755,6 +755,7 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
     if (RsSetDown(m, w, v, om, mass, dt)) { m->status = HF_MOVER_MOVING; MvSounds(m, &d->sounds); MvTrace(m, def, dt); return; }
+    RsStand(m, def, w, v, dt);
     float back[2];
     RsParked(m, v, back);
     const float want[2] = {fx * m->speed - fy * m->side + back[0], fy * m->speed + fx * m->side + back[1]};

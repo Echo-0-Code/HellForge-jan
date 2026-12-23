@@ -164,4 +164,7 @@ static int MvVessel(uint32_t mode) { return MvModeOf(mode)->vessel; }
 /* Not moved by writing its root: the engine replicates it, and movers_sync.c passes it. */
 static int MvPhysical(uint32_t mode) { return MvModeOf(mode)->body != MV_BODY_ROOT; }
 
+/* A tracked vehicle coming to rest: seconds since its drive, the sums of its pose, seconds the hold carried it (RsStand). */
+typedef struct MvStand { uint32_t own; float age, time, hung, from[3], off[3], ahead[3], up[3]; } MvStand;
+
 #endif

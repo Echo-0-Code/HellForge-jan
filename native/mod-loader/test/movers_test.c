@@ -761,6 +761,51 @@ static void MoversSetDownFixture(void)
     g_hvAngular = turn; g_hvImpulse = push;
 }
 
+/* A tracked vehicle that stands and rocks is held in the middle of its swing, until it drives or the ground under it is gone. A walker isn't. */
+static void MoversStandFixture(void)
+{
+    const HvAngularFn turn = g_hvAngular;
+    const HvImpulseFn push = g_hvImpulse;
+    g_hvAngular = RightAngular; g_hvImpulse = SetPush;
+    HfMod mod = {0};
+    static MvDef def;
+    memset(&def, 0, sizeof def);
+    def.mod = &mod; def.asked = HF_MOVE_TRACKS; def.def.unit_inertia[1] = 10;
+    const float still[3] = {0}, falls[3] = {0, 0, -3}, dt = 1 / 60.0f;
+    MvUnit unit;
+    memset(&unit, 0, sizeof unit);
+    float w[16] = {0};
+    for (int i = 0; i < 5 * 60 && !unit.set.on; i++)
+    {
+        const float roll = 0.05f + 0.03f * sinf(MV_TAU * i * dt / 1.25f), c = cosf(roll), s = sinf(roll);
+        const float now[16] = {c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 500 + s, 6, 7 + c, 1};
+        memcpy(w, now, sizeof w);
+        assert(!RsSetDown(&unit, w, still, still, 1, dt));
+        RsStand(&unit, &def, w, still, dt);
+        assert(!unit.set.on || i * dt > 3.4f);
+    }
+    assert(unit.set.on && fabsf(asinf(unit.set.pose[8]) - 0.05f) < 0.002f && fabsf(unit.set.pose[12] - 500.05f) < 0.003f && fabsf(unit.set.pose[14] - 8) < 0.01f);
+    assert(fabsf(unit.set.pose[0] - unit.set.pose[10]) < 1e-4f && unit.set.pose[5] > 0.999f && unit.set.inertia[1] == 10 && unit.set.inertia[0] == 2);
+    memcpy(w, unit.set.pose, sizeof w);
+    for (int i = 0; i < 600; i++) assert(RsSetDown(&unit, w, still, still, 1, dt)); /* its springs carry it */
+    int i = 0;
+    const float sinks[3] = {0, 0, -MV_G * dt * 2}; /* nothing does: each update it has gravity's speed again */
+    while (i < 300 && RsSetDown(&unit, w, sinks, still, 1, dt)) i++;
+    assert(i > 55 && i < 70 && !unit.set.on && !unit.stand.own);
+    for (i = 0; i < 600; i++) RsStand(&unit, &def, w, falls, dt);
+    assert(!unit.set.on);
+    for (i = 0; i < 600 && !unit.set.on; i++) RsStand(&unit, &def, w, still, dt);
+    assert(unit.set.on);
+    unit.steer = 1;
+    assert(!RsSetDown(&unit, w, still, still, 1, dt) && !unit.set.on);
+    RsStand(&unit, &def, w, still, dt);
+    assert(unit.stand.age == 0 && !unit.stand.own);
+    unit.steer = 0; def.asked = HF_MOVE_WALK;
+    for (i = 0; i < 600; i++) RsStand(&unit, &def, w, still, dt);
+    assert(!unit.set.on);
+    g_hvAngular = turn; g_hvImpulse = push;
+}
+
 /* The pose of a set-down: square axes whatever length its two directions have, and no pose from one direction. */
 static void SetPoseFixture(void)
 {
@@ -820,6 +865,7 @@ static void MoversFixture(void)
     MoversParkedFixture();
     MoversPlacedFixture();
     MoversSetDownFixture();
+    MoversStandFixture();
     SetPoseFixture();
     SetNestedFixture();
     FlyInFixture();
