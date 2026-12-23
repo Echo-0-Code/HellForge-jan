@@ -13,6 +13,7 @@ static volatile LONG g_saCount;
 static SRWLOCK g_saLock = SRWLOCK_INIT; /* the rows and g_saShown */
 static HfSeatArcState g_saShown;
 static ULONGLONG g_saSeen;
+static volatile LONG g_saHooked; /* 1 asked for, -1 refused */
 
 typedef void (*SaUpdateFn)(uint8_t* trigger, float dt);
 typedef uint8_t (*SaAskFn)(uint8_t* trigger);
@@ -87,6 +88,17 @@ static uint32_t SaMine(const uint8_t* trigger)
     return game && avatar && avatar == ActLocalAvatar(game, 0, &h, &why) ? avatar : 0;
 }
 
+/* Lets go of the trigger while it fires. The two calls are read here, in game: a mod asks for its arcs as it starts,
+ * before the game's code can be read. */
+static void SaLetGo(uint8_t* trigger)
+{
+    static int told;
+    if (g_saFiring == NULL) g_saFiring = (SaAskFn)ApiFunction(&g_mvMod, "HelldiverIsFiring");
+    if (g_saStop == NULL) g_saStop = (SaStopFn)ApiFunction(&g_mvMod, "HelldiverStopFiring");
+    if (g_saFiring != NULL && g_saStop != NULL) { if (g_saFiring(trigger) & 1) g_saStop(trigger, NULL); }
+    else if (!told++) Note("movers: seat arcs: a held burst can't be stopped; the game's calls for it are not the reviewed ones");
+}
+
 static void SaUpdateDetour(uint8_t* trigger, float dt)
 {
     const uint32_t avatar = SaMine(trigger);
@@ -97,7 +109,7 @@ static void SaUpdateDetour(uint8_t* trigger, float dt)
         g_saShown = s;
         g_saSeen = GetTickCount64();
         ReleaseSRWLockExclusive(&g_saLock);
-        if (s.outside && (g_saFiring(trigger) & 1)) g_saStop(trigger, NULL);
+        if (s.outside) SaLetGo(trigger);
     }
     g_saUpdate(trigger, dt);
 }
@@ -111,18 +123,12 @@ static uint8_t SaMayFireDetour(uint8_t* trigger)
 /* Hooked once a mover asks. After the mods' hooks: a mod's own answer about the trigger comes first. */
 static int SaHook(HfMod* mod)
 {
-    static volatile LONG state;
-    if (InterlockedCompareExchange(&state, 1, 0) == 0)
-    {
-        g_saFiring = (SaAskFn)ApiFunction(&g_mvMod, "HelldiverIsFiring");
-        g_saStop = (SaStopFn)ApiFunction(&g_mvMod, "HelldiverStopFiring");
-        if (!g_saFiring || !g_saStop ||
-            ApiHookFunction(&g_mvMod, "HelldiverMayFire", (void*)SaMayFireDetour, (void**)&g_saMayFire, HOOK_AFTER_MODS) ||
-            ApiHookFunction(&g_mvMod, "HelldiverTriggerUpdate", (void*)SaUpdateDetour, (void**)&g_saUpdate, HOOK_AFTER_MODS))
-            InterlockedExchange(&state, -1);
-    }
-    if (state < 0) ApiLog(mod, "mover_seat_arc: refused: the game's trigger code is not the reviewed one");
-    return state > 0;
+    if (InterlockedCompareExchange(&g_saHooked, 1, 0) == 0 &&
+        (ApiHookFunction(&g_mvMod, "HelldiverMayFire", (void*)SaMayFireDetour, (void**)&g_saMayFire, HOOK_AFTER_MODS) ||
+         ApiHookFunction(&g_mvMod, "HelldiverTriggerUpdate", (void*)SaUpdateDetour, (void**)&g_saUpdate, HOOK_AFTER_MODS)))
+        InterlockedExchange(&g_saHooked, -1);
+    if (g_saHooked < 0) ApiLog(mod, "mover_seat_arc: refused: the game's trigger code is not the reviewed one");
+    return g_saHooked > 0;
 }
 
 static const char* SaRefusal(const HfMod* mod, uint64_t entity, const HfSeatArc* in)

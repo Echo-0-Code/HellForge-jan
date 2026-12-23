@@ -17,20 +17,22 @@ static void HoAskedFixture(void)
     const int count = g_fnCount, mapped = g_fnMappedHere, hooks = g_fnHookCount, listeners = g_rpcListenerCount;
     const LONG loaded = InterlockedExchange(&g_fired[HF_EVENT_GAME_LOADED], 0), rules = g_aiRuleCount, racks = g_srCount, rpcs = g_rpcListening;
     const int heard = g_aiSpawnsHeard, listening = g_aiListening, hooked = g_aiHooked, dap = g_dapHooked, sr = g_srHooked;
-    const LONG hover = g_hvHooked;
+    const LONG hover = g_hvHooked, arcs = g_saHooked;
     strcpy(g_build, SDK_FUNCTIONS_BUILD);
     g_fnCount = 0;
     FnStart();
 
     g_dapHooked = g_srHooked = g_aiListening = 0;
-    g_hvHooked = 0; g_srCount = 0;
+    g_hvHooked = 0; g_srCount = 0; g_saHooked = 0;
     g_aiRuleCount = 1; g_aiSpawnsHeard = 1;
     DapStart();
     HvStart();
     AiListen();
+    assert(SaHook(&g_mods[0])); /* as a mod starts, before the game's code reads */
     const HfSupplyRack half = {sizeof half, .primary = 0.5f, .secondary = 0.5f, .support = 0.5f};
     assert(ApiSupplyRack(&g_mods[0], 0x1234, &half) == 0);
     assert(HoPriority((void*)DapProduceDetour) == HOOK_AFTER_MODS && HoPriority((void*)HvMotionDetour) == HOOK_AFTER_MODS);
+    assert(HoPriority((void*)SaMayFireDetour) == HOOK_AFTER_MODS && HoPriority((void*)SaUpdateDetour) == HOOK_AFTER_MODS);
     assert(HoPriority((void*)AiWheelDetour) == HOOK_AFTER_MODS && HoPriority((void*)SrDetour) == HOOK_BEFORE_MODS);
 
     FnHooksForget(&g_aiMod); FnHooksForget(&g_mvMod); FnHooksForget(&g_wcMod);
@@ -38,7 +40,7 @@ static void HoAskedFixture(void)
     RpcForget(&g_aiMod);
     assert(g_rpcListenerCount == listeners);
     g_rpcListening = rpcs;
-    g_dapHooked = dap; g_srHooked = sr; g_srCount = racks; g_hvHooked = hover;
+    g_dapHooked = dap; g_srHooked = sr; g_srCount = racks; g_hvHooked = hover; g_saHooked = arcs;
     g_aiListening = listening; g_aiHooked = hooked; g_aiSpawnsHeard = heard; g_aiRuleCount = rules;
     memcpy(g_build, build, sizeof build);
     memcpy(g_fns, g_fnsSaved, sizeof g_fns);
