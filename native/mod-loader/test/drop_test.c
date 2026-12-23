@@ -11,6 +11,8 @@ static float DropRough(float x, float y, float top) { (void)top; return 20 + 3 *
 static float DropGap(float x, float y, float top) { (void)y; (void)top; return fabsf(x - 9) > 13 ? 28 : 20; } /* cliffs either side: it fits only 8 to 10 m along x */
 static float DropShelf(float x, float y, float top) { (void)top; return hypotf(x - 10, y) < 14 ? 20 : hypotf(x + 30, y) < 14 ? 20 : 20 + 5 * (sinf(x) > 0); } /* two level places, 10 and 30 m off */
 
+static float DropDish(float x, float y, float top) { (void)top; return 20 + 0.3f * fmaxf(hypotf(x - 5, y - 5) - 2, 0); } /* least rough at 5, 5: between the grid's places */
+
 static HfOrbitalDropDef DropDef(void)
 {
     const MvConf c = {.mode = HF_MOVE_TRACKS, .hover.mass = 400000};
@@ -39,6 +41,11 @@ static void DropPlaceFixture(void)
     float rough[3] = {0, 0, 20};
     DrPlan(&d, rough, NULL, DropRough); /* nowhere level: somewhere all the same */
     assert(hypotf(rough[0], rough[1]) <= 41);
+    HfOrbitalDropDef flat = d;
+    flat.uneven = 2.9f;
+    float dish[3] = {0, 0, 20};
+    DrPlan(&flat, dish, NULL, DropDish); /* 3.0 m there at best, 3.4 at the grid's nearest place */
+    assert(hypotf(dish[0] - 5, dish[1] - 5) < 0.9f && g_drGrid.rough < 3.3f);
     float none[3] = {7, 8, 20};
     assert(DrPlan(&d, none, NULL, DropUnread) == 0 && none[0] == 7 && none[1] == 8 && none[2] == 20);
     const BrMap map = {0, 560, 60};
