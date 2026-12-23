@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 98
+#define HF_MOD_SDK_VERSION 99
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1856,7 +1856,7 @@ typedef struct HfApi
      * HfSpawnEvent.entity, not the resource). Call it on every machine (it is not sent), with mover_hold for a braced
      * walker. 0 done, 1 refused or no legged unit of entity here. */
     int (*legs_pose)(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s);
-    /* legs_disable: disabled 1 holds leg (0 .. 7) of a spawned unit (as legs_pose) up off the ground, a lost leg; 0 gives it back. Every machine. */
+    /* legs_disable: disabled 1 holds leg (0 .. 7) of a spawned unit (as legs_pose) up off the ground, a lost leg (SDK 99: HfLegsDef.lost_lift, lost_out); 0 gives it back. Every machine. */
     int (*legs_disable)(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled);
     /* ---- SDK 69: own sounds where a record names a sound key (docs/modding/data.md "sounds"; check hf->size) ------- */
     /* sound_keys: these Wwise events (hf_wwise_id of a "sounds" event) pass the game's sound key map as they are, so a

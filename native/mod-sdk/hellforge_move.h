@@ -417,6 +417,9 @@ typedef struct HfLegsDef
     HfLegsGait gait2;      /* duty 0: one gait; else a second gait at speed */
     const char* rise;      /* a joint whose height over rise_z lifts the body (a deploy clip raising it out of a pod) */
     float rise_z;
+    /* SDK 99: a leg lost to legs_disable hangs where it plainly is no step. It gets there, and back, in 0.5 s. */
+    float lost_lift;       /* m its foot is held over its standing point (0: lift, as high as a step) */
+    float lost_out;        /* m its foot moves out from the body (negative: in, which tips the thigh over the hull) */
 } HfLegsDef;
 
 #define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))

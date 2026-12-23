@@ -111,6 +111,15 @@ static void MoversLegsFixture(void)
     assert(LgRefusal(&old, LgNode) == NULL);
     old.size = (uint32_t)LG_SDK68_SIZE - 4;
     assert(LgRefusal(&old, LgNode) != NULL);
+    old = d; old.lost_lift = NAN; old.gait2.duty = 2; /* an SDK 83 def ends before lost_lift, in 4 bytes of padding of any value */
+    assert(LgRefusal(&old, LgNode) != NULL);
+    old.size = (uint32_t)sizeof old - 8;
+    assert(old.size == LG_SDK83_END + 4 && LgRefusal(&old, LgNode) != NULL); /* its own fields still count */
+    old.gait2.duty = 0; old.rise = "r";
+    assert(LgRefusal(&old, LgNode) == NULL);
+    static LgDef made;
+    LgMake(NULL, &old, &made);
+    assert(made.def.lost_lift == 0 && made.def.lost_out == 0 && made.rise == LgNode("r"));
     d.gait2.duty = 0.4f; d.gait2.lift = 0.15f; d.gait2.from_speed = 1.0f;
     assert(LgRefusal(&d, LgNode) == NULL);
     static LgDef g;
@@ -161,6 +170,27 @@ static void MoversLegsFixture(void)
     }
     assert(s.kind == 1 && s.gait > 0.5f); /* 2 m/s: gait2 */
     assert(hi - lo > 0.5f * d.stride); /* HF_LEGS_X_FORWARD: the feet sweep along x */
+    /* a lost leg rises over half a second to its place and stays there while the others step; lost_lift 0 is the gait's lift */
+    float at[3], was[3], jump = 0;
+    HfLegsDef lost = d;
+    lost.lost_lift = 0.4f; lost.lost_out = -0.2f;
+    s.disabled = 1;
+    LgFoot(&s, &lost, 0, was);
+    for (int f = 0; f < 90; f++)
+    {
+        root[13] += 2.0f / 60;
+        LgGait(&s, &lost, root, 1.0f / 60);
+        LgFoot(&s, &lost, 0, at);
+        jump = fmaxf(jump, fabsf(at[2] - was[2]));
+        memcpy(was, at, sizeof was);
+        if (f >= 30) assert(fabsf(at[2] - 0.4f) < 1e-5f && fabsf(hypotf(at[0], at[1]) - (hypotf(0.1f, 0.5f) - 0.2f)) < 1e-4f);
+    }
+    assert(jump > 0.01f && jump < 0.06f);
+    LgFoot(&s, &d, 0, at);
+    assert(fabsf(at[2] - d.gait2.lift) < 1e-5f && fabsf(at[1] - 0.5f) < 1e-5f);
+    s.disabled = 0;
+    for (int f = 0; f < 60; f++) { LgGait(&s, &lost, root, 1.0f / 60); LgFoot(&s, &lost, 0, at); }
+    assert(s.lost[0] == 0 && at[2] < 0.2f);
     s.foldWant = 1; s.braceRate = 0.1f;
     for (int f = 0; f < 60; f++) LgGait(&s, &d, root, 1.0f / 60);
     float foot[3];

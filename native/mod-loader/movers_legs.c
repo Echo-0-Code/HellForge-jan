@@ -133,10 +133,10 @@ static void LgRender(HfMod* mod, void* user)
 static void LgMake(HfMod* mod, const HfLegsDef* in, LgDef* g)
 {
     memset(g, 0, sizeof *g);
-    memcpy(&g->def, in, in->size < sizeof *in ? in->size : sizeof *in);
+    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
     g->mod = mod;
     g->body = LgNode(in->body);
-    g->rise = g->def.size >= sizeof *in ? LgNode(in->rise) : 0;
+    g->rise = in->size >= LG_SDK83_END ? LgNode(in->rise) : 0;
     for (uint32_t i = 0; i < in->leg_count; i++)
     {
         g->femur[i] = LgNode(in->legs[i].femur); g->tibia[i] = LgNode(in->legs[i].tibia);
@@ -246,7 +246,7 @@ static int ApiLegsPose(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s
 
 
 
-/* SDK 68, legs_disable: a lost leg (index from 0) is held up off the ground; 0 gives it back. */
+/* SDK 68, legs_disable: a lost leg (index from 0) is held up off the ground (SDK 99: lost_lift, lost_out); 0 gives it back. */
 static int ApiLegsDisable(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled)
 {
     if (leg >= HF_LEGS_MAX) { ApiLog(mod, "legs_disable: refused: leg 0 .. 7"); return 1; }

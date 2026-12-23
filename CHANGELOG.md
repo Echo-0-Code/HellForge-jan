@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A walker's lost leg looks lost (SDK 99).** A mod can say how high and how far out a lost leg hangs, and it rises there in
+  half a second instead of at once ([legs](docs/modding/legs.md)).
 - **Suits and backpacks that move with the body (SDK 98).** A backpack's parts can follow the wearer's bones, so a mod can
   build a suit from a model and a list of joints. Mods can also find every player, their bones and what they wear
   ([worn parts](docs/modding/worn.md)).

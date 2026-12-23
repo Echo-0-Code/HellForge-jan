@@ -4,6 +4,8 @@
 
 #define LG_POSES (1 + 3 * HF_LEGS_MAX)
 #define LG_SDK68_SIZE offsetof(HfLegsDef, flags) /* an SDK 68 mod's sizeof(HfLegsDef) */
+#define LG_SDK83_END offsetof(HfLegsDef, lost_lift) /* where an SDK 83 mod's fields end; its sizeof has 4 bytes of padding more */
+#define LG_LOST_S 0.5f /* seconds a lost leg takes to rise, and to come back */
 
 typedef struct LgDef
 {
@@ -19,6 +21,7 @@ typedef struct LgUnit
     uint32_t entity, unit, disabled, kind; /* kind: 0 the first gait, 1 gait2 */
     float phase, gait, speed, brace, fold, braceWant, foldWant, braceRate, last[3], lastFwd[2], bodyRest[16];
     float legOff[HF_LEGS_MAX];             /* each leg's phase now, moving to its gait's */
+    float lost[HF_LEGS_MAX];               /* 0 walking .. 1 held up as a lost leg (disabled), moving there */
     int haveLast, bodyRead, count, phased;
     uint32_t node[LG_POSES];
     HfJointPose pose[LG_POSES];
@@ -170,6 +173,8 @@ static void LgGait(LgUnit* s, const HfLegsDef* d, const float* root, float dt)
     const float by = s->braceRate > 0 ? dt / s->braceRate : 1.0f;
     s->brace = s->brace < s->braceWant ? fminf(s->brace + by, s->braceWant) : fmaxf(s->brace - by, s->braceWant);
     s->fold = s->fold < s->foldWant ? fminf(s->fold + by, s->foldWant) : fmaxf(s->fold - by, s->foldWant);
+    for (uint32_t i = 0; i < d->leg_count; i++)
+        s->lost[i] = ((s->disabled >> i) & 1) ? fminf(s->lost[i] + dt / LG_LOST_S, 1) : fmaxf(s->lost[i] - dt / LG_LOST_S, 0);
 }
 
 /* The body's height change now: the bob of the footfalls, less the brace. */
@@ -180,7 +185,8 @@ static float LgBodyOff(const LgUnit* s, const LgDef* g)
     return s->gait * (bob * powf(fmaxf(0.0f, sinf(MV_PI * p2)), 0.7f) - bob * 0.5f) - s->brace * d->brace_drop;
 }
 
-/* Where one foot stands now, in the body frame (before the body's own height change). */
+/* Where one foot stands now, in the body frame (before the body's own height change). A lost leg's goes to lost_lift over
+ * its standing point (0: the gait's lift) and lost_out from the body, and steps no more. */
 static void LgFoot(const LgUnit* s, const HfLegsDef* d, uint32_t i, float foot[3])
 {
     const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;
@@ -196,11 +202,11 @@ static void LgFoot(const LgUnit* s, const HfLegsDef* d, uint32_t i, float foot[3
     }
     const float out[2] = {base[0] - d->body_at[0], base[1] - d->body_at[1]}, ol = sqrtf(out[0] * out[0] + out[1] * out[1]);
     const float widen = ol > 1e-3f ? s->brace * d->brace_widen / ol : 0;
-    const int off = (s->disabled >> i) & 1, ax = (d->flags & HF_LEGS_X_FORWARD) ? 0 : 1;
-    foot[0] = base[0] + out[0] * widen;
-    foot[1] = base[1] + out[1] * widen;
-    foot[2] = base[2] + (off ? LgLiftOf(d, s->kind) : dz * s->gait);
-    if (!off) foot[ax] += dy * s->gait;
+    const float w = s->lost[i] * s->lost[i] * (3 - 2 * s->lost[i]), away = ol > 1e-3f ? w * fmaxf(d->lost_out / ol, -1) : 0;
+    foot[0] = base[0] + out[0] * (widen + away);
+    foot[1] = base[1] + out[1] * (widen + away);
+    foot[2] = base[2] + dz * s->gait * (1 - w) + (d->lost_lift > 0 ? d->lost_lift : LgLiftOf(d, s->kind)) * w;
+    foot[(d->flags & HF_LEGS_X_FORWARD) ? 0 : 1] += dy * s->gait * (1 - w);
     if (s->fold > 0 && (d->flags & HF_LEGS_FOLDS))
         for (int k = 0; k < 3; k++) foot[k] += (d->fold[i][k] - foot[k]) * s->fold;
 }
@@ -324,7 +330,7 @@ static const char* LgRefusal83(const HfLegsDef* d, uint32_t (*node)(const char*)
     return NULL;
 }
 
-/* Why a def is refused, or NULL. An SDK 68 def (its smaller size) is whole up to brace_widen. */
+/* Why a def is refused, or NULL. An SDK 68 def (its smaller size) is whole up to brace_widen, an SDK 83 one up to rise_z. */
 static const char* LgRefusal(const HfLegsDef* d, uint32_t (*node)(const char*))
 {
     if (d == NULL || d->size < LG_SDK68_SIZE || d->entity == 0) return "no HfLegsDef, its size or its entity";
@@ -332,5 +338,6 @@ static const char* LgRefusal(const HfLegsDef* d, uint32_t (*node)(const char*))
     if (!(d->stride > 0 && d->speed > 0 && d->duty > 0.05f && d->duty < 0.95f)) return "stride, speed > 0 and duty 0.05 .. 0.95";
     for (uint32_t i = 0; i < d->leg_count; i++)
         if (!node(d->legs[i].femur) || !node(d->legs[i].tibia) || !(d->legs[i].phase >= 0 && d->legs[i].phase < 1)) return "a leg's femur, tibia or phase (0 .. 1)";
-    return d->size < sizeof *d ? NULL : LgRefusal83(d, node);
+    if (d->size >= sizeof *d && !(d->lost_lift >= 0 && d->lost_lift < 100 && fabsf(d->lost_out) < 100)) return "lost_lift 0 .. 100 m, lost_out -100 .. 100 m";
+    return d->size < LG_SDK83_END ? NULL : LgRefusal83(d, node);
 }

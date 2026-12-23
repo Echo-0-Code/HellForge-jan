@@ -19,7 +19,9 @@ with an `HfLegsDef` for the same entity resource (its `entity` is the resource's
   every foot is planted. A turn on the spot steps as fast as a foot `turn_reach` out would move.
 - `legs_pose(entity, HF_LEGS_BRACE, s)` (SDK 83: or `HF_LEGS_FOLD`), for one spawned unit (`HfSpawnEvent.entity`), lowers the body by `brace_drop` and moves the feet out by `brace_widen`.
   Pair it with `mover_hold` (SDK 66) for an anchored walker.
-- `legs_disable(entity, leg, 1)` holds a lost leg up. Cap the walker's speed yourself.
+- `legs_disable(entity, leg, 1)` holds a lost leg up, as high as a step. SDK 99: `lost_lift` holds its foot that many metres up
+  instead and `lost_out` moves it out from the body (negative: in), so it looks lost. Lifting a foot straight up tips the
+  thigh toward the hull; some `lost_out` keeps it clear. Cap the walker's speed yourself.
 
 Every machine poses its own copy from that copy's movement, so nothing is sent. Call `legs_pose` and `legs_disable`
 on every machine.
