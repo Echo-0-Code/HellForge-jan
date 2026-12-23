@@ -420,14 +420,14 @@ big craft's driver looks out from inside its hull. `HfMoverDef.camera` moves it:
 
 | `camera.` field | Default | What it does |
 |---|---|---|
-| `back` | 0 | Metres further back than the game's camera, along the view, 0 to 60 |
+| `back` | 0 | Metres behind the game's camera along the view, 0 to 60 |
 | `up` | 0 | Metres higher, -5 to 30 |
 | `seats` | 0 | SDK 88: bit N set applies it in seat N, 0 the driver's. 0: the driver's alone |
 
 It applies while this machine's Helldiver sits there (the driver's seat is the `attach_driver` joint), `mouse_steer` or
-not. A gun with `HF_GUN_AIM_VIEW` aims from the moved camera. Just before each frame renders, after the game has placed the camera, HellForge moves it along the view and up.
-The view's direction stays the game's, so the mouse aims as before. Ground or a wall between the game's spot and the
-new one stops it 0.4 m short; it eases back out at 12 m/s.
+not. A gun with `HF_GUN_AIM_VIEW` aims from the moved camera. Before each frame renders, HellForge moves the placed camera along the view and up.
+The view's direction stays, so the mouse aims as before. Ground or a wall between the game's spot and the
+new one stops it 0.4 m short, unless the craft passes it within 0.5 s; it eases out at 12 m/s.
 
 ## Fixed weapons
 
