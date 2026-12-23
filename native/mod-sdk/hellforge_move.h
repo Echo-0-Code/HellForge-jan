@@ -263,6 +263,9 @@ typedef struct HfMoverHover
                            * the driver's seat (and no mod or AI driving) it sets down and friction holds it. 0: it hovers on */
     float rest_friction;  /* SDK 92: the friction of the skirt it rests on, 0.05 .. 2 (default 0.6, rubber on dirt: it holds
                            * slopes up to about 27 degrees) */
+    float half_width;     /* SDK 94, a long hull: metres from its middle to its side, with ground.reach its half length. It then
+                           * climbs only for what its hull passes over, and lies over the ground under its bow, stern and
+                           * sides. 0: it climbs for anything within ground.reach on every side */
 } HfMoverHover;
 
 /* HF_MOVE_BOAT */

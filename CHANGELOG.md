@@ -33,6 +33,8 @@ On `dev`, since 0.5.0-beta.
 - **Braced guns (SDK 93).** `HF_LEGS_CARRIES` lowers a braced walker's guns and damage zones with its body, and
   `fixed_gun_sound` plays a gun's shot for a round your mod fires. `add_legs` also takes joints by id, as `#62792650`
   ([legs](docs/modding/legs.md#sdk-83-options)).
+- **Hovercraft among rocks (SDK 94).** A hover jumped up to 17 m over a rock beside it. It now stops at the top, and
+  no longer drifts off while in the air. With `hover.half_width`, a long one ignores rocks its hull passes ([movers](docs/modding/movers.md#hover-vehicles)).
 - **Empty hovercraft set down (SDK 92).** With `hover.rest_height`, a skirted craft's lift fan runs down once nobody
   drives it, and friction holds it on slopes. Before, one could slide away ([movers](docs/modding/movers.md#hover-vehicles)).
   A craft on skids can rest right on the ground (0.02 m), and a stiff hover no longer flips below 23 FPS.

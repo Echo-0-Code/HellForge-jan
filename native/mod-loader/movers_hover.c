@@ -16,6 +16,8 @@
 #define HV_FAR_N 8          /* rays over the rest */
 #define HV_PLAN_PAD 0.05f   /* metres over its hover height it plans to clear a rise by (it leans and rolls a little) */
 #define HV_PLAN_ACC 0.55f   /* the share of its 0.95 g climb push the plan counts on: the rest is margin */
+#define HV_AIR 1.0f         /* metres over its hover height its cushion starts to lose hold of the ground, and as many more it has none */
+#define HV_ENDS 0.85f       /* of ground.reach: where a hull with hover.half_width reads the ground under bow and stern */
 #define HV_SKIP 0.5f        /* metres: ray hits nearer its root are its own parts or crew */
 #define HV_REST 1.2f        /* metres more, set down: a 35 degree slope rises 1.05 m to the point HvTargetUp reads ahead */
 #define HV_DIP 0.25f        /* metres more, not held yet */
@@ -250,29 +252,42 @@ static float HvGroundAt(const MvUnit* m, float x, float y, float z, float fallba
  * Each asks for a vertical speed, counting on HV_PLAN_ACC of its push: ground dz higher, met by its front in t s, asks
  * (dz - a t^2 / 2) / t; ground lower asks the sink it can still stop from, -sqrt(2 a |dz|). The fastest is climbWant;
  * on that limit climbPush = a, so HvControl follows the planned curve instead of lagging behind it. */
-typedef struct HvPath { MvUnit* m; const MvConf* d; const float* p; float ux, uy, vh, acc, best, bestDz; } HvPath;
+typedef struct HvPath { MvUnit* m; const MvConf* d; const float* p; float ux, uy, vh, acc, best, bestDz, along, side; } HvPath;
+
+/* How far its body reaches along its way and to the side of it: ground.reach all round, or with hover.half_width (SDK 94)
+ * a box of that half width and reach's half length, by its heading. A long hull passes between rocks then. */
+static void HvSpan(HvPath* h)
+{
+    const float half = h->d->half_width, reach = h->d->reach;
+    h->along = h->side = reach;
+    if (half <= 0) return;
+    const float c = fabsf(h->uy * cosf(h->m->yaw) - h->ux * sinf(h->m->yaw)), s = sqrtf(fmaxf(1.0f - c * c, 0));
+    h->along = c * reach + s * half; h->side = s * reach + c * half;
+}
 
 /* Ground (gx, gy, gz) on its path: its vertical speed ask, kept when it is the fastest so far. */
 static void HvPlanVz(HvPath* h, float gx, float gy, float gz)
 {
     const float rx = gx - h->p[0], ry = gy - h->p[1], x = rx * h->ux + ry * h->uy, side = fabsf(rx * h->uy - ry * h->ux);
-    if (x < -h->d->reach - 0.1f || side > h->d->reach + 0.1f) return;
-    const float dz = gz + HvWant(h->m, h->d) - h->p[2], t = fmaxf(x - h->d->reach, 0.0f) / h->vh, fall = 0.5f * h->acc * t * t;
+    if (x < -h->along - 0.1f || side > h->side + 0.1f) return;
+    const float dz = gz + HvWant(h->m, h->d) - h->p[2], t = fmaxf(x - h->along, 0.0f) / h->vh, fall = 0.5f * h->acc * t * t;
     const float vz = dz > 0.02f ? (dz + HV_PLAN_PAD - fall) / fmaxf(t, 0.05f)   /* a rise: a little over it */
                    : dz > 0 ? (dz - fall) / fmaxf(t, 0.05f) : -sqrtf(2.0f * h->acc * -dz);
-    if (vz > h->best) { h->best = vz; h->bestDz = dz; }
+    /* no faster than it can stop at the rise's top, plus half its speed for a bank taken fast: a 4 m rock under its bow
+     * threw it 17 m up from a standstill (run 141) */
+    const float ask = dz <= 0 ? vz : fminf(vz, sqrtf(1.2f * h->acc * (dz + HV_PLAN_PAD)) + (t > 0 ? 0.5f * h->vh : 0));
+    if (ask > h->best) { h->best = ask; h->bestDz = dz; }
 }
 
 /* The path's rays: k -2 .. 0 under its body back to reach behind its root, then near (three lanes in turn) and far. */
 static void HvPlanRays(HvPath* h, float surface)
 {
-    const MvConf* d = h->d;
-    const float nearEnd = d->reach + h->vh * HV_NEAR_S, end = fminf(d->reach + h->vh * HV_PLAN_S, HV_PLAN_MAX);
+    const float nearEnd = h->along + h->vh * HV_NEAR_S, end = fminf(h->along + h->vh * HV_PLAN_S, HV_PLAN_MAX);
     for (int k = -2; k <= HV_NEAR_N + HV_FAR_N; k++)
     {
         if (k > HV_NEAR_N && end <= nearEnd) break;
-        const float x = k <= 0 ? 0.5f * k * d->reach : k <= HV_NEAR_N ? nearEnd * k / HV_NEAR_N : nearEnd + (end - nearEnd) * (k - HV_NEAR_N) / HV_FAR_N;
-        const float side = k <= HV_NEAR_N ? (float)((k + 3) % 3 - 1) * 0.9f * d->reach : 0.0f;
+        const float x = k <= 0 ? 0.5f * k * h->along : k <= HV_NEAR_N ? nearEnd * k / HV_NEAR_N : nearEnd + (end - nearEnd) * (k - HV_NEAR_N) / HV_FAR_N;
+        const float side = k <= HV_NEAR_N ? (float)((k + 3) % 3 - 1) * 0.9f * h->side : 0.0f;
         const float gx = h->p[0] + h->ux * x + h->uy * side, gy = h->p[1] + h->uy * x - h->ux * side;
         const float g = HvGroundAt(h->m, gx, gy, h->p[2] + HV_LOOK_MAX, -1e9f);
         if (g < -1e8f) continue;
@@ -290,7 +305,7 @@ static void HvPlanSeen(HvPath* h)
     {
         float* s = h->m->planSeen[i];
         if (s[3] == 0) continue;
-        if ((s[0] - h->p[0]) * h->ux + (s[1] - h->p[1]) * h->uy < -h->d->reach - 0.1f) s[3] = 0;
+        if ((s[0] - h->p[0]) * h->ux + (s[1] - h->p[1]) * h->uy < -h->along - 0.1f) s[3] = 0;
         else HvPlanVz(h, s[0], s[1], s[2]);
     }
 }
@@ -301,7 +316,8 @@ static void HvPlan(MvUnit* m, const MvDef* def, const float p[3], const float v[
     m->climbWant = -1e9f; m->climbPush = 0;
     const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
     if (!m->engaged || m->lost > 0 || m->waterDepth > 0 || MvFlier(d->mode) || vh < 1.0f) { memset(m->planSeen, 0, sizeof m->planSeen); return; }
-    HvPath h = {m, d, p, v[0] / vh, v[1] / vh, vh, HV_PLAN_ACC * 0.95f * MV_G, -1e9f, 0};
+    HvPath h = {m, d, p, v[0] / vh, v[1] / vh, vh, HV_PLAN_ACC * 0.95f * MV_G, -1e9f, 0, 0, 0};
+    HvSpan(&h);
     const float under = surface + HvWant(m, d) - p[2];   /* the ground under it now: only how fast it may sink */
     if (under <= 0) { h.best = -sqrtf(2.0f * h.acc * -under); h.bestDz = under; }
     HvPlanRays(&h, surface);
@@ -343,15 +359,33 @@ static float HvGroundAt(const MvUnit* m, float x, float y, float z, float fallba
     return HvFirstSurface(&how, from, to, &top) ? top : fallback;
 }
 
+/* The ground's rise per metre ahead and to the right of it. With hover.half_width from under its bow, stern and sides, as a
+ * long hull lies over rocks; else from 1.5 m ahead and 1 m to the right. */
+static void HvSlopes(const MvUnit* m, const MvConf* d, const float* w, float rise[2])
+{
+    const float* r = w, * f = w + 4, * p = w + 12, here = p[2] - m->height, half = d->half_width;
+    if (half <= 0)
+    {
+        const float z = p[2] + HvEye(m);
+        rise[0] = (HvGroundAt(m, p[0] + f[0] * 1.5f, p[1] + f[1] * 1.5f, z, here) - here) / 1.5f;
+        rise[1] = HvGroundAt(m, p[0] + r[0], p[1] + r[1], z, here) - here;
+        return;
+    }
+    const float z = p[2] + HV_LOOK_MAX, a = HV_ENDS * d->reach;
+    rise[0] = (HvGroundAt(m, p[0] + f[0] * a, p[1] + f[1] * a, z, here) - HvGroundAt(m, p[0] - f[0] * a, p[1] - f[1] * a, z, here)) / (2 * a);
+    rise[1] = (HvGroundAt(m, p[0] + r[0] * half, p[1] + r[1] * half, z, here) - HvGroundAt(m, p[0] - r[0] * half, p[1] - r[1] * half, z, here)) / (2 * half);
+}
+
 /* The up it rights itself to: the world's, or with a tilt_limit the ground's under it (water is level), at most
  * tilt_limit from the world's. */
 static void HvTargetUp(const MvUnit* m, const MvConf* d, const float* w, float n[3])
 {
     n[0] = n[1] = 0; n[2] = 1;
     if (d->tilt_limit <= 0 || m->waterDepth > 0) return;
-    const float* r = w, * f = w + 4, * p = w + 12, here = p[2] - m->height;
-    const float zf = HvGroundAt(m, p[0] + f[0] * 1.5f, p[1] + f[1] * 1.5f, p[2] + HvEye(m), here), zr = HvGroundAt(m, p[0] + r[0], p[1] + r[1], p[2] + HvEye(m), here);
-    const float sf = (zf - here) / 1.5f, sr = zr - here; /* rise per metre ahead and to the right */
+    const float* r = w, * f = w + 4;
+    float rise[2];
+    HvSlopes(m, d, w, rise);
+    const float sf = rise[0], sr = rise[1];
     const float lim = tanf(d->tilt_limit * MV_DEG), gf = MvClamp(sf, -lim, lim), gr = MvClamp(sr, -lim, lim);
     /* the normal of a plane rising gf along f and gr along r (both level-projected) */
     n[0] = -(gf * f[0] + gr * r[0]); n[1] = -(gf * f[1] + gr * r[1]);
@@ -430,7 +464,9 @@ static void HvCushion(const MvUnit* m, const MvConf* d, const float up[3], float
     for (int k = 0; k < 3; k++) c[k] = weight * up[k];
     c[2] += az + g - weight - g;
     const float h = sqrtf(c[0] * c[0] + c[1] * c[1]), keep = m->holding && h > 1e-4f ? fmaxf(h - d->brake, 0) / h : 1.0f;
-    c[0] *= keep; c[1] *= keep;
+    /* high over the ground its lift goes straight up: leaning there with the slope far under it pushed it back (run 141) */
+    const float hold = MvClamp(1.0f - (m->height - d->hover.height - HV_AIR) / HV_AIR, 0, 1);
+    c[0] *= keep * hold; c[1] *= keep * hold;
 }
 
 /* SDK 67, hover.nose_follow: the up it rights toward tips back by the view's pitch, about its level right axis, so the
@@ -470,8 +506,8 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     HvVent(m, def, w + 8, n);
     /* heave: the weight its data leaves, plus a spring-damper toward its height (hover.height, moved by lift; HvWant) */
     const float wn = MV_TAU * d->hover.stiffness;
-    /* far above it sinks, it doesn't dive; with its fan off it falls */
-    const float low = fminf(gap > want + 1.0f ? -0.15f * MV_G : -0.55f * MV_G, -0.95f * MV_G * m->down);
+    /* far above it sinks, it doesn't dive; still rising there it brakes, or it coasted on for metres; with its fan off it falls */
+    const float low = fminf(gap > want + 1.0f && v[2] <= 0 ? -0.15f * MV_G : -0.55f * MV_G, -0.95f * MV_G * m->down);
     float lift = MvClamp(wn * wn * (want - gap) - 2 * d->hover.damping * wn * (v[2] - RsAlong(m, p, v)), low, 0.95f * MV_G);
     const float up = d->hover.climb_max, down = d->hover.sink_max + m->down * RS_FALL;
     if (m->down <= 0 && m->climbWant > v[2] - 0.3f && (m->climbPush > 0 || m->climbWant > v[2])) /* HvPlan */

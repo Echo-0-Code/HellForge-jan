@@ -187,7 +187,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
         d->hover.height = h->height; d->hover.height_min = h->height_min; d->hover.height_max = h->height_max;
         d->hover.climb_rate = h->climb_rate; d->hover.climb_max = h->climb_max; d->hover.sink_max = h->sink_max; d->vent_tilt = h->vent_tilt;
         d->nose_follow = h->nose_follow * MV_DEG;
-        d->rest_height = h->rest_height; d->rest_friction = h->rest_friction;
+        d->rest_height = h->rest_height; d->rest_friction = h->rest_friction; d->half_width = h->half_width;
     }
     else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
     if (!MvPhysical(d->mode)) { d->ride_height = in->ride.height; d->ride_climb = in->ride.climb_rate; d->ride_sink = in->ride.sink_rate; }
@@ -296,6 +296,7 @@ static const char* MvRestRefusal(const MvConf* d)
     const char* why = MvHoverRefusal(&d->hover, MvFlier(d->mode));
     if (why) return why;
     if (d->rest_height != 0 && !AiIn(d->rest_height, 0.02f, d->hover.height)) return "hover.rest_height 0 (it hovers on) or 0.02 .. hover.height";
+    if (!AiIn(d->half_width, 0, d->reach)) return "hover.half_width 0 .. ground.reach";
     return AiIn(d->rest_friction, 0.05f, 2) ? NULL : "hover.rest_friction 0.05 .. 2";
 }
 
