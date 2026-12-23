@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Poses in time for the picture (SDK 100).** Mods can pose Helldivers, vehicles and suits just before the game draws them,
+  in a fixed order, so parts no longer trail a frame behind ([posing joints](docs/modding/world.md#posing-joints)).
 - **A walker's lost leg looks lost (SDK 99).** A mod can say how high and how far out a lost leg hangs, and it rises there in
   half a second instead of at once ([legs](docs/modding/legs.md)).
 - **Suits and backpacks that move with the body (SDK 98).** A backpack's parts can follow the wearer's bones, so a mod can
