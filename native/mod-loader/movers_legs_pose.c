@@ -34,6 +34,7 @@ typedef struct LgUnit
 {
     uint32_t entity, unit, disabled, kind; /* kind: 0 the first gait, 1 gait2 */
     float phase, gait, raise, speed, brace, fold, braceWant, foldWant, braceRate, last[3], lastFwd[2], bodyRest[16];
+    float push[2];                         /* SDK 105, legs_push: m the body stands right and ahead of its place, over its feet */
     float legOff[HF_LEGS_MAX];             /* each leg's phase now, moving to its gait's */
     float lost[HF_LEGS_MAX];               /* 0 walking .. 1 held up as a lost leg (disabled), moving there */
     float ahead[HF_LEGS_MAX], under[HF_LEGS_MAX], land[HF_LEGS_MAX]; /* SDK 101: world height of the ground under each foot and where it steps to */
@@ -417,7 +418,8 @@ static void LgTurned(const float R[3][3], const float at[3], const float origin[
     for (int k = 0; k < 3; k++) out[k] = pivot[k] + t[k];
 }
 
-/* One leg's joints, solved in the body frame, kept as local poses. The body sits at body_at raised by off. A coxa yaws
+/* One leg's joints, solved in the body frame, kept as local poses. The body sits at body_at raised by off and moved by s->push,
+ * and takes the hip with it; the foot stays. A coxa yaws
  * about z toward the foot and carries the rest of the leg; the femur and tibia then turn by the shortest turns that take
  * their rest segments onto the solved ones (an SDK 68 leg: no coxa, both children of the body). */
 static void LgLeg(LgUnit* s, const LgDef* g, uint32_t i, float off)
@@ -426,14 +428,14 @@ static void LgLeg(LgUnit* s, const LgDef* g, uint32_t i, float off)
     const HfLegsDef* d = &g->def;
     const HfLeg* L = &d->legs[i];
     const int coxa = (d->flags & HF_LEGS_COXAE) != 0, chain = (d->flags & HF_LEGS_CHAINED) != 0;
-    const float bodyAt[3] = {d->body_at[0], d->body_at[1], d->body_at[2] + off};
-    float foot[3], R[3][3], T[3][3], pivot[3] = {0, 0, off}, t[3], hip[3], knee0[3], foot0[3], knee[3], bend[3];
+    const float bodyAt[3] = {d->body_at[0] + s->push[0], d->body_at[1] + s->push[1], d->body_at[2] + off};
+    float foot[3], R[3][3], T[3][3], pivot[3] = {s->push[0], s->push[1], off}, t[3], hip[3], knee0[3], foot0[3], knee[3], bend[3];
     LgFoot(s, d, i, foot);
     LgYaw(0, R);
     if (coxa)
     {
         const float* c = d->coxa[i].at;
-        LgYaw(LgWrap(atan2f(foot[1] - c[1], foot[0] - c[0]) - atan2f(L->foot[1] - c[1], L->foot[0] - c[0])), R);
+        LgYaw(LgWrap(atan2f(foot[1] - c[1] - s->push[1], foot[0] - c[0] - s->push[0]) - atan2f(L->foot[1] - c[1], L->foot[0] - c[0])), R);
         for (int k = 0; k < 3; k++) pivot[k] += c[k];
     }
     const float* origin = coxa ? d->coxa[i].at : (const float[3]){0, 0, 0};
