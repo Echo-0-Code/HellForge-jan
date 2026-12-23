@@ -63,17 +63,7 @@ static LgUnit* LgUnitAt(int i, const MvUnit* m, const LgDef* g)
     return s;
 }
 
-/* A ray straight down past a foot's place p (root frame), from its hip's height to its reach: the ground's world height. */
-static int LgFind(const MvUnit* m, const HfLegsDef* d, uint32_t i, const float* root, const float p[3], float* z)
-{
-    const float base = ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2];
-    const float level[3] = {p[0], p[1], base};
-    float at[3];
-    LgWorld(d, root, level, at);
-    const float up = fmaxf(d->legs[i].hip[2] - base, d->ground_up + 0.5f);
-    const float from[3] = {at[0], at[1], at[2] + up}, to[3] = {at[0], at[1], at[2] - d->ground_down - 1.0f};
-    return MvRay(m, from, to, z);
-}
+#include "movers_legs_way.c" /* footholds: LgFind, LgPick, LgBar */
 
 /* SDK 101, in the movers' update (the game thread, where rays may be cast): the ground under each foot of a unit's walker,
  * and where a swinging one comes down. Every machine asks for its own copy. */
@@ -86,17 +76,7 @@ static void LgFeel(MvUnit* m, float dt)
     LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
     /* its feet pass Helldivers and enemies; MvSolidCheck lists them only for a walker HellForge moves by its root */
     if ((s->listAge -= dt) <= 0 && (m->physics || m->remote)) { MvListMobile(m); s->listAge = MV_SOLID_S; }
-    for (uint32_t i = 0; i < g->def.leg_count; i++)
-    {
-        float foot[3], there[3], under, land, u;
-        LgFoot(s, &g->def, i, foot);
-        if (!LgFind(m, &g->def, i, root, foot, &under)) continue;
-        land = under;
-        LgLanding(s, &g->def, i, foot, there);
-        if (LgSwings(s, &g->def, i, &u) && !LgFind(m, &g->def, i, root, there, &land)) land = under;
-        s->under[i] = under; s->land[i] = land; s->miss[i] = 0;
-    }
-    s->rayed = 1;
+    LgFeet(m, s, &g->def, root);
     ReleaseSRWLockExclusive(&g_lgLock);
 }
 
@@ -106,10 +86,11 @@ static void LgLevel(const LgDef* g, LgUnit* s, const MvConf* c, const float w[16
     float slope[2], reach = 0;
     const float roll = c->unit_inertia[1] > 0 ? c->unit_inertia[1] : 0.8f, pitch = c->unit_inertia[2] > 0 ? c->unit_inertia[2] : 1.0f;
     for (uint32_t i = 0; i < g->def.leg_count; i++) reach += hypotf(g->def.legs[i].foot[0], g->def.legs[i].foot[1]) / (float)g->def.leg_count;
-    if (!LgSlope(s, &g->def, w, slope)) { s->leanSum[0] = s->leanSum[1] = 0; return; } /* in the air, or on ground it does not know */
+    if (!LgSlope(s, &g->def, w, slope)) { s->leanSum[0] = s->leanSum[1] = s->lean[0] = s->lean[1] = 0; return; } /* in the air, or on ground it does not know */
     s->leanMost = MV_G * 0.7f * reach / fmaxf(roll, pitch);
     float a[2];
-    LgLevelTurn(s, &g->def, w + 8, om, slope, dt, a);
+    LgLean(s, &g->def, w, slope, dt);
+    LgLevelTurn(s, w + 8, om, dt, a);
     const float right = (a[0] * w[0] + a[1] * w[1]) * pitch, ahead = (a[0] * w[4] + a[1] * w[5]) * roll;
     for (int k = 0; k < 3; k++) t[k] += (w[k] * right + w[4 + k] * ahead) * dt;
 }

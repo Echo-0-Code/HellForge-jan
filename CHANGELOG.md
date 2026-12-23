@@ -339,12 +339,21 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Units that come by hellpod start moving at once.** Walkers, tracked units and walking mines stood still for a minute after
+  landing. HellForge took their hellpod for a Pelican that still carries them. It now waits for Pelicans only.
 - **Calling some modded units crashed the host.** A unit that adds health to a game type without it (such as the Scuttler
   mines and the Packhound) needs starting values of its own. HellForge looked for memory near the game's, and found none once
   the game had filled it. They now go in the game's own list, which grows. A unit that can't get them is refused at load.
 - **Searching the stratagem picker.** A mod's search box and filter work on the stratagem picker again. HellForge took its own
   change to the picker's code for another game build's and left the picker's list alone. Five more game functions that
   HellForge changes are no longer refused to mods for the same reason.
+- **A walker no longer climbs buildings.** Its feet took a low roof for ground and its body leaned with it. Now they step round
+  what is too tall for a leg, and at a wall, a building or a deep drop it stops, level
+  ([legs](docs/modding/legs.md#walls-and-tall-rocks)).
+- **A walker's body stays level on steeper ground.** One that rides on its feet uses the whole reach of its legs before it leans.
+- **A walker's feet no longer drag.** A foot steps sooner when a turn flips in full walk, the first short steps clear the ground,
+  and a step over a rock rises before the rock.
+- **Rocks under a walker's hidden wheels don't lift it.** Their springs go slack while its feet carry it.
 - **A walker's body and a wheeled mover's tyres reach the game's wheels.** HellForge looked for the engine's vehicle calls in
   the wrong module and refused them. So a walker stayed on its springs instead of its feet, a mod's tyre grip was never set,
   and a wheeled vehicle's steering was cut more at speed than meant.

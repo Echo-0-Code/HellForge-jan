@@ -53,14 +53,24 @@ Without these fields every foot steps to one flat height, level with the unit's 
 | Field | What it does |
 |---|---|
 | `ground_up`, `ground_down` | Metres a foot steps up over its standing height and reaches down under it, 0 to 20. Each planted foot stands on the terrain, rock or wreck under it. A swinging one goes to the height of the spot it steps to and clears what lies between. Both 0: off |
-| `level` | Degrees, 0 to 30. A walker moved through its physics body holds that body upright on ground that slopes up to this under its feet, and leans by what is over it |
+| `level` | Degrees, 0 to 30. A walker moved through its physics body holds that body upright on ground that slopes up to this under its feet, and leans by what is over it. With `body_sink` it leans less where its legs reach the ground without |
 
 - Keep `ground_up` and `ground_down` within what the leg can bend. A foot past the leg's length stops short of the ground.
 - The points must be in the unit's root frame.
-- Each foot's ray starts at its hip's height. A rock taller than that isn't seen, and the foot goes into it.
 - Feet pass Helldivers and enemies. Every machine casts the rays for its own copy, so nothing is sent.
 - A planted foot stays on its spot while the body moves and turns over it, and stands there when the walker stops. Slower
   than `speed` the steps get shorter, down to a quarter of `stride`; slower still they come less often.
+
+### Walls and tall rocks
+
+A walker with `ground_up` steps on nothing more than 1.25 times that over the ground its foot stands on. The body rises with its
+feet, so a foot reaches a little over `ground_up`.
+
+- A swinging foot goes round a taller rock, up to half a `stride` to either side, or comes down short of it.
+- Where a foot finds no foothold ahead, a walker moved through its physics body stops, level, at three times its `brake`. That is
+  at a wall, a building, or a drop deeper than `ground_down` and 1 m. The log names the place and the leg, and `mover_state`
+  reads `HF_MOVER_BLOCKED`. It can still go back or turn away.
+- A walker that is barred on every side may push through after it has tried them, so it never stays stuck.
 
 ## A body that rides on its feet (SDK 102)
 
@@ -69,20 +79,23 @@ rock under a wheel then lifts the body, and it drops as the wheel leaves the roc
 
 | Field | What it does |
 |---|---|
-| `body_sink` | Metres, 0 to 20. HellForge carries the body at its standing height over the mean ground under its feet. The wheels' springs are shortened by this much, so they only catch the body when it is that far under. 0: off, it rests on its wheels |
+| `body_sink` | Metres, 0 to 20. HellForge carries the body at its standing height over the mean ground under its feet. The wheels' springs are shortened by this much and go slack, so nothing under a wheel lifts it. 0: off, it rests on its wheels |
 | `body_over` | Metres, -10 to 10. It stands this much higher than it was modelled, or lower. Needs `body_sink` |
 
 Set these for a walker that crosses rocks and is stopped by walls:
 
 1. `HfMoverDef.body.mass`: the same mass as in the unit's physics file. The push that carries the body is worked out from it.
 2. `ground_up` and `ground_down`, and `level` so the body stays upright.
-3. `body_sink`: as high as the rocks it should step over, and no more than `ground_up`. The feet must still reach up when the
-   body is down on its wheels.
+3. `body_sink`: no more than `ground_up`. The feet must still reach up when they lose the ground and the body comes down on its
+   wheels.
 4. The wheels in the physics file: leave the springs as long as the landing needs. They carry the body until HellForge takes
-   over, and again when fewer than three feet find ground. At least 0.5 m of each spring always stays.
+   over, and again when fewer than three feet find ground. At least 0.5 m of each spring's length always stays.
 5. The solid box in the physics file: its underside at the belly or higher, with the filter it has. What is lower passes under
-   it. Walls, buildings and taller rocks still stop it, and it can't fall through the ground.
+   it. Taller things between the feet still stop it, and it can't fall through the ground.
 6. Shapes that only rounds hit, on the belly and the legs, so shots still count there.
+
+On a slope the body rides higher or lower than the mean ground, so the uphill feet fold and the downhill ones stretch before it
+leans.
 
 The body rises and falls gently: a 1 m rock under one of four feet lifts it 0.25 m in about a second.
 

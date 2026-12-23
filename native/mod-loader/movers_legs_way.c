@@ -1,0 +1,225 @@
+/* Where a grounded walker's feet can go (HfLegsDef.ground_up, docs/modding/legs.md "Walls and tall rocks"). A thing higher than a
+ * leg can step up is no ground: a foot goes round it, or shorter, and with no foothold ahead the walker stops, as at a wall.
+ * Rays, so the game thread (LgFeel, MvBodyTick). Included by movers_legs.c. */
+
+#define LG_ROOM 1.0f     /* m beyond its next step a foot must have room, so it stops before its feet are at the wall */
+#define LG_FOOT 0.5f     /* m, half the width of the way a foot needs */
+#define LG_ROOM_S 0.1f   /* s between two looks for that room */
+#define LG_STOP 3.0f     /* times its brake it stops with there */
+#define LG_AWAY 2.0f     /* m from where it was barred: a new place (LgBoxed) */
+#define LG_OUT 15.0f     /* m a boxed in one may push through from there */
+#define LG_PICKED 0.7f   /* of the swing: from here on a foot comes down where it is going */
+
+static int (*g_lgRay)(const MvUnit* m, const float from[3], const float to[3], float* z) = MvRay; /* the fixtures put a made-up ground here */
+
+/* Who looks for a foothold: the unit whose legs d stand at `root`. */
+typedef struct LgLook { const MvUnit* m; const HfLegsDef* d; const float* root; } LgLook;
+
+/* The most a leg steps up: the body rises with its feet, so a little over ground_up. */
+static float LgStepUp(const HfLegsDef* d) { return fmaxf(1.25f * d->ground_up, 0.3f); }
+
+/* The ground's world height at a foot's place p (root frame): 1 found, -1 it is higher than a step, 0 none within reach. The ray
+ * starts at the hip's height, so it meets the roof of a low building too. A step counts from its level place, or from the
+ * ground at `from` it stands on, up to ground_up higher: on a slope the body leans less than the ground. */
+static int LgFind(const LgLook* k, uint32_t i, const float p[3], float from, float* z)
+{
+    const HfLegsDef* d = k->d;
+    const float base = ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2];
+    const float level[3] = {p[0], p[1], base};
+    float at[3];
+    LgWorld(d, k->root, level, at);
+    const float up = fmaxf(d->legs[i].hip[2] - base, d->ground_up + 0.5f);
+    const float top[3] = {at[0], at[1], at[2] + up}, low[3] = {at[0], at[1], at[2] - d->ground_down - 1.0f};
+    if (!g_lgRay(k->m, top, low, z)) return 0;
+    return *z > fmaxf(at[2], fminf(from, at[2] + d->ground_up)) + LgStepUp(d) ? -1 : 1;
+}
+
+/* Nothing stands `over` metres above the ground between two places (root frame, ground at world heights za and zb), as wide as a
+ * foot. */
+static int LgClear(const LgLook* k, const float a[3], float za, const float b[3], float zb, float over)
+{
+    const float x = b[0] - a[0], y = b[1] - a[1], l = hypotf(x, y);
+    if (l < 0.05f) return 1;
+    for (int side = -1; side <= 1; side++)
+    {
+        const float c = (float)side * LG_FOOT / l;
+        const float p[3] = {a[0] - y * c, a[1] + x * c, a[2]}, q[3] = {b[0] - y * c, b[1] + x * c, b[2]};
+        float from[3], to[3], z;
+        LgWorld(k->d, k->root, p, from); LgWorld(k->d, k->root, q, to);
+        from[2] = za + over; to[2] = zb + over;
+        if (g_lgRay(k->m, from, to, &z)) return 0;
+    }
+    return 1;
+}
+
+/* A foot on ground at height zf can step from there to p: no wall between, and what is there is no higher than a step: 1, or 2
+ * with no ground in its reach there. *z: its ground. */
+static int LgHolds(const LgLook* k, uint32_t i, const float from[3], float zf, const float p[3], float* z)
+{
+    const int found = LgFind(k, i, p, zf, z);
+    if (found < 0) return 0;
+    if (!found) *z = zf;
+    return LgClear(k, from, zf, p, *z, LgStepUp(k->d)) ? found ? 1 : 2 : 0;
+}
+
+/* The way a foot's step goes from its standing point, as a unit vector in the root frame; its length returned, m. */
+static float LgStepWay(const HfLegsDef* d, const float way[3], const float base[3], float out[2])
+{
+    LgSweep(way, d, base, out);
+    const float l = hypotf(out[0], out[1]);
+    if (l < 1e-3f) { out[0] = 0; out[1] = 1; return 0; }
+    out[0] /= l; out[1] /= l;
+    return 0.5f * d->stride * l;
+}
+
+/* Where a swinging foot comes down: on its step's spot if that holds it, else the nearest beside it or short of it that does,
+ * else back at its standing point. */
+static void LgPick(const LgLook* k, LgUnit* s, uint32_t i)
+{
+    const HfLegsDef* d = k->d;
+    static const float kTry[][2] = {{0, 0.25f}, {0, -0.25f}, {0, 0.5f}, {0, -0.5f}, {-0.35f, 0.5f}, {-0.35f, -0.5f}, {-0.35f, 0.25f}, {-0.35f, -0.25f},
+                                    {-0.7f, 0.5f}, {-0.7f, -0.5f}, {-0.35f, 0}, {-0.7f, 0}}; /* ahead, across; strides */
+    const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;
+    float foot[3], there[3], way[2], u, z;
+    if (!LgSwings(s, d, i, &u)) { s->picking &= ~(1u << i); return; }
+    if (!((s->picking >> i) & 1)) { s->picking |= 1u << i; s->dodgeTo[i][0] = s->dodgeTo[i][1] = 0; } /* a new step: straight on, if it can */
+    if (u > LG_PICKED || s->miss[i] >= LG_MISS_S) return;
+    LgFoot(s, d, i, foot); LgLanding(s, d, i, foot, there);
+    if (LgHolds(k, i, foot, s->under[i], there, &z) == 1) return;
+    LgStepWay(d, s->way, base, way);
+    const float straight[2] = {there[0] - s->dodgeTo[i][0], there[1] - s->dodgeTo[i][1]};
+    for (size_t t = 0; t < sizeof kTry / sizeof *kTry; t++)
+    {
+        const float a = kTry[t][0] * d->stride, c = kTry[t][1] * d->stride, by[2] = {way[0] * a - way[1] * c, way[1] * a + way[0] * c};
+        const float p[3] = {straight[0] + by[0], straight[1] + by[1], there[2]};
+        if (LgHolds(k, i, foot, s->under[i], p, &z) != 1) continue;
+        s->dodgeTo[i][0] = by[0]; s->dodgeTo[i][1] = by[1];
+        return;
+    }
+    s->dodgeTo[i][0] = base[0] - straight[0]; s->dodgeTo[i][1] = base[1] - straight[1];
+}
+
+/* The highest ground a swinging foot still passes on its way to where it lands (LgWants lifts it over). */
+static float LgAhead(const LgLook* k, uint32_t i, const float foot[3], const float there[3], float under)
+{
+    float high = under, z;
+    for (int part = 1; part <= 3; part++)
+    {
+        const float f = 0.25f * (float)part, p[3] = {foot[0] + (there[0] - foot[0]) * f, foot[1] + (there[1] - foot[1]) * f, foot[2]};
+        if (LgFind(k, i, p, under, &z) > 0) high = fmaxf(high, z);
+    }
+    return high;
+}
+
+/* LgFeel's look at the ground under each foot of a walker whose root stands at `root`, and where a swinging one comes down. */
+static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* root)
+{
+    const LgLook k = {m, d, root};
+    for (uint32_t i = 0; i < d->leg_count; i++)
+    {
+        float foot[3], there[3], under, land, u;
+        const int known = s->rayed && s->miss[i] < LG_MISS_S;
+        LgFoot(s, d, i, foot);
+        const int found = LgFind(&k, i, foot, known ? s->under[i] : -INFINITY, &under);
+        if (!found || (found < 0 && !known)) continue;
+        if (found < 0) under = s->under[i]; /* no ground for it: it keeps the height it had */
+        s->under[i] = under; s->miss[i] = 0;
+        LgPick(&k, s, i);
+        LgLanding(s, d, i, foot, there);
+        const int swings = LgSwings(s, d, i, &u);
+        s->land[i] = swings && LgFind(&k, i, there, under, &land) > 0 ? land : under;
+        s->ahead[i] = swings ? LgAhead(&k, i, foot, there, under) : under;
+    }
+    s->rayed = 1;
+}
+
+/* Whether a foot at its standing point, on ground at height zb, can go `gone` metres along e: straight, or in a lane beside it. */
+static int LgLane(const LgLook* k, uint32_t i, const float base[3], float zb, const float e[2], float gone)
+{
+    static const float kAcross[] = {0, 0.25f, -0.25f, 0.5f, -0.5f};
+    for (size_t t = 0; t < sizeof kAcross / sizeof *kAcross; t++)
+    {
+        const float c = kAcross[t] * k->d->stride;
+        const float p[3] = {base[0] - e[1] * c, base[1] + e[0] * c, base[2]}, q[3] = {p[0] + e[0] * gone, p[1] + e[1] * gone, base[2]};
+        float z;
+        if (LgHolds(k, i, base, zb, p, &z) == 1 && LgHolds(k, i, p, z, q, &z) == 1) return 1;
+    }
+    return 0;
+}
+
+/* Whether every foot can take its next step on this way (ahead, right, turn: m/s, rad/s) and has LG_ROOM and `more` left. A leg
+ * that stands in something already doesn't count, or it would never get out. */
+static int LgRoomAhead(const LgLook* k, const LgUnit* s, const float way[3], float more, uint32_t* leg)
+{
+    const HfLegsDef* d = k->d;
+    for (uint32_t i = 0; i < d->leg_count; i++)
+    {
+        const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;
+        float foot[3], e[2], zb;
+        if (s->miss[i] >= LG_MISS_S || ((s->disabled >> i) & 1)) continue;
+        const float step = LgStepWay(d, way, base, e);
+        LgFoot(s, d, i, foot);
+        if (step < 0.05f * d->stride || LgHolds(k, i, foot, s->under[i], base, &zb) != 1) continue;
+        if (!LgLane(k, i, base, zb, e, step + LG_ROOM + more)) { *leg = i; return 0; }
+    }
+    return 1;
+}
+
+/* A walker that found no way out since it last got LG_AWAY from there is boxed in: 1, and it may push through, its feet in what
+ * stands there. s->boxed: the eighths of the compass it was barred in, ahead or back, and, for the heading it has, the turns. No
+ * way out: all eight, or ahead, back and both turns. bar: LgBarred's, for the way `sign`. */
+static int LgBoxed(LgUnit* s, const float w[16], const int sign[3], int bar)
+{
+    const float yaw = atan2f(-w[4], w[5]);
+    const uint32_t front = (uint32_t)floorf(yaw / (0.25f * MV_PI) + 8.5f) & 7, rear = (front + 4) & 7;
+    const int through = (s->boxed & 0x400) != 0;
+    if (hypotf(w[12] - s->boxAt[0], w[13] - s->boxAt[1]) > (through ? LG_OUT : LG_AWAY)) { s->boxAt[0] = w[12]; s->boxAt[1] = w[13]; s->boxed = 0; }
+    if (fabsf(LgWrap(yaw - s->boxAt[2])) > 0.25f * MV_PI) { s->boxAt[2] = yaw; s->boxed &= 0x4FF; }
+    if ((bar & 1) && sign[0]) s->boxed |= 1u << (sign[0] > 0 ? front : rear);
+    if (bar & 2) s->boxed |= sign[2] > 0 ? 0x100 : 0x200;
+    const uint32_t here = 0x300 | 1u << front | 1u << rear;
+    if ((s->boxed & 0xFF) == 0xFF || (s->boxed & here) == here) s->boxed |= 0x400;
+    return (s->boxed & 0x400) != 0;
+}
+
+/* The ways a walker at root w has no foothold on, looked for every LG_ROOM_S and whenever its way changes: 1 where it goes
+ * (ahead, right: m/s), 2 where it turns (rad/s). brake: m/s2. */
+static int LgBarred(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float w[16], const float go[3], float brake, float dt)
+{
+    int sign[3];
+    for (int k = 0; k < 3; k++) sign[k] = (go[k] > 1e-3f) - (go[k] < -1e-3f);
+    if ((s->barAge -= dt) > 0 && !memcmp(sign, s->barSign, sizeof sign)) return s->bar;
+    const LgLook look = {m, d, w};
+    const float going = hypotf(go[0], go[1]), full = d->speed / fmaxf(going, 1e-3f);
+    const float way[3] = {go[0] * full, go[1] * full, 0}, turn[3] = {0, 0, (float)sign[2] * d->speed / fmaxf(d->turn_reach, 0.5f)};
+    const float more = brake > 0 ? going * going / (2 * (LG_STOP - 1) * brake) : 0;
+    s->barAge = LG_ROOM_S; memcpy(s->barSign, sign, sizeof sign);
+    s->bar = (sign[0] || sign[1]) && !LgRoomAhead(&look, s, way, more, &s->barLeg) ? 1 : 0;
+    if (sign[2] && !LgRoomAhead(&look, s, turn, 0, &s->barLeg)) s->bar |= 2;
+    if (LgBoxed(s, w, sign, s->bar)) s->bar = 0;
+    return s->bar;
+}
+
+/* MvBodyTick: a walker whose feet find no foothold ahead stops, and turns no further into it. The way back stays open. 1
+ * while it is stopped. */
+static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt)
+{
+    const MvConf* c = &def->def;
+    const LgDef* g = g_lgDefCount ? LgDefOfUnit(m) : NULL;
+    if (g == NULL || !(g->def.ground_up > 0)) return 0;
+    const float brake = c->brake > 0 ? c->brake : c->acceleration, go[3] = {m->speed, m->side, m->turning};
+    AcquireSRWLockExclusive(&g_lgLock);
+    LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
+    const int was = s->bar, bar = LgBarred(m, s, &g->def, w, go, brake, dt), told = bar && !was && s->barTold++ < 8;
+    const uint32_t leg = s->barLeg;
+    ReleaseSRWLockExclusive(&g_lgLock);
+    if (told) ApiLog(def->mod, "legs: unit %u stops at %.1f %.1f %.1f: no foothold ahead for leg %u (a wall, a drop or a step over %.1f m)", m->entity,
+        (double)w[12], (double)w[13], (double)w[14], leg, (double)LgStepUp(&g->def));
+    if (bar & 1)
+    {
+        const float less = (LG_STOP * brake + c->acceleration) * dt; /* it sped up by its acceleration just before */
+        m->speed = MvToward(m->speed, 0, less); m->side = MvToward(m->side, 0, less);
+    }
+    if (bar & 2) m->turning = 0;
+    return bar != 0;
+}
