@@ -92,8 +92,10 @@ one gun sees no targets and holds its fire. Give the player's own gun with `add_
 
 ## A passenger's own weapon
 
-`SeatCollection.own_weapon` says for each seat whether a passenger keeps the weapon in hand. The FRV has 1 at seats 1, 2
-and 3. A 0 puts it away, for a gunner inside a closed hull. Not yet seen in game.
+`SeatCollection.own_weapon` says for each seat whether a passenger keeps the weapon in hand; 0 puts it away, for a
+gunner inside a closed hull. The game reads it only where byte +0x110 of the seat record is not 0. The FRVs, the Bastion
+and the Maelstrom have 0 there: on their copies it changes nothing, and a passenger who fires leans out. Not yet seen in
+game.
 
 ## A passenger's firing arc (SDK 88)
 

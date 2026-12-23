@@ -9880,7 +9880,7 @@ Group `spread` (spread sideways and up and down): `horizontal_spread`, `vertical
 
 | Field | Offset | Type | Applies | Meaning |
 |---|---|---|---|---|
-| `own_weapon` | +0x111 | u8[22] | respawn? | per seat, the driver's first: 1 keeps the Helldiver's own weapon out there, 0 puts it away (an FRV: 1 at seats 1, 2 and 3) (unverified) |
+| `own_weapon` | +0x111 | u8[22] | respawn? | per seat, the driver's first: 1 keeps the Helldiver's own weapon out there, 0 puts it away; read only while the record's byte +0x110 is not 0 (it is 0 on the FRVs, the Bastion and the Maelstrom) (unverified) |
 
 ### HfMount
 
