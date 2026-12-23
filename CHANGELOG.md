@@ -361,7 +361,7 @@ On `dev`, since 0.5.0-beta.
   moves, so a foot went through a container. Only Helldivers, enemies and vehicles are passed now.
 - **A walker's body stays level on steeper ground.** One that rides on its feet uses the whole reach of its legs before it leans.
 - **A walker's feet no longer drag.** A foot steps sooner when a turn flips in full walk, the first short steps clear the ground,
-  and a step over a rock rises before the rock.
+  and a step over a rock rises before the rock. A foot left behind steps in time instead of sliding, sometimes into a rock.
 - **Rocks under a walker's hidden wheels don't lift it.** Their springs go slack while its feet carry it.
 - **A walker's body and a wheeled mover's tyres reach the game's wheels.** HellForge looked for the engine's vehicle calls in
   the wrong module and refused them. So a walker stayed on its springs instead of its feet, a mod's tyre grip was never set,
