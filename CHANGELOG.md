@@ -12,6 +12,18 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A walker's leg breaks off (SDK 103).** A mod can break a leg at the knee or at the hip, whichever half took more damage.
+  The part falls beside the walker, lies there a while and sinks into the ground, and the stump stays
+  ([legs](docs/modding/legs.md#a-leg-that-breaks-off-sdk-103)).
+- **A walker rides on its feet (SDK 102).** Its body can follow the mean height of the ground under its feet, so a rock under
+  one foot no longer throws it up, and planted feet stay on their spot
+  ([legs](docs/modding/legs.md#a-body-that-rides-on-its-feet-sdk-102)).
+- **A walker's feet find the ground (SDK 101).** Each foot can stand on the terrain or rock under it, and the body can hold
+  itself upright on uneven ground ([legs](docs/modding/legs.md#feet-on-the-ground-sdk-101)).
+- **Poses in time for the picture (SDK 100).** Mods can pose Helldivers, vehicles and suits just before the game draws them,
+  in a fixed order, so parts no longer trail a frame behind ([posing joints](docs/modding/world.md#posing-joints)).
+- **A walker's lost leg looks lost (SDK 99).** A mod can say how high and how far out a lost leg hangs, and it rises there in
+  half a second instead of at once ([legs](docs/modding/legs.md)).
 - **Suits and backpacks that move with the body (SDK 98).** A backpack's parts can follow the wearer's bones, so a mod can
   build a suit from a model and a list of joints. Mods can also find every player, their bones and what they wear
   ([worn parts](docs/modding/worn.md)).
@@ -67,6 +79,8 @@ On `dev`, since 0.5.0-beta.
 - **A launch sled finds its own way out.** A Pelican sets a plane down facing any way, sometimes at a rock. Its sled now
   turns it to the longest clear line first, and the booster waits until it is up on its rail
   ([jets](docs/modding/jets.md#launch-sled)).
+- **Tanks come to rest on rocks.** A long tracked vehicle rocked for as long as it stood on boulders. It now settles for
+  3.5 seconds and keeps that pose until it is driven, or until the ground under it is gone
 - **A load destroyed on its line no longer crashes the game.** The helicopter's sling lets it go
   ([jets](docs/modding/jets.md#carrying-cargo)).
 - **Gun kick and spread (SDK 86).** `recoil_impulse` rocks a light body with each round, and `fixed_gun_spread` changes
@@ -301,6 +315,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
+  game took its sudden start for an impact. It now gets up to speed over a third of a second.
 - **Vertical speed after an orbital drop.** `mover_state` kept a landed walker's or tank's last falling speed as its
   `vertical_speed`. It now gives the speed the vehicle has.
 - **A freeze while the game starts.** Two of HellForge's threads could pause each other while both changed game code, and

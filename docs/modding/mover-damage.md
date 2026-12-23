@@ -75,7 +75,8 @@ A plain zone stays at `center` in the mover's frame, so a stepping leg or a turn
 for that:
 
 - `leg`: a leg of `add_legs`, counted from 1. Hits within `radius` of the line hip, knee, foot count, wherever the leg
-  stands. `center` isn't used.
+  stands. `center` isn't used. `zone_state` says in `half` which half took more of the damage, thigh or shin (SDK 103), so a
+  mod knows where to [break the leg](legs.md#a-leg-that-breaks-off-sdk-103).
 - `joint`: a joint's name, or `"#"` and its id in 8 hex digits. `center` is then in that joint's frame.
 
 Name one of the two. A rotor (`strike_damage`) can have neither.
@@ -92,8 +93,10 @@ one gun sees no targets and holds its fire. Give the player's own gun with `add_
 
 ## A passenger's own weapon
 
-`SeatCollection.own_weapon` says for each seat whether a passenger keeps the weapon in hand. The FRV has 1 at seats 1, 2
-and 3. A 0 puts it away, for a gunner inside a closed hull. Not yet seen in game.
+`SeatCollection.own_weapon` says for each seat whether a passenger keeps the weapon in hand; 0 puts it away, for a
+gunner inside a closed hull. The game reads it only where byte +0x110 of the seat record is not 0. The FRVs, the Bastion
+and the Maelstrom have 0 there: on their copies it changes nothing, and a passenger who fires leans out. Not yet seen in
+game.
 
 ## A passenger's firing arc (SDK 88)
 

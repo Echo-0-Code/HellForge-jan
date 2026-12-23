@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 98
+#define HF_MOD_SDK_VERSION 103
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1711,15 +1711,16 @@ typedef struct HfApi
      * capacity of them in out, and how many were written. Any thread, in a mission or on the ship; a few times a
      * second at most. */
     uint32_t (*find_entities)(HfMod* mod, const HfFind* query, HfFoundEnemy* out, uint32_t capacity);
-    /* Calls back once a frame after the game has animated every unit and just before the frame renders: the place to
-     * pose joints that follow other joints. On the game's main thread. 1 added, 0 refused (the mod's log says why). */
+    /* Calls back once a frame in the render step, after the frame's poses went to the renderer. To pose joints use on_pose
+     * (SDK 100): what is posed here can be drawn a frame late. On the game's main thread. 1 added, 0 refused (the mod's
+     * log says why). */
     int (*on_render)(HfMod* mod, HfRenderCallback callback, void* user);
     /* Sets one joint of a unit (node: hf_node_id of its name, 0 the root) to a pose in its parent's frame, for this
-     * frame: inside an on_render callback at once, else at the next frame's render. The game's animation sets animated
+     * frame: inside an on_pose or on_render callback at once, else at the next frame's render. The game's animation sets animated
      * joints again each frame, so pose them every frame. 1 done or queued, 0 refused (no such unit or node). */
     int (*pose_joint)(HfMod* mod, uint32_t unit, uint32_t node, const HfJointPose* pose);
     /* A joint's pose now (node as pose_joint takes it): HF_POSE_WORLD as a 4x4 matrix, or HF_POSE_LOCAL as an
-     * HfJointPose, in out (16 floats). Game thread or an on_render callback. 1 read, 0 not (no such unit or node). */
+     * HfJointPose, in out (16 floats). Game thread, or an on_pose or on_render callback. 1 read, 0 not (no such unit or node). */
     int (*joint_pose)(HfMod* mod, uint32_t unit, uint32_t node, uint32_t space, float out[16]);
     /* ---- SDK 29: status effects of a mod's own (hellforge_status.h, docs/modding/status-effects.md; check hf->size) */
     /* A status effect: its handle (1 and up), or 0 refused (the mod's log says why). Call it from hellforge_mod_init. */
@@ -1856,7 +1857,7 @@ typedef struct HfApi
      * HfSpawnEvent.entity, not the resource). Call it on every machine (it is not sent), with mover_hold for a braced
      * walker. 0 done, 1 refused or no legged unit of entity here. */
     int (*legs_pose)(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s);
-    /* legs_disable: disabled 1 holds leg (0 .. 7) of a spawned unit (as legs_pose) up off the ground, a lost leg; 0 gives it back. Every machine. */
+    /* legs_disable: disabled 1 holds leg (0 .. 7) of a spawned unit (as legs_pose) up off the ground, a lost leg (SDK 99: HfLegsDef.lost_lift, lost_out); 0 gives it back. SDK 103: HF_LEG_OFF_KNEE or HF_LEG_OFF_HIP breaks it off there instead. Every machine. */
     int (*legs_disable)(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled);
     /* ---- SDK 69: own sounds where a record names a sound key (docs/modding/data.md "sounds"; check hf->size) ------- */
     /* sound_keys: these Wwise events (hf_wwise_id of a "sounds" event) pass the game's sound key map as they are, so a
@@ -1969,6 +1970,13 @@ typedef struct HfApi
     /* add_worn: from then on the parts of a backpack follow the bones of whoever wears it, on every machine that runs the
      * mod. Once per item, from hellforge_mod_init. Its id, or 0 refused (logged). */
     uint32_t (*add_worn)(HfMod* mod, const HfWornDef* def);
+    /* ---- SDK 100: poses in time for the picture (docs/modding/world.md "Posing joints"; check hf->size) ------------ */
+    /* on_pose: calls back once a frame in a stage (HF_POSE_STAGE_...), after the game's animation, limb IK and physics and
+     * before the frame's poses go to the renderer. On the game's main thread. 1 added, 0 refused (the mod's log says why). */
+    int (*on_pose)(HfMod* mod, uint32_t stage, HfRenderCallback callback, void* user);
+    /* update_unit_pose: works out a unit's world poses now, and those of the units hanging on it, so joint_pose reads what
+     * pose_joint just set. Only in an on_pose callback, not in its last stage. 1 done, 0 not. */
+    int (*update_unit_pose)(HfMod* mod, uint32_t unit);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

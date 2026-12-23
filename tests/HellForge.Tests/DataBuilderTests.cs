@@ -325,10 +325,13 @@ static class DataBuilderTests
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), Spec("""{"obj":"models/cube.obj","unitSpace":true}"""));
             check(DataSpecs.Load(folder)!.Patches[0].Resources[0] is CopyResource { Mesh: { UnitSpace: true, YUp: true, Parts: false } }, "unitSpace is read.");
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), Spec("""{"obj":"models/cube.obj","parts":true}"""));
-            check(DataSpecs.Load(folder)!.Patches[0].Resources[0] is CopyResource { Mesh: { Parts: true } }, "parts is read.");
+            check(DataSpecs.Load(folder)!.Patches[0].Resources[0] is CopyResource { Mesh: { Parts: true, CullMargin: 0 } }, "parts is read.");
+            File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), Spec("""{"obj":"models/cube.obj","parts":true,"cullMargin":45}"""));
+            check(DataSpecs.Load(folder)!.Patches[0].Resources[0] is CopyResource { Mesh: { CullMargin: 45 } }, "A mesh's cullMargin is read.");
             foreach (var (bad, why) in new[] { (Spec("""{"obj":"../cube.obj"}"""), "an .obj file in the mod folder"), (Spec("""{"obj":"models/none.obj"}"""), "is missing"),
                 (Spec("""{"obj":"models/cube.obj"}""", "material"), "mesh is for a unit copy"), (Spec("""{"obj":"models/cube.obj","scale":0}"""), "scale is a positive number"),
-                (Spec("""{"obj":"models/cube.obj","unitSpace":1}"""), "unitSpace is true or false"), (Spec("""{"obj":"models/cube.obj","parts":"yes"}"""), "parts is true or false") })
+                (Spec("""{"obj":"models/cube.obj","unitSpace":1}"""), "unitSpace is true or false"), (Spec("""{"obj":"models/cube.obj","parts":"yes"}"""), "parts is true or false"),
+                (Spec("""{"obj":"models/cube.obj","cullMargin":45}"""), "cullMargin is for a mesh in parts"), (Spec("""{"obj":"models/cube.obj","parts":true,"cullMargin":51}"""), "cullMargin is the metres") })
             {
                 File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), bad);
                 try { DataSpecs.Load(folder); throw new Exception("Accepted: " + bad); }
@@ -876,6 +879,16 @@ static class DataBuilderTests
             check(taken[0] is (3, "hull") && taken[1] is (6, "pod_front"), "The pod's part is not on the pod in the track's material: " + string.Join(", ", taken));
             var both = Groups(UnitMesh.Replace(tank.Main, tank.Gpu, Obj("o pod_front\nf 1 2 3\no pod_front@track\nf 1 2 3\nf 1 3 2\n"), true));
             check(both[0].Indices == 6 && both[1].Indices == 6, "The pod's own part does not keep the hull's material beside its belt: " + string.Join(", ", both));
+            // cullMargin: the first mesh's cull box grows each way, its geometry stays
+            var (still, wide) = (UnitMesh.Replace(tank.Main, tank.Gpu, Obj("o pod_front\nf 1 2 3\n"), true), UnitMesh.Replace(tank.Main, tank.Gpu, Obj("o pod_front\nf 1 2 3\n"), true, 45));
+            float Box(byte[] unit, int at)
+            {
+                var list = (int)BinaryPrimitives.ReadUInt32LittleEndian(unit.AsSpan(0x64));
+                return BinaryPrimitives.ReadSingleLittleEndian(unit.AsSpan(list + (int)BinaryPrimitives.ReadUInt32LittleEndian(unit.AsSpan(list + 4)) + 8 + at));
+            }
+            check(still.Gpu.SequenceEqual(wide.Gpu) && Enumerable.Range(0, 3).All(k => Math.Abs(Box(wide.Main, 4 * k) - Box(still.Main, 4 * k) + 45) < 1e-3
+                && Math.Abs(Box(wide.Main, 12 + 4 * k) - Box(still.Main, 12 + 4 * k) - 45) < 1e-3) && Box(wide.Main, 24) > Box(still.Main, 24) + 70,
+                "cullMargin does not grow a mesh in parts' cull box and radius.");
             // a tank gun's nearest LOD is drawn and casts its shadow in one mesh, type 0x10B: it gets the geometry like the others
             var gun = tank.Main.ToArray();
             int first = (int)BinaryPrimitives.ReadUInt32LittleEndian(gun.AsSpan(0x64));

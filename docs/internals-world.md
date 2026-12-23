@@ -136,6 +136,7 @@ The SDK 28 calls (`world_sight.c`, `joint_poses.c`) replace reads and hooks that
 | `find_projectiles`, `set_projectile` | the projectile pool (game.dll+0x347CEA8): flags +0x203C, flights +0x3040, sources +0x3B040, hits +0x4D040, types +0xE5040 |
 | `get_ping` (`pings.c`) | the marker system (game.dll+0x347CE30): 128 entries of 0x58 bytes at +0x10, oldest +8, end +0xC |
 | `faction_of`, `side_of`, `find_entities` | the faction and health managers, as `find_enemies` reads them |
+| `on_pose` (SDK 100) | the engine's hand-over of poses to the renderer (exe 0x1B20E0), near the end of the scene update (0x1B0B10) |
 | `on_render`, `pose_joint`, `joint_pose` | the engine's script render step (exe 0x689BC0), set_local_pose (0x1FCAD0), update_unit (0x1B2DC0) and the Unit calls |
 
 - The raycast takes the game's own preset for its filter (exe+0x27B9440 entry 1: 2, 5, 0x393D9518, 0x80000009).

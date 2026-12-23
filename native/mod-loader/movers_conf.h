@@ -90,6 +90,7 @@ typedef struct MvDrop
     float spot[3], age;
     float height, speed, burn;    /* metres its feet are up, m/s down, its rockets' share */
     float still, lastZ;           /* seconds it no longer sinks */
+    float given;                  /* m/s down HellForge has started it with */
 } MvDrop;
 /* SDK 91: what a helicopter's line does to it (movers_sling.c) */
 typedef struct MvSlung
@@ -163,5 +164,12 @@ static int MvFlier(uint32_t mode) { return MvModeOf(mode)->flier; }
 static int MvVessel(uint32_t mode) { return MvModeOf(mode)->vessel; }
 /* Not moved by writing its root: the engine replicates it, and movers_sync.c passes it. */
 static int MvPhysical(uint32_t mode) { return MvModeOf(mode)->body != MV_BODY_ROOT; }
+
+#define WH_WHEELS_MAX 16u
+/* SDK 102: how much shorter HellForge makes a unit's wheel springs now (m), their own lengths and the vehicle those are of
+ * (WhSprings); off: they don't read. */
+typedef struct MvSprings { float cut, length[WH_WHEELS_MAX]; uint32_t of, off, told; } MvSprings;
+/* A tracked vehicle coming to rest: seconds since its drive, the sums of its pose, seconds the hold carried it (RsStand). */
+typedef struct MvStand { uint32_t own; float age, time, hung, from[3], off[3], ahead[3], up[3]; } MvStand;
 
 #endif

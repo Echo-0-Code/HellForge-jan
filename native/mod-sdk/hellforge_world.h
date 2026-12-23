@@ -172,7 +172,13 @@ typedef struct HfView
 #define HF_POSE_WORLD 0u /* a 4x4 row-major matrix: the axis rows (with scale), then the position at [12..14] */
 #define HF_POSE_LOCAL 1u /* an HfJointPose */
 
-/* Called once a frame, after the game has animated every unit and just before the frame renders (on_render). */
+/* on_pose's stages, in the order they run. Each sees the poses the stages before it left. */
+#define HF_POSE_STAGE_VEHICLES 1u /* turrets, legs, doors: what riders sit on */
+#define HF_POSE_STAGE_RIDERS 2u   /* Helldivers */
+#define HF_POSE_STAGE_WORN 3u     /* suits and backpacks; add_worn's parts are placed after it */
+#define HF_POSE_STAGE_DONE 4u     /* only reads: the poses are what the renderer gets */
+
+/* Called once a frame, after the game has animated every unit (on_pose, on_render). */
 typedef void (*HfRenderCallback)(HfMod* mod, void* user);
 /* The id of a unit's node by name, as pose_joint and joint_pose take it (the engine's 32-bit name id). */
 #define hf_node_id(mod, name) ((uint32_t)(HF_API(mod)->resource_hash(name) >> 32))

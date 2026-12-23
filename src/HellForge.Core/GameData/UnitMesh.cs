@@ -63,7 +63,8 @@ public static class UnitMesh
         _ => throw new InvalidDataException($"vertex format {format} is not one HellForge knows.")
     };
 
-    public static (byte[] Main, byte[] Gpu) Replace(byte[] mainIn, byte[] gpu, Mesh mesh, bool unitSpace = false)
+    // cullMargin: metres the cull boxes of a mesh in parts grow by each way, for a part its joint carries far from its rest place.
+    public static (byte[] Main, byte[] Gpu) Replace(byte[] mainIn, byte[] gpu, Mesh mesh, bool unitSpace = false, double cullMargin = 0)
     {
         if (mesh.Positions.Count == 0 || mesh.Triangles.Count == 0) throw new InvalidDataException("the mesh has no triangles.");
         var main = mainIn.ToArray();
@@ -79,7 +80,7 @@ public static class UnitMesh
         var geometry = new Geometry(mesh, Tangents(mesh));
         var model = mesh.Joints == null
             ? new Model(main, gpu, meshes, replaced, Binds(main, meshes, joints, replaced, unitSpace))
-            : new Model(main, gpu, meshes, replaced, [], Parts(main, meshes, replaced, geometry));
+            : new Model(main, gpu, meshes, replaced, [], Parts(main, meshes, replaced, geometry, cullMargin));
         var output = new MemoryStream();
         for (var si = 0; si < streams.Count; si++) WriteStream(model, streams[si], si, geometry, output);
         // a mesh in parts is in each mesh's bind space, as the game's own meshes are: placed by its mesh joint like theirs
@@ -111,7 +112,7 @@ public static class UnitMesh
     // reaches the joint in no group (a far LOD, a shadow) holds the part on the nearest joint above it.
     // A part named joint@other rides the joint in the group that reaches the other: its material, so a tank's tread can
     // ride a pod that steers.
-    static Dictionary<int, Parted> Parts(byte[] m, List<UnitMeshRecord> meshes, HashSet<int> replaced, Geometry geometry)
+    static Dictionary<int, Parted> Parts(byte[] m, List<UnitMeshRecord> meshes, HashSet<int> replaced, Geometry geometry, double cullMargin)
     {
         var skeleton = Skeleton(m);
         var first = replaced.Where(i => Kind(meshes[i].Type) == RenderMesh).DefaultIfEmpty(replaced.Min()).Min();
@@ -171,7 +172,7 @@ public static class UnitMesh
                 for (var k = 0; k < 3; k++) { lo[k] = Math.Min(lo[k], positions[v][k]); hi[k] = Math.Max(hi[k], positions[v][k]); }
                 radius = Math.Max(radius, Math.Sqrt(Dot(positions[v], positions[v])));
             }
-            parts[i] = new(groups, bones, positions, normals, tangents, lo, hi, radius);
+            parts[i] = new(groups, bones, positions, normals, tangents, [.. lo.Select(x => x - cullMargin)], [.. hi.Select(x => x + cullMargin)], radius + cullMargin * Math.Sqrt(3));
         }
         return parts;
     }

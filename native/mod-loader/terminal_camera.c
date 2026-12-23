@@ -298,3 +298,4 @@ static void InstallTerminalCamera(void)
 }
 
 static void JointPosesInstall(void); /* joint_poses.c, which shares these pins; installed with the camera */
+static void JpHandOverInstall(void);

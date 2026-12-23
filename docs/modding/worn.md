@@ -93,7 +93,7 @@ for (uint32_t i = 0; i < count; i++)
 | `backpack`, `backpack_unit`, `backpack_resource` | The backpack they wear, or 0 |
 
 Any thread may call it. For poses without a frame's delay, read the bones in an
-[`on_render`](world.md#posing-joints) callback.
+[`on_pose`](world.md#posing-joints) callback.
 
 ## What happens when
 
@@ -101,7 +101,7 @@ Any thread may call it. For poses without a frame's delay, read the bones in an
 - **In first person**: the game hides the whole backpack while this machine's player looks down a sight. Other players
   still see it.
 - **Taken off or dropped**: `off` applies, within a tenth of a second.
-- **Your own poses**: a joint named here overrides `pose_joint`. Parts are placed before the frame's poses go to the
-  renderer, and again after `on_render` when a mod posed something in it.
+- **Your own poses**: a joint named here overrides `pose_joint`. Parts are placed after `on_pose`'s stages,
+  before the frame's poses go to the renderer, and again after `on_render` when a mod posed something in it.
 
 HellForge follows up to 16 wearers at once, and all mods together have 64 definitions. Only backpacks have parts.

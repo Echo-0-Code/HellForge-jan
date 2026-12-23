@@ -188,7 +188,7 @@ HellForge gives the inputs the game reads, at the game's motion update:
 ## Tracked vehicles
 
 `HF_MOVE_TRACKS` turns on the spot. Without a `tracks` block it turns at `turn.rate` at any speed and drops to half
-speed at full steer. Give `tracks.tread` and HellForge works out skid steering and engine power instead:
+speed at full steer. Once it stands it keeps its pose, so it doesn't rock on boulders. Give `tracks.tread` and HellForge works out skid steering and engine power instead:
 
 | `tracks.` field | Default | What it does |
 |---|---|---|
@@ -199,8 +199,7 @@ speed at full steer. Give `tracks.tread` and HellForge works out skid steering a
 | `rolling` | 0.05 | Rolling resistance, a share of the weight (steel tracks on firm ground) |
 
 - A turn takes `side_friction` x weight x `contact` / 4 newton metres to slew the tracks. The tracks push against it on
-  the `tread` lever, up to `ground.grip` x half the weight on each side. If a turn needs more, it widens until they can,
-  so a long, narrow vehicle can't pivot on slippery ground.
+  the `tread` lever, up to `ground.grip` x half the weight on each side. If a turn needs more, it widens.
 - With `power`, the push is the tracks' grip or the power over the speed, whichever is less. The slope and rolling
   resistance take their share, and `drive.acceleration` caps what is left. The turn (moment x turn rate) and the climb
   (resistance x speed) share the power, and both slow down together, keeping the radius.
@@ -420,14 +419,14 @@ big craft's driver looks out from inside its hull. `HfMoverDef.camera` moves it:
 
 | `camera.` field | Default | What it does |
 |---|---|---|
-| `back` | 0 | Metres further back than the game's camera, along the view, 0 to 60 |
+| `back` | 0 | Metres behind the game's camera along the view, 0 to 60 |
 | `up` | 0 | Metres higher, -5 to 30 |
 | `seats` | 0 | SDK 88: bit N set applies it in seat N, 0 the driver's. 0: the driver's alone |
 
 It applies while this machine's Helldiver sits there (the driver's seat is the `attach_driver` joint), `mouse_steer` or
-not. A gun with `HF_GUN_AIM_VIEW` aims from the moved camera. Just before each frame renders, after the game has placed the camera, HellForge moves it along the view and up.
-The view's direction stays the game's, so the mouse aims as before. Ground or a wall between the game's spot and the
-new one stops it 0.4 m short; it eases back out at 12 m/s.
+not. A gun with `HF_GUN_AIM_VIEW` aims from the moved camera. Before each frame renders, HellForge moves the placed camera along the view and up.
+The view's direction stays, so the mouse aims as before. Ground or a wall between the game's spot and the
+new one stops it 0.4 m short, unless the craft passes it within 0.5 s; it eases out at 12 m/s.
 
 ## Fixed weapons
 

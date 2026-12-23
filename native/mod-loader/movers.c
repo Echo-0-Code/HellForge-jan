@@ -89,7 +89,7 @@ typedef struct MvUnit
     /* co-op (movers_kit.c "@hellforge.guns"): a joiner's trigger on the host (seconds it holds), and what a joiner last sent */
     float gunRemote[MV_KIT_SLOTS][MV_GUN_SEATS], gunSent[MV_KIT_SLOTS]; /* gunRemote: seconds a joiner's seat stays taken */
     uint8_t gunRemoteHeld[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentSeat[MV_KIT_SLOTS], gunSentHeld[MV_KIT_SLOTS], gunSeat[MV_KIT_SLOTS];
-    int32_t znHealth[MV_ZONE_SLOTS];
+    int32_t znHealth[MV_ZONE_SLOTS], znHalf[MV_ZONE_SLOTS]; /* znHalf: a leg zone's damage to its shin less that to its thigh */
     /* SDK 48 (movers_view.c): mouse_steer's throttle lever, whether this machine's Helldiver drives it, and A/D */
     float seatLever, seatKeys, viewSteer, viewLift; /* viewSteer, viewLift: the view's asks, eased in */
     float seatStrafe, viewPitch; /* SDK 67: mouse_steer KEYS's A/D, and hover.nose_follow's nose-up ask, radians */
@@ -119,7 +119,7 @@ typedef struct MvUnit
     float whSlip; double whSlipAge;  /* the front tyres' slip angle, degrees (0 unread) */
     double whTyreAge;
     float landAt[3], landAge, landWait; /* where its root was at the last landing sample, and since when (MvLanded) */
-    MvSet set;            /* entity_set_down: the pose it keeps until it is driven (movers_rest.c RsSetDown) */
+    MvSprings springs; MvSet set; MvStand stand; /* entity_set_down: the pose it keeps until it is driven (movers_rest.c RsSetDown) */
     uint32_t landOk, landTold, placed; /* placed: a mod set it down with entity_spawn (MvPlaced) */
     /* SDK 72 ride (MvRide): its root's height over pos (the ground it travels on), and the height mover_height asked
      * (negative: its def's) */
@@ -755,15 +755,16 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
     if (RsSetDown(m, w, v, om, mass, dt)) { m->status = HF_MOVER_MOVING; MvSounds(m, &d->sounds); MvTrace(m, def, dt); return; }
+    RsStand(m, def, w, v, dt);
     float back[2];
     RsParked(m, v, back);
     const float want[2] = {fx * m->speed - fy * m->side + back[0], fy * m->speed + fx * m->side + back[1]};
-    const float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
+    float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
     /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
     const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
-    const float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, fminf(dt, HV_STEP_MOST))};
-    HvPush(m, j, NULL);
-    g_hvAngular(m->body, t);
+    float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, fminf(dt, HV_STEP_MOST))};
+    LgPushBody(m, def, w, v, mass, fminf(dt, HV_STEP_MOST), j);
+    LgTurnBody(m, d, w, om, mass, fminf(dt, HV_STEP_MOST), t);
     const float got = v[0] * fx + v[1] * fy;
     m->status = fabsf(m->speed) > 0.5f && fabsf(got) < 0.1f * fabsf(m->speed) ? HF_MOVER_BLOCKED : HF_MOVER_MOVING;
     MvSounds(m, &d->sounds);
@@ -950,7 +951,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
                 (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
             memset(m, 0, sizeof *m);
         }
-        if (m->entity) { MvUnitTick(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
+        if (m->entity) { MvUnitTick(m, dt); LgFeel(m, dt); LgFall(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
         MmPublish(m, i, dt);
     }
     SlTick(dt); /* movers_sling_api.c: loads let go, and those whose craft is gone */

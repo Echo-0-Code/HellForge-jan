@@ -1,16 +1,18 @@
-/* SDK 28 (hellforge_world.h): on_render, pose_joint and joint_pose, for helldivers2.exe build 25480438. A joint that
- * follows another (a turret head, a suit's limb on its wearer's bone) must be set after the game has animated every
- * unit and before the frame renders, or it trails a frame behind: that is the engine's script render step, which the
- * terminal camera hooks for the same reason (terminal_camera.c, whose pins this file shares). The poses are set with
- * the engine's set_local_pose, and each unit touched is updated once, after every callback, with the units hanging on it
- * (JpUpdateTree). worn_parts.c places worn items' parts. Included by world_calls.c. */
+/* SDK 28 and 100 (hellforge_world.h): on_pose, on_render, pose_joint, joint_pose and update_unit_pose, for helldivers2.exe
+ * build 25480438. Poses are set with the engine's set_local_pose, and each unit touched is updated once, after a stage's
+ * callbacks, with the units hanging on it (JpUpdateTree). Included by world_calls.c. */
+
+/* on_pose runs near the end of the main world's scene update, before the engine hands the frame's poses to the renderer.
+ * In the script render step (on_render) a unit that moved has its poses handed over already, and the renderer takes both
+ * in no order (0x1E9540): either can be drawn. The terminal camera hooks that step too, and this file shares its pins. */
 
 #define JP_HAS_NODE 0x1FE590u
 #define JP_NODE 0x1FE5E0u
 #define JP_ALIVE 0x1FEEB0u
 #define JP_WORLD_POSE 0x1FD220u
 #define JP_LOCAL_POSE 0x1FC520u
-#define JP_CALLBACKS 128
+#define JP_CALLBACKS 256
+#define JP_RENDER 0u /* a callback's stage: on_render's, or on_pose's HF_POSE_STAGE_... */
 #define JP_QUEUE 1024
 #define JP_TOUCHED 512
 #define JP_TREE 96 /* units updated for one touched unit: a full transport's Helldivers and their armour */
@@ -31,7 +33,8 @@ typedef uint32_t (*JpNodeFn)(uint32_t unit, uint32_t name);
 typedef uint8_t (*JpAliveFn)(uint32_t unit);
 typedef const float* (*JpPoseFn)(uint32_t unit, int32_t node);
 
-typedef struct JpCallback { HfMod* mod; HfRenderCallback callback; void* user; } JpCallback;
+typedef struct JpCallback { HfMod* mod; HfRenderCallback callback; void* user; uint32_t stage; } JpCallback;
+typedef void (*JpHandOverFn)(void* world, void* context);
 typedef struct JpQueued { uint32_t unit, node; HfJointPose pose; } JpQueued;
 static JpCallback g_jpCallbacks[JP_CALLBACKS];
 static volatile LONG g_jpCallbackCount, g_jpWanted, g_jpDropped;
@@ -46,6 +49,11 @@ static int g_jpCodeState;       /* the unit calls: 0 not checked, 1 as reviewed,
 static int g_jpLinks;           /* the engine's links between units: 0 not checked, 1 as reviewed, -1 not */
 static uintptr_t g_jpExe;       /* the native fixture's helldivers2.exe image (else the process's) */
 static DWORD g_jpRenderThread;  /* set while the callbacks run, so pose_joint applies at once there */
+static uint32_t g_jpStage;      /* the stage they are of */
+static JpHandOverFn g_jpHandOver;
+static volatile LONG g_jpHandOverWanted;
+static int g_jpHandOverState;   /* 0 not hooked, 1 hooked, -1 the engine's code is not the reviewed one (logged) */
+static int g_jpPosed;           /* this frame's on_pose stages have run */
 
 static uintptr_t JpExe(void) { return g_jpExe ? g_jpExe : (uintptr_t)GetModuleHandleW(NULL); }
 
@@ -129,30 +137,67 @@ static void JpUpdateTree(uintptr_t world, uint32_t unit)
 
 static void WnRender(void); /* worn_parts.c */
 
-/* The frame's poses: the queued ones, then the callbacks', then one update of each unit they touched; the parts of worn
- * items last, where they are not placed already. */
-static void JpFrame(void)
+/* The callbacks of one stage, with pose_joint applying at once. */
+static void JpRun(uint32_t stage)
 {
     static JpCallback callbacks[JP_CALLBACKS];
     AcquireSRWLockExclusive(&g_jpRunLock);
-    AcquireSRWLockExclusive(&g_jpLock);
+    AcquireSRWLockShared(&g_jpLock);
     const LONG count = g_jpCallbackCount;
     memcpy(callbacks, g_jpCallbacks, sizeof callbacks[0] * (size_t)count);
-    uint32_t n = g_jpQueued;
+    ReleaseSRWLockShared(&g_jpLock);
+    g_jpStage = stage;
+    g_jpRenderThread = GetCurrentThreadId();
+    for (LONG i = 0; i < count; i++)
+        if (callbacks[i].stage == stage && !ModGone(callbacks[i].mod)) callbacks[i].callback(callbacks[i].mod, callbacks[i].user);
+    g_jpRenderThread = 0;
+    ReleaseSRWLockExclusive(&g_jpRunLock);
+}
+
+/* One update of each unit touched since the last call. Returns how many were. */
+static uint32_t JpSettle(void)
+{
+    const uint32_t count = g_jpTouchedCount;
+    const uintptr_t world = count ? g_tcamWorld() : 0;
+    for (uint32_t i = 0; i < count && world; i++)
+        if (!JpUnderTouched(g_jpTouched[i])) JpUpdateTree(world, g_jpTouched[i]);
+    g_jpTouchedCount = 0;
+    return count;
+}
+
+/* on_pose's stages that pose, each on the poses the one before left; the parts of worn items follow the last. */
+static void JpPose(void)
+{
+    for (uint32_t stage = HF_POSE_STAGE_VEHICLES; stage <= HF_POSE_STAGE_WORN; stage++) { JpRun(stage); JpSettle(); }
+    WnFrame();
+}
+
+/* In the scene update, before the engine hands the frame's poses over. Mods' own hooks of the same function run first. */
+static void JpHandOverDetour(void* world, void* context)
+{
+    if (g_jpState > 0 && (uintptr_t)world == g_tcamWorld())
+    {
+        JpPose();
+        JpRun(HF_POSE_STAGE_DONE);
+        g_jpPosed = 1;
+    }
+    g_jpHandOver(world, context);
+}
+
+/* The render step: on_pose's stages if the hand-over did not run them, then the queued poses and on_render's. Worn parts
+ * go again when a mod posed something here, as it may be a bone. */
+static void JpFrame(void)
+{
+    if (!g_jpPosed) JpPose();
+    g_jpPosed = 0;
+    AcquireSRWLockExclusive(&g_jpLock);
+    const uint32_t n = g_jpQueued;
     memcpy(g_jpTaken, g_jpQueue, sizeof g_jpQueue[0] * n);
     g_jpQueued = 0;
     ReleaseSRWLockExclusive(&g_jpLock);
-    g_jpTouchedCount = 0;
     for (uint32_t i = 0; i < n; i++) JpApply(g_jpTaken[i].unit, g_jpTaken[i].node, &g_jpTaken[i].pose);
-    g_jpRenderThread = GetCurrentThreadId();
-    for (LONG i = 0; i < count; i++)
-        if (!ModGone(callbacks[i].mod)) callbacks[i].callback(callbacks[i].mod, callbacks[i].user);
-    g_jpRenderThread = 0;
-    ReleaseSRWLockExclusive(&g_jpRunLock);
-    uintptr_t world = g_jpTouchedCount ? g_tcamWorld() : 0;
-    for (uint32_t i = 0; i < g_jpTouchedCount && world; i++)
-        if (!JpUnderTouched(g_jpTouched[i])) JpUpdateTree(world, g_jpTouched[i]);
-    WnRender();
+    JpRun(JP_RENDER);
+    if (JpSettle()) WnFrame();
     LONG dropped = InterlockedExchange(&g_jpDropped, 0);
     if (dropped) Note("joint poses: %ld pose(s) queued past %d in a frame were dropped", dropped, JP_QUEUE);
 }
@@ -183,7 +228,17 @@ static void JointPosesInstall(void)
     Note("joint poses: on; mods' poses are set just before each frame renders");
 }
 
-/* SDK 28, on_render: 1 added, 0 refused (logged). */
+/* The hand-over hooked once a mod has an on_pose callback or a worn item, and joint poses are on. */
+static void JpHandOverInstall(void)
+{
+    if (g_jpHandOverState != 0 || !g_jpHandOverWanted || g_jpState <= 0) return;
+    const int pin = SDK_PIN_SceneHandOver;
+    const uintptr_t at = PinMapped(pin) ? ApiModuleBase(kSdkPins[pin].module, NULL) + kSdkPins[pin].rva : 0;
+    g_jpHandOverState = at && !LoaderHook("pose hand-over", at, (void*)JpHandOverDetour, (void**)&g_jpHandOver) ? 1 : -1;
+    Note(g_jpHandOverState > 0 ? "joint poses: on_pose and worn parts run before the frame's poses go to the renderer"
+        : "joint poses: the engine's hand-over is not the reviewed code; on_pose and worn parts run in the render step, up to a frame late in the picture");
+}
+
 /* SDK 48, view_pose: where this machine's camera is and looks (terminal_camera.c reads the world's render pose and
  * its camera's fov). */
 static int ApiViewPose(HfMod* mod, HfView* out)
@@ -195,20 +250,52 @@ static int ApiViewPose(HfMod* mod, HfView* out)
     return 1;
 }
 
-static int ApiOnRender(HfMod* mod, HfRenderCallback callback, void* user)
+static int JpAdd(HfMod* mod, const char* call, JpCallback entry)
 {
-    if (callback == NULL || ModGone(mod)) { ApiLog(mod, "on_render: refused: no callback"); return 0; }
-    if (g_jpState < 0) { ApiLog(mod, "on_render: refused: joint poses are off (modloader.log says why)"); return 0; }
+    if (entry.callback == NULL || ModGone(mod)) { ApiLog(mod, "%s: refused: no callback", call); return 0; }
+    if (g_jpState < 0) { ApiLog(mod, "%s: refused: joint poses are off (modloader.log says why)", call); return 0; }
     AcquireSRWLockExclusive(&g_jpLock);
     LONG at = g_jpCallbackCount;
-    if (at < JP_CALLBACKS) { g_jpCallbacks[at] = (JpCallback){mod, callback, user}; InterlockedIncrement(&g_jpCallbackCount); }
+    if (at < JP_CALLBACKS) { g_jpCallbacks[at] = entry; InterlockedIncrement(&g_jpCallbackCount); }
     ReleaseSRWLockExclusive(&g_jpLock);
-    if (at >= JP_CALLBACKS) { ApiLog(mod, "on_render: refused: %d render callbacks are taken", JP_CALLBACKS); return 0; }
+    if (at >= JP_CALLBACKS) { ApiLog(mod, "%s: refused: %d callbacks are taken", call, JP_CALLBACKS); return 0; }
     InterlockedExchange(&g_jpWanted, 1);
     return 1;
 }
 
-/* A mod taken out live: its render callbacks go, and any the render thread is running has returned. */
+/* SDK 28, on_render: 1 added, 0 refused (logged). */
+static int ApiOnRender(HfMod* mod, HfRenderCallback callback, void* user)
+{
+    return JpAdd(mod, "on_render", (JpCallback){mod, callback, user, JP_RENDER});
+}
+
+/* SDK 100, on_pose: 1 added, 0 refused (logged). */
+static int ApiOnPose(HfMod* mod, uint32_t stage, HfRenderCallback callback, void* user)
+{
+    if (stage < HF_POSE_STAGE_VEHICLES || stage > HF_POSE_STAGE_DONE) { ApiLog(mod, "on_pose: refused: no stage %u", stage); return 0; }
+    if (!JpAdd(mod, "on_pose", (JpCallback){mod, callback, user, stage})) return 0;
+    InterlockedExchange(&g_jpHandOverWanted, 1);
+    return 1;
+}
+
+/* Whether this thread is in a callback that may pose: an on_pose stage before the last, or (render) on_render. */
+static int JpPosing(int render)
+{
+    return g_jpRenderThread && GetCurrentThreadId() == g_jpRenderThread && g_jpStage != HF_POSE_STAGE_DONE && (render || g_jpStage != JP_RENDER);
+}
+
+/* SDK 100, update_unit_pose: 1 updated, 0 not (outside on_pose, or no such unit). */
+static int ApiUpdateUnitPose(HfMod* mod, uint32_t unit)
+{
+    (void)mod;
+    const uintptr_t world = JpPosing(0) && JpNodeOf(unit, 0) == 0 ? g_tcamWorld() : 0;
+    if (!world) return 0;
+    for (uint32_t i = 0; i < g_jpTouchedCount; i++) if (g_jpTouched[i] == unit) { g_jpTouched[i] = g_jpTouched[--g_jpTouchedCount]; break; }
+    JpUpdateTree(world, unit);
+    return 1;
+}
+
+/* A mod taken out live: its callbacks go, and any that is running has returned. */
 static void JpForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_jpLock);
@@ -224,20 +311,21 @@ static void JpForget(const HfMod* mod)
 static const char* JpWhyNot(uint32_t unit, uint32_t node, const HfJointPose* pose)
 {
     if (pose == NULL) return "no pose";
+    if (g_jpRenderThread && GetCurrentThreadId() == g_jpRenderThread && g_jpStage == HF_POSE_STAGE_DONE) return "the last stage of on_pose only reads";
     if (g_jpState < 0) return "joint poses are off (modloader.log says why)";
     if (JpNodeOf(unit, node) < 0) return "no such unit, or it has no such node";
     for (int k = 0; k < 16; k++) if (!isfinite(((const float*)pose)[k])) return "a pose value is not finite";
     return NULL;
 }
 
-/* SDK 28, pose_joint: 1 set (in a render callback) or queued for the next frame, 0 refused (logged at most 8 times). */
+/* SDK 28, pose_joint: 1 set (in an on_pose or on_render callback) or queued for the next frame, 0 refused (logged at most 8 times). */
 static int ApiPoseJoint(HfMod* mod, uint32_t unit, uint32_t node, const HfJointPose* pose)
 {
     static volatile LONG logged;
     const char* why = JpWhyNot(unit, node, pose);
     if (why) { if (InterlockedIncrement(&logged) <= 8) ApiLog(mod, "pose_joint: refused: %s", why); return 0; }
     InterlockedExchange(&g_jpWanted, 1);
-    if (g_jpRenderThread && GetCurrentThreadId() == g_jpRenderThread) return JpApply(unit, node, pose);
+    if (JpPosing(1)) return JpApply(unit, node, pose);
     AcquireSRWLockExclusive(&g_jpLock);
     int queued = g_jpQueued < JP_QUEUE;
     if (queued) g_jpQueue[g_jpQueued++] = (JpQueued){unit, node, *pose};
@@ -256,3 +344,6 @@ static int ApiJointPose(HfMod* mod, uint32_t unit, uint32_t node, uint32_t space
     const float* m = ((JpPoseFn)(exe + (space == HF_POSE_WORLD ? JP_WORLD_POSE : JP_LOCAL_POSE)))(unit, index);
     return m != NULL && !SafeRead((uintptr_t)m, out, 16 * sizeof out[0]);
 }
+
+/* The table's entries of SDK 100 (ApiInit). */
+#define JP_API ApiOnPose, ApiUpdateUnitPose

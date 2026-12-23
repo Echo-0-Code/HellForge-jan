@@ -54,7 +54,7 @@ static class ModTests
                 if (dll) File.WriteAllText(Path.Combine(mods, folder, "mod.dll"), "synthetic dll " + folder);
             }
             Write("good", """{"format":1,"id":"test.code","name":"Code","version":"1","code":{"dll":"mod.dll","sdk":1}}""");
-            Write("future", """{"format":1,"id":"test.future","name":"Future","version":"1","code":{"dll":"mod.dll","sdk":99}}""");
+            Write("future", """{"format":1,"id":"test.future","name":"Future","version":"1","code":{"dll":"mod.dll","sdk":""" + (ModCatalog.SdkVersion + 1) + "}}");
             Write("upstream", """{"format":1,"id":"test.upstream","name":"Upstream","version":"1","code":{"dll":"mod.dll","sdk":21}}""");
             Write("fork", """{"format":1,"id":"test.fork","name":"Fork","version":"1","code":{"dll":"mod.dll","sdk":21,"fork":"hellforge-jan"}}""");
             Write("unbuilt", """{"format":1,"id":"test.unbuilt","name":"Unbuilt","version":"1","code":{"dll":"mod.dll","sdk":1}}""", dll: false);

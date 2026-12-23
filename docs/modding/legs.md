@@ -19,7 +19,11 @@ with an `HfLegsDef` for the same entity resource (its `entity` is the resource's
   every foot is planted. A turn on the spot steps as fast as a foot `turn_reach` out would move.
 - `legs_pose(entity, HF_LEGS_BRACE, s)` (SDK 83: or `HF_LEGS_FOLD`), for one spawned unit (`HfSpawnEvent.entity`), lowers the body by `brace_drop` and moves the feet out by `brace_widen`.
   Pair it with `mover_hold` (SDK 66) for an anchored walker.
-- `legs_disable(entity, leg, 1)` holds a lost leg up. Cap the walker's speed yourself.
+- `legs_disable(entity, leg, 1)` holds a lost leg up, as high as a step. SDK 99: `lost_lift` holds its foot that many metres up
+  instead and `lost_out` moves it out from the body (negative: in), so it looks lost. Lifting a foot straight up tips the
+  thigh toward the hull; some `lost_out` keeps it clear. Cap the walker's speed yourself.
+
+- SDK 103: `HF_LEG_OFF_KNEE` or `HF_LEG_OFF_HIP` instead of 1 [breaks the leg off](#a-leg-that-breaks-off-sdk-103).
 
 Every machine poses its own copy from that copy's movement, so nothing is sent. Call `legs_pose` and `legs_disable`
 on every machine.
@@ -41,3 +45,74 @@ An `HfLegsDef` of the SDK 68 size still works. The fields after `brace_widen` ad
 
 Give every point in the body joint's frame. Rest axes are the joints' local ones, as `joint_pose` `HF_POSE_LOCAL` gives
 them; chained joints' axes are local to their parents.
+
+## Feet on the ground (SDK 101)
+
+Without these fields every foot steps to one flat height, level with the unit's root, whatever the ground does.
+
+| Field | What it does |
+|---|---|
+| `ground_up`, `ground_down` | Metres a foot steps up over its standing height and reaches down under it, 0 to 20. Each planted foot stands on the terrain, rock or wreck under it. A swinging one goes to the height of the spot it steps to and clears what lies between. Both 0: off |
+| `level` | Degrees, 0 to 30. A walker moved through its physics body holds that body upright on ground that slopes up to this under its feet, and leans by what is over it |
+
+- Keep `ground_up` and `ground_down` within what the leg can bend. A foot past the leg's length stops short of the ground.
+- The points must be in the unit's root frame.
+- Each foot's ray starts at its hip's height. A rock taller than that isn't seen, and the foot goes into it.
+- Feet pass Helldivers and enemies. Every machine casts the rays for its own copy, so nothing is sent.
+- A planted foot stays on its spot while the body moves and turns over it, and stands there when the walker stops. Slower
+  than `speed` the steps get shorter, down to a quarter of `stride`; slower still they come less often.
+
+## A body that rides on its feet (SDK 102)
+
+Without these fields a walker with a physics body rests on its unit's own wheels, hidden under its outer feet. The highest
+rock under a wheel then lifts the body, and it drops as the wheel leaves the rock.
+
+| Field | What it does |
+|---|---|
+| `body_sink` | Metres, 0 to 20. HellForge carries the body at its standing height over the mean ground under its feet. The wheels' springs are shortened by this much, so they only catch the body when it is that far under. 0: off, it rests on its wheels |
+| `body_over` | Metres, -10 to 10. It stands this much higher than it was modelled, or lower. Needs `body_sink` |
+
+Set these for a walker that crosses rocks and is stopped by walls:
+
+1. `HfMoverDef.body.mass`: the same mass as in the unit's physics file. The push that carries the body is worked out from it.
+2. `ground_up` and `ground_down`, and `level` so the body stays upright.
+3. `body_sink`: as high as the rocks it should step over, and no more than `ground_up`. The feet must still reach up when the
+   body is down on its wheels.
+4. The wheels in the physics file: leave the springs as long as the landing needs. They carry the body until HellForge takes
+   over, and again when fewer than three feet find ground. At least 0.5 m of each spring always stays.
+5. The solid box in the physics file: its underside at the belly or higher, with the filter it has. What is lower passes under
+   it. Walls, buildings and taller rocks still stop it, and it can't fall through the ground.
+6. Shapes that only rounds hit, on the belly and the legs, so shots still count there.
+
+The body rises and falls gently: a 1 m rock under one of four feet lifts it 0.25 m in about a second.
+
+## A leg that breaks off (SDK 103)
+
+`legs_disable(entity, leg, HF_LEG_OFF_KNEE)` breaks the tibia off, and the femur stays as a stump. With `HF_LEG_OFF_HIP`
+femur and tibia come off together. The part falls away from the body, lies on the ground, then sinks into it.
+
+| Field | What it does |
+|---|---|
+| `break_lie` | Seconds the part lies there, up to 600 (0: 20). It sinks at once when the walker is over 40 m away |
+| `break_radius` | Metres, half the part's thickness: it lies this high (0: 0.3) |
+| `break_fling` | Metres a second its broken end is thrown outward (0: just enough to fall away from the body) |
+| `stump_sag` | Degrees, 0 to 60, the stump hangs lower than the leg stood |
+
+- The part is the walker's own joints, so its mesh and hit shapes go with it. Hits on it do the walker no harm.
+- Model the torn metal inside the joint, on both sides of the break: it shows once the leg is off.
+- Put `"cullMargin": 45` beside `"parts"` in the unit's [`mesh`](data.md#copy). Without it the part vanishes when the
+  walker is out of view.
+- The first break holds: a leg off at the knee can't lose its femur later. 0 gives the whole leg back.
+- Smoke and sparks are the mod's: hang them with `play_effect` on the femur's joint, or on the body's at the hip.
+
+To break the leg where it was shot, read its zone. For a zone on a `leg`, `zone_state` gives `half`: the half that took
+more of the damage, `HF_LEG_UPPER` or `HF_LEG_LOWER`.
+
+```c
+HfZoneState st = {sizeof st};
+if (hf->zone_state(mod, walker, zone, &st) && st.broken)
+    hf->legs_disable(mod, walker, leg, st.half == HF_LEG_UPPER ? HF_LEG_OFF_HIP : HF_LEG_OFF_KNEE);
+```
+
+Only the machine that moves the walker counts hits. Send the leg and its half to the others, and call `legs_disable` on
+every machine: each works out the same fall for its own copy.

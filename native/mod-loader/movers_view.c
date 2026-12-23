@@ -121,25 +121,72 @@ static void MvEngine(MvUnit* m)
  * camera.seats) of a mover with camera.back or camera.up, the camera unit (terminal_camera.c: the main world's unit whose pose the frame renders
  * with) is moved back along its view and up, just before each frame renders (joint_poses.c's render step), after the
  * game has set it. The view's direction stays the game's, so the mouse aims as before. The way back is cast from the
- * game's own camera spot: ground or a wall between stops it VW_CAM_GAP short. */
+ * game's own camera spot: ground or a wall between stops it VW_CAM_GAP short. A craft so fast that it leaves the
+ * obstacle behind within VW_CAM_PASS_S keeps its camera out: pulled in, it hangs inside a big hull for those frames
+ * (F-4 Shade run 222: 0.2 s at 75 m/s on its launch, past a rock). */
 #define VW_CAM_GAP 0.4f
 #define VW_CAM_OUT 12.0f /* m/s: the camera eases back out after an obstacle pulled it in (in, it snaps) */
+#define VW_CAM_PASS_S 0.5f /* s: an obstacle gone sooner than this doesn't pull a fast craft's camera in */
+#define VW_CAM_LOGS 12
 #define VW_CAM_HOLD_MS 200 /* the driver unseen this long: the game's camera again */
 static volatile LONG g_vwCamHooked; /* 0 not yet, 1 its render callback added, -1 refused */
 static uint32_t g_vwCamUnit, g_vwCamRef;
-static float g_vwCamBack, g_vwCamUp, g_vwCamNow;
+static float g_vwCamBack, g_vwCamUp, g_vwCamNow, g_vwCamSpeed;
+static float g_vwCamBlocked; /* s: how long something has stood in the way */
+static uint32_t g_vwCamEntity, g_vwCamLogs;
 static volatile ULONGLONG g_vwCamSeen;
 static ULONGLONG g_vwCamLast;
 
-/* How far the camera can go from `at` along dir (unit length), up to want: ground or a wall stops it VW_CAM_GAP short. */
-static float ViewCameraRoom(const float at[3], const float dir[3], float want)
+/* How far the camera can go from `at` along dir (unit length), up to want: ground or a wall stops it VW_CAM_GAP short
+ * (*hit what it is). */
+static float ViewCameraRoom(const float at[3], const float dir[3], float want, HfSightHit* hit)
 {
     const float to[3] = {at[0] + dir[0] * want, at[1] + dir[1] * want, at[2] + dir[2] * want};
     HfSight how = {sizeof how, {g_vwCamUnit, 0, 0, 0}, 0, 0};
-    HfSightHit hit;
-    memset(&hit, 0, sizeof hit);
-    if (ApiLineOfSight(&g_mvMod, at, to, &how, &hit) == HF_SIGHT_BLOCKED && isfinite(hit.distance)) return fmaxf(0, hit.distance - VW_CAM_GAP);
+    memset(hit, 0, sizeof *hit);
+    if (ApiLineOfSight(&g_mvMod, at, to, &how, hit) == HF_SIGHT_BLOCKED && isfinite(hit->distance)) return fmaxf(0, hit->distance - VW_CAM_GAP);
     return want;
+}
+
+/* The camera's way back this frame, from last frame's `now`: in at once, out at VW_CAM_OUT. blocked: seconds something
+ * has stood in the way, this frame included (0: nothing does). */
+static float ViewCameraStep(float now, float want, float room, float blocked, float speed, float dt)
+{
+    if (blocked > 0 && blocked < VW_CAM_PASS_S && fabsf(speed) * VW_CAM_PASS_S > want) room = want;
+    return room < now ? room : fminf(room, now + VW_CAM_OUT * dt);
+}
+
+/* What stood in the camera's way, once it is clear again or has pulled the camera in: a jump in the view then has a name. */
+static void ViewCameraTell(const HfSightHit* hit, float want, float blocked, int in)
+{
+    if (g_vwCamLogs >= VW_CAM_LOGS) return;
+    g_vwCamLogs++;
+    ApiLog(&g_mvMod, "mover: unit %u at %.0f m/s: %s %u %.1f m along its camera's way back (%.1f m), at %.1f %.1f %.1f, %s after %.2f s", g_vwCamEntity,
+        (double)g_vwCamSpeed, hit->unit ? "unit" : "the ground or a static object", hit->unit, (double)hit->distance, (double)want,
+        (double)hit->position[0], (double)hit->position[1], (double)hit->position[2], in ? "pulls the camera in" : "gone", (double)blocked);
+}
+
+/* This frame's way back into g_vwCamNow, with what stands in it (hit) told. */
+static void ViewCameraMove(const HfSightHit* hit, float want, float room, float dt)
+{
+    static HfSightHit last;
+    const float before = g_vwCamBlocked, was = g_vwCamNow;
+    g_vwCamBlocked = room < want ? before + fmaxf(dt, 0.001f) : 0;
+    g_vwCamNow = ViewCameraStep(was, want, room, g_vwCamBlocked, g_vwCamSpeed, dt);
+    if (g_vwCamBlocked > 0) last = *hit;
+    if (g_vwCamNow < was - 1.0f) ViewCameraTell(&last, want, g_vwCamBlocked, 1);
+    else if (before > 0 && g_vwCamBlocked <= 0 && was >= want) ViewCameraTell(&last, want, before, 0);
+}
+
+/* The game's camera again: nobody was seen in a seat of the camera block for VW_CAM_HOLD_MS, or there is no world. */
+static void ViewCameraLeave(int tell)
+{
+    if (tell && g_vwCamNow > 0 && g_vwCamLogs < VW_CAM_LOGS)
+    {
+        g_vwCamLogs++;
+        ApiLog(&g_mvMod, "mover: unit %u: the game's camera again, no seat of its camera block is taken here (last at %.0f m/s)", g_vwCamEntity, (double)g_vwCamSpeed);
+    }
+    g_vwCamRef = 0; g_vwCamNow = g_vwCamBlocked = 0;
 }
 
 static void ViewCameraRender(HfMod* mod, void* user)
@@ -147,7 +194,7 @@ static void ViewCameraRender(HfMod* mod, void* user)
     (void)mod; (void)user;
     const ULONGLONG now = GetTickCount64();
     const uintptr_t world = g_tcamWorld ? g_tcamWorld() : 0;
-    if (now - g_vwCamSeen > VW_CAM_HOLD_MS || world == 0) { g_vwCamRef = 0; g_vwCamNow = 0; return; }
+    if (now - g_vwCamSeen > VW_CAM_HOLD_MS || world == 0) { ViewCameraLeave(world != 0); return; }
     float nearest, game[16], pose[16];
     if (g_vwCamRef == 0 && (g_vwCamRef = TcamFindCamera(world, &nearest)) == 0) return; /* found while still the game's */
     const uintptr_t unit = g_tcamUnit(g_vwCamRef), poses = TcamPose(unit);
@@ -157,9 +204,10 @@ static void ViewCameraRender(HfMod* mod, void* user)
     const float want = sqrtf(g_vwCamBack * g_vwCamBack + g_vwCamUp * g_vwCamUp);
     if (want < 0.01f) return;
     const float dir[3] = {-f[0] * g_vwCamBack / want, -f[1] * g_vwCamBack / want, -f[2] * g_vwCamBack / want + g_vwCamUp / want};
-    const float room = ViewCameraRoom(at, dir, want), dt = g_vwCamLast ? (float)(now - g_vwCamLast) * 0.001f : 0;
+    HfSightHit hit;
+    const float room = ViewCameraRoom(at, dir, want, &hit), dt = g_vwCamLast ? MvClamp((float)(now - g_vwCamLast) * 0.001f, 0, 0.1f) : 0;
     g_vwCamLast = now;
-    g_vwCamNow = room < g_vwCamNow ? room : fminf(room, g_vwCamNow + VW_CAM_OUT * MvClamp(dt, 0, 0.1f));
+    ViewCameraMove(&hit, want, room, dt);
     memcpy(pose, game, sizeof pose);
     for (int k = 0; k < 3; k++) pose[9 + k] = at[k] + dir[k] * g_vwCamNow;
     g_tcamSetPose(g_vwCamRef, 0, pose);
@@ -177,6 +225,7 @@ static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
     }
     if (g_vwCamHooked < 0) return;
     g_vwCamUnit = m->unit; g_vwCamBack = d->cam_back; g_vwCamUp = d->cam_up;
+    g_vwCamSpeed = m->speed; g_vwCamEntity = m->entity;
     g_vwCamSeen = GetTickCount64();
 }
 
@@ -185,8 +234,8 @@ static void ViewCameraTick(const MvUnit* m)
 {
     const MvConf* d = &g_mvDefs[m->def - 1].def;
     if (d->cam_back <= 0 && d->cam_up == 0) return;
-    const uint32_t others = d->cam_seats & ~1u, node = others ? KitGameNode(m) : 0;
-    if ((node > 1 && node <= 32 && (others >> (node - 1) & 1)) || ((d->cam_seats == 0 || (d->cam_seats & 1)) && ViewLocalDriver(m)))
+    const uint32_t others = d->cam_seats & ~1u, node = KitGameNode(m); /* node 1: the driver, by the game's own record too */
+    if ((node > 1 && node <= 32 && (others >> (node - 1) & 1)) || ((d->cam_seats == 0 || (d->cam_seats & 1)) && (node == 1 || ViewLocalDriver(m))))
         ViewCameraSeen(m, d);
 }
 

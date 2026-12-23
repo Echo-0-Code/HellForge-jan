@@ -313,7 +313,7 @@ HF_ASSERT_OFFSET(HfTag, on_destroyed_tags, 512);
 typedef struct HfSeatCollection
 {
     uint8_t _unknown_00[273];
-    uint8_t own_weapon[22];                      /* +0x111 per seat, the driver's first: 1 keeps the Helldiver's own weapon out there, 0 puts it away (an FRV: 1 at seats 1, 2 and 3) (unverified) [respawn?] */
+    uint8_t own_weapon[22];                      /* +0x111 per seat, the driver's first: 1 keeps the Helldiver's own weapon out there, 0 puts it away; read only while the record's byte +0x110 is not 0 (it is 0 on the FRVs, the Bastion and the Maelstrom) (unverified) [respawn?] */
     uint8_t _unknown_127[129];
 } HfSeatCollection;
 HF_ASSERT_SIZE(HfSeatCollection, 424);

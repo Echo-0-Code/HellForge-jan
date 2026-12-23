@@ -35,7 +35,7 @@ includes.
 - `line_of_sight`, `get_ping` and `set_projectile` run on the game thread only too.
 - `find_enemies`, `find_entities`, `find_projectiles`, `faction_of`, `side_of` and `armory_weapon` may be called from
   any thread.
-- `joint_pose` reads on the game thread or in an `on_render` callback.
+- `joint_pose` reads on the game thread or in an `on_pose` or `on_render` callback.
 
 ```c
 #define HAS(hf, call) ((hf)->size >= offsetof(HfApi, call) + sizeof (hf)->call)
@@ -240,11 +240,11 @@ mod built for an older SDK sets the smaller `size`, and finds as before.
 ## Posing joints
 
 A turret head that turns is a joint your mod sets each frame. For a backpack's parts that follow the wearer's bones, use
-[`add_worn`](worn.md) instead. Set the joint after the game has animated the units and before the frame renders, or it
-trails a frame behind. `on_render` calls you back at that moment:
+[`add_worn`](worn.md) instead. Set the joint after the game has animated the units and before the renderer gets the
+frame's poses, or it can be drawn a frame late. SDK 100's `on_pose` calls you back at that moment:
 
 ```c
-static void OnRender(HfMod* mod, void* user)
+static void OnPose(HfMod* mod, void* user)
 {
     const HfApi* hf = HF_API(mod);
     float hand[16];
@@ -253,16 +253,30 @@ static void OnRender(HfMod* mod, void* user)
     /* ... turn head.axes towards the target, using hand ... */
     hf->pose_joint(mod, packUnit, hf_node_id(mod, "<joint>"), &head);
 }
-hf->on_render(mod, OnRender, NULL); /* once, from hellforge_mod_init */
+hf->on_pose(mod, HF_POSE_STAGE_WORN, OnPose, NULL); /* once, from hellforge_mod_init */
 ```
 
+The second argument is the stage. The stages run in this order, whatever order the mods loaded in:
+
+| Stage | For |
+|---|---|
+| `HF_POSE_STAGE_VEHICLES` | Turrets, legs and doors: what riders sit on |
+| `HF_POSE_STAGE_RIDERS` | Helldivers |
+| `HF_POSE_STAGE_WORN` | Suits and backpacks. `add_worn`'s parts are placed after it |
+| `HF_POSE_STAGE_DONE` | Reading what the renderer gets. `pose_joint` is refused in it |
+
+- After each stage HellForge updates the units it posed, so the next stage reads them as they will be drawn.
+- `update_unit_pose` does that at once for one unit, for a callback that must read what it has just posed.
+- Only the picture follows. The game worked out hits and physics before, on its own poses.
+- If the engine's hand-over did not run in a frame, the first three stages run in the render step instead.
+
 - `pose_joint` takes the joint's pose in its parent's frame: three axis rows, the offset from the parent, the scale.
-- In an `on_render` callback it applies at once. Called elsewhere, such as in `on_game_thread`, it applies at the next
-  frame's render.
-- HellForge updates each unit you posed once, after every mod's callback.
-  Units that hang on it, such as a Helldiver's armour and helmet, are updated after it.
-- Animated joints are set again by the game each frame, so pose them every frame. The renderer has the game's pose of such
-  a joint too, and can draw that one instead. Joints the game does not animate can be drawn a frame late on a moving unit.
+- In an `on_pose` or `on_render` callback it applies at once. Called elsewhere, such as in `on_game_thread`, it applies at
+  the next frame's render.
+- Units that hang on a posed unit, such as a Helldiver's armour and helmet, are updated after it.
+- Animated joints are set again by the game each frame, so pose them every frame.
+- `on_render` (SDK 28) runs in the render step, when the renderer has the frame's poses already. It can draw the game's pose
+  of an animated joint instead of yours, and any joint of a moving unit a frame late.
 - `joint_pose` reads a joint's world pose (a 4x4 row-major matrix, position at `[12..14]`) or its local pose.
 - Node ids are `hf_node_id(mod, "<name>")`; 0 is the unit's root.
 
@@ -432,5 +446,5 @@ HF_API(mod)->shield_set(mod, wall, enemyNear);
 - A shared effect needs an entity the other machines know: a networked one, such as a player. An entity with no
   network id is refused.
 - The other machines need the same particles loaded. Mod sync makes every player run the same mods.
-- 128 `on_render` callbacks across all mods, and 1024 poses queued outside them a frame.
+- 256 `on_pose` and `on_render` callbacks across all mods, and 1024 poses queued outside them a frame.
 - Only the reviewed game build (25480438). On another, these calls are refused and `modloader.log` says why.

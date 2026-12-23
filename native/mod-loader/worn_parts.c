@@ -3,10 +3,6 @@
  * All Helldivers are one unit; body types differ only in the units that hang on it. In first person the game hides the
  * backpack's unit itself (0x826450). Included by world_calls.c after movers.c (KitSeated). */
 
-/* Parts are placed near the end of the main world's scene update, before the engine hands the frame's poses to the renderer.
- * In the render step a unit that moved has its poses handed over already, and the renderer takes both in no order (0x1E9540):
- * a part could be drawn where it was a frame ago. */
-
 #define WN_DEFS 64
 #define WN_WEARERS 16
 #define WN_NAME 48
@@ -38,7 +34,7 @@ static WnDef g_wnDefs[WN_DEFS];
 static uint32_t g_wnDefCount, g_wnSerial;
 static WnWearer g_wnWearers[WN_WEARERS];
 static uint32_t g_wnWearerCount;
-static WnFit g_wnFits[WN_WEARERS]; /* the render step's */
+static WnFit g_wnFits[WN_WEARERS]; /* the main thread's */
 static uint32_t g_wnHidden[WN_WEARERS * WN_PIECE_TYPES], g_wnHiddenCount; /* the game thread's */
 static float g_wnSince;
 static volatile LONG g_wnTicking;
@@ -298,7 +294,7 @@ static void WnPlaceOn(const WnFit* fit, uintptr_t world)
     }
 }
 
-/* Every wearer's parts are placed. */
+/* Every wearer's parts are placed (joint_poses.c calls it after the last stage that poses). */
 static void WnFrame(void)
 {
     if (g_wnDefCount == 0) return;
@@ -499,6 +495,7 @@ static uint32_t ApiAddWorn(HfMod* mod, const HfWornDef* def)
     }
     if (why) { ApiLog(mod, "add_worn: refused: %s", why); return 0; }
     InterlockedExchange(&g_jpWanted, 1);
+    InterlockedExchange(&g_jpHandOverWanted, 1);
     if (InterlockedExchange(&g_wnTicking, 1) == 0) ApiOnGameThread(&g_wcMod, WnTick, NULL);
     return id;
 }
