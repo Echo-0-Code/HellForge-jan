@@ -119,7 +119,7 @@ typedef struct MvUnit
     float whSlip; double whSlipAge;  /* the front tyres' slip angle, degrees (0 unread) */
     double whTyreAge;
     float landAt[3], landAge, landWait; /* where its root was at the last landing sample, and since when (MvLanded) */
-    MvSet set; MvStand stand; /* entity_set_down: the pose it keeps until it is driven (movers_rest.c RsSetDown) */
+    MvSprings springs; MvSet set; MvStand stand; /* entity_set_down: the pose it keeps until it is driven (movers_rest.c RsSetDown) */
     uint32_t landOk, landTold, placed; /* placed: a mod set it down with entity_spawn (MvPlaced) */
     /* SDK 72 ride (MvRide): its root's height over pos (the ground it travels on), and the height mover_height asked
      * (negative: its def's) */
@@ -759,11 +759,11 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     float back[2];
     RsParked(m, v, back);
     const float want[2] = {fx * m->speed - fy * m->side + back[0], fy * m->speed + fx * m->side + back[1]};
-    const float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
+    float j[3] = {(want[0] - v[0]) * mass * k, (want[1] - v[1]) * mass * k, 0};
     /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
     const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
     float t[3] = {0, 0, (m->turning - om[2]) * mass * yawInertia * k + MvSkid(m, def, om[2], mass, fminf(dt, HV_STEP_MOST))};
-    HvPush(m, j, NULL);
+    LgPushBody(m, def, w, v, mass, fminf(dt, HV_STEP_MOST), j);
     LgTurnBody(m, d, w, om, mass, fminf(dt, HV_STEP_MOST), t);
     const float got = v[0] * fx + v[1] * fy;
     m->status = fabsf(m->speed) > 0.5f && fabsf(got) < 0.1f * fabsf(m->speed) ? HF_MOVER_BLOCKED : HF_MOVER_MOVING;

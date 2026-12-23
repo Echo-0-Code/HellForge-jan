@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A walker rides on its feet (SDK 102).** Its body can follow the mean height of the ground under its feet, so a rock under
+  one foot no longer throws it up, and planted feet stay on their spot
+  ([legs](docs/modding/legs.md#a-body-that-rides-on-its-feet-sdk-102)).
 - **A walker's feet find the ground (SDK 101).** Each foot can stand on the terrain or rock under it, and the body can hold
   itself upright on uneven ground ([legs](docs/modding/legs.md#feet-on-the-ground-sdk-101)).
 - **Poses in time for the picture (SDK 100).** Mods can pose Helldivers, vehicles and suits just before the game draws them,

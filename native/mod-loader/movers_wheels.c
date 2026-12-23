@@ -14,7 +14,6 @@
 #define WH_MARGIN_DEG 4.0f  /* the cut lock's margin while the tyres' own slip angle is unknown */
 #define WH_UNIT_API SDK_GLOBAL_EngineUnitApi /* slot 0 (unit, mask 0x10, out[16]) -> out[4] the vehicle handle */
 #define WH_VEHICLE_API 0x3326320u /* game.dll vehicle API: +0x40 get wheel (vehicle, wheel, float[16]), +0x48 set wheel */
-#define WH_WHEELS_MAX 16u
 
 /* The share of a full steer the driver may ask for at `speed`: 1, or what keeps v^2 tan(lock) / wheelbase at corner_g.
  * The cut lock keeps the front tyres' slip angle on top (`slip` degrees, the game's data), since a tyre reaches its
@@ -96,6 +95,51 @@ static int WhVehicle(const MvUnit* m, uint32_t* vehicle, WhWheelFn* get, WhWheel
     if (!out[4] || SafeRead((uintptr_t)out[4], &h, 4) || h == 0xFFFFFFFFu) return 0;
     *vehicle = h; *get = (WhWheelFn)g; *set = (WhWheelFn)s;
     return 1;
+}
+
+#define WH_EXE_VEHICLES 0x27C5B60u   /* helldivers2.exe: the vehicle pools, by a handle's top two bits */
+#define WH_EXE_SUSPENSION 0x14A8238u /* the vtable of hknpVehicleDefaultSuspension */
+#define WH_SPRING_LEFT 0.5f          /* m of spring that always stay: the net under a body its feet don't carry */
+
+/* The Havok vehicle of a handle, found in the pools as the game's own vehicle calls find it (0x7E4140). 0 when it is gone. */
+static uintptr_t WhInstance(uintptr_t pools, uint32_t vehicle)
+{
+    uintptr_t pool, base, inst;
+    uint32_t mask, count, valid, layout, id;
+    if (!EvpPtr(pools + 8u * (vehicle >> 30), &pool) || !EvpPtr(pool, &base) ||
+        SafeRead(pool + 0x28, &mask, 4) || SafeRead(pool + 0x24, &count, 4) || SafeRead(pool + 0x34, &valid, 4) || SafeRead(pool + 0x1C, &layout, 4) ||
+        (vehicle & mask) >= count || !(vehicle & valid)) return 0;
+    const uintptr_t item = base + (uintptr_t)(layout & 0xFFFF) * (vehicle & mask);
+    if (SafeRead(item + ((layout >> 16) & 0xFF), &id, 4) || id != vehicle || !EvpPtr(item + (layout >> 24) + 0x18, &inst)) return 0;
+    return inst;
+}
+
+/* A vehicle's wheel springs `cut` metres shorter than its file has them, WH_SPRING_LEFT at least. Havok reads the lengths afresh
+ * each step, for the cast (0xDA0560) and the push (0xD9EEB0), and every vehicle has its own. 0 when they don't read as reviewed. */
+static int WhCut(MvUnit* m, uint32_t vehicle, uintptr_t inst, uintptr_t reviewed, float cut)
+{
+    uintptr_t spring, vtable, wheels;
+    uint32_t count;
+    float now[WH_WHEELS_MAX];
+    if (!inst || !EvpPtr(inst + 0x68, &spring) || !EvpPtr(spring, &vtable) || vtable != reviewed || !EvpPtr(spring + 0x18, &wheels) ||
+        SafeRead(spring + 0x20, &count, 4) || count == 0 || count > WH_WHEELS_MAX) return 0;
+    for (uint32_t i = 0; i < count; i++)
+        if (SafeRead(wheels + 0x30u * i + 0x20, &now[i], 4) || !(now[i] > 0.01f && now[i] < 50.0f)) return 0;
+    if (m->springs.of != vehicle) { m->springs.of = vehicle; memcpy(m->springs.length, now, count * sizeof now[0]); }
+    for (uint32_t i = 0; i < count; i++)
+    {
+        const float want = fmaxf(m->springs.length[i] - cut, fminf(m->springs.length[i], WH_SPRING_LEFT));
+        if (now[i] != want) *(float*)(wheels + 0x30u * i + 0x20) = want;
+    }
+    return 1;
+}
+
+static int WhSprings(MvUnit* m, float cut)
+{
+    const uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
+    uint32_t vehicle;
+    WhWheelFn get, set;
+    return WhVehicle(m, &vehicle, &get, &set) && WhCut(m, vehicle, WhInstance(exe + WH_EXE_VEHICLES, vehicle), exe + WH_EXE_SUSPENSION, cut);
 }
 
 /* One wheel's live block toward the wheels. tyre values ([3], [5], [6]: VRW words 13, 14, 16; byte 0x24 its Havok

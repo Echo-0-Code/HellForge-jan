@@ -427,6 +427,11 @@ typedef struct HfLegsDef
     float level;           /* degrees, 0 .. 30: a walker moved through its physics body holds that body upright on ground
                             * that slopes up to this under its feet, and leans by what is over it (0: it lies as its body
                             * rests on the ground). Needs ground_up or ground_down */
+    /* SDK 102: a walker moved through its physics body rides on its feet: HellForge carries the body at its standing height
+     * over the mean ground under them, and the unit's wheels are only a net under it. Needs ground_up or ground_down. */
+    float body_sink;       /* m, 0 .. 20: how far the body may be under that height before its wheels carry it, so how far a
+                            * rock may stand over the mean ground and not lift it (0: off, it rests on its wheels) */
+    float body_over;       /* m, -10 .. 10: it stands this much over its modelled height (negative: under) */
 } HfLegsDef;
 
 #define HF_MOVER_DEF_SIZE_62 ((uint32_t)sizeof(HfMoverDef))

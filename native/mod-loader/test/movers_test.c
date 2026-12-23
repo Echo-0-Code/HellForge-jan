@@ -302,6 +302,147 @@ static void MoversTreadFixture(void)
         }
 }
 
+/* Planted feet of a walker that finds the ground stay where they are: at full and half speed, sideways, backward, turning on
+ * the spot and in a curve, in either axis layout. */
+static void MoversSlipFixture(void)
+{
+    static const float drive[7][3] = {{2.5f, 0, 0}, {1.25f, 0, 0}, {0, 0.8f, 0}, {-1.2f, 0, 0}, {0, 0, 0.14f}, {0, 0, -0.07f}, {2, 0, 0.14f}};
+    for (int run = 0; run < 14; run++)
+    {
+        const int x = run >= 7;
+        const float *go = drive[run % 7], dt = 1.0f / 60;
+        HfLegsDef d = {.size = sizeof d, .leg_count = 4, .stride = 5, .speed = 2.5f, .lift = 1.5f, .duty = 0.75f, .turn_reach = 10,
+                       .ground_up = 2, .ground_down = 3, .flags = x ? HF_LEGS_X_FORWARD : 0};
+        for (int i = 0; i < 4; i++)
+        {
+            const float right = i & 1 ? -7.3f : 7.3f, ahead = i & 2 ? -6.9f : 6.9f;
+            d.legs[i].phase = (const float[]){0, 0.5f, 0.75f, 0.25f}[i];
+            d.legs[i].foot[0] = x ? ahead : right; d.legs[i].foot[1] = x ? -right : ahead;
+        }
+        LgUnit s;
+        memset(&s, 0, sizeof s);
+        float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, yaw = 0, from[4][3] = {{0}}, slip = 0, land = 0, aim[4][3] = {{0}};
+        int down[4] = {0}, steps = 0;
+        for (int f = 0; f < 1800; f++)
+        {
+            for (int k = 0; k < 2; k++) root[12 + k] += (root[4 + k] * go[0] + root[k] * go[1]) * dt;
+            yaw += go[2] * dt;
+            root[0] = root[5] = cosf(yaw); root[1] = sinf(yaw); root[4] = -root[1];
+            LgGait(&s, &d, root, dt);
+            for (uint32_t i = 0; f > 180 && i < 4; i++)
+            {
+                float foot[3], w[3], u, there[3];
+                LgFoot(&s, &d, i, foot); LgWorld(&d, root, foot, w);
+                if (LgSwings(&s, &d, i, &u))
+                {
+                    if (u > 0.5f && down[i] >= 0) { LgLanding(&s, &d, i, foot, there); LgWorld(&d, root, there, aim[i]); down[i] = -1; }
+                    if (down[i] > 0) down[i] = 0;
+                    continue;
+                }
+                if (down[i] <= 0) { if (down[i] < 0) { land = fmaxf(land, hypotf(w[0] - aim[i][0], w[1] - aim[i][1])); steps++; } memcpy(from[i], w, 12); down[i] = 1; }
+                slip = fmaxf(slip, hypotf(w[0] - from[i][0], w[1] - from[i][1]));
+            }
+        }
+        printf("slip: %.2f m/s ahead, %.2f right, %.2f rad/s%s: a planted foot moves %.2f m, lands %.2f m off its aim, %d steps\n", (double)go[0],
+            (double)go[1], (double)go[2], x ? ", x forward" : "", (double)slip, (double)land, steps);
+        assert(slip < 0.35f && land < 0.35f && steps > 10);
+    }
+}
+
+/* SDK 102: the Jericho's body on its feet and its four springs, over a 1 m rock, up a slope and off its feet's reach: it keeps
+ * to the mean ground, the springs carry it only when no ground is known. And the springs' lengths in a vehicle laid out as the game's. */
+static void MoversRideFixture(void)
+{
+    static const float strength[4] = {18, 18, 15, 15};
+    HfLegsDef d = {.size = sizeof d, .entity = 9, .body = "b", .leg_count = 4, .stride = 3, .speed = 2.5f, .lift = 1.2f, .duty = 0.75f,
+                   .turn_reach = 10, .ground_up = 2, .ground_down = 2, .body_sink = 1.5f};
+    for (int i = 0; i < 4; i++)
+    {
+        HfLeg* L = &d.legs[i];
+        L->femur = "f"; L->tibia = "t"; L->phase = (const float[]){0, 0.5f, 0.75f, 0.25f}[i];
+        L->foot[0] = i & 1 ? -7.3f : 7.3f; L->foot[1] = i & 2 ? -6.9f : 6.9f; L->hip[2] = 8;
+    }
+    assert(LgRefusal(&d, LgNode) == NULL);
+    HfLegsDef bad = d; bad.ground_up = bad.ground_down = 0;
+    assert(LgRefusal(&bad, LgNode) != NULL);
+    bad = d; bad.body_sink = 0; bad.body_over = 1;
+    assert(LgRefusal(&bad, LgNode) != NULL);
+    bad = d; bad.body_sink = NAN;
+    assert(LgRefusal(&bad, LgNode) != NULL);
+    bad.size = LG_SDK101_END; /* an SDK 101 mod's: what follows its fields is not read */
+    static LgDef made;
+    assert(LgRefusal(&bad, LgNode) == NULL);
+    LgMake(NULL, &bad, &made);
+    assert(made.def.ground_up == 2 && made.def.body_sink == 0);
+    int worst = 0;
+    for (int run = 0; run < 4; run++) /* a rock and a slope, on its feet and on its springs alone */
+        for (int fps = 20; fps <= 140; fps += 60)
+        {
+            const int kind = run & 1, feet = run < 2;
+            const float dt = 1.0f / (float)fps;
+            LgUnit s;
+            memset(&s, 0, sizeof s);
+            float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -12, 0, 1}, v[3] = {0, 2.5f, 0}, cut = 0, off = 0, high = 0, fast = 0;
+            root[14] = kind ? -1.2f : 0;
+            for (int f = 0; f < 14 * fps; f++)
+            {
+                const int lost = f >= 12 * fps; /* then its rays find nothing */
+                float push = 0, mean = 0;
+                if (f >= 10 * fps) v[1] = 0;
+                for (uint32_t i = 0; i < 4 && !lost; i++)
+                {
+                    float foot[3], there[3], w[3];
+                    LgFoot(&s, &d, i, foot); LgLanding(&s, &d, i, foot, there);
+                    LgWorld(&d, root, foot, w); s.under[i] = TreadGround(kind, w[0], w[1]);
+                    LgWorld(&d, root, there, w); s.land[i] = TreadGround(kind, w[0], w[1]);
+                    s.miss[i] = 0; s.rayed = 1;
+                }
+                LgGait(&s, &d, root, dt);
+                LgTread(&s, &d, root, dt);
+                const int known = feet && LgRidePush(&s, &d, root, v, &push);
+                assert(!known || !lost || f < 12 * fps + fps / 2);
+                cut = MvToward(cut, known ? d.body_sink : 0, LG_CUT_MPS * dt);
+                v[2] += push * fminf(cut / LG_SAG, 1.0f) * dt;
+                for (int sub = 0; sub < 8; sub++)
+                {
+                    float lift = -MV_G;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        const float in = TreadGround(kind, root[12] + d.legs[i].foot[0], root[13] + d.legs[i].foot[1]) - (root[14] - 0.193f + cut);
+                        const float force = strength[i] * in, damp = (v[2] > 0 ? 5.0f : 1.0f) * v[2];
+                        if (in > 0) lift += force - fminf(fmaxf(damp, -force), force);
+                    }
+                    v[2] += lift * dt / 8; root[14] += v[2] * dt / 8;
+                }
+                root[13] += v[1] * dt;
+                for (int i = 0; i < 4; i++) mean += 0.25f * TreadGround(kind, root[12] + d.legs[i].foot[0], root[13] + d.legs[i].foot[1]);
+                if (f < 2 * fps || lost) continue; /* it comes off its springs first, and falls back on them last */
+                high = fmaxf(high, root[14]); fast = fmaxf(fast, fabsf(v[2])); off = fmaxf(off, fabsf(root[14] - mean));
+            }
+            printf("ride: %s, on its %s at %d fps: %.2f m off the mean ground at most, highest %.2f m, %.2f m/s up or down\n", kind ? "slope" : "1 m rock",
+                feet ? "feet" : "springs", fps, (double)off, (double)high, (double)fast);
+            worst += feet && !(off < (kind ? 0.25f : 0.45f) && fast < 0.6f && (kind || high < 0.45f)); /* on its springs: 0.7 m up, 3 m/s down */
+        }
+    assert(worst == 0);
+    static uint32_t item[2][16], other;
+    static struct { const void* base; uint8_t gap[0x14]; uint32_t layout, pad, count, mask, pad2[2], valid; } pool;
+    static uintptr_t pools[4], inst[16], spring[8], reviewed;
+    static float wheel[2][12];
+    assert(offsetof(__typeof__(pool), layout) == 0x1C && offsetof(__typeof__(pool), valid) == 0x34);
+    pool.base = item; pool.layout = 64u | 4u << 16 | 8u << 24; pool.count = 2; pool.mask = 0xFFFF; pool.valid = 0x10000;
+    pools[1] = (uintptr_t)&pool;
+    const uint32_t vehicle = 0x40010001u;
+    item[1][1] = vehicle; const uintptr_t at = (uintptr_t)inst; memcpy(&item[1][8], &at, 8);
+    inst[0x68 / 8] = (uintptr_t)spring; spring[0] = (uintptr_t)&reviewed; spring[3] = (uintptr_t)wheel; spring[4] = 2;
+    wheel[0][8] = 5; wheel[1][8] = 1.2f;
+    static MvUnit m;
+    assert(WhInstance((uintptr_t)pools, vehicle) == at && WhInstance((uintptr_t)pools, vehicle + 0x20000) == 0 && WhInstance((uintptr_t)pools, 0x40010002u) == 0);
+    assert(WhCut(&m, vehicle, at, (uintptr_t)&reviewed, 1.5f) && wheel[0][8] == 3.5f && wheel[1][8] == WH_SPRING_LEFT);
+    assert(WhCut(&m, vehicle, at, (uintptr_t)&reviewed, 1.0f) && wheel[0][8] == 4.0f); /* from the file's length, not from the last cut */
+    assert(WhCut(&m, vehicle, at, (uintptr_t)&reviewed, 0) && wheel[0][8] == 5 && wheel[1][8] == 1.2f);
+    assert(!WhCut(&m, vehicle, at, (uintptr_t)&other, 1) && wheel[0][8] == 5);
+}
+
 /* A full-circle turret crosses astern the short way, a tail gun's aim survives the co-op wire, and a held vehicle brakes. */
 static void MoversAimHoldFixture(void)
 {
@@ -1042,6 +1183,8 @@ static void MoversFixture(void)
     MoversChassisFixture();
     MoversAimHoldFixture();
     MoversTreadFixture();
+    MoversSlipFixture();
+    MoversRideFixture();
     MoversModesFixture();
     MoversRefusalFixture();
     MoversMathFixture();

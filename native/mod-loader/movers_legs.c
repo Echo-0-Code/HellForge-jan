@@ -128,6 +128,8 @@ static void LgTurnBody(const MvUnit* m, const MvConf* c, const float w[16], cons
     g_hvAngular(m->body, t);
 }
 
+#include "movers_legs_ride.c" /* SDK 102: the body carried at its feet's mean height (LgPushBody) */
+
 /* HF_LEGS_CARRIES: `w`, the root's pose its fixed guns and zones stand in, lowered as the brace lowers its body. */
 static void LgCarry(const MvUnit* m, float w[16])
 {
@@ -200,7 +202,7 @@ static void LgRender(HfMod* mod, void* user)
 static void LgMake(HfMod* mod, const HfLegsDef* in, LgDef* g)
 {
     memset(g, 0, sizeof *g);
-    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
+    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK101_END ? LG_SDK101_END : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
     g->mod = mod;
     g->body = LgNode(in->body);
     g->rise = in->size >= LG_SDK83_END ? LgNode(in->rise) : 0;
