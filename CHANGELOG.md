@@ -315,6 +315,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **No false "refused" for a package asked for at start.** `load_package` refused a package that only a game entity names
+  when a mod asked before the entity data was loaded. It now answers that the package is still loading, and judges it once
+  the data is there. With so many mod items that the game's package table had to grow, it refused such packages for the
+  whole session; that is fixed too.
 - **Tanks slow down uphill.** A tracked vehicle that HellForge pushes through its physics body drove up any slope at full
   speed. `tracks.power` now limits it there too, forward and backward. Level, downhill and braking stay as they were.
 - **The view when a gunner switches seats.** On a tall vehicle whose mod moves the gunners' camera out, the view dropped
