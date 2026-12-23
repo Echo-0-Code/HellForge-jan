@@ -88,7 +88,7 @@ typedef struct HfFlyInDef
 
 /* SDK 91, add_sling: a cargo hook. A helicopter lifts what lies under it on a line and sets it down elsewhere
  * (docs/modding/jets.md "Carrying cargo"). */
-#define HF_SLING_CARGO 16u    /* kinds a sling takes at most */
+#define HF_SLING_CARGO 64u    /* kinds a sling takes at most */
 
 /* One kind of thing it lifts. */
 typedef struct HfSlingCargo

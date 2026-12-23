@@ -223,7 +223,7 @@ static void SlForget(const HfMod* mod)
 
 static const char* SlKindsRefusal(const HfSlingDef* in, HfSlingCargo* out)
 {
-    if (in->cargo == NULL || in->cargo_count < 1 || in->cargo_count > HF_SLING_CARGO) return "1 .. 16 kinds of cargo";
+    if (in->cargo == NULL || in->cargo_count < 1 || in->cargo_count > HF_SLING_CARGO) return "1 .. HF_SLING_CARGO kinds of cargo";
     for (uint32_t i = 0; i < in->cargo_count; i++)
     {
         const HfSlingCargo* c = &in->cargo[i];
