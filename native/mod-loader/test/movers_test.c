@@ -815,8 +815,26 @@ static void MoversPlacedFixture(void)
     g_hvActors = actors; g_hvResolves = resolves; g_hvUnit = owner; g_hvRecord = record;
 }
 
+/* The moved camera: a rock a fast jet is past in 0.2 s leaves it out (F-4 Shade run 222), one that stays pulls it in, a
+ * slow craft's is pulled in at once, and it eases back out at VW_CAM_OUT. */
+static void ViewCameraFixture(void)
+{
+    const float want = 16.49f, dt = 1.0f / 60.0f;
+    float now = want, blocked = 0;
+    for (int i = 0; i < 12; i++) { blocked += dt; now = ViewCameraStep(now, want, 0, blocked, 68, dt); assert(now == want); }
+    now = ViewCameraStep(now, want, want, 0, 68, dt);
+    assert(now == want);
+    now = ViewCameraStep(want, want, 0, VW_CAM_PASS_S, 68, dt); /* it stays in the way */
+    assert(now == 0);
+    now = ViewCameraStep(now, want, want, 0, 68, dt);
+    assert(fabsf(now - VW_CAM_OUT * dt) < 1e-4f);
+    assert(ViewCameraStep(want, want, 3, dt, 5, dt) == 3);   /* slow: at once */
+    assert(ViewCameraStep(want, want, 3, dt, -40, dt) == want); /* backwards counts as fast */
+}
+
 static void MoversFixture(void)
 {
+    ViewCameraFixture();
     MoversParkedFixture();
     MoversPlacedFixture();
     MoversSetDownFixture();
