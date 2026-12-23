@@ -232,6 +232,7 @@ static void DrLanded(MvUnit* m, const MvDef* def, const HfOrbitalDropDef* d, con
     if (!m->drop.mine) return;
     m->driver = HF_DRIVER_NONE;
     m->landOk = 0; m->landWait = 0;
+    m->placed = 1; /* held from now on (MvPlaced), not from when it lies still: until then a walker slid on its free wheels */
     ApiLog(def->mod, "orbital drop: unit %u is down at %.1f %.1f %.1f after %.1f s, %.1f m over the ground", m->entity, (double)w[12], (double)w[13], (double)w[14],
         (double)m->drop.age, (double)m->drop.height);
     if (!d->explosion || g_drBlastCount >= FI_WAITING) return;
