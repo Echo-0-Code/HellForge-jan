@@ -267,7 +267,7 @@ static float LgOver(const HfLegsDef* d, const float* root, const float p[3], flo
     return fminf(fmaxf(over, -d->ground_down), d->ground_up);
 }
 
-#define LG_RISEN 0.3f
+#define LG_RISEN 0.4f /* of the swing */
 
 /* The height over its level point one foot should have now: on the ground under it while planted, from there to the ground
  * it steps to while it swings, never through ground in between. Standing still it is on the ground under it. */
@@ -281,7 +281,7 @@ static float LgWants(const LgUnit* s, const HfLegsDef* d, uint32_t i, const floa
     const float land = LgOver(d, root, there, base, s->land[i]);
     const float arc = LgLiftOf(d, s->kind) * powf(fmaxf(0.0f, sinf(MV_PI * u)), 1.2f);
     const float path = s->from[i] + (land - s->from[i]) * u * u * (3 - 2 * u);
-    /* up first: by LG_RISEN of the swing it is as high as the highest ground still before it (LgAhead) */
+    /* up first: by then it is as high as the highest ground still before it (LgAhead) */
     const float high = fmaxf(land, LgOver(d, root, foot, base, s->ahead[i])), up = fminf(u / LG_RISEN, 1);
     const float over = high > s->from[i] ? s->from[i] + (high - s->from[i]) * up * up * (3 - 2 * up) : path;
     return under + (fmaxf(fmaxf(path, over), under - 0.5f * arc) - under) * s->gait;
