@@ -20,7 +20,7 @@
 
 /* slot: its index on its mover. orphan: its mod was taken out live, so the next add for that mover takes its slot. */
 typedef struct KitGun { HfMod* mod; HfFixedGunDef def; uint32_t slot; int orphan; struct KitGun* next; } KitGun; /* orphan: its mod was taken out; next: live_slots.c */
-typedef struct KitZone { HfMod* mod; HfDamageZoneDef def; uint32_t slot; int orphan; struct KitZone* next; } KitZone;
+typedef struct KitZone { HfMod* mod; HfDamageZoneDef def; uint32_t slot; int orphan; struct KitZone* next; uint32_t node; } KitZone; /* node: def.joint's id */
 
 static void SkGuide(HfMod* mod, uint32_t type, float turn, float arm, uint32_t target); /* seeking.c */
 
@@ -656,12 +656,26 @@ static int ZnInside(const HfDamageZoneDef* z, const float local[3])
     return fabsf(along) <= ZN_DISC_HALF && all - along * along <= z->radius * z->radius;
 }
 
-/* The first zone of the unit a hit at `local` lands in, or NULL. */
-static const KitZone* ZnAt(const MvUnit* m, const float local[3])
+static int LgHits(const MvUnit* m, uint32_t leg, const float p[3], float within); /* movers_legs.c */
+
+/* Whether a hit at p (world; `local` in the mover's frame) lands in the zone where the unit's parts stand now. A leg or
+ * joint that doesn't read takes no hits. */
+static int ZnTakes(const MvUnit* m, const KitZone* z, const float p[3], const float local[3])
+{
+    float w[16], at[3];
+    if (z->def.leg) return LgHits(m, z->def.leg, p, z->def.radius);
+    if (!z->node) return ZnInside(&z->def, local);
+    if (!ApiJointPose(&g_mvMod, m->unit, z->node, HF_POSE_WORLD, w)) return 0;
+    KitToLocal(w, p, at);
+    return ZnInside(&z->def, at);
+}
+
+/* The first zone of the unit a hit at p lands in, or NULL. */
+static const KitZone* ZnAt(const MvUnit* m, const float p[3], const float local[3])
 {
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
     for (LONG i = 0; i < g_kitZoneCount; i++)
-        if (g_kitZones[i].def.entity == resource && !g_kitZones[i].orphan && ZnInside(&g_kitZones[i].def, local)) return &g_kitZones[i];
+        if (g_kitZones[i].def.entity == resource && !g_kitZones[i].orphan && ZnTakes(m, &g_kitZones[i], p, local)) return &g_kitZones[i];
     return NULL;
 }
 
@@ -707,7 +721,7 @@ static void ZnDamage(uint8_t* event)
         KitInit(m);
         LgCarry(m, w);
         KitToLocal(w, p, local);
-        z = ZnAt(m, local);
+        z = ZnAt(m, p, local);
     }
     if (z != NULL)
     {
@@ -999,6 +1013,16 @@ static int ApiFixedGunSetRounds(HfMod* mod, uint32_t entity, uint32_t gun, uint3
     return done;
 }
 
+/* Why a zone can't follow the part it names (SDK 97), or NULL. */
+static const char* ZnPartRefusal(const HfDamageZoneDef* d)
+{
+    const int joint = d->joint && d->joint[0];
+    if (!d->leg && !joint) return NULL;
+    if (d->strike_damage != 0) return "a rotor (strike_damage) can't follow a joint or a leg";
+    if (d->leg && joint) return "a joint and a leg: name one";
+    return d->leg > HF_LEGS_MAX ? "leg 1 .. HF_LEGS_MAX, add_legs' legs[] counted from 1" : NULL;
+}
+
 static const char* ZnRefusal(const HfMod* mod, const HfDamageZoneDef* in, HfDamageZoneDef* d)
 {
     if (in == NULL || in->size < HF_DAMAGE_ZONE_DEF_SIZE_86 || in->entity == 0) return "no HfDamageZoneDef, its size or its entity";
@@ -1013,6 +1037,8 @@ static const char* ZnRefusal(const HfMod* mod, const HfDamageZoneDef* in, HfDama
     if (d->slow == 0) d->slow = 0.4f;
     if (d->burn == 0) d->burn = 50;
     if (!KitDefOf(d->entity)) return "add_mover it first";
+    const char* part = ZnPartRefusal(d);
+    if (part) return part;
     if (d->effect > HF_ZONE_GUN_OUT || !AiIn(d->slow, 0, 1) || !AiIn(d->burn, 1, 100000) || !AiIn(d->radius, 0.05f, 20) || d->health < 1 || d->health > 1000000 || !AiIn(d->scale, -1, 10) ||
         !AiIn(d->sink, 0.5f, 30) || !AiIn(d->spin, -720, 720) || !AiIn(d->strike_damage, 0, 1) || !AiIn(d->strike_speed, 0, 50) || d->armor > 10)
         return "effect PLAIN .. GUN_OUT, slow 0 .. 1, burn 1 .. 100000, radius 0.05 .. 20, health 1 .. 1000000, scale -1 .. 10, sink 0.5 .. 30, spin -720 .. 720, strike_damage 0 .. 1, strike_speed 0 .. 50, armor 0 .. 10";
@@ -1026,6 +1052,8 @@ static uint32_t ApiAddDamageZone(HfMod* mod, const HfDamageZoneDef* in)
     const char* why = ZnRefusal(mod, in, &d);
     if (why) { ApiLog(mod, "add_damage_zone: refused: %s", why); return 0; }
     if (MvInDrive(mod, "add_damage_zone")) return 0;
+    const uint32_t node = d.joint && d.joint[0] ? WcIdString32(d.joint) : 0;
+    d.joint = NULL; /* the mod's string may go with it */
     AcquireSRWLockExclusive(&g_kitAddLock);
     const uint32_t slot = KitSlot(mod, d.entity, 1);
     const LONG at = g_kitZoneCount, orphan = KitOrphan(mod, d.entity, 1);
@@ -1033,7 +1061,7 @@ static uint32_t ApiAddDamageZone(HfMod* mod, const HfDamageZoneDef* in)
     const int taken = slot >= (1 ? MV_ZONE_SLOTS : MV_KIT_SLOTS);
     if (orphan >= 0)
     {
-        const KitZone zone = {mod, d, slot, 0, NULL};
+        const KitZone zone = {mod, d, slot, 0, NULL, node};
         AcquireSRWLockExclusive(&g_mvLock);
         if (g_kitZones[orphan].orphan) g_kitZones[orphan] = zone;
         else full = (g_kitZones[orphan].next = (KitZone*)SlotKeep(NULL, &zone, sizeof zone)) == NULL;
@@ -1041,7 +1069,7 @@ static uint32_t ApiAddDamageZone(HfMod* mod, const HfDamageZoneDef* in)
     }
     else if (!full && !taken)
     {
-        g_kitZones[at] = (KitZone){mod, d, slot};
+        g_kitZones[at] = (KitZone){mod, d, slot, 0, NULL, node};
         MemoryBarrier();
         InterlockedExchange(&g_kitZoneCount, at + 1);
     }

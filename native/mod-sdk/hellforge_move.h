@@ -567,6 +567,10 @@ typedef struct HfDamageZoneDef
     uint32_t armor;       /* SDK 95: its own armour class against rounds, 1 .. 10 (2 light, 3 medium, 4 heavy), such as a rubber skirt on
                            * an armoured hull. A round above it does all its damage, at it 0.65, below none. 0: the class of the
                            * vehicle's part it hit, whose armour a weak round doesn't pass */
+    /* SDK 97: a zone that moves with a part (an SDK 96 size gets the fields above). Neither: it stays in the mover's frame */
+    uint32_t leg;         /* add_legs' leg, 1 and up: hits within `radius` of the line hip - knee - foot, where the leg stands now
+                           * (center unused) */
+    const char* joint;    /* a joint's name, or "#" and its id in 8 hex digits: center is in that joint's frame, such as a turret's */
 } HfDamageZoneDef;
 #define HF_DAMAGE_ZONE_DEF_SIZE_86 ((uint32_t)offsetof(HfDamageZoneDef, slow))
 

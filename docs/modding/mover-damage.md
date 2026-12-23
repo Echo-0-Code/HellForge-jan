@@ -69,6 +69,20 @@ For a soft part on an armoured vehicle, such as a rubber skirt, set the zone's `
 - Explosions, fire and beams count as before, after the vehicle's own armour. So do hits another machine made.
 - The vehicle itself takes what its own armour lets through, times `scale`.
 
+## Zones on moving parts
+
+A plain zone stays at `center` in the mover's frame, so a stepping leg or a turning turret leaves it. SDK 97 has two fields
+for that:
+
+- `leg`: a leg of `add_legs`, counted from 1. Hits within `radius` of the line hip, knee, foot count, wherever the leg
+  stands. `center` isn't used.
+- `joint`: a joint's name, or `"#"` and its id in 8 hex digits. `center` is then in that joint's frame.
+
+Name one of the two. A rotor (`strike_damage`) can have neither.
+
+A zone counts only rounds that hit something. If a part has no hit shape in the unit's `.physics` file, rounds fly through
+it. Give the part an actor on its own joint: the game moves that actor along with the joint in every physics step.
+
 ## An AI gun that yields to a player
 
 `add_turret` with `HF_AIM_BOTH`, a `host` and a `seat` aims by AI while the seat is empty. While a player sits there, that
