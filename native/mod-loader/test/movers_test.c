@@ -555,6 +555,13 @@ static void MoversSpanFixture(void)
     h.best = -1e9f; HvPlanVz(&h, 0, 4.3f, 2); assert(fabsf(h.best - (sqrtf(1.2f * 5 * 2.05f) + 1)) < 0.01f);
     h.best = -1e9f; HvPlanVz(&h, 0, 4.3f, 0.5f); assert(fabsf(h.best - sqrtf(1.2f * 5 * 0.55f)) < 0.01f);
     assert(!HvWalled(&unit, &d, p, 0, 5, 0.4f)); /* no higher than step_up: no rays */
+    /* high over the ground its cushion doesn't level it (run 162), and its fans carry it while it pulls itself off a rock */
+    const float still[3] = {0, 0, 0}, rising[3] = {0, 0, 2};
+    unit.height = d.hover.height + 0.1f; assert(HvLevels(&unit, &d) == 1);
+    unit.height = d.hover.height + 0.6f; assert(HvLevels(&unit, &d) == 0);
+    assert(fabsf(HvLeast(&unit, &d, 2, still) + 0.55f * MV_G) < 0.01f && fabsf(HvLeast(&unit, &d, 2, rising) + 0.95f * MV_G) < 0.01f);
+    unit.throttle = -1; assert(fabsf(HvLeast(&unit, &d, 2, still) + 0.15f * MV_G) < 0.01f); unit.throttle = 0;
+    d.half_width = 0; assert(HvLevels(&unit, &d) == 1 && fabsf(HvLeast(&unit, &d, 2, still) + 0.15f * MV_G) < 0.01f); d.half_width = 1.8f;
     unit.yaw = 1.5707963f; HvSpan(&h); assert(fabsf(h.along - 1.8f) < 0.01f && fabsf(h.side - 4.2f) < 0.01f); /* sideways */
     d.half_width = 0; HvSpan(&h); assert(h.along == 4.2f && h.side == 4.2f);
 }

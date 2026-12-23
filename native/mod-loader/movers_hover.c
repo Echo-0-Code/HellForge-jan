@@ -17,6 +17,8 @@
 #define HV_PLAN_PAD 0.05f   /* metres over its hover height it plans to clear a rise by (it leans and rolls a little) */
 #define HV_PLAN_ACC 0.55f   /* the share of its 0.95 g climb push the plan counts on: the rest is margin */
 #define HV_AIR 1.0f         /* metres over its hover height its cushion starts to lose hold of the ground, and as many more it has none */
+#define HV_LEVEL 0.2f       /* metres over its hover height a long hull's cushion starts to lose its hold on roll and pitch (HvLevels) */
+#define HV_LEVEL_GONE 0.3f  /* and as many more it has none */
 #define HV_WALL_M 1.0f      /* metres of its way over which a rise of more than ground.step_up is a wall (HvWalled) */
 #define HV_WALL_N 8
 #define HV_ENDS 0.85f       /* of ground.reach: where a hull with hover.half_width reads the ground under bow and stern */
@@ -429,6 +431,14 @@ static void HvTargetUp(const MvUnit* m, const MvConf* d, const float* w, float n
     n[0] /= l; n[1] /= l; n[2] = 1 / l;
 }
 
+/* How much of its righting it has, 0 .. 1. A long hull's cushion levels it only near the ground: held level up there, one
+ * hung for 12 s by its bow on a boulder with its stern 3 m up (run 162). Without it the hull tips off the rock. */
+static float HvLevels(const MvUnit* m, const MvConf* d)
+{
+    if (m->vented) return 0;
+    return d->half_width > 0 ? MvClamp(1.0f - (m->height - d->hover.height - HV_LEVEL) / HV_LEVEL_GONE, 0, 1) : 1.0f;
+}
+
 /* Righting toward `n` about roll and pitch (up x n), harder past tilt_limit; yaw toward the wanted rate in 0.4 s. The
  * spin it asks for becomes torque through its body's inertia: SDK 61's unit_inertia (its physics data's, x mass) about
  * its own axes, else the FRV's tuning (roll and pitch 0.9, yaw 1, m2 per kg). A flier's chassis is its own: the A-1
@@ -446,7 +456,8 @@ static void HvAttitude(MvUnit* m, const MvConf* d, const float* w, const float o
     const float c = soft * 2 * zeta * wn, mass = d->hover.mass;
     /* the spin change wanted this update, rad/s, world frame */
     const float r = m->vented ? 0.0f : 1.0f; /* a vented cushion rights nothing */
-    const float a[3] = {r * (k * ex - c * om[0]) * dt, r * (k * ey - c * om[1]) * dt, (yawRate - om[2]) / 0.4f * dt};
+    const float hold = k * HvLevels(m, d);
+    const float a[3] = {r * (hold * ex - c * om[0]) * dt, r * (hold * ey - c * om[1]) * dt, (yawRate - om[2]) / 0.4f * dt};
     float t[3];
     if (d->unit_inertia[0] > 0 || d->unit_inertia[1] > 0 || d->unit_inertia[2] > 0)
     {
@@ -517,6 +528,19 @@ static void HvNoseFollow(const MvUnit* m, const float f[3], float n[3])
     n[0] *= k; n[1] *= k; n[2] *= k;
 }
 
+/* The hardest its lift lets it fall, m/s2: `over` metres over the height it wants. Far above it sinks, it doesn't dive; with
+ * its fan off it falls. A long hull has no cushion up there: thrown up it falls back, to sink_max. Standing on a rock with its
+ * driver on the throttle, its fans carry most of it, or it could never pull itself off. */
+static float HvLeast(const MvUnit* m, const MvConf* d, float over, const float v[3])
+{
+    const int high = over > 1.0f, hull = d->half_width > 0;
+    const int off = hull && fabsf(m->throttle) > 0.05f && v[0] * v[0] + v[1] * v[1] + v[2] * v[2] < 1;
+    float low = high && !hull && v[2] <= 0 ? -0.15f : -0.55f;
+    if (high && hull && v[2] > 0) low = -0.95f;
+    if (off) low = -0.15f;
+    return MV_G * fminf(low, -0.95f * m->down);
+}
+
 /* One update of a hover on the machine that simulates it. */
 static void HvControl(MvUnit* m, const MvDef* def, float dt)
 {
@@ -542,10 +566,7 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     HvVent(m, def, w + 8, n);
     /* heave: the weight its data leaves, plus a spring-damper toward its height (hover.height, moved by lift; HvWant) */
     const float wn = MV_TAU * d->hover.stiffness;
-    /* far above it sinks, it doesn't dive. A long hull has no cushion up there: thrown up it falls back, to sink_max. With
-     * its fan off it falls */
-    const int high = gap > want + 1.0f, hull = d->half_width > 0;
-    const float low = MV_G * fminf(!high ? -0.55f : v[2] > 0 ? (hull ? -0.95f : -0.55f) : hull ? -0.55f : -0.15f, -0.95f * m->down);
+    const float low = HvLeast(m, d, gap - want, v);
     float lift = MvClamp(wn * wn * (want - gap) - 2 * d->hover.damping * wn * (v[2] - RsAlong(m, p, v)), low, 0.95f * MV_G);
     const float up = d->hover.climb_max, down = d->hover.sink_max + m->down * RS_FALL;
     if (m->down <= 0 && m->climbWant > v[2] - 0.3f && (m->climbPush > 0 || m->climbWant > v[2])) /* HvPlan */
