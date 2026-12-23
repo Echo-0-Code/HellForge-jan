@@ -147,7 +147,8 @@ typedef struct HfMoverCamera
 {
     float back;           /* metres further back than the game's camera, along the view (0 .. 60) */
     float up;             /* metres higher (-5 .. 30) */
-    float reserved[2];    /* 0 */
+    uint32_t seats;       /* SDK 88: bit N set: it applies in seat N, 0 the driver's (default 0: the driver's alone) */
+    float reserved;       /* 0 */
 } HfMoverCamera;
 
 /* Sounds a mover posts on its unit as its state changes: Wwise event ids (hf_wwise_id), 0 none. A loop the moving or

@@ -160,7 +160,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
     d->mouse_steer = c->mouse_steer; d->start_delay = c->start_delay; d->auto_land_s = c->auto_land_s; d->land_rate = c->land_rate;
     d->roll_rate = c->roll_rate; d->view_turn_gain = c->view_turn_gain; d->view_turn_max = c->view_turn_max;
     d->drive = c->drive; d->drive_user = c->drive_user;
-    d->cam_back = in->camera.back; d->cam_up = in->camera.up;
+    d->cam_back = in->camera.back; d->cam_up = in->camera.up; d->cam_seats = in->camera.seats;
     d->sounds = in->sounds;
     d->wheels = in->wheels;
     if (d->mode == HF_MOVE_PLANE)

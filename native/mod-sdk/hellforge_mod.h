@@ -1917,6 +1917,9 @@ typedef struct HfApi
     /* mover_border: for the riders of every unit of this mod's mover `entity`. On every machine, after add_mover. */
     int (*mover_border)(HfMod* mod, uint64_t entity, const HfMoverBorder* border);
     int (*border_state)(HfMod* mod, HfBorderState* state); /* any thread; refused before the first mover_border */
+    /* mover_seat_arc (mover-damage.md "A passenger's firing arc"): one seat of this mod's mover. On every machine, after add_mover. */
+    int (*mover_seat_arc)(HfMod* mod, uint64_t entity, const HfSeatArc* arc);
+    int (*seat_arc_state)(HfMod* mod, HfSeatArcState* state); /* any thread */
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

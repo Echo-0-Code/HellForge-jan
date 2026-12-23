@@ -678,6 +678,7 @@ static void MvTrace(MvUnit* m, const MvDef* def, float dt)
 
 static void ViewSteer(MvUnit* m, const MvDef* def, float dt); /* movers_view.c (SDK 48) */
 static void ViewCenteringBack(void);                         /* movers_view.c (SDK 61) */
+static void ViewCameraTick(const MvUnit* m);
 /* Who drives it now: a mod's input while it holds, a hover's seated driver, the custom AI, or nobody. */
 static void MvDriverRead(MvUnit* m, const MvDef* def, float dt)
 {
@@ -904,7 +905,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
                 (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
             memset(m, 0, sizeof *m);
         }
-        if (m->entity) { MvUnitTick(m, dt); KitTick(m, dt); CrTick(m, dt); }
+        if (m->entity) { MvUnitTick(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
         MmPublish(m, i, dt);
     }
     MvSyncSend(dt);
@@ -1119,8 +1120,9 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 
 #include "movers_kit.c" /* SDK 47: fixed guns and damage zones (MvUnitOf, g_hvImpulse, ActLocalAvatar) */
 #include "movers_crash.c" /* SDK 87: after movers_kit.c; impacts and fire */
-#include "movers_eject.c" /* SDK 88: ejecting (KitSeatersReviewed, g_hvVelocity) */
+#include "movers_eject.c" /* SDK 88: ejecting (KitSeated, g_hvVelocity) */
 #include "movers_border.c" /* SDK 88: past the mission border (EjSeatOf, MvDefFor) */
+#include "movers_arc.c" /* SDK 88: a seat's firing arc (KitSeated, TcamView) */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
 #include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
 

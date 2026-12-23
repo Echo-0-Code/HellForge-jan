@@ -143,21 +143,28 @@ static int KitSeatersReviewed(uintptr_t game)
     return ok;
 }
 
-/* SDK 64: the seat map node + 1 this machine's Helldiver sits at on the unit's vehicle, or 0. A rider still moving (to
- * the seat or out of it) has none, so a gun fires only once its gunner is seated. */
+/* The vehicle a Helldiver sits in, and its seat map node; 0 for none. A rider still moving (to the seat or out of it)
+ * has none, so a gun fires only once its gunner is seated. */
+static uint32_t KitSeated(uintptr_t game, uint32_t avatar, uint32_t* node)
+{
+    uintptr_t manager, records;
+    uint32_t index, at[7];
+    if (!KitSeatersReviewed(game) || !EvpPtr(game + KIT_SEATERS, &manager) || !EvpHash(manager + 0x20, avatar, 8, 4, &index) || !EvpPtr(manager + 0x48, &records) ||
+        SafeRead(records + (uintptr_t)index * 0x40, at, sizeof at))
+        return 0;
+    *node = at[5];
+    return at[6] == 0xFFFFFFFFu ? at[0] : 0;
+}
+
+/* SDK 64: the seat map node + 1 this machine's Helldiver sits at on the unit's vehicle, or 0. */
 static uint32_t KitGameNode(const MvUnit* m)
 {
     const uintptr_t game = (uintptr_t)GetModuleHandleW(L"game.dll");
     ActHealth h;
     const char* why;
-    uintptr_t manager, records;
-    uint32_t index, at[7];
-    if (!game || !KitSeatersReviewed(game)) return 0;
-    const uint32_t avatar = ActLocalAvatar(game, 0, &h, &why);
-    if (!avatar || !EvpPtr(game + KIT_SEATERS, &manager) || !EvpHash(manager + 0x20, avatar, 8, 4, &index) || !EvpPtr(manager + 0x48, &records) ||
-        SafeRead(records + (uintptr_t)index * 0x40, at, sizeof at))
-        return 0;
-    return at[0] == m->entity && at[5] < 64 && at[6] == 0xFFFFFFFFu ? at[5] + 1 : 0;
+    uint32_t node = 0;
+    const uint32_t avatar = game ? ActLocalAvatar(game, 0, &h, &why) : 0;
+    return avatar && KitSeated(game, avatar, &node) == m->entity && node < 64 ? node + 1 : 0;
 }
 
 /* The gun's seat this machine's Helldiver sits in: 1 its `seat` (SDK 64: or its game_seat), 2 .. its fallback_seats
