@@ -349,11 +349,24 @@ static int ViewAimDir(MvUnit* m, const MvConf* d, const float v[16], float dt, f
  * them let go it holds it. */
 #define VW_HOLD_A 2.0f /* m/s2: the most a hover hold decelerates */
 #define VW_HOLD_S 1.5f /* seconds a hover hold takes its drift out in */
-static void ViewCyclic(MvUnit* m, const MvConf* d, float pitch, float dt)
+#define VW_FREE_LOOK (3.0f * MV_DEG) /* looking this much further from level than the view began: the pilot means it */
+#define VW_FREE_S 1.0f /* seconds the nose then takes to answer the whole view */
+/* Whoever sits down or lifts off mostly still looks down at the craft or the ground, which is no order to fly off nose
+ * down. So on its gear, and for a new pilot aloft, the view starts at rest: the craft holds still like under a level
+ * look, until the pilot looks level or looks VW_FREE_LOOK further away from level than the nearest to level the view has
+ * been. `look`: the view's own pitch, `pitch`: its point's. */
+static void ViewFree(MvUnit* m, const MvConf* d, int fresh, float look, float pitch, float dt)
 {
-    (void)dt;
+    if (fresh || m->height < d->hover.height_min + FL_GEAR) { m->viewRest = look; m->viewFree = 0; }
+    if (fabsf(look) < fabsf(m->viewRest) || look * m->viewRest < 0) m->viewRest = look;
+    if (fabsf(pitch) <= fmaxf(d->level_zone, 0)) m->viewFree = 1; /* the same ask either way: no jump */
+    else if (m->viewFree > 0 || fabsf(look - m->viewRest) > VW_FREE_LOOK) m->viewFree = fminf(1.0f, m->viewFree + dt / VW_FREE_S);
+}
+
+static void ViewCyclic(MvUnit* m, const MvConf* d, float pitch)
+{
     const float hold = atanf(MvClamp(-m->speed / VW_HOLD_S, -VW_HOLD_A, VW_HOLD_A) / MV_G);
-    const float w = d->level_zone > 0 ? MvClamp(fabsf(pitch) / d->level_zone - 1.0f, 0, 1) : 1.0f;
+    const float w = m->viewFree * (d->level_zone > 0 ? MvClamp(fabsf(pitch) / d->level_zone - 1.0f, 0, 1) : 1.0f);
     m->flCyclic = w * -pitch + (1.0f - w) * hold; /* nose down (+) to look down */
     m->flCyclicOn = 1;
     m->viewLift = 0;
@@ -385,6 +398,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
 {
     const MvConf* d = &def->def;
     float v[16], to[3], h;
+    const int fresh = !m->viewBearOk;
     if (!TcamView(v) || !ViewAimDir(m, d, v, dt, to, &h)) return;
     const float e = remainderf(m->viewBear - m->yaw, 6.28318531f);
     /* a plane's nose rides its wing's angle of attack over its flight path (movers_fly.c FlUp): the path is asked that
@@ -397,7 +411,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     ViewNose(m, d, atan2f(to[2], h));
     if (d->mode != HF_MOVE_PLANE && d->mode != HF_MOVE_HELI) return;
     if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) { ViewLogLine(m, def, e, to, h, dt); return; } /* SDK 56: the view's pitch aims its chin gun */
-    if (d->mode == HF_MOVE_HELI && d->heli_pitch == HF_HELI_PITCH_NOSE) { ViewCyclic(m, d, atan2f(to[2], h), dt); ViewLogLine(m, def, e, to, h, dt); return; }
+    if (d->mode == HF_MOVE_HELI && d->heli_pitch == HF_HELI_PITCH_NOSE) { ViewFree(m, d, fresh, asinf(MvClamp(v[6], -1, 1)), atan2f(to[2], h), dt); ViewCyclic(m, d, atan2f(to[2], h)); ViewLogLine(m, def, e, to, h, dt); return; }
     m->viewLift = ViewEase(m->viewLift, m->seatLift == 0 ? ViewLift(m, d, pitch) * (1.0f - m->jet.hover) : m->lift, VW_LIFT_RATE, dt);
     if (m->seatLift == 0) m->lift = m->viewLift;
     ViewLogLine(m, def, e, to, h, dt);

@@ -382,32 +382,34 @@ SDK 48's `control.mouse_steer` 1 lets a seated driver fly with the mouse. The mo
 
 - A plane aloft banks into the turn, up to `plane.bank_max`, rolling at most `control.roll_rate` (90° a second). On its gear, or below
   `stall_speed`, it steers like a car.
-- It steers at the point under the crosshair, not along the camera's direction (SDK 64). That point is the first
+- It steers at the point under the crosshair, not along the camera's direction (SDK 64). That is the first
   thing the camera's ray hits within 800 m, else 800 m out. Units within 4 m plus `camera.back` of the root are its
-  riders or parts, and the ray passes them. The game's vehicle camera orbits a point about 4 m off
-  the craft, so a nose parallel to the view would hit that far off the crosshair, more on near ground.
-- A plane aloft also turns with the point's own drift across its nose, so a target held under the crosshair while
-  flying past it isn't trailed.
+  riders or parts, and the ray passes them. The game's vehicle camera sits about 4 m off
+  the craft, so a nose parallel to the view would miss the crosshair by that.
+- A plane aloft also turns with the point's own drift across its nose, so a target under the crosshair isn't trailed
+  while flying past.
 - A flier's `lift` follows the point's pitch from the craft. A plane's nose points along its flight path plus its
-  wing's angle of attack, so the path is asked that angle lower and the nose, with its fixed guns, lands on the point.
+  wing's angle of attack, so the path aims that much lower and the nose, with its fixed guns, lands on the point.
   The path follows up to `plane.climb_max`. A helicopter moves its collective, past 3° of pitch in full.
 - With `heli.mouse_pitch` `HF_HELI_PITCH_NOSE` (SDK 64), a helicopter flies as a pilot's cyclic does. Its nose
-  points at the crosshair's point, at most `body.tilt_limit`. The rotor tilts with it and pushes it that way at
+  points at the crosshair's point, at most `body.tilt_limit`. The rotor pushes it that way at
   g·tan(tilt): look down to fly forward, up to back off. Drag sets its top speed `drive.speed` at the most tilt.
 - Within `heli.level_zone` of level it hovers. It levels its nose against any drift and slows at most 2 m/s² to a
   stop. Past the zone the nose blends to the view over another zone's width.
+- After lift-off or taking the seat in the air, the nose stays level until the pilot looks level, or looks 3° further
+  away from level.
 - In nose mode Space/Control, else W/S, move its collective; it holds the height it is left at.
 - A plane holds its height only while the camera is within about 1.5° of level. Only the ground limits a dive.
 - A/D steer by hand while held, such as a roll. Space and Control still move `lift`.
 - W/S move a throttle lever that stays where it is left. S with the lever closed brakes, as throttle below 0 does.
 - It counts as driven while this machine's Helldiver sits in the seat, lever closed included. A hovering helicopter
   doesn't set down by itself.
-- Only this machine's driver steers by its camera. Another machine's driver drives with the keys.
+- Only this machine's driver steers by its camera, another machine's with the keys.
 - `mouse_steer` 2, `HF_MOUSE_STEER_KEYS` (SDK 67), drives like a car: W/S drive while held (S brakes, then
   reverses), and the mouse always steers. A/D strafe a hover or walker at `strafe_speed`.
-- The game's "vehicle camera centering" option swings the camera behind a moving vehicle a second after the mouse
-  stops, which pulls the aim back onto the nose. HellForge holds the option off while this machine's Helldiver flies a
-  `mouse_steer` craft. It gives the player's setting back half a second after they stop (SDK 61).
+- The game's "vehicle camera centering" option swings the camera, and so the aim, back behind a moving vehicle.
+  HellForge holds the option off while this machine's Helldiver flies a `mouse_steer` craft, and gives the player's
+  setting back half a second after they stop (SDK 61).
 
 `view_pose` (docs/modding/world.md) reads the same camera, for a HUD that marks where the mover flies.
 

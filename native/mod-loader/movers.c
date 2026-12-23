@@ -96,6 +96,7 @@ typedef struct MvUnit
     uint32_t viewAimUnit; /* the unit the crosshair's ray stopped on (0: the ground, a static object or none) */
     float flCyclic;       /* SDK 64, heli.mouse_pitch NOSE: the nose-down angle the view asks, radians (- nose up) */
     uint32_t flCyclicOn;  /* 1 while the seated driver's view sets flCyclic this update */
+    float viewRest, viewFree; /* NOSE: the view's pitch the nose doesn't answer yet, radians, and how far it does, 0 .. 1 (ViewFree) */
     uint32_t seatLocal;
     /* SDK 56: a flier's thrust over its weight and vertical speed (movers_fly.c; a copy's from its climb), and its guns'
      * barrel spin and turret aim (movers_kit.c): this machine's, a joiner's wanted aim on the host, what a joiner sent */

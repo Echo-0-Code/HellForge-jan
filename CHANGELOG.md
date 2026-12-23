@@ -285,6 +285,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Helicopters lift off level.** With `heli.mouse_pitch` nose mode, a craft flew off nose down when the view still
+  pointed down from boarding. The nose now waits until the pilot moves the view
+  ([mouse steering](docs/modding/movers.md#mouse-steering)).
 - **Own models on tank guns.** A copy of a tank's gun with a model of its own showed the game's barrel up close.
 - **Tank drivers.** The mover camera, the lift keys and the hidden gear row did nothing in the driver's seat of a copied
   tank.
