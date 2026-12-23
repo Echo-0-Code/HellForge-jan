@@ -121,6 +121,7 @@ typedef struct MvUnit
     float znSlow, znBurn, znBurnAge; uint32_t znGunsOut; /* SDK 87: broken zones' lost speed share, fire and guns */
     MvCrash crash;                                       /* SDK 87 (movers_crash.c) */
     MvArrive arrive;                                     /* SDK 90 (movers_arrive.c) */
+    MvSlung slung;                                       /* SDK 91 (movers_sling.c) */
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -382,10 +383,10 @@ static void MvListMobile(MvUnit* m)
 /* ---- the root ---- */
 
 /* The root's parent frame from its world and local poses (rows right, forward, up), so moves are written in it. */
-static int MvFrame(MvUnit* m, float w[16])
+static int MvFrameOf(uint32_t unit, float w[16], float par[4][3])
 {
     float l[16], wn[9], ln[9];
-    if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_LOCAL, l)) return 0;
+    if (!ApiJointPose(&g_mvMod, unit, 0, HF_POSE_WORLD, w) || !ApiJointPose(&g_mvMod, unit, 0, HF_POSE_LOCAL, l)) return 0;
     const HfJointPose* L = (const HfJointPose*)(const void*)l;
     for (int i = 0; i < 3; i++)
     {
@@ -395,9 +396,15 @@ static int MvFrame(MvUnit* m, float w[16])
         for (int j = 0; j < 3; j++) { wn[3 * i + j] = w[4 * i + j] / a; ln[3 * i + j] = L->axes[3 * i + j] / b; }
     }
     for (int i = 0; i < 3; i++)
-        for (int j = 0; j < 3; j++) m->par[i][j] = ln[i] * wn[j] + ln[3 + i] * wn[3 + j] + ln[6 + i] * wn[6 + j];
+        for (int j = 0; j < 3; j++) par[i][j] = ln[i] * wn[j] + ln[3 + i] * wn[3 + j] + ln[6 + i] * wn[6 + j];
     for (int j = 0; j < 3; j++)
-        m->par[3][j] = w[12 + j] - (L->position[0] * m->par[0][j] + L->position[1] * m->par[1][j] + L->position[2] * m->par[2][j]);
+        par[3][j] = w[12 + j] - (L->position[0] * par[0][j] + L->position[1] * par[1][j] + L->position[2] * par[2][j]);
+    return 1;
+}
+
+static int MvFrame(MvUnit* m, float w[16])
+{
+    if (!MvFrameOf(m->unit, w, m->par)) return 0;
     m->parYaw = atan2f(-m->par[1][0], m->par[1][1]);
     return 1;
 }
@@ -782,6 +789,10 @@ static void ZnBlasts(void);              /* movers_kit.c */
 static void CrTick(MvUnit* m, float dt); /* movers_crash.c */
 static void CrHits(void);                /* movers_crash.c */
 static void EjTick(float dt);            /* movers_eject.c */
+static void SlTick(float dt);            /* movers_sling_api.c */
+static void SlTake(void);
+static void SlSpawned(const HfSpawnEvent* e);
+static void SlForget(const HfMod* mod);
 
 /* Twice a second: the moving units near it, whether the game moved it, whether its body takes over. 1: its update ends. */
 static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
@@ -899,6 +910,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     AcquireSRWLockExclusive(&g_mvLock);
     MvSyncTake();
     JtTake();
+    SlTake(); /* movers_sling_api.c */
     KitTake(); /* joiners' fixed-gun triggers (movers_kit.c) */
     for (int i = 0; i < MV_UNITS; i++)
     {
@@ -912,6 +924,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
         if (m->entity) { MvUnitTick(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
         MmPublish(m, i, dt);
     }
+    SlTick(dt); /* movers_sling_api.c: loads let go, and those whose craft is gone */
     MvSyncSend(dt);
     ViewCenteringBack(); /* movers_view.c: the player's camera setting, once nobody flies by mouse here */
     ReleaseSRWLockExclusive(&g_mvLock);
@@ -924,6 +937,7 @@ static void FiSpawned(MvUnit* m); /* movers_fly_in.c */
 static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
 {
     (void)mod; (void)user;
+    SlSpawned(e);
     for (LONG d = 0; d < g_mvDefCount; d++)
     {
         /* every machine follows it: a hover where it is simulated (a client may drive it), the others as copies */
@@ -1130,6 +1144,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 #include "movers_border.c" /* SDK 88: past the mission border (EjSeatOf, MvDefFor) */
 #include "movers_arc.c" /* SDK 88: a seat's firing arc (KitSeated, TcamView) */
 #include "movers_fly_in.c" /* SDK 90: where a flown-in craft starts (BrLevelMap, HvFirstSurface, MvDefFor) */
+#include "movers_sling_api.c" /* SDK 91: a helicopter's cargo hook (WcEntity, HvBodyOf, MvDefFor) */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
 #include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
 
@@ -1140,6 +1155,7 @@ static void MvForget(const HfMod* mod)
     MvDefsForget(mod);
     KitForget(mod);
     LgForget(mod);
+    SlForget(mod);
     ReleaseSRWLockExclusive(&g_mvLock);
 }
 

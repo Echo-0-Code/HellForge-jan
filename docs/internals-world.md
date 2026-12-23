@@ -37,6 +37,13 @@ bindings do. Each slot and the first bytes of its function are checked before th
   Both run on the thrower's machine, which keeps the authority over the craft.
 - It acts only on what the call-in itself spawns. A Pelican spawns its cargo inside its own spawn, so that stays.
 
+## Loads on a line
+
+- `ActorAddImpulse` moves only a body the game simulates. A loose ammo box has one. Supply racks and hellpods have only
+  keyframed and static actors with no mass, so `add_sling` (`movers_sling.c`) swings those as a point and places their root.
+- Neither racks nor pods have a NetworkPhysicsComponent, so the game sends no moves of theirs. Each machine swings the
+  load itself. The one that flies the craft sends when it took it, when it let go and where it came to lie.
+
 ## The game's tab bars
 
 `add_armory_tab` (SDK 26) and `add_menu_tab` (SDK 27), in `menu_tabs.c`, share the game's tab bars with it. Each bar is

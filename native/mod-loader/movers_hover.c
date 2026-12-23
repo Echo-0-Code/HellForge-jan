@@ -90,22 +90,24 @@ static int64_t HvBodyFlags(uint32_t actor)
 #define HV_ACTOR_SIMULATED 0x20000000u
 
 /* The chassis: the unit's own simulated actor whose body takes impulses (hknp flags bit 1). 0 when it has none. */
-static uint32_t HvChassis(const MvUnit* m)
+static uint32_t HvBodyOf(uint32_t unit)
 {
     uint64_t out[12] = {0};
     uint32_t count = 0;
-    if (g_hvActors(m->unit, 1, out) == 0xFFFFFFFFull || !out[0]) return 0;
+    if (g_hvActors(unit, 1, out) == 0xFFFFFFFFull || !out[0]) return 0;
     memcpy(&count, (const uint8_t*)out + 0x38, 4);
     for (uint32_t k = 0; k < count && k < 64; k++)
     {
         uint32_t a;
         if (SafeRead((uintptr_t)out[0] + 4u * k, &a, 4) || a == 0xFFFFFFFFu || !(a & HV_ACTOR_SIMULATED)) continue;
-        if (!g_hvResolves(a) || g_hvUnit(a) != m->unit) continue;
+        if (!g_hvResolves(a) || g_hvUnit(a) != unit) continue;
         const int64_t f = HvBodyFlags(a);
         if (f >= 0 && (f & 2)) return a;
     }
     return 0;
 }
+
+static uint32_t HvChassis(const MvUnit* m) { return HvBodyOf(m->unit); }
 
 #define HV_PASS_SLOTS 8
 #define HV_PASS_MS 2000u /* a unit's verdict holds this long */
@@ -483,12 +485,14 @@ static void HvLog(MvUnit* m, const MvDef* def, float dt)
 }
 
 static void MvReadPose(MvUnit* m, float dt); /* movers_sync.c */
+static void SlFollow(MvUnit* m, float dt);   /* movers_sling.c (SDK 91) */
 /* Another machine moves it: the engine's copy here. Its speed and heading, and a flier's thrust (SDK 56), are read from
  * how it moves, and its sounds follow them. */
 static void HvCopy(MvUnit* m, const MvDef* def, float dt)
 {
     const float vz = m->vz;
     MvReadPose(m, dt);
+    SlFollow(m, dt);
     m->status = HF_MOVER_REMOTE; m->engaged = 0;
     m->throttle = m->lift = 0; m->driver = HF_DRIVER_NONE; /* left from when this machine moved it */
     if (m->arrive.phase && (m->arrive.away += dt) > FA_AWAY_S) m->arrive.phase = 0; /* its new machine lands it */

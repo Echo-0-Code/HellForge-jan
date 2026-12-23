@@ -26,6 +26,7 @@ static void SeReceive(uint64_t from, const uint8_t* data, uint32_t bytes); /* st
 static void AiReceive(uint64_t from, const uint8_t* data, uint32_t bytes); /* ai_orders.c, under "@hellforge.ai" */
 static void MvSyncReceive(uint64_t from, const uint8_t* data, uint32_t bytes); /* movers_sync.c, under "@hellforge.movers" */
 static void JtReceive(uint64_t from, const uint8_t* data, uint32_t bytes);     /* movers_jet_api.c, under "@hellforge.jets" */
+static void SlReceive(uint64_t from, const uint8_t* data, uint32_t bytes);     /* movers_sling_api.c, under "@hellforge.sling" */
 static void KitReceive(uint64_t from, const uint8_t* data, uint32_t bytes);    /* movers_kit.c, under "@hellforge.guns" */
 
 #define CHANNEL_RATE 64u          /* messages a second a mod may send */
@@ -425,6 +426,17 @@ static void ChannelInstall(uintptr_t game)
     Note("channel: the network handle and descriptor functions are reviewed (0x%x, 0x%x)", (unsigned)handle->rva, (unsigned)descriptor->rva);
 }
 
+/* A message of HellForge's own, for the code it is meant for. 0: a mod's. */
+static int ChannelOwn(const char* id, uint64_t from, const uint8_t* data, uint32_t bytes)
+{
+    static const struct { const char* id; void (*receive)(uint64_t from, const uint8_t* data, uint32_t bytes); } kOwn[] = {
+        {WC_CHANNEL, WcReceive}, {"@hellforge.status", SeReceive}, {"@hellforge.ai", AiReceive}, {"@hellforge.movers", MvSyncReceive},
+        {"@hellforge.guns", KitReceive}, {"@hellforge.jets", JtReceive}, {"@hellforge.sling", SlReceive}};
+    for (size_t i = 0; i < sizeof kOwn / sizeof kOwn[0]; i++)
+        if (!strcmp(id, kOwn[i].id)) { kOwn[i].receive(from, data, bytes); return 1; }
+    return 0;
+}
+
 /* message <seq> <mod id> <from hex> <data hex> */
 static void ChannelMessageRequest(char* line, char* reply, size_t size)
 {
@@ -436,12 +448,7 @@ static void ChannelMessageRequest(char* line, char* reply, size_t size)
     uint8_t data[HF_MESSAGE_MAX];
     if (!ChannelNumber(f[3], 16, &from) || !ChannelUnhex(f[4], data, HF_MESSAGE_MAX, &bytes))
     { snprintf(reply, size, "%s\trefused\tmalformed message", f[1]); return; }
-    if (!strcmp(f[2], WC_CHANNEL)) { WcReceive(from, data, bytes); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
-    if (!strcmp(f[2], "@hellforge.status")) { SeReceive(from, data, bytes); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
-    if (!strcmp(f[2], "@hellforge.ai")) { AiReceive(from, data, bytes); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
-    if (!strcmp(f[2], "@hellforge.movers")) { MvSyncReceive(from, data, bytes); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
-    if (!strcmp(f[2], "@hellforge.guns")) { KitReceive(from, data, bytes); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
-    if (!strcmp(f[2], "@hellforge.jets")) { JtReceive(from, data, bytes); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
+    if (ChannelOwn(f[2], from, data, bytes)) { snprintf(reply, size, "%s	ok	now", f[1]); return; }
     HfMod* mod = ChannelModId(f[2]);
     if (mod == NULL) { ChannelMissing(f[2]); snprintf(reply, size, "%s\tok\tnow", f[1]); return; }
     if (AnyListener(HF_ON_MESSAGE))

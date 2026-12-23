@@ -3,7 +3,8 @@
 <!-- diataxis: reference -->
 
 What an `HF_MOVE_PLANE` mover can do beyond a runway take-off, since SDK 86: a launch sled, swivelling nozzles, a nose
-snap and lost engines. SDK 88 adds ejecting and flying past the mission border, and SDK 90 helicopters that fly themselves in.
+snap and lost engines. SDK 88 adds ejecting and flying past the mission border, SDK 90 helicopters that fly themselves in,
+and SDK 91 cargo hooks.
 [Movers](movers.md#helicopters-and-planes) covers how a plane flies.
 
 ## Speed and load
@@ -121,6 +122,37 @@ payload `{craft, 0}`, with no Pelican.
 - When the player who called it leaves the game, the machine that gets the craft lands it below.
 
 The machine of the player who threw the beacon flies it. The others see it as they see any craft another machine moves.
+
+## Carrying cargo
+
+`add_sling(&sling)` gives a helicopter a cargo hook. It lifts a load on a line and sets it down where you let go. It takes
+an `HF_MOVE_HELI` mover of your own mod. Call it on every machine, after `add_mover`.
+
+| `HfSlingDef` | What it sets | Default |
+|---|---|---|
+| `hook` | Metres from its root to the line's upper end: right, forward, up | its root |
+| `line` | Metres of line, 2 to 40 | 8 |
+| `reach` | Metres from the hook it can take a load up to, 2 to 60 | `line` + 2 |
+| `max_mass` | kg it may lift, up to (`heli.thrust_max` - 1) x `body.mass` | none, set it |
+| `climb_rate` | m/s it climbs at with `max_mass` | 1.3 |
+| `cargo`, `cargo_count` | The kinds of thing it lifts, up to 16 | none, set them |
+
+| `HfSlingCargo` | What it sets |
+|---|---|
+| `entity` | The entity resource it is |
+| `mass` | kg it weighs on the line |
+| `body_mass` | kg of its body in the game, when the game moves that body freely. A loose ammo box has 5. Else 0 |
+| `top` | Metres above its root where the line holds it |
+| `drag_area` | m2 that catch the wind (drag coefficient x area) |
+
+- `sling_attach(craft, 0)` takes the nearest cargo in reach. Give an entity to choose one. `sling_release(craft)` lets go.
+- Call both on the machine that flies the craft. HellForge tells the others.
+- `sling_state` gives the load, the nearest cargo in reach and both ends of the line. Draw your line model between them.
+- The load pulls on the craft. Its rotor carries the weight, never past `heli.thrust_max`, and it climbs slower.
+- Supply racks and pods stand still in the game. HellForge swings and places those itself. They stay upright, stop at
+  walls and come to rest on the ground.
+- A sling knows only cargo that appeared after `add_sling`.
+- A player who joins while a load hangs sees it where it stood, until it is set down.
 
 ## With nobody aboard
 
