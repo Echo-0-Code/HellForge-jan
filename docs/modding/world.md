@@ -261,7 +261,8 @@ hf->on_render(mod, OnRender, NULL); /* once, from hellforge_mod_init */
   frame's render.
 - HellForge updates each unit you posed once, after every mod's callback.
   Units that hang on it, such as a Helldiver's armour and helmet, are updated after it.
-- Animated joints are set again by the game each frame, so pose them every frame.
+- Animated joints are set again by the game each frame, so pose them every frame. The renderer has the game's pose of such
+  a joint too, and can draw that one instead. Joints the game does not animate can be drawn a frame late on a moving unit.
 - `joint_pose` reads a joint's world pose (a 4x4 row-major matrix, position at `[12..14]`) or its local pose.
 - Node ids are `hf_node_id(mod, "<name>")`; 0 is the unit's root.
 

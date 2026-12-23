@@ -522,7 +522,7 @@ static void WorldCallsStart(void)
 #include "ai_orders.c"     /* SDK 31: after this file (WcEntity, EvpUnitPosition and the channel's lines) */
 #include "sound_keys.c"    /* SDK 69: before movers.c (SkEngineParameters); after hooks.c (LoaderHook, HookedCode) */
 #include "movers.c"        /* SDK 35: after ai_orders.c (AiDrivePoint, ApiAiObey) and world_sight.c (ApiLineOfSight) */
-#include "worn_parts.c"    /* SDK 98: after joint_poses.c (its frame calls WnFrame) and movers.c (KitSeated) */
+#include "worn_parts.c"    /* SDK 98: after joint_poses.c (its frame calls WnRender) and movers.c (KitSeated) */
 #include "ai_combat.c"     /* SDK 37: after movers.c; ai_orders.c calls it (AcStep) */
 #include "supply_rack.c"   /* SDK 72: after ai_orders.c (AiIn) */
 #include "entity_spawn.c"  /* SDK 77: after supply_rack.c; live_data.c (HotProve) and actions.c come first */
