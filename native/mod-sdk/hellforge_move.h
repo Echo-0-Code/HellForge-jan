@@ -265,7 +265,8 @@ typedef struct HfMoverHover
                            * slopes up to about 27 degrees) */
     float half_width;     /* SDK 94, a long hull: metres from its middle to its side, with ground.reach its half length. It then
                            * climbs only for what its hull passes over, and lies over the ground under its bow, stern and
-                           * sides. 0: it climbs for anything within ground.reach on every side */
+                           * sides. It rides over steps up to ground.step_up; a higher rock or a wall stops it. 0: it climbs for
+                           * anything within ground.reach on every side */
 } HfMoverHover;
 
 /* HF_MOVE_BOAT */

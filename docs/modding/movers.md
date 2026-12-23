@@ -237,7 +237,7 @@ replicates and seats players as before. HellForge pushes its chassis on the mach
 | `nose_follow` | 0: level | SDK 67, with `control.mouse_steer`: degrees, up to 30, its nose tips toward the crosshair's point. A gun fixed to the nose aims up and down that far. Its lift stays straight up |
 | `rest_height` | 0: it hovers on | SDK 92, a skirt or skids: its root over the ground with its fans off, 0.02 m or more. See below |
 | `rest_friction` | 0.6 | SDK 92: the friction of the skirt it rests on. 0.6 holds slopes up to about 27 degrees |
-| `half_width` | 0: `ground.reach` on every side | SDK 94, a long hull: metres from its middle to its side, `ground.reach` being its half length. It climbs only for what its hull passes over, and lies over the ground under its bow, stern and sides |
+| `half_width` | 0: `ground.reach` on every side | SDK 94, a long hull: metres from its middle to its side, `ground.reach` being its half length. It climbs only for what its hull passes over, and lies over the ground under its bow, stern and sides. It rides over steps up to `ground.step_up`; a higher rock or a wall stops it |
 
 Its mass, buoyancy, stiffness, damping, side drag and side grip are in `body`, its slower turn at speed is
 `turn.rate_top`. A hover's `strafe_speed` defaults to 5 m/s, and its `control.drive` function, if any, gives forward
