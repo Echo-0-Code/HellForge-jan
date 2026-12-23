@@ -357,7 +357,8 @@ On `dev`, since 0.5.0-beta.
 - **AI-driven movers no longer walk off ledges.** A unit that `ai_drive` or `mover_input` moves stops at a drop deeper
   than `step_down` and goes round it; before, only drops of up to 3 m stopped it.
 - **Quitting no longer crashes in a module that is gone.** The game unloads `game.dll` while its web thread can still
-  log through it. HellForge now clears that log sink as `game.dll` unloads ([crash guards](docs/crash-guards.md)).
+  log through it, or report a web request that failed. HellForge now clears both callbacks as `game.dll` unloads
+  ([crash guards](docs/crash-guards.md)).
 - **Closing the game from HellForge no longer crashes at `helldivers2.exe+0x626296`.** When the session runner stopped
   the game, or the game quit with an exit code other than 0, a full job pool still crashed it. HellForge now ends the
   game there with the game's own exit code ([crash guards](docs/crash-guards.md)).

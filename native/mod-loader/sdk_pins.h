@@ -42,6 +42,8 @@ static const SdkPin kSdkPins[] = {
     {"CustomizationPackage", "game.dll", 0xFD25A0u, "48 89 5C 24 08 48 89 7C 24 10 44 8B 05 67 72 7C 02 33 D2"},
     {"LogSinkSet", "helldivers2.exe", 0x30D5F0u, "48 89 0D 51 34 05 02"},
     {"LogSinkCall", "helldivers2.exe", 0x30D2F4u, "48 83 3D 4C 37 05 02 00"},
+    {"WebErrorSet", "helldivers2.exe", 0x30D610u, "48 89 0D 91 35 05 02"},
+    {"WebErrorCall", "helldivers2.exe", 0x30D274u, "4C 8B 15 2D 39 05 02 41 8B D9 41 8B F8 48 8B F2 0F B6 E9 4D 85 D2 74 3D"},
     {"TipsNext", "game.dll", 0x187A430u, "48 89 5C 24 18 57 48 83 EC 30 48 8B F9 C7 81 54 0F 00 00 00 00 70 41"},
     {"TipsPick", "game.dll", 0x187A481u, "B8 51 00 00 00 F2 0F 59 05 F2 C2 B4 00 F2 0F 59 05 8A CE B4 00 F2 48 0F 2C C8 3B C8 0F 47 C8 39 8F 58 0F 00 00 75 1A FF C1 48 B8 0D CE C7 E0 7C 0C CE C7 48 F7 E1 48 C1 EA 06 48 6B C2 52 48 2B C8 8B C1 89 8F 58 0F 00 00 48 8D 0D 8F D8 A9 01 8B 14 81"},
     {"WeaponEquip", "game.dll", 0x1035370u, "40 53 57 41 56 48 81 EC 80 00 00 00 48 8B 05 8D 6C 60 01 48 33 C4 48 89 44 24 58"},
@@ -111,30 +113,32 @@ static const SdkPin kSdkPins[] = {
 #define SDK_PIN_CustomizationPackage 37
 #define SDK_PIN_LogSinkSet 38
 #define SDK_PIN_LogSinkCall 39
-#define SDK_PIN_TipsNext 40
-#define SDK_PIN_TipsPick 41
-#define SDK_PIN_WeaponEquip 42
-#define SDK_PIN_VisibilityGet 43
-#define SDK_PIN_PathAgentCreate 44
-#define SDK_PIN_PathAgentAsk 45
-#define SDK_PIN_PathAgentRoute 46
-#define SDK_PIN_PathAgentPosition 47
-#define SDK_PIN_PathAgentDestroy 48
-#define SDK_PIN_MenuSetTabLabels 49
-#define SDK_PIN_MenuSelectCategory 50
-#define SDK_PIN_MenuSetContentHidden 51
-#define SDK_PIN_MenuRowReset 52
-#define SDK_PIN_MenuRowRelease 53
-#define SDK_PIN_MenuRowInit 54
-#define SDK_PIN_MenuSetVisible 55
-#define SDK_PIN_MenuSetStringArg 56
-#define SDK_PIN_MenuClearArgs 57
-#define SDK_PIN_MenuSetChoice 58
-#define SDK_PIN_MenuSetSlider 59
-#define SDK_PIN_MenuFinishSimple 60
-#define SDK_PIN_MenuFinishAccess 61
-#define SDK_PIN_MenuScrollThumb 62
-#define SDK_PIN_MenuScrollExtent 63
-#define SDK_PIN_MenuScrollReset 64
-#define SDK_PIN_MenuOptionsVisual 65
-#define SDK_PIN_MenuHideDescription 66
+#define SDK_PIN_WebErrorSet 40
+#define SDK_PIN_WebErrorCall 41
+#define SDK_PIN_TipsNext 42
+#define SDK_PIN_TipsPick 43
+#define SDK_PIN_WeaponEquip 44
+#define SDK_PIN_VisibilityGet 45
+#define SDK_PIN_PathAgentCreate 46
+#define SDK_PIN_PathAgentAsk 47
+#define SDK_PIN_PathAgentRoute 48
+#define SDK_PIN_PathAgentPosition 49
+#define SDK_PIN_PathAgentDestroy 50
+#define SDK_PIN_MenuSetTabLabels 51
+#define SDK_PIN_MenuSelectCategory 52
+#define SDK_PIN_MenuSetContentHidden 53
+#define SDK_PIN_MenuRowReset 54
+#define SDK_PIN_MenuRowRelease 55
+#define SDK_PIN_MenuRowInit 56
+#define SDK_PIN_MenuSetVisible 57
+#define SDK_PIN_MenuSetStringArg 58
+#define SDK_PIN_MenuClearArgs 59
+#define SDK_PIN_MenuSetChoice 60
+#define SDK_PIN_MenuSetSlider 61
+#define SDK_PIN_MenuFinishSimple 62
+#define SDK_PIN_MenuFinishAccess 63
+#define SDK_PIN_MenuScrollThumb 64
+#define SDK_PIN_MenuScrollExtent 65
+#define SDK_PIN_MenuScrollReset 66
+#define SDK_PIN_MenuOptionsVisual 67
+#define SDK_PIN_MenuHideDescription 68

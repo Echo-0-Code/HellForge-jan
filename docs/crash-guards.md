@@ -41,12 +41,18 @@ crash.
   stopping it, and its job workers had stopped, where it used to crash. HellForge ended it with the game's exit code.
 - `still full after 10 s`: the wait ran out during play. The game crashes next: please attach the crash report.
 
-## The web thread's log at quit
+## The web thread at quit
 
-At quit the game unloads `game.dll` while the exe's WinHTTP thread can still log. That thread calls the log sink that
-`game.dll` gave the exe (`helldivers2.exe+0x2360A48`) and crashes in unmapped code, which shows as a fault in no
-module. As `game.dll` unloads, the loader clears that sink (`native/mod-loader/game_unload.c`), and the exe skips a sink
-that is 0. The log says `game.dll unloads: HellForge cleared its log sink`.
+At quit the game unloads `game.dll` while the exe's WinHTTP thread still runs. That thread calls two functions `game.dll`
+gave the exe, and crashes in unmapped code, which shows as a fault in no module:
+
+| Function | Kept at | Called |
+|---|---|---|
+| log sink | `helldivers2.exe+0x2360A48` | when the thread logs |
+| web error callback | `helldivers2.exe+0x2360BA8` | when a web request fails, such as a server that has already stopped |
+
+As `game.dll` unloads, the loader clears both (`native/mod-loader/game_unload.c`), and the exe skips one that is 0. The
+log says `game.dll unloads: HellForge cleared its log sink` and the same for `its web error callback`.
 
 ## Contact points of very large vehicles
 
