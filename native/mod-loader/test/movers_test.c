@@ -78,6 +78,40 @@ static void MoversMathFixture(void)
     assert(v == 5 && w > 0 && w < 2);
 }
 
+/* The speed after `seconds` at this throttle, on a slope of `degrees` toward the nose. */
+static float TestTracksSpeed(MvUnit* m, const MvDef* def, float degrees, float throttle, float seconds)
+{
+    const float a = degrees * MV_DEG, dt = 1 / 60.0f;
+    const float w[16] = {1, 0, 0, 0, 0, cosf(a), sinf(a), 0, 0, -sinf(a), cosf(a), 0, 0, 0, 0, 1};
+    m->throttle = throttle;
+    for (float t = 0; t < seconds; t += dt) { MvBodyGrade(m, def, w, dt); MvSpeedTurn(m, def, def->def.speed, dt); }
+    return m->speed;
+}
+
+/* A 400 t tank with 2.8 MW, pushed through its physics body: its power sets its speed uphill, forward and backward; level,
+ * downhill and braking stay as they were. A walker's body and a tank HellForge steps over the ground get no slope here. */
+static void MoversBodyGradeFixture(void)
+{
+    MvDef def = {.asked = HF_MOVE_TRACKS, .axles = HF_AXLE_FRONT | HF_AXLE_REAR};
+    MvConf* c = &def.def;
+    c->mode = HF_MOVE_DRIVE; c->speed = 5; c->reverse_speed = 2.5f; c->acceleration = 0.8f; c->brake = 2; c->turn_rate = 12;
+    c->grip = 0.7f; c->crr = 0.05f; c->power = 2.8e6f; c->tread = 8.2f; c->contact = 16; c->side_mu = 0.4f; c->hover.mass = 400000;
+    MvUnit m = {.physics = 1};
+    assert(fabsf(TestTracksSpeed(&m, &def, 0, 1, 10) - 5) < 0.01f);
+    assert(fabsf(TestTracksSpeed(&m, &def, 10, 1, 10) - 3.2f) < 0.1f);  /* 2.8 MW / (400 t x g x (sin 10 + 0.05 cos 10)) */
+    assert(fabsf(TestTracksSpeed(&m, &def, 20, 1, 10) - 1.83f) < 0.1f);
+    assert(fabsf(TestTracksSpeed(&m, &def, -20, 1, 10) - 5) < 0.01f);
+    assert(TestTracksSpeed(&m, &def, -20, 0, 2.6f) == 0);               /* 5 m/s at 2 m/s2, as on the level */
+    assert(fabsf(TestTracksSpeed(&m, &def, -20, -1, 10) + 1.83f) < 0.1f); /* backward up the same slope */
+    assert(fabsf(TestTracksSpeed(&m, &def, 20, -1, 10) + 2.5f) < 0.01f);
+    MvUnit stepped = {.physics = 0};
+    assert(fabsf(TestTracksSpeed(&stepped, &def, 20, 1, 10) - 5) < 0.01f && stepped.grade == 0);
+    def.asked = HF_MOVE_WALK;
+    MvUnit walker = {.physics = 1};
+    TestTracksSpeed(&walker, &def, 20, 1, 1);
+    assert(walker.grade == 0);
+}
+
 /* A body-frame pose (rows pa at pat) composed with a local one: the child's body-frame rows and point. */
 static void MoversLegsCompose(const float pa[9], const float pat[3], const HfJointPose* p, float rows[9], float at[3])
 {
@@ -1306,6 +1340,7 @@ static void MoversFixture(void)
     MoversModesFixture();
     MoversRefusalFixture();
     MoversMathFixture();
+    MoversBodyGradeFixture();
     MoversLegsFixture();
     MoversBreakFixture();
     MoversStumpFixture();

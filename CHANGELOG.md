@@ -315,6 +315,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Tanks slow down uphill.** A tracked vehicle that HellForge pushes through its physics body drove up any slope at full
+  speed. `tracks.power` now limits it there too, forward and backward. Level, downhill and braking stay as they were.
 - **The view when a gunner switches seats.** On a tall vehicle whose mod moves the gunners' camera out, the view dropped
   under the hull for a moment and flew back out. In some seats it stayed there. It now stays outside.
 - **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
