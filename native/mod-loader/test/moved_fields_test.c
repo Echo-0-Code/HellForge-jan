@@ -342,6 +342,57 @@ static void ModWriteFixture(void)
         "HellForge's own write is left out of the pins");
 }
 
+static int DropPosition(uint32_t unit, float position[3])
+{
+    position[0] = (float)unit; position[1] = 0; position[2] = 40;
+    return unit != 0x74;
+}
+
+/* SDK 93: the vehicles an orbital drop keeps clear of. The game's vehicle map holds the falling one, one that dropped itself, one
+ * that didn't, one that is gone and one without a unit; a sixth has only just spawned and isn't in the map. */
+static void DropVehicleListCheck(uint8_t* game, uint8_t* exe)
+{
+    enum { FALLING = 1, DROPPED = 2, OTHER = 3, UNITLESS = 4, GONE = 0x400005, SPAWNED = 6 };
+    static uint8_t gens[16], manager[0x90], vehicles[0x60];
+    static uint32_t entityMap[8][2], vehicleMap[8][2];
+    uint8_t* em = (uint8_t*)calloc(1, kMfFields[MF_ENTITY_RECORDS].vanilla + 8 * 24);
+    static const uint32_t all[] = {FALLING, DROPPED, OTHER, UNITLESS, GONE};
+    const uint32_t size = sizeof gens;
+    const uintptr_t evpExe = g_evpExe;
+    const LONG drops = g_drCount;
+    const DrRow kept = g_drRows[0];
+    uintptr_t p = (uintptr_t)gens;
+    MfStage(game, NULL);
+    memcpy(manager + 0x80, &size, 4); memcpy(manager + 0x88, &p, 8);
+    p = (uintptr_t)manager; memcpy(exe + EVP_EXE_ENTITIES, &p, 8);
+    MfMap(em + EVP_ENTITY_MAP, entityMap, FALLING, 1);
+    MfMap(vehicles + 0x38, vehicleMap, FALLING, 0);
+    for (uint32_t i = 0; i < 5; i++)
+    {
+        const uint64_t resource = all[i] == DROPPED ? 0xAA : 0xBB;
+        const uint32_t unit = 0x70 + (all[i] & 7);
+        uint8_t* row = em + kMfFields[MF_ENTITY_RECORDS].vanilla + (i + 1) * 24;
+        entityMap[all[i] % 8][0] = vehicleMap[all[i] % 8][0] = all[i];
+        entityMap[all[i] % 8][1] = i + 1; vehicleMap[all[i] % 8][1] = i;
+        memcpy(row, &resource, 8); memcpy(row + 8, &all[i], 4); memcpy(row + 12, &unit, 4);
+    }
+    p = (uintptr_t)em; memcpy(game + EVP_ENTITIES, &p, 8);
+    p = (uintptr_t)vehicles; memcpy(game + SK_VEHICLES, &p, 8);
+    g_evpExe = (uintptr_t)exe; g_drPosition = DropPosition; g_drCount = 1;
+    g_drRows[0] = (DrRow){&g_mods[0], {.entity = 0xAA, .radius = 20}};
+    g_drWaiting[0] = (DrWait){SPAWNED, {300, 0, 40}, 12}; g_drWaiting[1] = (DrWait){FALLING, {500, 0, 40}, 12};
+    DrListVehicles((uintptr_t)game, FALLING);
+    assert(g_drVehicleCount == 3 && g_drVehicles[0].x == 300 && g_drVehicles[0].r == 12);
+    assert(g_drVehicles[1].x == 0x72 && g_drVehicles[1].r == 15 && g_drVehicles[2].x == 0x73 && g_drVehicles[2].r == DR_HULL);
+    memset(g_drWaiting, 0, sizeof g_drWaiting);
+    memset(game + SK_VEHICLES, 0, 8); memset(game + EVP_ENTITIES, 0, 8);
+    DrListVehicles((uintptr_t)game, FALLING);
+    assert(g_drVehicleCount == 0);
+    free(em);
+    g_evpExe = evpExe; g_drPosition = EvpUnitPosition; g_drCount = drops; g_drRows[0] = kept;
+    puts("PASS orbital drops: the vehicles to keep clear of, from the game's vehicle map and the drops that wait for their unit");
+}
+
 static void MovedFieldsFixture(void)
 {
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, 0x3500000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -352,6 +403,7 @@ static void MovedFieldsFixture(void)
     MfPlayersCheck(game, exe, 1);
     MfPlayersCheck(game, exe, 2);
     MfNotesCheck(game);
+    DropVehicleListCheck(game, exe);
     VirtualFree(exe, 0, MEM_RELEASE); VirtualFree(game, 0, MEM_RELEASE);
     puts("PASS moved fields: the game's own bytes at every site read as the vanilla layout; the managers' fields read where "
         "the game addresses them, vanilla, moved (eight players) and all moved over poisoned old places; a disagreeing site, "

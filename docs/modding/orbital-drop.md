@@ -28,6 +28,10 @@ With the defaults it takes about 12 seconds.
 
 - It lands at the beacon's spot when that is level enough, else at the nearest place that is.
 - It stays off water deeper than 0.5 m, off roofs and inside the map.
+- It keeps clear of every other vehicle and mech, wrecks and ones still falling too. The gap is its own `radius` plus
+  three quarters of theirs for a dropped one, or plus `ground.reach` (at least 5 m) for any other. With a big `radius`,
+  set `search` so that a second one finds room. When no place is clear, it takes the one farthest from them and the log
+  says so.
 - When nowhere is level, it takes the least rough place it looked at.
 - The explosion hits the vehicle too. Pick one its armour takes, or add its damage to the vehicle's health.
 

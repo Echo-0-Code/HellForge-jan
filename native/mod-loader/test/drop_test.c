@@ -47,6 +47,30 @@ static void DropPlaceFixture(void)
     assert(edge[0] + 12 <= 60 - FI_EDGE + 0.1f);
 }
 
+/* A place on or against a vehicle is no place, however level (run 367: the second Anansi landed on the first one's deck). */
+static void DropVehiclesFixture(void)
+{
+    const HfOrbitalDropDef d = DropDef();
+    float beside[3] = {100, 50, 20};
+    g_drVehicleCount = 0;
+    DrVehicle(106, 50, 9);
+    const float moved = DrPlan(&d, beside, NULL, DropFlat), away = hypotf(beside[0] - 106, beside[1] - 50);
+    assert(moved > 14 && moved < 19 && away >= 12 + 9 && beside[0] < 100 && g_drGrid.crowd == 0); /* the near side, and only as far as it must */
+    float rough[3] = {0, 0, 20};
+    g_drVehicleCount = 0;
+    DrVehicle(6, 0, 9);
+    DrPlan(&d, rough, NULL, DropRough); /* nowhere level: still not on the vehicle */
+    assert(hypotf(rough[0] - 6, rough[1]) >= 12 + 9 && g_drGrid.crowd == 0);
+    float full[3] = {0, 0, 20};
+    g_drVehicleCount = 0;
+    DrVehicle(3, 0, 60);
+    assert(DrPlan(&d, full, NULL, DropFlat) > 35 && full[0] < -35 && g_drGrid.crowd > 25); /* none free: as far off as it can */
+    while (g_drVehicleCount < DR_VEHICLES) DrVehicle(500, 500, 9);
+    DrVehicle(0, 0, 9);
+    assert(g_drVehicleCount == DR_VEHICLES);
+    g_drVehicleCount = 0;
+}
+
 typedef struct DropEnd { int down; float time, hit, most, leap; } DropEnd; /* leap: the most its speed changed in one update in the air */
 
 /* A body of its own, `kg` times the mass HellForge was told, falls onto ground `rise` metres over its middle's. */
@@ -171,6 +195,7 @@ static void DropFixture(void)
 {
     CarryFixture();
     DropPlaceFixture();
+    DropVehiclesFixture();
     DropFallFixture();
     DropStartFixture();
     DropLandedFixture();

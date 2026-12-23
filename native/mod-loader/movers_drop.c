@@ -12,9 +12,12 @@
 /* m/s one update adds as it starts to fall. A vehicle whose speed changes by 10 to 20 m/s between two updates (its
  * VehicleMotion record, +0x128) takes impact damage from the game (0x7152F0): 90 m/s at once cost it 221 health. */
 #define DR_START 4.0f
+#define DR_VEHICLES 64       /* vehicles it keeps clear of */
+#define DR_CIRCLE 0.75f      /* a dropped vehicle's hull fills this share of its landing circle: only its feet reach farther */
+#define DR_HULL 5.0f         /* metres round any other vehicle's middle, when its mover says no more */
 
 typedef struct DrRow { HfMod* mod; HfOrbitalDropDef def; } DrRow;
-typedef struct DrWait { uint32_t entity; float spot[3]; } DrWait;
+typedef struct DrWait { uint32_t entity; float spot[3], fills; } DrWait;
 typedef struct DrSeen { float w[16], v[3], om[3], rise; } DrSeen; /* its root's pose, its body's speeds, and m/s up */
 typedef struct DrNow { float v, gap; } DrNow; /* m/s up, and its feet over what is under them */
 static DrRow g_drRows[MV_DEFS];
@@ -40,7 +43,27 @@ static float DrRough(const DrSpread* s, float level)
 
 /* The search round a spot: each place on a square grid with the lowest and highest ground read inside its circle so far.
  * A place is at least that rough, so one is dropped only for ground that really lies under it. The game thread's. */
-static struct { DrSpread under[DR_SIDE * DR_SIDE]; uint8_t looked[DR_SIDE * DR_SIDE]; float step, rough; int rays; } g_drGrid; /* rough: of the place taken */
+static struct { DrSpread under[DR_SIDE * DR_SIDE]; uint8_t looked[DR_SIDE * DR_SIDE]; float step, rough, crowd; int rays; } g_drGrid; /* rough, crowd: of the place taken */
+
+/* The vehicles near the spot, x, y and the metres round it each fills. Rays can't say: they pass whatever has a side, and the
+ * second Anansi stood on the first one's deck (run 367, 23 Dec). The game thread's. */
+static struct { float x, y, r; } g_drVehicles[DR_VEHICLES];
+static uint32_t g_drVehicleCount;
+
+static void DrVehicle(float x, float y, float r)
+{
+    if (g_drVehicleCount == DR_VEHICLES) return;
+    g_drVehicles[g_drVehicleCount].x = x; g_drVehicles[g_drVehicleCount].y = y; g_drVehicles[g_drVehicleCount++].r = r;
+}
+
+/* How many metres one landing at x, y would come too close to the vehicle it comes closest to; 0: to none. */
+static float DrCrowd(const HfOrbitalDropDef* d, float x, float y)
+{
+    float most = 0;
+    for (uint32_t i = 0; i < g_drVehicleCount; i++)
+        most = fmaxf(most, d->radius + g_drVehicles[i].r - hypotf(x - g_drVehicles[i].x, y - g_drVehicles[i].y));
+    return most;
+}
 
 /* Ground read at x, y off the spot: every place with it inside its circle counts it. */
 static void DrTake(const HfOrbitalDropDef* d, float x, float y, float z)
@@ -82,8 +105,9 @@ static void DrHeights(const HfOrbitalDropDef* d, const float spot[3], const BrMa
     }
 }
 
-/* The place to look at next: the nearest that may be level enough, with none the least rough. -1: none can be landed on. */
-static int DrNext(const HfOrbitalDropDef* d, float level, float* rough)
+/* The place to look at next: the nearest that may be level enough, with none the least rough, and one too close to a vehicle
+ * only when all are and none is taken yet: the least close. -1: none can be landed on. */
+static int DrNext(const HfOrbitalDropDef* d, const float from[3], float* rough)
 {
     int next = -1;
     float best = 1e9f;
@@ -91,8 +115,12 @@ static int DrNext(const HfOrbitalDropDef* d, float level, float* rough)
     {
         float o[2];
         DrAt(c, o);
-        const float away = hypotf(o[0], o[1]), least = DrRough(&g_drGrid.under[c], level), worth = least <= d->uneven ? away : 1000 + least;
-        if (!g_drGrid.looked[c] && away <= d->search && least < 1e9f && worth < best) { best = worth; next = c; *rough = least; }
+        const float away = hypotf(o[0], o[1]), least = DrRough(&g_drGrid.under[c], from[2]);
+        if (g_drGrid.looked[c] || away > d->search || least >= 1e9f) continue;
+        const float close = DrCrowd(d, from[0] + o[0], from[1] + o[1]);
+        if (close > 0 && g_drGrid.rough < 1e9f) continue;
+        const float worth = (least <= d->uneven ? away : 1000 + least) + (close > 0 ? 1e4f + 1e4f * close : 0);
+        if (worth < best) { best = worth; next = c; *rough = least; }
     }
     return next;
 }
@@ -122,22 +150,22 @@ static float DrClose(const HfOrbitalDropDef* d, const float from[3], const float
 static float DrPlan(const HfOrbitalDropDef* d, float spot[3], const BrMap* map, FiGroundFn ground)
 {
     const float from[3] = {spot[0], spot[1], spot[2]};
-    float best = 1e9f;
+    float best = g_drGrid.rough = 1e9f;
     DrHeights(d, from, map, ground);
     while (best > d->uneven)
     {
         float least = 0, at[2], z = from[2];
-        const int c = DrNext(d, from[2], &least), last = g_drGrid.rays > DR_RAYS;
+        const int c = DrNext(d, from, &least), last = g_drGrid.rays > DR_RAYS;
         if (c < 0 || least >= best || (last && best < 1e9f)) break;
         DrAt(c, at);
         const int hopeful = least <= d->uneven && !last;
         const float rough = DrClose(d, from, at, hopeful ? d->uneven : 1e9f, ground, &z);
         if (hopeful && rough > d->uneven) continue; /* DrTake has marked it: from now on it is one of the rough ones */
         g_drGrid.looked[c] = 1;
-        if (rough < best) { best = rough; spot[0] = from[0] + at[0]; spot[1] = from[1] + at[1]; spot[2] = z; }
+        if (rough < best) { best = g_drGrid.rough = rough; spot[0] = from[0] + at[0]; spot[1] = from[1] + at[1]; spot[2] = z; }
         if (last) break;
     }
-    g_drGrid.rough = best;
+    g_drGrid.crowd = DrCrowd(d, spot[0], spot[1]);
     return hypotf(spot[0] - from[0], spot[1] - from[1]);
 }
 
@@ -317,6 +345,51 @@ static float DrDryGround(float x, float y, float top)
     return z > -1e8f && MvWaterAt(x, y, z) > z + 0.5f ? -1e9f : z;
 }
 
+/* The metres round its middle a vehicle fills. */
+static float DrFills(uint32_t entity, uint64_t resource)
+{
+    const LONG row = DrRowOf(resource);
+    const MvUnit* m = MvUnitOf(entity);
+    return row >= 0 ? DR_CIRCLE * g_drRows[row].def.radius : m && m->def ? fmaxf(DR_HULL, g_mvDefs[m->def - 1].def.reach) : DR_HULL;
+}
+
+static int (*g_drPosition)(uint32_t unit, float position[3]) = EvpUnitPosition; /* the fixture's own positions, else the unit registry's */
+static void DrListed(uintptr_t game, uint32_t entity)
+{
+    uint32_t unit = 0;
+    float at[3];
+    const uint64_t resource = EvpAlive(entity) ? EvpEntityResource(game, entity, &unit) : 0;
+    if (resource && g_drPosition(unit, at)) DrVehicle(at[0], at[1], DrFills(entity, resource));
+}
+
+/* Lists every vehicle and mech in the mission but `entity`, whole or wrecked: the entities of the game's vehicle manager. One
+ * still falling is over its own spot; one that has no unit yet is in g_drWaiting. */
+static void DrListVehicles(uintptr_t game, uint32_t entity)
+{
+    uintptr_t vehicles;
+    GameMap map;
+    g_drVehicleCount = 0;
+    for (int i = 0; i < FI_WAITING; i++)
+    {
+        const DrWait* w = &g_drWaiting[i];
+        if (w->entity && w->entity != entity && EvpAlive(w->entity)) DrVehicle(w->spot[0], w->spot[1], w->fills);
+    }
+    if (!game || !EvpPtr(game + SK_VEHICLES, &vehicles) || !GameMapHeader(vehicles + 0x38, &map)) return;
+    for (uint32_t i = 0; i < map.capacity && i < 4096; i++)
+    {
+        uint32_t at[2]; /* entity, index */
+        if (SafeRead((uintptr_t)map.buckets + (uintptr_t)i * 8, at, 8)) return;
+        if (at[0] != map.empty && at[0] != entity) DrListed(game, at[0]);
+    }
+}
+
+/* A roughness for the log: "none" where the place can't be landed on. */
+static const char* DrMetres(char text[16], float rough)
+{
+    if (rough < 1e9f) snprintf(text, 16, "%.1f m", (double)rough); else strcpy(text, "none");
+    return text;
+}
+
 /* The vehicle's spawn block, before the game reads it: straight above its place, upright, the way the drop faces. */
 static void DrDeliver(const DrRow* row, uint32_t entity, uint8_t* info)
 {
@@ -324,6 +397,7 @@ static void DrDeliver(const DrRow* row, uint32_t entity, uint8_t* info)
     BrMap map;
     memcpy(pose, info + 8, 64);
     if (!FiSpotUnder(pose, spot)) { ApiLog(row->mod, "orbital drop: entity %u: no landing spot found; it falls as the game has it", entity); return; }
+    DrListVehicles(ApiModuleBase("game.dll", NULL), entity);
     const float beacon = spot[2], moved = DrPlan(&row->def, spot, FiMap(&map), DrDryGround), facing[2] = {pose[4], pose[5]};
     const float start[3] = {spot[0], spot[1], spot[2] + row->def.stand + row->def.from_height};
     EsFacingPose(pose, start, facing);
@@ -331,9 +405,13 @@ static void DrDeliver(const DrRow* row, uint32_t entity, uint8_t* info)
     DrWait* wait = &g_drWaiting[g_drNext++ % FI_WAITING];
     wait->entity = entity;
     memcpy(wait->spot, spot, 12);
-    ApiLog(row->mod, "orbital drop: entity %u falls to %.1f %.1f %.1f, %.0f m from its beacon's spot; ground there within %.1f m, at the spot %.1f, allowed %.1f (%d rays)", entity,
-        (double)spot[0], (double)spot[1], (double)spot[2], (double)moved, (double)g_drGrid.rough,
-        (double)DrRough(&g_drGrid.under[DR_SIDE * DR_SIDE / 2], beacon), (double)row->def.uneven, g_drGrid.rays);
+    wait->fills = DR_CIRCLE * row->def.radius;
+    char there[16], first[16];
+    ApiLog(row->mod, "orbital drop: entity %u falls to %.1f %.1f %.1f, %.0f m from its beacon's spot; ground there within %s, at the spot %s, allowed %.1f, %u vehicles out (%d rays)", entity,
+        (double)spot[0], (double)spot[1], (double)spot[2], (double)moved, DrMetres(there, g_drGrid.rough),
+        DrMetres(first, DrRough(&g_drGrid.under[DR_SIDE * DR_SIDE / 2], beacon)), (double)row->def.uneven, g_drVehicleCount, g_drGrid.rays);
+    if (g_drGrid.crowd > 0)
+        ApiLog(row->mod, "orbital drop: entity %u: no place is clear of all %u vehicles; it lands %.1f m closer to one than it should", entity, g_drVehicleCount, (double)g_drGrid.crowd);
 }
 
 static void DrCalled(uint32_t entity, uint64_t resource, uint8_t* info)
