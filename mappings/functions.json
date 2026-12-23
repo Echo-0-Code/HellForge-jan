@@ -940,7 +940,7 @@
     },
     "RemoveItemAmount": {
       "rva": "0x136F5E0",
-      "code": "85 D2 0F 84 91 00 00 00 53 48 83 EC 20 44 8B 91 E0 1C 00 00 45 33 DB 48 8B D9 45 8B CB 45 85 D2 74 72 48 8D 81 E4 9C 0B",
+      "code": "85 D2 0F 84 91 00 00 00 53 48 83 EC 20 44 8B 91 ?? ?? ?? ?? 45 33 DB 48 8B D9 45 8B CB 45 85 D2 74 72 48 8D 81 ?? ?? ??",
       "returns": "void",
       "params": [
         {"name": "manager", "type": "void*", "meaning": "the progression manager: hf_global_ProgressionManager"},
@@ -1381,7 +1381,7 @@
     },
     "StratagemAvailable": {
       "rva": "0x136FC20",
-      "code": "48 89 5C 24 08 48 8B D9 85 D2 75 09 4C 8D 15 3D B8 45 02 EB 0D 8B C2 4C 8D 15 C2 B9 45 02 4D 8B 14 C2 45 8B",
+      "code": "48 89 5C 24 08 48 8B D9 85 D2 75 09 4C 8D 15 3D B8 45 02 EB 0D 8B C2 4C 8D 15 ?? ?? ?? ?? 4D 8B 14 C2 45 8B",
       "returns": "uint8_t",
       "params": [
         {"name": "account", "type": "void*", "meaning": "the progression manager: hf_global_Progression"},
@@ -3892,7 +3892,7 @@
     },
     "PickerCatalogueItem": {
       "rva": "0x1372290",
-      "code": "4C 8B D1 85 D2 75 09 48 8D 05 D2 91 45 02 EB 0D 8B C2 48 8D 0D 57 93 45 02 48 8B 04 C1 44 8B 48 04",
+      "code": "4C 8B D1 85 D2 75 09 48 8D 05 D2 91 45 02 EB 0D 8B C2 48 8D 0D ?? ?? ?? ?? 48 8B 04 C1 44 8B 48 04",
       "returns": "uint8_t*",
       "params": [
         {"name": "account", "type": "void*", "meaning": "the progression manager: hf_global_Progression"},
@@ -4577,7 +4577,7 @@
     },
     "StratagemPackages": {
       "rva": "0x1753080",
-      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 33 FF 4C 8D 05 5D 85 07 02",
+      "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 33 FF 4C 8D 05 ?? ?? ?? ??",
       "returns": "uint32_t",
       "params": [
         {"name": "rcx", "type": "void*", "meaning": "not reviewed: pass it on (a stack record of its callers')"},
@@ -4611,7 +4611,7 @@
     },
     "BuildStratagemPicker": {
       "rva": "0x18D8710",
-      "code": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 B8 D0 10 00 00 E8 8E BE 82 00",
+      "code": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55 41 56 41 57 B8 ?? ?? ?? ?? E8 8E BE 82 00",
       "returns": "void",
       "params": [
         {"name": "rcx", "type": "uint8_t*", "meaning": "not reviewed: pass it on (its caller's object + 0xD2850)"},
@@ -5034,7 +5034,7 @@
     },
     "HasCatalogueItem": {
       "rva": "0x136FB40",
-      "code": "40 53 48 83 EC 20 48 8B D9 85 D2 74 26 44 8B 81 E0 1C 00 00 33 C0 45 85 C0 74 18 4C 8D 89 E4 9C 0B 00",
+      "code": "40 53 48 83 EC 20 48 8B D9 85 D2 74 26 44 8B 81 ?? ?? ?? ?? 33 C0 45 85 C0 74 18 4C 8D 89 ?? ?? ?? ??",
       "returns": "uint8_t",
       "params": [
         {"name": "account", "type": "void*", "meaning": "the progression manager: hf_global_Progression"},

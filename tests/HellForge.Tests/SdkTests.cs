@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using HellForge.Core;
 
 static class SdkTests
@@ -18,6 +20,38 @@ static class SdkTests
         {
             var stale = SdkMappings.Sync(Directory.GetCurrentDirectory(), check: true);
             check(stale.Count == 0, "Run `hellforge sdk-headers --repo .`; stale: " + string.Join(", ", stale));
+        });
+
+        test("The reviewed code of mapped functions and pins leaves out the values HellForge itself rewrites", () =>
+        {
+            // {rva, value offset, size, ...}, {rva, value, size, value offset, ...} and {rva, {code}, size, value offset, which}
+            var sites = new (string File, string Pattern)[]
+            {
+                ("stratagem_sites.h", @"\{0x(?<rva>[0-9A-Fa-f]+)u, (?<at>\d+), \d+, \d+, \d+\}"),
+                ("state_move_sites.h", @"\{0x(?<rva>[0-9A-Fa-f]+)u, -?\d+, \d+, (?<at>\d+), \d+, \{"),
+                ("stratagems.c", @"\{0x(?<rva>18D8[0-9A-F]+)u, \{[^}]*\}, \d+, (?<at>\d+), \d\}"),
+            };
+            var rewritten = new Dictionary<long, string>();
+            foreach (var (file, pattern) in sites)
+            {
+                var found = Regex.Matches(File.ReadAllText(Path.Combine("native", "mod-loader", file)), pattern);
+                check(found.Count >= 6, $"{file}: its sites are read.");
+                foreach (Match m in found)
+                    for (var i = 0; i < 4; i++) rewritten[Convert.ToInt64(m.Groups["rva"].Value, 16) + int.Parse(m.Groups["at"].Value) + i] = file;
+            }
+            foreach (var (file, key) in new[] { ("functions.json", "functions"), ("pins.json", "pins") })
+            {
+                using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine("mappings", file)));
+                foreach (var row in json.RootElement.GetProperty(key).EnumerateObject())
+                {
+                    if (row.Value.TryGetProperty("module", out var module) && module.GetString() != "game.dll") continue;
+                    var rva = Convert.ToInt64(row.Value.GetProperty("rva").GetString()!, 16);
+                    var code = row.Value.GetProperty("code").GetString()!.Split(' ');
+                    for (var i = 0; i < code.Length; i++)
+                        check(code[i] == "??" || !rewritten.TryGetValue(rva + i, out var by),
+                            $"{file}: {row.Name}'s byte {i} is rewritten by {rewritten.GetValueOrDefault(rva + i)}; make it ??.");
+                }
+            }
         });
 
         test("Generated records pad unresearched bytes and catalog names become the SDK's constant names", () =>

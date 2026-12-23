@@ -315,6 +315,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Searching the stratagem picker.** A mod's search box and filter work on the stratagem picker again. HellForge took its own
+  change to the picker's code for another game build's and left the picker's list alone. Five more game functions that
+  HellForge changes are no longer refused to mods for the same reason.
 - **A walker's body and a wheeled mover's tyres reach the game's wheels.** HellForge looked for the engine's vehicle calls in
   the wrong module and refused them. So a walker stayed on its springs instead of its feet, a mod's tyre grip was never set,
   and a wheeled vehicle's steering was cut more at speed than meant.
