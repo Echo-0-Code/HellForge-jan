@@ -35,7 +35,8 @@ bindings do. Each slot and the first bytes of its function are checked before th
 - The beacon's record holds the spot the game chose at +0x610 and the beacon itself at +0x3A8.
 - `add_fly_in` (`movers_fly_in.c`) reads that spot in the activation hook and changes the pose in the SpawnEntity hook.
   Both run on the thrower's machine, which keeps the authority over the craft.
-- It acts only on what the call-in itself spawns. A Pelican spawns its cargo inside its own spawn, so that stays.
+- `add_orbital_drop` (`movers_drop.c`, SDK 93) uses the same two hooks. It pushes the vehicle's body on its way down.
+- They act only on what the call-in itself spawns. A Pelican spawns its cargo inside its own spawn, so that stays.
 
 ## Loads on a line
 

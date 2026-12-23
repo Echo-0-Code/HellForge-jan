@@ -84,6 +84,8 @@ Reference and related pages:
   brakes, water and drivetrains), driven by code, a seat or the custom AI.
 - [Lock-on, crashes and broken parts](modding/mover-damage.md): for code mod authors; a seat's lock-on, crash damage,
   damage zones that slow, burn or silence a mover, and AI guns that yield to a player.
+- [Orbital drops](modding/orbital-drop.md): for code mod authors; tanks and walkers that fall from orbit, brake and land
+  without a Pelican.
 - [Jets](modding/jets.md): for code mod authors; a plane mover's launch sled, swivelling nozzles, nose snap, lost
   engines, ejecting, time past the mission border, and helicopters that fly themselves in or
   carry cargo.

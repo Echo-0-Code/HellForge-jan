@@ -349,5 +349,5 @@ static int ApiSlingState(HfMod* mod, uint32_t craft, HfSlingState* out)
     return 0;
 }
 
-/* The table's entries from SDK 91 (ApiInit). */
+/* The table's entries of SDK 91 (ApiInit). */
 #define SL_API ApiAddSling, ApiSlingAttach, ApiSlingRelease, ApiSlingState

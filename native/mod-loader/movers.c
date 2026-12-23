@@ -122,6 +122,7 @@ typedef struct MvUnit
     MvCrash crash;                                       /* SDK 87 (movers_crash.c) */
     MvArrive arrive;                                     /* SDK 90 (movers_arrive.c) */
     MvSlung slung;                                       /* SDK 91 (movers_sling.c) */
+    MvDrop drop;                                         /* SDK 93 (movers_drop.c) */
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -789,6 +790,9 @@ static void ZnBlasts(void);              /* movers_kit.c */
 static void CrTick(MvUnit* m, float dt); /* movers_crash.c */
 static void CrHits(void);                /* movers_crash.c */
 static void EjTick(float dt);            /* movers_eject.c */
+static int DrFalls(MvUnit* m, const MvDef* def, float dt); /* movers_drop.c */
+static void DrSpawned(MvUnit* m, uint64_t resource, int authority);
+static void DrBlasts(void);
 static void SlTick(float dt);            /* movers_sling_api.c */
 static void SlTake(void);
 static void SlSpawned(const HfSpawnEvent* e);
@@ -850,19 +854,27 @@ static void MvInside(MvUnit* m, const MvDef* def)
 #include "movers_ride.c" /* SDK 72: ride heights (MvRide, ApiMoverHeight) */
 #include "movers_jet_api.c" /* SDK 86: one unit's shares, nozzles and nose */
 
+/* Its game unit now, read each update. 0: it has none. */
+static int MvReadUnit(MvUnit* m, const MvDef* def)
+{
+    uint32_t unit = 0, network = 0;
+    if (!WcEntity(m->entity, &unit, &network) || !unit) return 0;
+    if (unit != m->unit) /* a hellpod's payload can change units as it deploys: its root is read again */
+    {
+        if (m->unit) ApiLog(def->mod, "mover: unit %u is now game unit %u (was %u): its root is read again", m->entity, unit, m->unit);
+        m->unit = unit; m->started = 0;
+    }
+    return 1;
+}
+
 static void MvUnitTick(MvUnit* m, float dt)
 {
     const MvDef* def = &g_mvDefs[m->def - 1];
     m->age += dt;
     m->inputAge += dt;
     m->seatAge += dt;
-    uint32_t unit = 0, network = 0;
-    if (!WcEntity(m->entity, &unit, &network) || !unit) return;
-    if (unit != m->unit) /* a hellpod's payload can change units as it deploys: its root is read again */
-    {
-        if (m->unit) ApiLog(def->mod, "mover: unit %u is now game unit %u (was %u): its root is read again", m->entity, unit, m->unit);
-        m->unit = unit; m->started = 0;
-    }
+    if (!MvReadUnit(m, def)) return;
+    if (DrFalls(m, def, dt)) return;
     if (m->age < def->def.start_delay && !m->arrive.phase) { m->status = HF_MOVER_WAITING; return; }
     MvWhoMoves(m, def);
     if (MvBodyModes(m, def, dt)) return;
@@ -931,6 +943,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     EjTick(dt); /* before a listener's mover_eject below */
     ZnBlasts(); /* movers_kit.c: listeners run inside each explosion and may call mover_state */
     CrHits();   /* movers_crash.c: the same for damage */
+    DrBlasts(); /* movers_drop.c: and for landings */
 }
 
 static void FiSpawned(MvUnit* m); /* movers_fly_in.c */
@@ -955,6 +968,7 @@ static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
                 m->inputAge = 1e9; /* nor a mod: a zero age would read as a mod driving it for MV_INPUT_S */
                 m->remote = !e->authority && !MvPhysical(g_mvDefs[d].def.mode);
                 FiSpawned(m);
+                DrSpawned(m, e->resource, e->authority);
                 break;
             }
         ReleaseSRWLockExclusive(&g_mvLock);
@@ -1144,6 +1158,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 #include "movers_border.c" /* SDK 88: past the mission border (EjSeatOf, MvDefFor) */
 #include "movers_arc.c" /* SDK 88: a seat's firing arc (KitSeated, TcamView) */
 #include "movers_fly_in.c" /* SDK 90: where a flown-in craft starts (BrLevelMap, HvFirstSurface, MvDefFor) */
+#include "movers_drop.c" /* SDK 93: vehicles dropped from orbit (FiSpotUnder, HvSurface, HvAttitude) */
 #include "movers_sling_api.c" /* SDK 91: a helicopter's cargo hook (WcEntity, HvBodyOf, MvDefFor) */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
 #include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */

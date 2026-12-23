@@ -18,6 +18,7 @@ typedef float (*FiGroundFn)(float x, float y, float top);
 
 static FiRow g_fiRows[MV_DEFS];
 static volatile LONG g_fiCount;
+static volatile LONG g_drCount; /* movers_drop.c (SDK 93) */
 static FiWait g_fiWaiting[FI_WAITING]; /* spawned, not yet a mover's unit: the game thread's */
 static uint32_t g_fiNext;
 static struct { DWORD thread; int depth; float at[3]; const uint8_t* record; } g_fi; /* the call-in under way */
@@ -92,7 +93,7 @@ static const BrMap* FiMap(BrMap* map)
 
 static void FiCallBegin(const float* position, const void* record)
 {
-    if (!g_fiCount || position == NULL) return;
+    if ((!g_fiCount && !g_drCount) || position == NULL) return;
     memcpy(g_fi.at, position, 12);
     g_fi.record = record;
     g_fi.depth = 0;
@@ -101,19 +102,26 @@ static void FiCallBegin(const float* position, const void* record)
 
 static void FiCallEnd(void) { if (g_fi.thread == GetCurrentThreadId()) g_fi.thread = 0; }
 
+/* The landing spot of what the call-in under way spawns with `pose`. 0: none found. */
+static int FiSpotUnder(const float pose[16], float spot[3])
+{
+    if (!FiSpot(g_fi.at, g_fi.record, spot))
+    {
+        const float z = FiGround(g_fi.at[0], g_fi.at[1], g_fi.at[2] + 1);
+        if (z < -1e8f) return 0;
+        spot[0] = g_fi.at[0]; spot[1] = g_fi.at[1]; spot[2] = z;
+    }
+    for (int k = 0; k < 2; k++) spot[k] += pose[12 + k] - g_fi.at[k]; /* the row's own offset for this one */
+    return 1;
+}
+
 static void EsFacingPose(float pose[16], const float position[3], const float facing[2]); /* entity_spawn.c */
 /* The craft's spawn block (+8 its pose), before the game reads it: its start in place of the point over the spot. */
 static void FiDeliver(const FiRow* row, uint32_t entity, uint8_t* info)
 {
     float pose[16], spot[3], start[3];
     memcpy(pose, info + 8, 64);
-    if (!FiSpot(g_fi.at, g_fi.record, spot))
-    {
-        const float z = FiGround(g_fi.at[0], g_fi.at[1], g_fi.at[2] + 1);
-        if (z < -1e8f) { ApiLog(row->mod, "fly-in: entity %u: no landing spot found; it drops as the game has it", entity); return; }
-        spot[0] = g_fi.at[0]; spot[1] = g_fi.at[1]; spot[2] = z;
-    }
-    for (int k = 0; k < 2; k++) spot[k] += pose[12 + k] - g_fi.at[k]; /* the row's own offset for this one */
+    if (!FiSpotUnder(pose, spot)) { ApiLog(row->mod, "fly-in: entity %u: no landing spot found; it drops as the game has it", entity); return; }
     FiWait* wait = &g_fiWaiting[g_fiNext++ % FI_WAITING];
     BrMap map;
     wait->entity = entity;
@@ -126,12 +134,15 @@ static void FiDeliver(const FiRow* row, uint32_t entity, uint8_t* info)
         (double)spot[0], (double)spot[1], (double)spot[2]);
 }
 
+static void DrCalled(uint32_t entity, uint64_t resource, uint8_t* info); /* movers_drop.c */
 /* Around SpawnEntity. Only what the call-in itself spawns is flown in: a Pelican's cargo spawns inside the Pelican's spawn. */
 static void FiSpawnBegin(uint32_t entity, uint64_t resource, const uint8_t* info)
 {
     if (g_fi.thread != GetCurrentThreadId() || g_fi.depth++ > 0 || info == NULL) return;
     const FiRow* row = FiRowOf(resource);
-    if (row != NULL) FiDeliver(row, entity, (uint8_t*)(uintptr_t)info); /* the caller's own block, on its stack */
+    uint8_t* block = (uint8_t*)(uintptr_t)info; /* the caller's own, on its stack */
+    if (row != NULL) FiDeliver(row, entity, block);
+    else DrCalled(entity, resource, block);
 }
 
 static void FiSpawnEnd(void) { if (g_fi.thread == GetCurrentThreadId()) g_fi.depth--; }
@@ -150,6 +161,15 @@ static void FiSpawned(MvUnit* m)
 }
 
 static void FiHeard(HfMod* mod, const HfStratagemEvent* e, void* user) { (void)mod; (void)e; (void)user; }
+
+/* A listener keeps the activation hook in place. 0: refused (logged). */
+static int FiListens(void)
+{
+    static volatile LONG heard;
+    if (InterlockedCompareExchange(&heard, 1, 0) || ApiSubscribe(&g_mvMod, HF_ON_STRATAGEM, (HfListener)(void (*)(void))FiHeard, NULL, 0)) return 1;
+    InterlockedExchange(&heard, 0);
+    return 0;
+}
 
 /* *d from the mod's values with the defaults; heli: the mover it is for, NULL when it isn't a helicopter of this mod. */
 static const char* FiRefusal(const HfFlyInDef* in, const MvConf* heli, HfFlyInDef* d)
@@ -171,9 +191,7 @@ static int ApiAddFlyIn(HfMod* mod, const HfFlyInDef* in)
     const LONG slot = in != NULL && in->size >= sizeof *in ? MvSlotOf(in->entity, g_mvDefCount) : -1;
     const MvDef* def = slot >= 0 ? MvDefFor(mod, slot) : NULL;
     const char* why = FiRefusal(in, def != NULL && def->mod == mod ? &def->def : NULL, &d);
-    static volatile LONG heard;
-    if (why == NULL && InterlockedCompareExchange(&heard, 1, 0) == 0 && !ApiSubscribe(&g_mvMod, HF_ON_STRATAGEM, (HfListener)(void (*)(void))FiHeard, NULL, 0))
-    { InterlockedExchange(&heard, 0); why = "call-ins can't be heard (see above)"; }
+    if (why == NULL && !FiListens()) why = "call-ins can't be heard (see above)";
     if (why != NULL) { ApiLog(mod, "add_fly_in: refused: %s", why); return 1; }
     static SRWLOCK addLock = SRWLOCK_INIT;
     AcquireSRWLockExclusive(&addLock);

@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 91
+#define HF_MOD_SDK_VERSION 93
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1938,6 +1938,15 @@ typedef struct HfApi
     int (*sling_release)(HfMod* mod, uint32_t craft);
     /* sling_state: a craft's hook, load and nearest cargo, on any machine. 0 with *state filled, 1 when it has no sling. */
     int (*sling_state)(HfMod* mod, uint32_t craft, HfSlingState* state);
+    /* ---- SDK 93 (orbital-drop.md, hellforge_move.h) ---- */
+    /* add_orbital_drop: a ground vehicle that is its stratagem's own transport falls from orbit, brakes and lands on level
+     * ground. After its add_mover, on every machine. 0 done, 1 refused (logged). */
+    int (*add_orbital_drop)(HfMod* mod, const HfOrbitalDropDef* def);
+    /* drop_state: how far a vehicle's drop is, on any machine. 0 with *state filled, 1 when it has no add_orbital_drop. */
+    int (*drop_state)(HfMod* mod, uint32_t entity, HfDropState* state);
+    /* fixed_gun_sound: plays one shot's sound of a unit's fixed gun, for a round the mod fires itself. On this machine only,
+     * so every machine calls it. Game thread. 0 done, 1 when it has no such gun or no shot sound. */
+    int (*fixed_gun_sound)(HfMod* mod, uint32_t entity, uint32_t gun);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

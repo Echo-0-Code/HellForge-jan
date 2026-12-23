@@ -446,6 +446,7 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
 - SDK 66: `fixed_gun_lock(entity, gun, 1)` makes a gun ignore its trigger (rounds kept; 0 frees it; gun 0 = every gun), for a
   gun that may fire only braced, cooled or unstowed. `fixed_gun_rate(entity, gun, rpm)` changes its rate live (1 .. 6000; 0 = its
   own `fire_rate`), for a rate that follows power or crew. Both run on the host and are not saved.
+  `fixed_gun_sound(entity, gun)` (SDK 93) plays one shot's sound, on the machine that calls it, for a round your mod fires.
 - SDK 66: `mover_hold(entity, 1)` keeps a mover where it is: every input (driver, mod, AI) reads as none, so it brakes at its
   own rate and stays. 0 frees it. Host; not `HF_MOVE_GAME`. For a braced walker or a stowed vehicle.
 - `fixed_gun_set_rounds` (SDK 67) sets them, at most `rounds`. A gun fed from a battery sets what the charge left

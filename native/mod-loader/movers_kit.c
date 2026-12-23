@@ -600,6 +600,7 @@ static void ZnStrikes(MvUnit* m, const float w[16], float dt)
 }
 
 /* Each update, under g_mvLock: the unit's zones where it is moved, its guns on every machine (KitFire: a joiner asks). */
+static void LgCarry(const MvUnit* m, float w[16]); /* movers_legs.c */
 static void KitTick(MvUnit* m, float dt)
 {
     SeatsClose(m);
@@ -607,6 +608,7 @@ static void KitTick(MvUnit* m, float dt)
     KitInit(m);
     float w[16];
     if (!ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) return;
+    LgCarry(m, w);
     /* A flier still hanging under the craft that brings it has that craft inside its rotors' reach: no strikes until
      * it first stands over ground, and ZN_RELEASE_QUIET after, while a low release's Pelican is still overhead. */
     if (g_kitZoneCount > 0 && ZnArmed(m, dt) && !m->remote && ApiIsAuthority(&g_mvMod, m->entity) != 0) ZnStrikes(m, w, dt);
@@ -697,6 +699,7 @@ static void ZnDamage(uint8_t* event)
     if (m != NULL && m->unit && amount > 0 && ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w))
     {
         KitInit(m);
+        LgCarry(m, w);
         KitToLocal(w, p, local);
         z = ZnAt(m, local);
     }
@@ -926,6 +929,28 @@ static int KitGunSet(HfMod* mod, uint32_t entity, uint32_t gun, const char* what
     ReleaseSRWLockExclusive(&g_mvLock);
     if (done) ApiLog(mod, "%s: unit %u has no such gun", what, entity);
     return done;
+}
+
+/* SDK 93, fixed_gun_sound: one shot's sound on this machine, for a round the mod fires itself. 0 done. */
+static int ApiFixedGunSound(HfMod* mod, uint32_t entity, uint32_t gun)
+{
+    if (!WcGameThread(mod, "fixed_gun_sound") || MvInDrive(mod, "fixed_gun_sound")) return 1;
+    uint32_t shot = 0;
+    float rate = 0;
+    AcquireSRWLockExclusive(&g_mvLock);
+    MvUnit* m = MvUnitOf(entity);
+    if (m != NULL) KitInit(m); /* its sounds_of weapon's events are read here */
+    for (LONG i = 0; m != NULL && i < g_kitGunCount; i++)
+    {
+        const KitGun* g = &g_kitGuns[i];
+        if (g->orphan || g->def.entity != g_mvDefs[m->def - 1].def.entity || g->slot != gun - 1) continue;
+        shot = g->def.sound_shot;
+        rate = m->gunRate[g->slot] > 0 ? m->gunRate[g->slot] : g->def.fire_rate;
+    }
+    ReleaseSRWLockExclusive(&g_mvLock);
+    if (shot == 0) { ApiLog(mod, "fixed_gun_sound: unit %u has no gun %u, or it has no shot sound", entity, gun); return 1; }
+    MvSoundCycling(entity, shot, rate > 0 ? 60.0f / rate : 0);
+    return 0;
 }
 
 static int ApiFixedGunLock(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t locked) { return KitGunSet(mod, entity, gun, "fixed_gun_lock", locked, 0, 1); }

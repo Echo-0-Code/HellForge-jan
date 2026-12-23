@@ -360,6 +360,7 @@ typedef struct HfMoverDef
 #define HF_LEGS_COXAE 4u     /* each leg has a coxa (HfLegsDef.coxa) that yaws about z toward its foot */
 #define HF_LEGS_STANCES 8u   /* HfLegsDef.stance: standing feet, for a model whose rest pose isn't standing */
 #define HF_LEGS_FOLDS 16u    /* HfLegsDef.fold: feet for legs_pose HF_LEGS_FOLD (folded in a pod) */
+#define HF_LEGS_CARRIES 32u  /* SDK 93: its add_fixed_gun guns and add_damage_zone zones go down with the braced body */
 typedef struct HfLegCoxa
 {
     const char* name;      /* joint name, a child of the body */
@@ -687,5 +688,38 @@ typedef struct HfAiDrive
 #define HF_OWNER_ANY 0u     /* any Helldiver's Follow me and Hold position */
 #define HF_OWNER_CALLER 1u  /* only its caller's: the Helldiver nearest it when it lands */
 #define HF_OWNER_CODE 2u    /* no wheel orders: only ai_order from the mod */
+
+/* SDK 93, add_orbital_drop: a ground vehicle called in without a transport. Its stratagem's payload is {vehicle, 0}, and
+ * HellForge drops it from orbit onto level ground and brakes it (docs/modding/orbital-drop.md). */
+typedef struct HfOrbitalDropDef
+{
+    uint32_t size;        /* sizeof(HfOrbitalDropDef) */
+    uint32_t explosion;   /* the explosion as it lands (HF_EXPLOSION_... or add_explosion's); 0: none. It hits the vehicle too */
+    uint64_t entity;      /* the vehicle: this mod's own add_mover, registered first, with its body.mass */
+    float from_height;    /* metres over its spot it starts, 100 .. 1500; 0 = 800 */
+    float speed;          /* m/s it falls at, 20 .. 95; 0 = 90 */
+    float brake;          /* m/s2 its rockets slow it by, 5 .. 60; 0 = 18 */
+    float land_speed;     /* m/s it touches down at, 0.5 .. 8; 0 = 3 */
+    float stand;          /* metres its root is over the ground when it stands, -2 .. 20 */
+    float radius;         /* metres round its middle that must be level, 2 .. 30; 0 = 8 */
+    float uneven;         /* metres of height difference allowed in there, 0.2 .. 10; 0 = a quarter of radius */
+    float search;         /* metres from the beacon's spot it may land to find such a place, 1 .. 100; 0 = 40 */
+} HfOrbitalDropDef;
+
+/* HfDropState.phase */
+#define HF_DROP_NONE 0u     /* it never fell: delivered or spawned some other way */
+#define HF_DROP_FALLING 1u
+#define HF_DROP_BRAKING 2u  /* its rockets burn */
+#define HF_DROP_DOWN 3u     /* it has landed */
+
+typedef struct HfDropState
+{
+    uint32_t size;        /* sizeof(HfDropState), set by the caller */
+    uint32_t phase;       /* HF_DROP_... */
+    float height;         /* metres from its feet to the ground */
+    float speed;          /* m/s down */
+    float burn;           /* its rockets' share of full thrust, 0 .. 1: how long to draw the flames */
+    float age;            /* seconds since it appeared */
+} HfDropState;
 
 #endif

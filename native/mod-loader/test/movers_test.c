@@ -530,10 +530,12 @@ static void MoversSeatArcFixture(void)
 
 #include "fly_in_test.c"
 #include "sling_test.c"
+#include "drop_test.c"
 
 static void MoversFixture(void)
 {
     FlyInFixture();
+    DropFixture();
     SlingFixture();
     MoversSeatArcFixture();
     MoversEjectFixture();

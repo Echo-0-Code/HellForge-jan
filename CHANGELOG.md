@@ -28,6 +28,11 @@ On `dev`, since 0.5.0-beta.
   400 m away and lands at the drop spot ([jets](docs/modding/jets.md#flying-in)).
 - **Cargo hooks (SDK 91).** With `add_sling`, a helicopter lifts supply racks, boxes and other loads on a line and sets
   them down ([jets](docs/modding/jets.md#carrying-cargo)).
+- **Drops from orbit (SDK 93).** With `add_orbital_drop`, a tank or walker needs no Pelican. It falls from 800 m, brakes
+  on its rockets and lands on level ground near the beacon ([orbital drops](docs/modding/orbital-drop.md)).
+- **Braced guns (SDK 93).** `HF_LEGS_CARRIES` lowers a braced walker's guns and damage zones with its body, and
+  `fixed_gun_sound` plays a gun's shot for a round your mod fires. `add_legs` also takes joints by id, as `#62792650`
+  ([legs](docs/modding/legs.md#sdk-83-options)).
 - **Ejecting (SDK 88).** `mover_eject` throws a rider out of a craft with its speed and brings them down on a parachute
   ([jets](docs/modding/jets.md#ejecting)).
 - **Past the mission border (SDK 88).** `mover_border` gives a mover's riders more time past the border, and

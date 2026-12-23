@@ -79,6 +79,16 @@ typedef struct MvArrive
     float ahead, look;          /* the highest ground from under it to FA_AHEAD_S ahead (world z), and when to look again */
     float still, away;          /* seconds it rests on something, and another machine moves it */
 } MvArrive;
+/* SDK 93: a vehicle on its way down from orbit (movers_drop.c). phase: HF_DROP_..., 0 it isn't. */
+typedef struct MvDrop
+{
+    uint32_t phase, row;          /* row: its add_orbital_drop */
+    uint32_t placed, pushed;      /* placed: called in here, to `spot`; pushed: it has the speed it falls with */
+    uint32_t mine, seen;          /* this machine moves it; its pose has been read */
+    float spot[3], age;
+    float height, speed, burn;    /* metres its feet are up, m/s down, its rockets' share */
+    float still, lastZ;           /* seconds it no longer sinks */
+} MvDrop;
 /* SDK 91: what a helicopter's line does to it (movers_sling.c) */
 typedef struct MvSlung
 {

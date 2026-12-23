@@ -15,7 +15,8 @@ static LgUnit g_lgUnits[MV_UNITS];
 static SRWLOCK g_lgLock = SRWLOCK_INIT;
 static LgSceneFn g_lgScene;
 
-static uint32_t LgNode(const char* name) { return name && name[0] ? (uint32_t)(Murmur64A(name, strlen(name)) >> 32) : 0; }
+/* A joint by its name, or by "#" and its id in 8 hex digits. */
+static uint32_t LgNode(const char* name) { return name && name[0] ? WcIdString32(name) : 0; }
 static const LgDef* LgDefOf(uint32_t entity)
 {
     for (LONG i = 0; i < g_lgDefCount; i++) if (g_lgDefs[i].def.entity == entity) return &g_lgDefs[i];
@@ -58,6 +59,15 @@ static LgUnit* LgUnitAt(int i, const MvUnit* m, const LgDef* g)
         s->fold = s->foldWant = (g->def.flags & HF_LEGS_FOLDS) ? 1.0f : 0.0f;
     }
     return s;
+}
+
+/* HF_LEGS_CARRIES: `w`, the root's pose its fixed guns and zones stand in, lowered as the brace lowers its body. */
+static void LgCarry(const MvUnit* m, float w[16])
+{
+    const LgDef* g = LgDefOfUnit(m);
+    const LgUnit* s = &g_lgUnits[m - g_mvUnits];
+    if (g == NULL || !(g->def.flags & HF_LEGS_CARRIES) || s->entity != m->entity) return;
+    for (int k = 0; k < 3; k++) w[12 + k] -= w[8 + k] * s->brace * g->def.brace_drop;
 }
 
 /* One legged unit's gait moved on and its poses set, in update_scene (locks held). */

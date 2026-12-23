@@ -288,7 +288,7 @@ static uint32_t LgBeats(const HfLegsDef* d, uint32_t kind)
 /* Why an SDK 83 def's own fields are refused, or NULL. */
 static const char* LgRefusal83(const HfLegsDef* d, uint32_t (*node)(const char*))
 {
-    if (d->flags & ~31u) return "flags: HF_LEGS_X_FORWARD, _CHAINED, _COXAE, _STANCES, _FOLDS only";
+    if (d->flags & ~63u) return "flags: HF_LEGS_X_FORWARD, _CHAINED, _COXAE, _STANCES, _FOLDS, _CARRIES only";
     for (uint32_t i = 0; (d->flags & HF_LEGS_COXAE) && i < d->leg_count; i++)
         if (!node(d->coxa[i].name)) return "HF_LEGS_COXAE: a leg's coxa name";
     const HfLegsGait* g = &d->gait2;
