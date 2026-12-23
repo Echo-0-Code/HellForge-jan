@@ -416,5 +416,5 @@ HF_API(mod)->shield_set(mod, wall, enemyNear);
 - A shared effect needs an entity the other machines know: a networked one, such as a player. An entity with no
   network id is refused.
 - The other machines need the same particles loaded. Mod sync makes every player run the same mods.
-- 32 `on_render` callbacks across all mods, and 1024 poses queued outside them a frame.
+- 128 `on_render` callbacks across all mods, and 1024 poses queued outside them a frame.
 - Only the reviewed game build (25480438). On another, these calls are refused and `modloader.log` says why.

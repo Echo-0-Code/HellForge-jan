@@ -9,7 +9,7 @@
 #define JP_ALIVE 0x1FEEB0u
 #define JP_WORLD_POSE 0x1FD220u
 #define JP_LOCAL_POSE 0x1FC520u
-#define JP_CALLBACKS 32
+#define JP_CALLBACKS 128
 #define JP_QUEUE 1024
 #define JP_TOUCHED 512
 

@@ -1,7 +1,7 @@
 {
  "build": "25480438",
  "game_dll_sha256": "2E2C3B7C2500646DADD5F2B4C6E0504DBB7E7896139F64CDDC0D1813C718F51E",
- "method": "Ghidra pass on the decoded game.dll: every instruction reading table 80 (entity state + 0xF126F8; 3, all lookups) and every use of the /18 magic 0xE38E38E38E38E38F classified by the table it reads (25; the other 22 read tables 70, 75, 108, 219, 245, 267 and 300). No default-record offset (0x860) and no other 0x120/0xE8 use next to a table 80 load. Tables 91, 225, 231 (25 Nov): every instruction reading them (91: 3 at entity state + 0xF12750; 225: 1 at +0xF12B80; 231: 2 at +0xF12BB0) and every use of their magics (/40 0xCCCCCCCCCCCCCCCD, /28 0x2492492492492493, /26 0x4EC4EC4EC4EC4EC5) classified by the table loaded next to it; only the listed ones read these tables. Table 91 has a default-record offset 0x123E0 = 16*40 + 20*3704 in its two lookup fallbacks. Table 279 (25 Nov): 1 load at entity state + 0xF12D30 (0x50FDE1, the lookup 0x50FDC0); the other 16 uses of the /28 magic read other tables.",
+ "method": "Ghidra pass on the decoded game.dll: every instruction reading table 80 (entity state + 0xF126F8; 3, all lookups) and every use of the /18 magic 0xE38E38E38E38E38F classified by the table it reads (25; the other 22 read tables 70, 75, 108, 219, 245, 267 and 300). No default-record offset (0x860) and no other 0x120/0xE8 use next to a table 80 load. Tables 91, 225, 231 (25 Nov): every instruction reading them (91: 3 at entity state + 0xF12750; 225: 1 at +0xF12B80; 231: 2 at +0xF12BB0) and every use of their magics (/40 0xCCCCCCCCCCCCCCCD, /28 0x2492492492492493, /26 0x4EC4EC4EC4EC4EC5) classified by the table loaded next to it; only the listed ones read these tables. Table 91 has a default-record offset 0x123E0 = 16*40 + 20*3704 in its two lookup fallbacks. Table 279 (25 Nov): 1 load at entity state + 0xF12D30 (0x50FDE1, the lookup 0x50FDC0); the other 16 uses of the /28 magic read other tables. Tables 95 and 96 (23 Dec): every instruction holding their offset in the entity state (95: 2 at +0xF12770; 96: 3 at +0xF12778), all lookups; none in helldivers2.exe, and the code that takes the table list's own address (0x56953D, 0x569B7A, 0x747FEE, 0x9F1E26) reads tables 29 and 271 only. Neither has a default-record offset, so their record counts (written as half the slots) are not read by any constant. Table 95 masks (S a power of two, 64 at most: its probe bound is a signed byte). Table 96 adds its records' place (2*S, in 8-byte records) as a signed byte, which stops it at 63: `add r,58h; lea r,[t+r*8]` becomes one lea with a 32-bit offset, in the same 8 bytes; no branch leads between the two.",
  "tables": {
   "80": {
    "name": "component 80 (vehicles)",
@@ -505,6 +505,253 @@
        "imm_size": 4,
        "formula": "16*S/m",
        "divisor": 1
+      }
+     ]
+    }
+   ]
+  },
+  "95": {
+   "name": "component 95 (32 slots: the plasma bomb's)",
+   "growable": true,
+   "slots": 32,
+   "records": 16,
+   "stride": 1,
+   "rules": {
+    "max_slots": 64,
+    "slots_multiple_of": 1,
+    "pow2": true,
+    "magic64": false
+   },
+   "sites": [
+    {
+     "function": "0x4fb460",
+     "what": "the lookup (entity -> record), masked",
+     "constants": [
+      {
+       "rva": "0x4fb46f",
+       "bytes": "4183e01f",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1@mask"
+      },
+      {
+       "rva": "0x4fb4ab",
+       "bytes": "4183f920",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fb4a4",
+       "bytes": "83f81f",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4fb4bc",
+       "bytes": "480500020000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x4fb4d0",
+     "what": "the lookup by a pointer to the entity, masked",
+     "constants": [
+      {
+       "rva": "0x4fb4f1",
+       "bytes": "4183e01f",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1@mask"
+      },
+      {
+       "rva": "0x4fb539",
+       "bytes": "4183fa20",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fb52e",
+       "bytes": "4183f81f",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4fb54b",
+       "bytes": "4d8d8b00020000",
+       "imm_offset": 3,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    }
+   ]
+  },
+  "96": {
+   "name": "component 96 (vehicles, 44 slots)",
+   "growable": true,
+   "slots": 44,
+   "records": 22,
+   "stride": 8,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x4fb560",
+     "what": "the lookup (entity -> record)",
+     "constants": [
+      {
+       "rva": "0x4fb576",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x4fb583",
+       "bytes": "48c1ea03",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x4fb587",
+       "bytes": "6bc22c",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fb5bb",
+       "bytes": "4183f92c",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fb5b4",
+       "bytes": "83f82b",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4fb5cc",
+       "bytes": "4883c058498d04c2",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 3263466825
+      }
+     ]
+    },
+    {
+     "function": "0x4fb5e0",
+     "what": "the lookup by a pointer to the entity",
+     "constants": [
+      {
+       "rva": "0x4fb608",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x4fb615",
+       "bytes": "48c1ea03",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x4fb619",
+       "bytes": "6bc22c",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fb65b",
+       "bytes": "4183fa2c",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x4fb654",
+       "bytes": "83f82b",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4fb66e",
+       "bytes": "4983c1584f8d0ccb",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 3414986063
+      }
+     ]
+    },
+    {
+     "function": "0x5b8310",
+     "what": "the lookup, inlined",
+     "constants": [
+      {
+       "rva": "0x5b83d3",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x5b83e0",
+       "bytes": "48c1ea03",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x5b83e4",
+       "bytes": "6bc22c",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x5b841b",
+       "bytes": "4183fa2c",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x5b8414",
+       "bytes": "83f82b",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x5b847c",
+       "bytes": "4983c2584f8d14d3",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 3549728079
       }
      ]
     }
