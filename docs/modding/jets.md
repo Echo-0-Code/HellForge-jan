@@ -3,7 +3,8 @@
 <!-- diataxis: reference -->
 
 What an `HF_MOVE_PLANE` mover can do beyond a runway take-off, since SDK 86: a launch sled, swivelling nozzles, a nose
-snap and lost engines. SDK 88 adds ejecting and flying past the mission border. [Movers](movers.md#helicopters-and-planes) covers how a plane flies.
+snap and lost engines. SDK 88 adds ejecting and flying past the mission border, and SDK 90 helicopters that fly themselves in.
+[Movers](movers.md#helicopters-and-planes) covers how a plane flies.
 
 ## Speed and load
 
@@ -97,6 +98,29 @@ the riders of a mover more time. Call it once on every machine, after `add_mover
   negative past it, and `edge_distance` to the edge of the map.
 
 The border's `radius` depends on the difficulty. HellForge's log says it once a mission.
+
+## Flying in
+
+`add_fly_in(&fly_in)` makes a called-in helicopter its own transport: HellForge flies it to the drop spot and lands it.
+It takes an `HF_MOVE_HELI` mover of your own mod. Call it on every machine, after `add_mover`. Give the stratagem the
+payload `{craft, 0}`, with no Pelican.
+
+| `HfFlyInDef` | What it sets | Default |
+|---|---|---|
+| `from_distance` | Metres from the spot it starts, 50 to 800 | 400 |
+| `from_height` | Metres above the spot it comes in at, 20 to 300 | 60 |
+| `speed` | m/s it comes in at, up to its `drive.speed` | `drive.speed` |
+| `land_rate` | m/s it touches down at, 0.5 to 4 | 1.5 |
+
+- It comes from behind the way the drop faces, or from the side where the ground lets it fly lower.
+- It starts inside the map. On a small map that shortens the distance.
+- It clears the ground on its way by 15 m, so over hills it comes in higher than `from_height`.
+- `mover_state` gives `driver` as `HF_DRIVER_ARRIVE` until it is down, then `HF_DRIVER_NONE`.
+- A player in its driver seat or your `mover_input` takes over at once, at the height it has.
+- When it can't reach the spot, it lands where it is.
+- When the player who called it leaves the game, the machine that gets the craft lands it below.
+
+The machine of the player who threw the beacon flies it. The others see it as they see any craft another machine moves.
 
 ## With nobody aboard
 

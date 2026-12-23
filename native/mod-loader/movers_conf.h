@@ -68,6 +68,17 @@ typedef struct MvCrash
     float hit[3], window; /* the impact being summed, and the seconds it still may last */
     float quiet;          /* seconds until the next impact counts */
 } MvCrash;
+/* SDK 90: a helicopter flown in to where it was called (movers_arrive.c). phase 0: it isn't. */
+typedef struct MvArrive
+{
+    uint32_t phase, pushed;     /* FA_...; pushed: it has the speed it arrives with */
+    float spot[3], cruise;      /* the ground it lands on, and the height it comes in at (world z) */
+    float down[2];              /* lowering: over this, its spot unless it couldn't get there */
+    float speed, sink;          /* m/s it comes in at, and touches down at */
+    float age, limit;           /* seconds under way, and after which it lands where it is */
+    float ahead, look;          /* the highest ground from under it to FA_AHEAD_S ahead (world z), and when to look again */
+    float still, away;          /* seconds it rests on something, and another machine moves it */
+} MvArrive;
 /* SDK 87: a gun's lock-on on this machine (movers_lock.c): what its crosshair holds, for how long, and out of sight how
  * long; on: the locked target its next round flies to (the host's also a joiner's) */
 typedef struct MvGunLock { uint32_t target, on; float held, lost, scan; } MvGunLock;

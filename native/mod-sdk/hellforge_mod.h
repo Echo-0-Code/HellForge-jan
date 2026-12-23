@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 89
+#define HF_MOD_SDK_VERSION 90
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1924,6 +1924,10 @@ typedef struct HfApi
     /* get_ping: the newest ping on units or the ground of the Helldiver `player` (its avatar entity) that still shows, on
      * any machine. 0 with *ping filled, 1 when there is none. Game thread. */
     int (*get_ping)(HfMod* mod, uint32_t player, HfPing* ping);
+    /* ---- SDK 90 (jets.md, hellforge_flight.h) ---- */
+    /* add_fly_in: a helicopter that is its stratagem's own transport comes from a distance and lands at the drop spot.
+     * After its add_mover, on every machine. 0 done, 1 refused (logged). */
+    int (*add_fly_in)(HfMod* mod, const HfFlyInDef* def);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

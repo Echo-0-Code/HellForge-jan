@@ -121,7 +121,7 @@ static void CrTick(MvUnit* m, float dt)
 {
     CrBurn(m, dt);
     const CrRow* row = g_crCount ? CrRowOf(g_mvDefs[m->def - 1].def.entity) : NULL;
-    if (m->driver != HF_DRIVER_NONE) m->crash.armed = 1; /* its delivery may be rough: nothing counts before that */
+    if (m->driver != HF_DRIVER_NONE && m->driver != HF_DRIVER_ARRIVE) m->crash.armed = 1; /* its delivery may be rough: nothing counts before that */
     if (row != NULL && m->body && !m->remote && m->crash.armed && m->status != HF_MOVER_WAITING) CrFeel(m, row, dt);
     else { m->crash.quiet = CR_QUIET_S; m->crash.window = 0; }
     memset(m->crash.push, 0, sizeof m->crash.push);

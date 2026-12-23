@@ -491,6 +491,7 @@ static void HvCopy(MvUnit* m, const MvDef* def, float dt)
     MvReadPose(m, dt);
     m->status = HF_MOVER_REMOTE; m->engaged = 0;
     m->throttle = m->lift = 0; m->driver = HF_DRIVER_NONE; /* left from when this machine moved it */
+    if (m->arrive.phase && (m->arrive.away += dt) > FA_AWAY_S) m->arrive.phase = 0; /* its new machine lands it */
     if (MvFlier(def->def.mode)) { m->vz = vz; FlCopyClimb(m, dt); JtCopy(m, &def->def, dt); } /* it eases vz itself, for the thrust */
     MvSounds(m, &def->def.sounds);
 }

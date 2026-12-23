@@ -120,6 +120,7 @@ typedef struct MvUnit
     uint32_t gunRemoteLock[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentLock[MV_KIT_SLOTS];
     float znSlow, znBurn, znBurnAge; uint32_t znGunsOut; /* SDK 87: broken zones' lost speed share, fire and guns */
     MvCrash crash;                                       /* SDK 87 (movers_crash.c) */
+    MvArrive arrive;                                     /* SDK 90 (movers_arrive.c) */
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -678,6 +679,7 @@ static void MvTrace(MvUnit* m, const MvDef* def, float dt)
 
 static void ViewSteer(MvUnit* m, const MvDef* def, float dt); /* movers_view.c (SDK 48) */
 static void ViewCenteringBack(void);                         /* movers_view.c (SDK 61) */
+static void FaTick(MvUnit* m, const MvDef* def);             /* movers_arrive.c (SDK 90) */
 static void ViewCameraTick(const MvUnit* m);
 static int JtLeft(const MvUnit* m, const MvConf* d);         /* movers_jet.c */
 /* Who drives it now: a mod's input while it holds, a hover's seated driver, the custom AI, or nobody. */
@@ -699,6 +701,7 @@ static void MvDriverRead(MvUnit* m, const MvDef* def, float dt)
 static void MvDriver(MvUnit* m, const MvDef* def, float dt)
 {
     MvDriverRead(m, def, dt);
+    if (m->arrive.phase) { FaTick(m, def); return; } /* no mover_hold on the way in */
     if (m->hold) { m->throttle = m->steer = m->strafe = m->lift = m->boost = m->viewPitch = 0; m->flCyclicOn = 0; }
 }
 
@@ -849,7 +852,7 @@ static void MvUnitTick(MvUnit* m, float dt)
         if (m->unit) ApiLog(def->mod, "mover: unit %u is now game unit %u (was %u): its root is read again", m->entity, unit, m->unit);
         m->unit = unit; m->started = 0;
     }
-    if (m->age < def->def.start_delay) { m->status = HF_MOVER_WAITING; return; }
+    if (m->age < def->def.start_delay && !m->arrive.phase) { m->status = HF_MOVER_WAITING; return; }
     MvWhoMoves(m, def);
     if (MvBodyModes(m, def, dt)) return;
     if (!m->started)
@@ -917,6 +920,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     CrHits();   /* movers_crash.c: the same for damage */
 }
 
+static void FiSpawned(MvUnit* m); /* movers_fly_in.c */
 static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
 {
     (void)mod; (void)user;
@@ -936,6 +940,7 @@ static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
                 m->rideWant = -1.0f; /* its def's ride height */
                 m->inputAge = 1e9; /* nor a mod: a zero age would read as a mod driving it for MV_INPUT_S */
                 m->remote = !e->authority && !MvPhysical(g_mvDefs[d].def.mode);
+                FiSpawned(m);
                 break;
             }
         ReleaseSRWLockExclusive(&g_mvLock);
@@ -1124,6 +1129,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 #include "movers_eject.c" /* SDK 88: ejecting (KitSeated, g_hvVelocity) */
 #include "movers_border.c" /* SDK 88: past the mission border (EjSeatOf, MvDefFor) */
 #include "movers_arc.c" /* SDK 88: a seat's firing arc (KitSeated, TcamView) */
+#include "movers_fly_in.c" /* SDK 90: where a flown-in craft starts (BrLevelMap, HvFirstSurface, MvDefFor) */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
 #include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
 

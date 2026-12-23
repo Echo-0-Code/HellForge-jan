@@ -29,6 +29,14 @@ bindings do. Each slot and the first bytes of its function are checked before th
 - A shared effect travels on the mod channel under the id `@hellforge.effects`, which no mod id can take. It names
   the entity by network id; the receiver finds it with `entity_of_network` and plays the effect on the game thread.
 
+## Where a call-in starts
+
+- game.dll+0x6A8F00 puts a call-in's origin 800 m above its spot, and up to 200 m to one side. The spawn adds nothing.
+- The beacon's record holds the spot the game chose at +0x610 and the beacon itself at +0x3A8.
+- `add_fly_in` (`movers_fly_in.c`) reads that spot in the activation hook and changes the pose in the SpawnEntity hook.
+  Both run on the thrower's machine, which keeps the authority over the craft.
+- It acts only on what the call-in itself spawns. A Pelican spawns its cargo inside its own spawn, so that stays.
+
 ## The game's tab bars
 
 `add_armory_tab` (SDK 26) and `add_menu_tab` (SDK 27), in `menu_tabs.c`, share the game's tab bars with it. Each bar is

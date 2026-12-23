@@ -606,6 +606,7 @@ typedef struct HfMoverInput
 #define HF_DRIVER_NONE 0u
 #define HF_DRIVER_MOD 1u     /* mover_input in the last half second */
 #define HF_DRIVER_AI 2u      /* ai_drive */
+#define HF_DRIVER_ARRIVE 4u  /* SDK 90, add_fly_in: HellForge flies it in, until it lands or a player takes its seat */
 #define HF_DRIVER_SEAT 3u    /* SDK 36, hover or flier: the player in its driver seat (throttle or steer in the last 2 s) */
 
 typedef struct HfMoverState

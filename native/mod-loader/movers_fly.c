@@ -273,6 +273,8 @@ static float FlPlane(MvUnit* m, const MvDef* def, float fl[2], float dt, float a
     return JtVtol(d) && d->drive == NULL ? JtPush(m, d, fl, az, dt, a, yawRate) : az;
 }
 
+#include "movers_arrive.c" /* SDK 90: a helicopter flown in to its landing spot (HvRead, FlUp, HvAttitude) */
+
 /* One update of a flier on the machine that simulates it. */
 static void FlControl(MvUnit* m, const MvDef* def, float dt)
 {
@@ -281,6 +283,7 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
     if (!HvRead(m, w, v, om)) return;
     const float gap = FlGap(m, def, w + 12, dt), mass = d->hover.mass;
     m->vz = v[2];
+    if (FaFlies(m, def, w, v, om, gap, dt)) return;
     if (!m->engaged) { m->status = HF_MOVER_WAITING; m->flThrust = 0; return; }
     m->status = HF_MOVER_MOVING;
     float fl[2] = {-sinf(m->yaw), cosf(m->yaw)}, a[4] = {0, 0, 0, 0}, yawRate = 0, n[3];

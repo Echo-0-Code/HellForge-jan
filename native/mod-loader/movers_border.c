@@ -13,20 +13,26 @@ static BrDesertionFn g_brNext;
 /* The game's border: a circle about the middle of the map. All in metres. */
 typedef struct BrMap { float middle, radius, half; } BrMap;
 
-/* As DesertionUpdate reads it (its pins). 0: no mission's map there. */
-static int BrMapOf(const uint8_t* desertion, BrMap* map)
+/* A mission level's map, as DesertionUpdate reads it (its pins). 0: no mission's map there. */
+static int BrLevelMap(uintptr_t level, BrMap* map)
 {
-    uintptr_t level, layout, grid;
+    uintptr_t layout, grid;
     uint64_t busy;
     uint32_t cells;
     float size, share;
-    if (!EvpPtr((uintptr_t)desertion + 0x10, &level) || SafeRead(level, &busy, 8) || busy || SafeRead(level + 0x1E0, &size, 4) ||
+    if (SafeRead(level, &busy, 8) || busy || SafeRead(level + 0x1E0, &size, 4) ||
         !EvpPtr(level + 0x2A8, &layout) || !EvpPtr(layout + 0x19B010, &grid) || SafeRead(grid + 0x2C, &cells, 4) || SafeRead(grid + 0x50, &share, 4))
         return 0;
     map->half = size * 0.5f;
     map->middle = (float)cells * 0.5f - map->half;
     map->radius = (float)cells * share * 0.5f;
     return AiIn(size, 64, 16384) && AiIn(map->radius, 16, 16384);
+}
+
+static int BrMapOf(const uint8_t* desertion, BrMap* map)
+{
+    uintptr_t level;
+    return EvpPtr((uintptr_t)desertion + 0x10, &level) && BrLevelMap(level, map);
 }
 
 /* The Helldiver's row when it rides a mover that has one. */

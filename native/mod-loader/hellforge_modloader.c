@@ -1119,7 +1119,7 @@ static void ApiInit(void)
         ApiAddStatusEffect, ApiAddEffectLooks, ApiAddEffectBuildup, ApiEffectState, ApiAddOption, ApiGetOption, ApiSetOption, ApiAiObey, ApiAiOrder, ApiAiState, IT_API, MV_API, TR_API, LF_API, HG_API, LB_API, MV_RAIL_API, PF_API, MV_KIT_API, ApiViewPose, TIPS_API, OPTIONS_API, VIS_API, ApiItemPick, ApiSetItemPick, MV_HOLD_API, ApiFixedGunSetRounds, MV_LEGS_API, ApiSoundKeys, ApiMoverHeight, ApiSupplyRack, ApiEntityRemove, ApiDamagePenetration, ApiEntitySpawn, ApiShieldSet, SK_API, ApiMoverClosedSeats,
         ApiAddBooster, ApiBoosterActive, ApiMoverThrust,
         ApiMoverSpeed, ApiMoverNozzles, ApiMoverHoverThrust, ApiMoverNose, ApiFixedGunSpread, ApiAddMoverCrash,
-        ApiMoverEject, ApiEjectState, ApiMoverBorder, ApiBorderState, ApiMoverSeatArc, ApiSeatArcState, ApiGetPing};
+        ApiMoverEject, ApiEjectState, ApiMoverBorder, ApiBorderState, ApiMoverSeatArc, ApiSeatArcState, ApiGetPing, ApiAddFlyIn};
 }
 
 /* One mod of the plan set up: its log opened, then a code mod's DLL loaded and its hellforge_mod_init called. */

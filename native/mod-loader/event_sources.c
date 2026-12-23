@@ -75,6 +75,10 @@ static void AiDamage(uint8_t* event);
 static int ZnWantsDamage(void);       /* movers_kit.c: movers' damage zones */
 static void ZnDamage(uint8_t* event);
 static void AiExplosion(uint32_t type, uint32_t source, uint32_t owner, const float* position);
+static void FiCallBegin(const float* position, const void* record); /* movers_fly_in.c: a called-in craft flies in */
+static void FiCallEnd(void);
+static void FiSpawnBegin(uint32_t entity, uint64_t resource, const uint8_t* info);
+static void FiSpawnEnd(void);
 static void DapStart(void);           /* damage_ap.c: the hits' armour penetration */
 static const uint8_t* g_dapEvent;     /* the DamageEvent the damage listeners are told about now */
 
@@ -133,12 +137,17 @@ static uint64_t ActivateDetour(void* manager, int32_t element, uint32_t thrower,
         if (position != NULL) memcpy(e.position, position, 12);
         Raise(&e.info);
     }
-    return g_activate(manager, element, thrower, position, record, type, s7, s8, s9, s10);
+    FiCallBegin(position, record);
+    const uint64_t result = g_activate(manager, element, thrower, position, record, type, s7, s8, s9, s10);
+    FiCallEnd();
+    return result;
 }
 
 static uint64_t SpawnDetour(void* manager, uint32_t entity, uint64_t resource, const uint8_t* info, uint64_t s5, uint64_t s6)
 {
+    FiSpawnBegin(entity, resource, info);
     uint64_t result = g_spawn(manager, entity, resource, info, s5, s6);
+    FiSpawnEnd();
     BehaviourSpawned(entity, resource, info); /* co-op diagnostics (behaviours.c) */
     if (AnyListener(HF_ON_SPAWN))
     {

@@ -85,7 +85,7 @@ Reference and related pages:
 - [Lock-on, crashes and broken parts](modding/mover-damage.md): for code mod authors; a seat's lock-on, crash damage,
   damage zones that slow, burn or silence a mover, and AI guns that yield to a player.
 - [Jets](modding/jets.md): for code mod authors; a plane mover's launch sled, swivelling nozzles, nose snap, lost
-  engines, ejecting and time past the mission border.
+  engines, ejecting, time past the mission border, and helicopters that fly themselves in.
 - [Legs](modding/legs.md): for code mod authors; a walker's leg joints posed from its mover's movement (gaits, coxae,
   folding).
 - [Turrets](modding/turrets.md): for code mod authors; SDK 37 turret settings (turning, limits, sight, fire rate,

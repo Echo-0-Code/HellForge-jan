@@ -528,8 +528,11 @@ static void MoversSeatArcFixture(void)
     assert(SaRefusal(NULL, 1, NULL) != NULL);
 }
 
+#include "fly_in_test.c"
+
 static void MoversFixture(void)
 {
+    FlyInFixture();
     MoversSeatArcFixture();
     MoversEjectFixture();
     MoversBorderFixture();

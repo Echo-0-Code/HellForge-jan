@@ -73,4 +73,17 @@ typedef struct HfSeatArcState
     float yaw, pitch;     /* degrees the camera looks right of the nose, and up */
 } HfSeatArcState;
 
+/* SDK 90, add_fly_in: a helicopter called in without a transport. Its stratagem's payload is {craft, 0}, and HellForge
+ * flies it from a distance to the drop spot and lands it there (docs/modding/jets.md "Flying in"). */
+typedef struct HfFlyInDef
+{
+    uint32_t size;        /* sizeof(HfFlyInDef) */
+    uint32_t reserved;
+    uint64_t entity;      /* the craft: this mod's own add_mover with HF_MOVE_HELI, registered first */
+    float from_distance;  /* metres from the spot it starts, 50 .. 800; 0 = 400 */
+    float from_height;    /* metres over the spot it comes in at, 20 .. 300, higher over hills; 0 = 60 */
+    float speed;          /* m/s it comes in at, up to its drive.speed; 0 = drive.speed */
+    float land_rate;      /* m/s it touches down at, 0.5 .. 4; 0 = 1.5 */
+} HfFlyInDef;
+
 #endif
