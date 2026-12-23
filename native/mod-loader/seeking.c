@@ -260,7 +260,7 @@ static uint32_t ApiLaunchSeeking(HfMod* mod, uint64_t resource, const float posi
     { ApiLog(mod, "launch_seeking(%016llx): refused: no position or direction", (unsigned long long)resource); return 0; }
     if (ComponentRecordOf("SeekingMissileComponentData", resource, &stride, 1) == 0)
     { ApiLog(mod, "launch_seeking(%016llx): refused: it has no SeekingMissile", (unsigned long long)resource); return 0; }
-    const uint32_t missile = EsSpawn(mod, "launch_seeking", resource, pose);
+    const uint32_t missile = EsSpawn(mod, "launch_seeking", resource, pose, NULL);
     if (missile == 0) return 0;
     SkMissile m;
     const char* why = SkFind(game, missile, &m);

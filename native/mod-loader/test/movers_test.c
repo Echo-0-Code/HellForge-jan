@@ -730,6 +730,31 @@ static void SetPoseFixture(void)
     assert(!EsSetPose(p, &how));
 }
 
+static MvSet g_setOuter;
+static uint32_t g_setSeen;
+
+/* Stands in for the game's spawn: resource 1 spawns resource 2 from its spawn callback, then its own mover reads the marks. */
+static uint32_t* SetSpawn(uint32_t* out, uint64_t resource, void* info)
+{
+    if (resource == 1)
+    {
+        assert(EsRequest(SetSpawn, 2, info, NULL) == 2);
+        assert(g_mvPlacing == 1 && g_mvSetting == &g_setOuter);
+    }
+    else assert(g_mvPlacing == 1 && g_mvSetting == NULL);
+    g_setSeen |= 1u << resource;
+    *out = (uint32_t)resource;
+    return out;
+}
+
+/* A spawn made inside another spawn's callback has its own marks, and the outer one keeps its own. */
+static void SetNestedFixture(void)
+{
+    g_setSeen = 0;
+    assert(EsRequest(SetSpawn, 1, NULL, &g_setOuter) == 1 && g_setSeen == 6);
+    assert(g_mvPlacing == 0 && g_mvSetting == NULL);
+}
+
 /* A unit a mod set down starts once its body is there, one without a body after a landing sample's time. */
 static void MoversPlacedFixture(void)
 {
@@ -754,6 +779,7 @@ static void MoversFixture(void)
     MoversPlacedFixture();
     MoversSetDownFixture();
     SetPoseFixture();
+    SetNestedFixture();
     FlyInFixture();
     DropFixture();
     SlingFixture();

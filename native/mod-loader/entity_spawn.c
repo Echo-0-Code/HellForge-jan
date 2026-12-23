@@ -52,8 +52,24 @@ static void EsInfo(uint8_t* d, const float pose[16])
     memcpy(d + 8, pose, 64);
 }
 
-/* One entity of a resource at a pose (its position at [12..14]), for entity_spawn and launch_seeking (`what`). */
-static uint32_t EsSpawn(HfMod* mod, const char* what, uint64_t resource, const float pose[16])
+typedef uint32_t* (*EsRequestFn)(uint32_t*, uint64_t, void*);
+
+/* The game's spawn, with what movers.c reads in the spawn event. A mod's spawn callback can spawn too: the outer one's marks come back. */
+static uint32_t EsRequest(EsRequestFn fn, uint64_t resource, void* info, const MvSet* set)
+{
+    const uint32_t placing = g_mvPlacing;
+    const MvSet* const setting = g_mvSetting;
+    uint32_t out = 0;
+    g_mvPlacing = 1; /* movers_land.c MvPlaced */
+    g_mvSetting = set;
+    fn(&out, resource, info);
+    g_mvPlacing = placing;
+    g_mvSetting = setting;
+    return out;
+}
+
+/* One entity of a resource at a pose (its position at [12..14]), for entity_spawn, entity_set_down (`set`) and launch_seeking (`what`). */
+static uint32_t EsSpawn(HfMod* mod, const char* what, uint64_t resource, const float pose[16], const MvSet* set)
 {
     const uintptr_t game = ApiModuleBase("game.dll", NULL);
     int host = 0, networked = 0;
@@ -70,10 +86,7 @@ static uint32_t EsSpawn(HfMod* mod, const char* what, uint64_t resource, const f
     if (!fn) return 0;
     _Alignas(16) uint8_t d[0x58];
     EsInfo(d, pose);
-    uint32_t out = 0;
-    g_mvPlacing = 1; /* movers_land.c MvPlaced; g_mvSetting, entity_set_down's pose */
-    ((uint32_t* (*)(uint32_t*, uint64_t, void*))fn)(&out, resource, d);
-    g_mvPlacing = 0;
+    const uint32_t out = EsRequest((EsRequestFn)fn, resource, d, set);
     if (!out || !EvpAlive(out)) { ApiLog(mod, "%s(%016llx): the game made no entity", what, r); return 0; }
     ApiLog(mod, "%s(%016llx): entity %u at (%.1f, %.1f, %.1f)%s", what, r, out, pose[12], pose[13], pose[14],
         networked ? "" : ", this machine only (no network type)");
@@ -85,7 +98,7 @@ static uint32_t ApiEntitySpawn(HfMod* mod, uint64_t resource, const float positi
     if (position == NULL) { ApiLog(mod, "entity_spawn(%016llx): refused: not a position", (unsigned long long)resource); return 0; }
     float pose[16];
     EsFacingPose(pose, position, facing);
-    return EsSpawn(mod, "entity_spawn", resource, pose);
+    return EsSpawn(mod, "entity_spawn", resource, pose, NULL);
 }
 
 /* SDK 96: the pose of a set-down, ahead and up made square to each other. 0: not a pose. */
@@ -111,8 +124,5 @@ static uint32_t ApiEntitySetDown(HfMod* mod, uint64_t resource, const HfSetDown*
         if (!(fabsf(how->balance[k]) <= 100) || !(how->unit_inertia[k] >= 0 && how->unit_inertia[k] <= 1e4f)) why = "balance is -100 .. 100 m, unit_inertia 0 .. 10,000 m2 per kg";
     if (why != NULL) { ApiLog(mod, "entity_set_down(%016llx): refused: %s", (unsigned long long)resource, why); return 0; }
     memcpy(set.pose, pose, sizeof set.pose); memcpy(set.balance, how->balance, sizeof set.balance); memcpy(set.inertia, how->unit_inertia, sizeof set.inertia);
-    g_mvSetting = &set;
-    const uint32_t entity = EsSpawn(mod, "entity_set_down", resource, pose);
-    g_mvSetting = NULL;
-    return entity;
+    return EsSpawn(mod, "entity_set_down", resource, pose, &set);
 }
