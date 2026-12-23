@@ -315,6 +315,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Units that come by hellpod start moving at once.** Walkers, tracked units and walking mines stood still for a minute after
+  landing. HellForge took their hellpod for a Pelican that still carries them. It now waits for Pelicans only.
 - **Calling some modded units crashed the host.** A unit that adds health to a game type without it (such as the Scuttler
   mines and the Packhound) needs starting values of its own. HellForge looked for memory near the game's, and found none once
   the game had filled it. They now go in the game's own list, which grows. A unit that can't get them is refused at load.

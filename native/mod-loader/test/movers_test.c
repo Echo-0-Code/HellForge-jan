@@ -629,18 +629,27 @@ static void MoversWheelBrakeFixture(void)
     assert(a[0] == 1 && m.flSpot[0] == 12);
 }
 
-/* A transport's cargo is carried until its record lets go of it; records past the count and a missing manager say nothing. */
+/* A Pelican's cargo is carried until its record lets go of it; a hellpod's never is (it keeps the record once it is down,
+ * run 365b); records past the count and a missing manager say nothing. */
 static void MoversCargoFixture(void)
 {
-    static uint8_t records[3 * 0x40], manager[0x48];
-    const uint32_t count = 2, tank = 598, none = 0x7FFFFFFFu;
-    const uint8_t* at = records;
-    memcpy(manager + 8, &count, 4); memcpy(manager + 0x40, &at, 8);
+    static uint8_t records[3 * 0x40], manager[0x48], shuttles[0x48], pelican[0x10], pod[0x10];
+    static uint32_t slots[4 * 2] = {~0u, 0, ~0u, 0, ~0u, 0, ~0u, 0}; /* the shuttles' map: entity, index */
+    const uint32_t count = 2, tank = 598, mine = 942, none = 0x7FFFFFFFu, map[3] = {4, ~0u, 1}, carriers[2] = {940, 597};
+    const uint8_t *at = records, *owners[3] = {pod, pelican, pelican};
+    const void *list = owners, *table = slots;
+    const uintptr_t m = (uintptr_t)manager, sh = (uintptr_t)shuttles;
+    memcpy(manager + 8, &count, 4); memcpy(manager + 0x38, &list, 8); memcpy(manager + 0x40, &at, 8);
+    memcpy(pod + 8, &carriers[0], 4); memcpy(pelican + 8, &carriers[1], 4);
+    memcpy(shuttles + 0x30, &table, 8); memcpy(shuttles + 0x38, map, 12);
+    slots[(597 & 3) * 2] = 597;
+    memcpy(records + 8, &mine, 4);
     memcpy(records + 0x40 + 8, &tank, 4);
-    assert(MvCargoOf((uintptr_t)manager, tank) && !MvCargoOf((uintptr_t)manager, tank + 1) && !MvCargoOf(0, tank));
+    assert(MvCargoOf(m, sh, tank) && !MvCargoOf(m, sh, tank + 1) && !MvCargoOf(0, sh, tank) && !MvCargoOf(m, 0, tank));
+    assert(!MvCargoOf(m, sh, mine));
     memcpy(records + 0x40 + 8, &none, 4);
     memcpy(records + 0x80 + 8, &tank, 4); /* a freed record */
-    assert(!MvCargoOf((uintptr_t)manager, tank));
+    assert(!MvCargoOf(m, sh, tank));
 }
 
 /* SDK 87: an impact is what the pushes don't explain, also when the engine applies a push one update late. */
