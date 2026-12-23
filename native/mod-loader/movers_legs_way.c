@@ -5,6 +5,7 @@
 #define LG_ROOM 1.0f     /* m beyond its next step a foot must have room, so it stops before its feet are at the wall */
 #define LG_FOOT 0.5f     /* m, half the width of the way a foot needs */
 #define LG_ROOM_S 0.1f   /* s between two looks for that room */
+#define LG_ASIDE 0.4f    /* of its walking speed: how fast it steps aside to turn (LgAside) */
 #define LG_STOP 3.0f     /* times its brake it stops with there */
 #define LG_AWAY 2.0f     /* m from where it was barred: a new place (LgBoxed) */
 #define LG_OUT 15.0f     /* m a boxed in one may push through from there */
@@ -200,8 +201,37 @@ static int LgBarred(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float 
     return s->bar;
 }
 
-/* MvBodyTick: a walker whose feet find no foothold ahead stops, and turns no further into it. The way back stays open. 1
- * while it is stopped. */
+/* The way out[2] (ahead, right: m/s) off what bars its turn (barSign) for the leg barLeg: straight away from it, else at 60
+ * degrees to that; 0 with no room there either. */
+static void LgAsideWay(const LgLook* k, LgUnit* s, float out[2])
+{
+    static const float kTurn[][2] = {{-1, 0}, {-0.5f, 0.866f}, {-0.5f, -0.866f}};
+    const float turn[3] = {0, 0, (float)s->barSign[2]}, pace = LG_ASIDE * k->d->speed;
+    float e[2];
+    uint32_t leg;
+    LgStepWay(k->d, turn, (k->d->flags & HF_LEGS_STANCES) ? k->d->stance[s->barLeg] : k->d->legs[s->barLeg].foot, e);
+    for (size_t t = 0; t < sizeof kTurn / sizeof *kTurn; t++)
+    {
+        const float way[3] = {(e[1] * kTurn[t][0] + e[0] * kTurn[t][1]) * pace, (e[0] * kTurn[t][0] - e[1] * kTurn[t][1]) * pace, 0};
+        if (LgRoomAhead(k, s, way, 0, &leg)) { memcpy(out, way, 8); return; }
+    }
+    out[0] = out[1] = 0;
+}
+
+/* A walker barred from its turn (bar 2) steps aside until it can turn on, and slows down as it does. asked: its driver has it go
+ * somewhere. go: its speed ahead and to its right, m/s, changed by `rate` m/s2. */
+static void LgAside(const LgLook* k, LgUnit* s, int asked, float rate, float dt, float go[2])
+{
+    const float now = hypotf(s->aside[0], s->aside[1]);
+    const int starts = (!asked || (s->bar & 1)) && hypotf(go[0], go[1]) < 0.1f, yields = (s->bar & 2) && (now > 0 || starts);
+    if (!yields) s->asideTo[0] = s->asideTo[1] = 0;
+    else if (s->barAge == LG_ROOM_S) LgAsideWay(k, s, s->asideTo); /* LgBarred just looked */
+    for (int q = 0; q < 2; q++) s->aside[q] = MvToward(s->aside[q], s->asideTo[q], rate * dt);
+    if (yields || (!asked && now > 0)) memcpy(go, s->aside, 8);
+}
+
+/* MvBodyTick: a walker whose feet find no foothold ahead stops, and turns no further into it, but steps aside to turn on. The way
+ * back stays open. 1 while it is stopped. */
 static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt)
 {
     const MvConf* c = &def->def;
@@ -212,14 +242,18 @@ static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt)
     LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
     const int was = s->bar, bar = LgBarred(m, s, &g->def, w, go, brake, dt), told = bar && !was && s->barTold++ < 8;
     const uint32_t leg = s->barLeg;
-    ReleaseSRWLockExclusive(&g_lgLock);
-    if (told) ApiLog(def->mod, "legs: unit %u stops at %.1f %.1f %.1f: no foothold ahead for leg %u (a wall, a drop or a step over %.1f m)", m->entity,
-        (double)w[12], (double)w[13], (double)w[14], leg, (double)LgStepUp(&g->def));
+    float way[2] = {m->speed, m->side};
     if (bar & 1)
     {
         const float less = (LG_STOP * brake + c->acceleration) * dt; /* it sped up by its acceleration just before */
-        m->speed = MvToward(m->speed, 0, less); m->side = MvToward(m->side, 0, less);
+        for (int k = 0; k < 2; k++) way[k] = MvToward(way[k], 0, less);
     }
+    const LgLook look = {m, &g->def, w};
+    LgAside(&look, s, fabsf(m->throttle) > 0.02f || fabsf(m->strafe) > 0.02f, bar & 1 ? LG_STOP * brake : c->acceleration, dt, way);
+    ReleaseSRWLockExclusive(&g_lgLock);
+    m->speed = way[0]; m->side = way[1];
+    if (told) ApiLog(def->mod, "legs: unit %u stops at %.1f %.1f %.1f: no foothold ahead for leg %u (a wall, a drop or a step over %.1f m)", m->entity,
+        (double)w[12], (double)w[13], (double)w[14], leg, (double)LgStepUp(&g->def));
     if (bar & 2) m->turning = 0;
     return bar != 0;
 }

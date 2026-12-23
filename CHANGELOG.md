@@ -352,6 +352,8 @@ On `dev`, since 0.5.0-beta.
 - **A walker no longer climbs buildings.** Its feet took a low roof for ground and its body leaned with it. Now they step round
   what is too tall for a leg, and at a wall, a building or a deep drop it stops, level
   ([legs](docs/modding/legs.md#walls-and-tall-rocks)).
+- **A walker turns on beside a boulder.** With a tall rock or a drop in the way of one foot it refused to turn that way. It now
+  steps aside and turns on ([legs](docs/modding/legs.md#walls-and-tall-rocks)).
 - **Walkers walk round trees and containers.** Whatever could be destroyed was air to a walker's feet and to units HellForge
   moves, so a foot went through a container. Only Helldivers, enemies and vehicles are passed now.
 - **A walker's body stays level on steeper ground.** One that rides on its feet uses the whole reach of its legs before it leans.

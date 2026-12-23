@@ -536,7 +536,7 @@ static void MoversRideFixture(void)
 
 /* The ground of MoversWallFixture: 1 a building 7 m high from y = 8 on, 2 a boulder 3.5 m high in the left feet's way, 3 rocks 1.5 m
  * high, 4 a slope of 25 degrees from y = 4 on, 5 a wall 12 m high and 0.4 m thin, 6 a drop of 8 m at y = 8, 7 a building beside
- * it, 8 walls all round it, 9 a slope of 15 degrees. */
+ * it, 8 walls all round it, 9 a slope of 15 degrees, 10 a building ahead and a boulder inside its right front foot. */
 static int g_wallKind;
 static float WallGround(float x, float y)
 {
@@ -551,6 +551,7 @@ static float WallGround(float x, float y)
     case 6: return y > 8 ? -8.0f : 0;
     case 7: return x > 9 ? 7.0f : 0;
     case 8: return hypotf(x, y + 12) > 11.5f ? 7.0f : 0;
+    case 10: return y > 2 ? 7.0f : hypotf(x - 4.8f, y + 2.6f) < 1.6f ? 3.5f : 0;
     default: return 0;
     }
 }
@@ -586,6 +587,7 @@ static void WallStep(WallWalk* k, const HfLegsDef* d, const float go[3], float d
     float push = 0, slope[2], turn[2] = {0, 0}, want[3] = {MvToward(k->speed, go[0], 0.5f * dt), go[1], go[2]};
     k->bar = LgBarred(&unit, &k->s, d, k->root, want, 1, dt);
     if (k->bar & 1) { want[0] = MvToward(k->speed, 0, 3 * dt); want[1] = MvToward(k->side, 0, 3 * dt); }
+    LgAside(&(LgLook){&unit, d, k->root}, &k->s, go[0] != 0 || go[1] != 0, k->bar & 1 ? 3 : 0.5f, dt, want);
     if (k->bar & 2) want[2] = 0;
     k->speed = want[0]; k->side = want[1];
     LgFeet(&unit, &k->s, d, k->root);
@@ -708,6 +710,19 @@ static void MoversWallFixture(void)
         WallGo(&k, &d, 0, 0.14f, 12, dt, in);
         printf("walls: turned %.0f deg beside a building at %d fps, leaned %.1f deg\n", (double)(k.yaw * MV_RAD), fps, k.lean);
         worst += k.yaw < 1.4f || k.lean > 0.5;
+        for (int held = 0; held < 2; held++) /* stopped there, it turns on into the boulder, its driver going ahead too or not: it steps aside */
+        {
+            float on[2] = {0, 0};
+            WallStart(&k, 10);
+            WallGo(&k, &d, 2.5f, 0, 12, dt, on);
+            const float x = k.root[12], y = k.root[13], yaw = k.yaw;
+            const int bar = k.bar;
+            WallGo(&k, &d, held ? 2.5f : 0, 0.14f, 14, dt, on);
+            const float gone = hypotf(k.root[12] - x, k.root[13] - y), turned = (k.yaw - yaw) * MV_RAD;
+            printf("walls: stopped beside a boulder at %d fps, turned %.0f deg into it%s and stepped %.1f m aside, leaned %.1f deg, its feet %.2f m in it\n", fps,
+                (double)turned, held ? " with the way ahead held" : "", (double)gone, k.lean, (double)on[0]);
+            worst += !bar || turned < 45 || (!held && gone > 6) || k.lean > 0.5 || on[0] > 0.1f;
+        }
         WallStart(&k, 8);
         for (int way = 0; way < 4; way++) /* it tries every way, an eighth further round each time, and stays in */
         {
