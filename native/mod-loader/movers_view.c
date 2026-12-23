@@ -225,7 +225,7 @@ static void ViewCameraRender(HfMod* mod, void* user)
     float nearest, game[16], pose[16];
     if (g_vwCamRef == 0 && (g_vwCamRef = TcamFindCamera(world, &nearest)) == 0) return; /* found while still the game's */
     const uintptr_t unit = g_tcamUnit(g_vwCamRef), poses = TcamPose(unit);
-    if (poses == 0 || SafeRead(poses, game, sizeof game)) { g_vwCamRef = 0; return; }
+    if (poses == 0 || !TcamInWorld(world, unit) || SafeRead(poses, game, sizeof game)) { g_vwCamRef = 0; return; }
     if (!isfinite(game[3] + game[4] + game[5] + game[9] + game[10] + game[11])) return;
     const float* f = game + 3, * at = game + 9;
     const float want = sqrtf(g_vwCamBack * g_vwCamBack + g_vwCamUp * g_vwCamUp);

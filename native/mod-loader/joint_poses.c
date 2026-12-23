@@ -128,19 +128,23 @@ static int JpUnderTouched(uint32_t unit)
 }
 
 /* A unit's world poses worked out again, then those of the units hanging on it, parents first. The engine's update does
- * one unit only, and what is drawn of a Helldiver is the armour, helmet and cape units that hang on it. */
-static void JpUpdateTree(uintptr_t world, uint32_t unit)
+ * one unit only, and what is drawn of a Helldiver is the armour, helmet and cape units that hang on it. A unit of a
+ * world that is not drawn now is left alone: its poses stay set, and the engine hands them over once it is. Returns how
+ * many were updated. */
+static uint32_t JpUpdateTree(uintptr_t world, uint32_t unit)
 {
     uintptr_t tree[JP_TREE];
     uint32_t count = 0;
     const uintptr_t root = g_tcamUnit(unit);
-    if (root) tree[count++] = root;
+    if (TcamInWorld(world, root)) tree[count++] = root;
     for (uint32_t i = 0; i < count; i++)
     {
         g_tcamUpdate(world, tree[i]);
         uintptr_t child = JpLinks() ? JpLinked(tree[i], JP_UNIT_CHILD) : 0;
-        for (; child && count < JP_TREE && JpLinked(child, JP_UNIT_PARENT) == tree[i]; child = JpLinked(child, JP_UNIT_NEXT)) tree[count++] = child;
+        for (; child && count < JP_TREE && JpLinked(child, JP_UNIT_PARENT) == tree[i]; child = JpLinked(child, JP_UNIT_NEXT))
+            if (TcamInWorld(world, child)) tree[count++] = child;
     }
+    return count;
 }
 
 static void WnFrame(void); /* worn_parts.c */
@@ -292,15 +296,14 @@ static int JpPosing(int render)
     return g_jpRenderThread && GetCurrentThreadId() == g_jpRenderThread && g_jpStage != HF_POSE_STAGE_DONE && (render || g_jpStage != JP_RENDER);
 }
 
-/* SDK 100, update_unit_pose: 1 updated, 0 not (outside on_pose, or no such unit). */
+/* SDK 100, update_unit_pose: 1 updated, 0 not (outside on_pose, no such unit, or one of a world that is not drawn). */
 static int ApiUpdateUnitPose(HfMod* mod, uint32_t unit)
 {
     (void)mod;
     const uintptr_t world = JpPosing(0) && JpNodeOf(unit, 0) == 0 ? g_tcamWorld() : 0;
     if (!world) return 0;
     for (uint32_t i = 0; i < g_jpTouchedCount; i++) if (g_jpTouched[i] == unit) { g_jpTouched[i] = g_jpTouched[--g_jpTouchedCount]; break; }
-    JpUpdateTree(world, unit);
-    return 1;
+    return JpUpdateTree(world, unit) != 0;
 }
 
 /* A mod taken out live: its callbacks go, and any that is running has returned. */

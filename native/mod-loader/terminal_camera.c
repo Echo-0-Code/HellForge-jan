@@ -18,6 +18,7 @@
 #define TCAM_UPDATE_UNIT 0x1B2DC0u
 #define TCAM_UNIT 0x9D8C0u
 #define TCAM_MAIN_WORLD 0x317DE0u
+#define TCAM_UNIT_WORLD 0x18u         /* Unit: the world it is in (set_local_pose 0x1FCAD0 marks it moving there) */
 #define TCAM_WORLD_UNITS 0x2305B8u   /* uint32 count, then (at +8) the Unit* array */
 #define TCAM_WORLD_RENDER_POSE 0x230920u
 #define TCAM_RENDER_WORLD 0x318150u  /* World.render's body (world, Camera*, ...): copies the camera's pose to the world */
@@ -97,6 +98,25 @@ static void TcamBlend(const float* game, float blend, float* out)
     memcpy(out + 3, forward, sizeof forward);
     memcpy(out + 6, up, sizeof up);
     memcpy(out + 12, game + 12, 4 * sizeof(float)); /* scale, and the last float, as the game has them */
+}
+
+/* Whether a unit is in this world. The main world is the one rendered last, so it changes while the units of the world
+ * before still live (a mission's end); update_unit in another world's name hands the renderer a unit that world does not
+ * have, and it writes past its arrays (session cc38951f, 2026-12-23). Ask before every g_tcamUpdate. */
+static int TcamInWorld(uintptr_t world, uintptr_t unit)
+{
+    uintptr_t own;
+    return world != 0 && unit != 0 && !SafeRead(unit + TCAM_UNIT_WORLD, &own, sizeof own) && own == world;
+}
+
+/* update_unit, for whoever calls it: mods too pass MainWorld with a unit they kept. The engine's own callers are its script
+ * bindings. A unit of another world is left as it is; its world hands the pose over itself when it is drawn again. */
+static TcamUpdateFn g_tcamUpdateNext;
+static void TcamUpdateDetour(uintptr_t world, uintptr_t unit)
+{
+    static volatile LONG told;
+    if (TcamInWorld(world, unit)) { g_tcamUpdateNext(world, unit); return; }
+    if (InterlockedCompareExchange(&told, 1, 0) == 0) Note("unit poses: an update of a unit in a world it is not in was left out (said once): the game changed worlds");
 }
 
 /* The camera unit: the main world's unit with a camera nearest the world's last render pose, within a metre (the
@@ -193,7 +213,7 @@ static void TcamApply(void)
     }
     uintptr_t unit = g_tcamUnit(g_tcamRef), poses = TcamPose(unit);
     float game[16], pose[16];
-    if (poses == 0 || SafeRead(poses, game, sizeof game)) { g_tcamRef = 0; return; } /* found again next frame */
+    if (poses == 0 || !TcamInWorld(world, unit) || SafeRead(poses, game, sizeof game)) { g_tcamRef = 0; return; } /* found again next frame */
     TcamBlend(game, blend, pose);
     g_tcamSetPose(g_tcamRef, 0, pose);
     g_tcamUpdate(world, unit);
@@ -289,6 +309,8 @@ static void InstallTerminalCamera(void)
     g_tcamUpdate = (TcamUpdateFn)(exe + TCAM_UPDATE_UNIT);
     g_tcamUnit = (TcamUnitFn)(exe + TCAM_UNIT);
     g_tcamWorld = (TcamWorldFn)(exe + TCAM_MAIN_WORLD);
+    if (LoaderHook("unit updates", exe + TCAM_UPDATE_UNIT, (void*)TcamUpdateDetour, (void**)&g_tcamUpdateNext))
+        Note("unit poses: could not hook update_unit; a mod that names the wrong world for a unit is not stopped");
     if (LoaderHook("terminal camera", exe + TCAM_RENDER_STEP, (void*)TcamStepDetour, (void**)&g_tcamStep)) { Note("terminal camera: could not hook the render step"); return; }
     g_tcamState = 1;
     Note("terminal camera: the terminal's browser zooms the camera into its screen");
