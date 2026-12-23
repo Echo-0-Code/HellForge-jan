@@ -327,6 +327,9 @@ On `dev`, since 0.5.0-beta.
   whole session; that is fixed too.
 - **Tanks slow down uphill.** A tracked vehicle that HellForge pushes through its physics body drove up any slope at full
   speed. `tracks.power` now limits it there too, forward and backward. Level, downhill and braking stay as they were.
+- **Slow tanks turn.** A tracked vehicle on a physics body stopped being helped against its tyres' sideways grip once it was
+  within 2.9 degrees per second of the turn it wanted. A tank that asks for 4 barely moved. It now gets the turn it asks for
+  on level ground, as far as its tracks' grip allows.
 - **The view when a gunner switches seats.** On a tall vehicle whose mod moves the gunners' camera out, the view dropped
   under the hull for a moment and flew back out. In some seats it stayed there. It now stays outside.
 - **Orbital drops land nearer to the beacon.** The search looked only every 6 to 8 m for a big vehicle, and one rock it met
