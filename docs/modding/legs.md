@@ -53,7 +53,7 @@ Without these fields every foot steps to one flat height, level with the unit's 
 | Field | What it does |
 |---|---|
 | `ground_up`, `ground_down` | Metres a foot steps up over its standing height and reaches down under it, 0 to 20. Each planted foot stands on the terrain, rock or wreck under it. A swinging one goes to the height of the spot it steps to and clears what lies between. Both 0: off |
-| `level` | Degrees, 0 to 30. A walker moved through its physics body holds that body upright on ground that slopes up to this under its feet, and leans by what is over it |
+| `level` | Degrees, 0 to 30. A walker moved through its physics body holds that body upright on ground that slopes up to this under its feet, and leans by what is over it. With `body_sink` it leans less where its legs reach the ground without |
 
 - Keep `ground_up` and `ground_down` within what the leg can bend. A foot past the leg's length stops short of the ground.
 - The points must be in the unit's root frame.
@@ -93,6 +93,9 @@ Set these for a walker that crosses rocks and is stopped by walls:
 5. The solid box in the physics file: its underside at the belly or higher, with the filter it has. What is lower passes under
    it. Taller things between the feet still stop it, and it can't fall through the ground.
 6. Shapes that only rounds hit, on the belly and the legs, so shots still count there.
+
+On a slope the body rides higher or lower than the mean ground, so the uphill feet fold and the downhill ones stretch before it
+leans.
 
 The body rises and falls gently: a 1 m rock under one of four feet lifts it 0.25 m in about a second.
 

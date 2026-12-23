@@ -310,7 +310,7 @@ static void MoversTreadFixture(void)
                 float foot[3], there[3], w[3];
                 LgFoot(&s, &d, i, foot); LgLanding(&s, &d, i, foot, there);
                 LgWorld(&d, root, foot, w); s.under[i] = TreadGround(kind, w[0], w[1]);
-                LgWorld(&d, root, there, w); s.land[i] = TreadGround(kind, w[0], w[1]);
+                LgWorld(&d, root, there, w); s.ahead[i] = s.land[i] = TreadGround(kind, w[0], w[1]);
                 s.miss[i] = 0;
             }
             s.rayed = 1;
@@ -334,7 +334,7 @@ static void MoversTreadFixture(void)
     LgUnit s;
     memset(&s, 0, sizeof s);
     const float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-    s.rayed = 1; s.ground[0] = 1; s.under[0] = s.land[0] = 1;
+    s.rayed = 1; s.ground[0] = 1; s.under[0] = s.land[0] = s.ahead[0] = 1;
     for (int f = 0; f < 60; f++) LgTread(&s, &d, root, 1.0f / 60);
     assert(fabsf(s.ground[0]) < 1e-3f);
     /* the body: four springs 60/s2 stiff, 6 m travel, at the feet; the ground under them slopes by `rise` along y */
@@ -349,7 +349,8 @@ static void MoversTreadFixture(void)
             {
                 const float up[3] = {0, -sinf(a), cosf(a)}, spin[3] = {om, 0, 0}; /* a: about x, nose up */
                 float out[2] = {0, 0};
-                LgLevelTurn(&s, &d, up, spin, slope, dt, out);
+                LgLean(&s, &d, root, slope, dt);
+                LgLevelTurn(&s, up, spin, dt, out);
                 for (int sub = 0; sub < 8; sub++)
                 {
                     const float h = dt / 8;
@@ -475,7 +476,7 @@ static void MoversRideFixture(void)
                     float foot[3], there[3], w[3];
                     LgFoot(&s, &d, i, foot); LgLanding(&s, &d, i, foot, there);
                     LgWorld(&d, root, foot, w); s.under[i] = TreadGround(kind, w[0], w[1]);
-                    LgWorld(&d, root, there, w); s.land[i] = TreadGround(kind, w[0], w[1]);
+                    LgWorld(&d, root, there, w); s.ahead[i] = s.land[i] = TreadGround(kind, w[0], w[1]);
                     s.miss[i] = 0; s.rayed = 1;
                 }
                 LgGait(&s, &d, root, dt);
@@ -533,7 +534,7 @@ static void MoversRideFixture(void)
 
 /* The ground of MoversWallFixture: 1 a building 7 m high from y = 8 on, 2 a boulder 3.5 m high in the left feet's way, 3 rocks 1.5 m
  * high, 4 a slope of 25 degrees from y = 4 on, 5 a wall 12 m high and 0.4 m thin, 6 a drop of 8 m at y = 8, 7 a building beside
- * it, 8 walls all round it. */
+ * it, 8 walls all round it, 9 a slope of 15 degrees. */
 static int g_wallKind;
 static float WallGround(float x, float y)
 {
@@ -542,7 +543,8 @@ static float WallGround(float x, float y)
     case 1: return y > 8 ? 7.0f : 0;
     case 2: return hypotf(x + 7.3f, y - 10) < 1.2f ? 3.5f : 0;
     case 3: return y > 4 && fabsf(fmodf(y, 5)) < 1.5f && fmodf(x + 30, 6) < 3 ? 1.5f : 0;
-    case 4: return y > 4 ? (y - 4) * 0.4663f : 0; /* 25 degrees */
+    case 4: return y > 4 ? (y - 4) * 0.4663f : 0;
+    case 9: return y > 4 ? (y - 4) * 0.268f : 0; /* 25 degrees */
     case 5: return y > 10 && y < 10.4f ? 12.0f : 0;
     case 6: return y > 8 ? -8.0f : 0;
     case 7: return x > 9 ? 7.0f : 0;
@@ -591,7 +593,7 @@ static void WallStep(WallWalk* k, const HfLegsDef* d, const float go[3], float d
     k->cut = MvToward(k->cut, known ? d->body_sink : 0, LG_CUT_MPS * dt);
     k->slack = MvToward(k->slack, known && k->cut > LG_SAG ? 1.0f : 0, dt / LG_SLACK_S);
     k->s.leanMost = 2.3f;
-    if (LgSlope(&k->s, d, k->root, slope)) LgLevelTurn(&k->s, d, k->root + 8, k->om, slope, dt, turn);
+    if (LgSlope(&k->s, d, k->root, slope)) { LgLean(&k->s, d, k->root, slope, dt); LgLevelTurn(&k->s, k->root + 8, k->om, dt, turn); }
     const float c = cosf(k->yaw), n = sinf(k->yaw);
     k->v[0] = c * want[1] - n * want[0]; k->v[1] = n * want[1] + c * want[0];
     k->v[2] += push * fminf(k->cut / LG_SAG, 1.0f) * dt;
@@ -642,12 +644,9 @@ static void WallGo(WallWalk* k, const HfLegsDef* d, float ahead, float turn, flo
     }
 }
 
-/* What the Jericho does at things higher than its legs step (run 336: it walked onto a roof and leaned 42 degrees): it stops at a
- * building, a wall or a drop, level, and can back off; steps round a boulder; still goes over rocks and up a slope; turns beside a
- * building; and walls all round don't hold it for good. */
-static void MoversWallFixture(void)
+/* The Jericho's legs. */
+static HfLegsDef WallWalker(void)
 {
-    static const char* const name[] = {"flat", "a building", "a boulder", "rocks", "a slope", "a thin wall", "a drop"};
     HfLegsDef d = {.size = sizeof d, .leg_count = 4, .stride = 5, .speed = 2.5f, .lift = 1.5f, .duty = 0.75f, .turn_reach = 10,
                    .ground_up = 2, .ground_down = 3, .level = 8, .body_sink = 2};
     for (int i = 0; i < 4; i++)
@@ -656,6 +655,16 @@ static void MoversWallFixture(void)
         L->femur = "f"; L->tibia = "t"; L->phase = (const float[]){0, 0.5f, 0.75f, 0.25f}[i];
         L->foot[0] = i & 1 ? -7.3f : 7.3f; L->foot[1] = i & 2 ? -6.9f : 6.9f; L->hip[2] = 8.2f;
     }
+    return d;
+}
+
+/* What the Jericho does at things higher than its legs step (run 336: it walked onto a roof and leaned 42 degrees): it stops at a
+ * building, a wall or a drop, level, and can back off; steps round a boulder; still goes over rocks and up a slope; turns beside a
+ * building; and walls all round don't hold it for good. */
+static void MoversWallFixture(void)
+{
+    static const char* const name[] = {"flat", "a building", "a boulder", "rocks", "a slope", "a thin wall", "a drop"};
+    const HfLegsDef d = WallWalker();
     int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
     static WallWalk k;
     int worst = 0;
@@ -675,7 +684,7 @@ static void MoversWallFixture(void)
             printf("walls: %s at %d fps: %s at %.1f m, back to %.1f m; leaned %.1f deg, its feet %.2f m in it, %.2f m swinging\n", name[kind], fps,
                 bar ? "stopped" : "walked on", (double)y, (double)k.root[13], k.lean, (double)in[0], (double)in[1]);
             worst += stops ? !(bar && y > -4 && y < 0 && k.root[13] < y - 6) : y < 20;
-            worst += kind == 4 ? k.lean > 23 : k.lean > 0.5 || in[0] > 0.1f || (kind != 3 && in[1] > 0.1f);
+            worst += kind == 4 ? k.lean > 15 : k.lean > 0.5 || in[0] > 0.1f || (kind != 3 && in[1] > 0.1f);
         }
         float in[2] = {0, 0};
         WallStart(&k, 7);
@@ -695,6 +704,42 @@ static void MoversWallFixture(void)
     }
     g_lgRay = ray;
     assert(worst == 0);
+}
+
+/* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgHurry). On ground of 15
+ * degrees its legs keep the body nearly level (LgReachShare). */
+static void MoversFlipFixture(void)
+{
+    static const float drive[][3] = {{2.5f, 0, 9}, {2.5f, 0.14f, 6}, {2.5f, -0.14f, 6}, {0, 0, 4}, {-1, 0, 6}, {0, 0, 4}, {0, 0.14f, 6}, {0, -0.14f, 6}};
+    const HfLegsDef d = WallWalker();
+    int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
+    static WallWalk k;
+    g_lgRay = WallRay;
+    for (int fps = 30; fps <= 120; fps += 90)
+    {
+        const float dt = 1.0f / (float)fps;
+        float worst = 0, spot[4][2], in[2] = {0, 0};
+        int stood[4] = {0};
+        WallStart(&k, 0);
+        for (size_t p = 0; p < sizeof drive / sizeof *drive; p++)
+            for (float t = 0; t < drive[p][2]; t += dt)
+            {
+                WallStep(&k, &d, (const float[3]){drive[p][0], 0, drive[p][1]}, dt);
+                for (uint32_t i = 0; i < 4; i++)
+                {
+                    float foot[3], w[3], u;
+                    LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                    if (LgSwings(&k.s, &d, i, &u)) { stood[i] = 0; continue; }
+                    if (!stood[i]++) memcpy(spot[i], w, sizeof spot[i]);
+                    worst = fmaxf(worst, hypotf(w[0] - spot[i][0], w[1] - spot[i][1]));
+                }
+            }
+        WallStart(&k, 9);
+        WallGo(&k, &d, 2.5f, 0, 20, dt, in);
+        printf("flip: at %d fps a planted foot slid %.2f m at most; up 15 deg it leaned %.1f deg, a foot %.2f m in it\n", fps, (double)worst, k.lean, (double)in[0]);
+        assert(worst < 0.15f && k.lean < 4 && in[0] < 0.3f && k.root[13] > 25);
+    }
+    g_lgRay = ray;
 }
 
 /* A full-circle turret crosses astern the short way, a tail gun's aim survives the co-op wire, and a held vehicle brakes. */
@@ -1566,6 +1611,7 @@ static void MoversFixture(void)
     MoversSlipFixture();
     MoversRideFixture();
     MoversWallFixture();
+    MoversFlipFixture();
     MoversModesFixture();
     MoversRefusalFixture();
     MoversMathFixture();

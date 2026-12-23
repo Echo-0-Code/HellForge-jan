@@ -86,10 +86,11 @@ static void LgLevel(const LgDef* g, LgUnit* s, const MvConf* c, const float w[16
     float slope[2], reach = 0;
     const float roll = c->unit_inertia[1] > 0 ? c->unit_inertia[1] : 0.8f, pitch = c->unit_inertia[2] > 0 ? c->unit_inertia[2] : 1.0f;
     for (uint32_t i = 0; i < g->def.leg_count; i++) reach += hypotf(g->def.legs[i].foot[0], g->def.legs[i].foot[1]) / (float)g->def.leg_count;
-    if (!LgSlope(s, &g->def, w, slope)) { s->leanSum[0] = s->leanSum[1] = 0; return; } /* in the air, or on ground it does not know */
+    if (!LgSlope(s, &g->def, w, slope)) { s->leanSum[0] = s->leanSum[1] = s->lean[0] = s->lean[1] = 0; return; } /* in the air, or on ground it does not know */
     s->leanMost = MV_G * 0.7f * reach / fmaxf(roll, pitch);
     float a[2];
-    LgLevelTurn(s, &g->def, w + 8, om, slope, dt, a);
+    LgLean(s, &g->def, w, slope, dt);
+    LgLevelTurn(s, w + 8, om, dt, a);
     const float right = (a[0] * w[0] + a[1] * w[1]) * pitch, ahead = (a[0] * w[4] + a[1] * w[5]) * roll;
     for (int k = 0; k < 3; k++) t[k] += (w[k] * right + w[4 + k] * ahead) * dt;
 }
