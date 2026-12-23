@@ -82,6 +82,8 @@ Reference and related pages:
   Hold position, and moving a unit through the game's own pathing.
 - [Movers](modding/movers.md): for code mod authors; units HellForge moves itself (walk, drive or SDK 36 hover, with
   brakes, water and drivetrains), driven by code, a seat or the custom AI.
+- [Jets](modding/jets.md): for code mod authors; a plane mover's launch sled, swivelling nozzles, nose snap and lost
+  engines.
 - [Legs](modding/legs.md): for code mod authors; a walker's leg joints posed from its mover's movement (gaits, coxae,
   folding).
 - [Turrets](modding/turrets.md): for code mod authors; SDK 37 turret settings (turning, limits, sight, fire rate,

@@ -1,0 +1,150 @@
+/* SDK 86: a plane's launch sled, swivelling nozzles and nose snap, and the load its wings share between a pull and a
+ * turn (docs/modding/movers.md "Fly"). Included by movers_fly.c; the calls are in movers_jet_api.c. */
+
+#define JT_HOLD_A 25.0f   /* m/s2: the most the rail pulls it back to its spot */
+#define JT_HOVER_A 2.5f   /* m/s2: nozzle trim and a slight lean speed a hovering jet up by about a quarter g */
+#define JT_HOVER_PITCH 0.1745f /* radians: a hovering jet's nose follows the view 10 degrees either way */
+#define JT_SETTLE 0.3f    /* metres over its gear: a height asked below this lets the engine idle, and it sits */
+#define JT_NOSE_RATE 2.0f /* rad/s: how fast mover_nose swings the nose */
+#define JT_STALL_TURN 1.15f /* g: at a stall its wings still bank it this much, so it isn't left without a turn */
+
+static int JtVtol(const MvConf* d) { return d->mode == HF_MOVE_PLANE && d->vtol.thrust > 0; }
+
+/* How far its nozzles are down, 0 .. 1: under 30 degrees not, from 60 fully. A plane without them: 0. */
+static float JtDown(const MvUnit* m) { return MvClamp((m->jet.nozzle - 30.0f) / 30.0f, 0, 1); }
+
+/* The wings carry a pull and a turn together: the load is sqrt(n^2 + turn^2) g. Its weight comes first, then what is
+ * left goes to the pull (n) and the turn in the shares asked. The most: pull_up, or what the airspeed (and nozzles) lift. */
+static float FlLoad(MvUnit* m, const MvConf* d, float n, float level, float lift, float turn)
+{
+    const float lim = fminf(d->pull_up, fmaxf(lift, JT_STALL_TURN)), base = fminf(level, lim), e = n - base;
+    const float a = e * e + turn * turn, b = 2 * base * e, c = base * base - lim * lim;
+    const float s = a > 1e-6f ? MvClamp((-b + sqrtf(fmaxf(b * b - 4 * a * c, 0))) / (2 * a), 0, 1) : 1.0f;
+    m->jet.turn = s * turn;
+    return base + s * e;
+}
+
+static void JtSend(uint32_t entity, float degrees, uint32_t launched); /* movers_jet_api.c */
+
+/* 1 while the sled holds or pushes the plane: a[0..2] is its whole push, m/s2, and n the up it rights itself to. */
+static int JtLaunch(MvUnit* m, const MvDef* def, const float p[3], float dt, float a[3], float* yawRate, float n[3])
+{
+    const MvConf* d = &def->def;
+    const HfMoverLaunch* s = &d->launch;
+    MvJet* j = &m->jet;
+    const float* v = j->v;
+    if (d->mode != HF_MOVE_PLANE || s->accel <= 0 || j->launch == HF_LAUNCH_DONE) return 0;
+    if (j->launch == HF_LAUNCH_NONE)
+    {
+        j->launch = HF_LAUNCH_RAIL; j->burn = s->time; j->railYaw = m->yaw;
+        j->railAt[0] = p[0]; j->railAt[1] = p[1]; j->railAt[2] = m->lastSurface + s->height;
+    }
+    if (j->launch == HF_LAUNCH_RAIL && m->driver != HF_DRIVER_NONE && m->throttle > 0.5f)
+    {
+        j->launch = HF_LAUNCH_BURN;
+        MvSound(m->entity, d->sounds.boost);
+        JtSend(m->entity, 0, 1);
+        ApiLog(def->mod, "mover: unit %u leaves its launch rail (%.1f m/s2 for %.1f s)", m->entity, (double)s->accel, (double)s->time);
+    }
+    const float up = s->pitch * MV_DEG, dir[3] = {-sinf(j->railYaw) * cosf(up), cosf(j->railYaw) * cosf(up), sinf(up)};
+    if (j->launch == HF_LAUNCH_RAIL)
+        for (int k = 0; k < 3; k++) a[k] = MvClamp((MvClamp(4 * (j->railAt[k] - p[k]), -3, 3) - v[k]) / 0.1f, -JT_HOLD_A, JT_HOLD_A);
+    else
+    {
+        const float along = v[0] * dir[0] + v[1] * dir[1] + v[2] * dir[2];
+        for (int k = 0; k < 3; k++) a[k] = s->accel * dir[k] - 4 * (v[k] - along * dir[k]); /* nothing off the rail's line */
+        if ((j->burn -= dt) <= 0) j->launch = HF_LAUNCH_DONE;
+    }
+    a[2] += MV_G * (1.0f - d->hover.carried);
+    *yawRate = 4 * MvWrap(j->railYaw - m->yaw);
+    n[0] = -dir[0] * tanf(up); n[1] = -dir[1] * tanf(up); n[2] = cosf(up);
+    m->flThrust = 1.0f - d->hover.carried; m->flAoa = 0; m->targetHeight = m->height;
+    m->flIdle = m->driver != HF_DRIVER_NONE ? 0 : m->flIdle + dt;
+    return 1;
+}
+
+/* It spawns with its nozzles down and its water full; an angle asked before that (mover_nozzles) stays. */
+static void JtReady(MvUnit* m, const MvConf* d)
+{
+    MvJet* j = &m->jet;
+    j->ready = 1; j->nozzle = 90; j->water = d->vtol.water_time; j->brakeLeft = d->vtol.brake_time;
+    if (!j->asked) j->want = 90;
+}
+
+/* Its nozzles toward the angle asked (straight down with nobody flying), and how much of its control is a hover's:
+ * all of it with them past 60 degrees and no airspeed, none under 30 or at stall_speed. */
+static void JtNozzles(MvUnit* m, const MvConf* d, float V, float dt)
+{
+    const HfMoverVtol* s = &d->vtol;
+    MvJet* j = &m->jet;
+    if (!j->ready) JtReady(m, d);
+    const float share = fminf(1.0f, V * V / (d->stall_speed * d->stall_speed));
+    if (FlUnmanned(m, d)) j->want = 90;
+    j->brakeLeft = j->nozzle > 90.5f ? j->brakeLeft - dt : fminf(s->brake_time, j->brakeLeft + 0.5f * dt);
+    if (j->brakeLeft <= 0) j->want = fminf(j->want, 90);
+    j->nozzle = MvToward(j->nozzle, MvClamp(j->want, 0, s->nozzle_max), s->nozzle_rate * dt);
+    j->hover = JtDown(m) * (1.0f - share);
+}
+
+/* The up push, m/s2 with its weight, that holds or moves its height in the hover: flWant, from flDatum, as a
+ * helicopter's collective. It stays within 3 m of the craft, so a jet out of thrust doesn't build up an ask. */
+static float JtHeave(MvUnit* m, const MvConf* d, const float v[3], int onGround, float dt)
+{
+    const HfMoverVtol* s = &d->vtol;
+    const float alt = m->pos[2] - m->flDatum, ground = alt - m->height, sits = ground + d->hover.height_min;
+    if (m->jet.hover <= 0 && !onGround) m->flWant = alt + 0.5f * v[2];
+    const float rate = FlUnmanned(m, d) ? -fminf(d->land_rate, s->climb_rate) : m->lift * s->climb_rate;
+    m->flWant = MvClamp(m->flWant + rate * dt, fmaxf(sits - 1.0f, alt - 3.0f), fmaxf(sits, fminf(ground + s->ceiling, alt + 3.0f)));
+    m->targetHeight = m->flWant - ground;
+    if (onGround && m->flWant < sits + JT_SETTLE) return 0;
+    const float flare = -fmaxf(0.6f, m->height - d->hover.height_min); /* it touches down at a walking pace */
+    const float want = MvClamp(m->flWant - alt, fmaxf(-s->climb_rate, flare), s->climb_rate);
+    return MV_G * (1.0f - d->hover.carried) + MvClamp(2.5f * (want - v[2]), -6, 6);
+}
+
+/* The nozzles' part of a jet's push. fl: its heading; wings: the most its wings lift, up, m/s2. a, yawRate: a plane's
+ * horizontal push and turn so far, drag and the engine's push (m->jet.engine, aft nozzles assumed) included. */
+static float JtPush(MvUnit* m, const MvConf* d, const float fl[2], float wings, float dt, float a[2], float* yawRate)
+{
+    const HfMoverVtol* s = &d->vtol;
+    MvJet* j = &m->jet;
+    const float* v = j->v;
+    const int onGround = m->height < d->hover.height_min + FL_GEAR;
+    const float h = j->hover, left = 1.0f - m->flThrustCut, sn = sinf(j->nozzle * MV_DEG), cs = cosf(j->nozzle * MV_DEG);
+    const float vf = v[0] * fl[0] + v[1] * fl[1], side = -fl[1] * v[0] + fl[0] * v[1];
+    const float most = (j->water > 0 || s->water_time <= 0 ? s->thrust : s->thrust_dry) * left * (1.0f - j->hoverCut) * MV_G * fmaxf(sn, 0);
+    const float az = fminf((1.0f - h) * j->ask + h * JtHeave(m, d, v, onGround, dt), wings + most), lift = fmaxf(az - fmaxf(wings, 0), 0);
+    j->water = MvClamp(j->water + (lift > 0.3f * MV_G ? -dt : lift <= 0 ? dt : 0), 0, s->water_time);
+    const float aft = j->engine * (fmaxf(cs, 0) - 1.0f); /* swung down, they push it forward less */
+    float push = aft;
+    if (j->nozzle > 90 && vf > 0) push -= fminf(s->brake * left * (j->nozzle - 90) / fmaxf(s->nozzle_max - 90, 1), vf / dt);
+    /* hovering, it leans and trims its nozzles for speed: only as well as they carry it */
+    const float grip = lift > 0.5f * MV_G ? JT_HOVER_A : 0;
+    const float ahead = MvClamp(m->throttle * s->hover_speed - vf, -grip, grip), across = MvClamp(m->strafe * s->hover_speed - side, -grip, grip);
+    for (int k = 0; k < 2; k++)
+    {
+        const float left_k = k ? fl[0] : -fl[1];
+        a[k] = (1.0f - h) * (a[k] + push * fl[k]) + (onGround && grip == 0 ? h * a[k] : h * (ahead * fl[k] + across * left_k));
+    }
+    *yawRate = (1.0f - h) * *yawRate + h * (onGround ? 0 : m->steer * d->turn_rate * MV_DEG);
+    m->flThrust = az / MV_G;
+    return az;
+}
+
+static void JtCopy(MvUnit* m, const MvConf* d, float dt); /* movers_jet_api.c */
+
+/* mover_nose: 1 while the nose is off its path. Heading and wings then follow the path (fl), and the nose swings. */
+static int JtNose(MvUnit* m, const MvConf* d, const float v[3], float dt, float fl[2], float a[2], float* yawRate)
+{
+    MvJet* j = &m->jet;
+    const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
+    if (d->mode != HF_MOVE_PLANE || (j->noseLeft <= 0 && fabsf(j->nose[0]) + fabsf(j->nose[1]) < 0.03f) || vh < 5.0f)
+    { j->noseLeft = j->nose[0] = j->nose[1] = 0; return 0; }
+    j->noseLeft -= dt;
+    for (int k = 0; k < 2; k++) j->nose[k] = MvToward(j->nose[k], j->noseLeft > 0 ? j->noseAsk[k] : 0, JT_NOSE_RATE * dt);
+    fl[0] = v[0] / vh; fl[1] = v[1] / vh;
+    const float brake = j->noseLeft > 0 ? fminf(j->noseBrake, vh / dt) : 0;
+    a[0] -= brake * fl[0]; a[1] -= brake * fl[1];
+    *yawRate = MvClamp(6 * MvWrap(atan2f(-v[0], v[1]) + j->nose[1] - m->yaw), -3, 3);
+    return 1;
+}

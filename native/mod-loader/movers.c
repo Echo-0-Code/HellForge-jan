@@ -81,7 +81,7 @@ typedef struct MvUnit
     uint32_t kitInit, gunRounds[MV_KIT_SLOTS], gunBurst[MV_KIT_SLOTS], gunFiring[MV_KIT_SLOTS], gunSeated[MV_KIT_SLOTS];
     float gunWait[MV_KIT_SLOTS], znSink, znSpin, znSweep, znQuiet, znContact[MV_ZONE_SLOTS]; /* znSink, znSpin: m/s, rad/s a broken zone forces */
     uint8_t gunHeld[MV_KIT_SLOTS], gunLock[MV_KIT_SLOTS], hold; /* SDK 66: fixed_gun_lock, mover_hold */
-    float gunRate[MV_KIT_SLOTS];                               /* SDK 66: fixed_gun_rate (0: the gun's own) */
+    float gunRate[MV_KIT_SLOTS], gunSpread[MV_KIT_SLOTS]; /* gunSpread: fixed_gun_spread + 1 (0: its own) */                            /* SDK 66: fixed_gun_rate (0: the gun's own) */
     uint32_t gunMag[MV_KIT_SLOTS]; float gunReload[MV_KIT_SLOTS]; uint8_t gunSounding[MV_KIT_SLOTS]; /* SDK 80 */
     /* co-op (movers_kit.c "@hellforge.guns"): a joiner's trigger on the host (seconds it holds), and what a joiner last sent */
     float gunRemote[MV_KIT_SLOTS][MV_GUN_SEATS], gunSent[MV_KIT_SLOTS]; /* gunRemote: seconds a joiner's seat stays taken */
@@ -115,6 +115,7 @@ typedef struct MvUnit
     /* SDK 72 ride (MvRide): its root's height over pos (the ground it travels on), and the height mover_height asked
      * (negative: its def's) */
     float rideOff, rideWant;
+    MvJet jet;
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -565,7 +566,7 @@ static float MvTop(MvUnit* m, const MvConf* d, float dt)
     m->boosting = d->boost_speed > 0 && m->boost > 0.5f && m->boostLeft > 0 && m->throttle > 0.05f;
     m->boostLeft = m->boosting ? m->boostLeft - dt : fminf(d->boost_time, m->boostLeft + dt * 0.5f);
     if (m->boosting && !was) MvSound(m->entity, d->sounds.boost);
-    return m->boosting ? d->boost_speed : d->speed;
+    return (m->boosting ? d->boost_speed : d->speed) * (1.0f - m->jet.speedCut);
 }
 
 static void MvBlocked(MvUnit* m, const MvDef* def)
@@ -824,6 +825,7 @@ static void MvInside(MvUnit* m, const MvDef* def)
 }
 
 #include "movers_ride.c" /* SDK 72: ride heights (MvRide, ApiMoverHeight) */
+#include "movers_jet_api.c" /* SDK 86: one unit's shares, nozzles and nose */
 
 static void MvUnitTick(MvUnit* m, float dt)
 {
@@ -884,6 +886,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     if (!MvCalls(dt)) return;
     AcquireSRWLockExclusive(&g_mvLock);
     MvSyncTake();
+    JtTake();
     KitTake(); /* joiners' fixed-gun triggers (movers_kit.c) */
     for (int i = 0; i < MV_UNITS; i++)
     {
@@ -1061,6 +1064,7 @@ static void MvSnapshot(const MvUnit* m, HfMoverState* s)
     s->height = m->height; s->water_depth = m->waterDepth; s->grade = m->grade; s->driven = m->driven;
     s->pitch = m->pitch; s->roll = m->roll; s->boost_left = m->boostLeft; s->boosting = m->boosting; s->strafe = m->strafe; s->lift = m->lift;
     s->thrust = m->flThrust; s->vertical_speed = m->vz;
+    s->launch = m->jet.launch; s->nozzles = m->jet.nozzle; s->water_left = m->jet.water;
 }
 
 /* SDK 35, mover_state: how a mover's unit moves (HF_MOVER_...). Any thread; an older size gets its SDK's fields. */
@@ -1072,7 +1076,8 @@ static uint32_t ApiMoverState(HfMod* mod, uint32_t entity, HfMoverState* state)
     AcquireSRWLockShared(&g_mvLock);
     MvSnapshot(MvUnitOf(entity), &s);
     ReleaseSRWLockShared(&g_mvLock);
-    const uint32_t n = state == NULL ? 0 : state->size >= sizeof s ? (uint32_t)sizeof s : state->size >= HF_MOVER_STATE_SIZE_37 ? HF_MOVER_STATE_SIZE_37
+    const uint32_t n = state == NULL ? 0 : state->size >= sizeof s ? (uint32_t)sizeof s : state->size >= HF_MOVER_STATE_SIZE_56 ? HF_MOVER_STATE_SIZE_56
+        : state->size >= HF_MOVER_STATE_SIZE_37 ? HF_MOVER_STATE_SIZE_37
         : state->size >= HF_MOVER_STATE_SIZE_36 ? HF_MOVER_STATE_SIZE_36
         : state->size >= HF_MOVER_STATE_SIZE_35 ? HF_MOVER_STATE_SIZE_35 : 0;
     s.size = n;

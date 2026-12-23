@@ -63,6 +63,17 @@ static void MvPlaneDefaults(MvConf* d)
     MvOr(&d->landing_speed, 1.3f * d->stall_speed);
     if (d->acceleration == 0 && d->takeoff_run > 0) d->acceleration = d->takeoff_speed * d->takeoff_speed / (2.0f * d->takeoff_run);
     if (d->wheel_brake == 0 && d->landing_run > 0) d->wheel_brake = d->landing_speed * d->landing_speed / (2.0f * d->landing_run);
+    MvOr(&d->launch.time, 3.0f);
+    MvOr(&d->launch.pitch, 20.0f);
+    HfMoverVtol* j = &d->vtol;
+    MvOr(&j->thrust_dry, j->thrust);
+    MvOr(&j->nozzle_rate, 90.0f);
+    MvOr(&j->nozzle_max, 98.5f);
+    MvOr(&j->brake, j->thrust * MV_G * sinf((j->nozzle_max - 90.0f) * MV_DEG));
+    MvOr(&j->brake_time, 2.0f);
+    MvOr(&j->hover_speed, 20.0f);
+    MvOr(&j->climb_rate, 3.0f);
+    MvOr(&j->ceiling, 40.0f);
 }
 
 static void MvDefaults(MvConf* d)
@@ -96,6 +107,7 @@ static void MvDefaults(MvConf* d)
     if (MvVessel(d->mode)) MvVesselDefaults(&d->hover);
     MvHoverDefaults(&d->hover);
     /* SDK 62: what was fixed in code */
+    if (plane) MvOr(&d->launch.height, d->hover.height_min);
     MvOr(&d->auto_land_s, 3.0f);
     MvOr(&d->land_rate, 0.5f * d->hover.climb_rate);
     MvOr(&d->roll_rate, 90.0f);
@@ -158,6 +170,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
         d->takeoff_run = p->takeoff_run; d->landing_run = p->landing_run; d->wheel_brake = p->wheel_brake; d->air_brake = p->air_brake;
         d->hover.climb_rate = p->climb_rate; d->climb_max = p->climb_max * kRad; d->bank_max = p->bank_max;
         d->pull_up = p->pull_up; d->push_down = p->push_down; d->alpha_max = p->alpha_max * kRad; d->path_gain = p->path_gain;
+        d->launch = p->launch; d->vtol = p->vtol;
         d->glide = p->glide * kRad; d->hover.height_min = p->gear_height; d->hover.height_max = p->ceiling;
     }
     else if (d->mode == HF_MOVE_HELI)
@@ -195,11 +208,31 @@ static const char* MvHoverRefusal(const MvHover* h, int flier)
     return NULL;
 }
 
+/* Havok stops a moving body at 200 m/s (its dynamic motion preset), so a flier can ask no more. */
+static float MvSpeedMost(const MvConf* d, float others) { return MvFlier(d->mode) ? 200.0f : others; }
+
 /* stall_speed only matters to a plane: its default, 0.45 x speed, is under 1 for a slow ground mover. */
 static int MvSpeedsIn(const MvConf* d)
 {
-    return AiIn(d->speed, 0.1f, MvFlier(d->mode) ? 120.0f : 40.0f) && (d->mode != HF_MOVE_PLANE || AiIn(d->stall_speed, 1, d->speed)) &&
-        AiIn(d->bank_max, 5, 80);
+    return AiIn(d->speed, 0.1f, MvSpeedMost(d, 40.0f)) && (d->mode != HF_MOVE_PLANE || AiIn(d->stall_speed, 1, d->speed)) &&
+        AiIn(d->bank_max, 5, 85);
+}
+
+/* SDK 86: a plane's launch sled and nozzles. */
+static const char* MvJetRefusal(const MvConf* d)
+{
+    const HfMoverLaunch* s = &d->launch;
+    const HfMoverVtol* j = &d->vtol;
+    if (!AiIn(s->accel, 0, 100) || !AiIn(s->time, 0.1f, 20) || !AiIn(s->pitch, 0, 60) || !AiIn(s->height, 0.2f, 25))
+        return "plane.launch: accel 0 .. 100, time 0.1 .. 20, pitch 0 .. 60, height 0.2 .. 25";
+    if (j->thrust == 0) return NULL;
+    if (s->accel > 0) return "plane: a launch sled or vtol, not both";
+    if (!AiIn(j->thrust, 0.1f, 3) || !AiIn(j->thrust_dry, 0.1f, 3) || !AiIn(j->water_time, 0, 3600) || !AiIn(j->nozzle_rate, 5, 720) ||
+        !AiIn(j->nozzle_max, 90, 120) || !AiIn(j->brake, 0, 50) || !AiIn(j->brake_time, 0.1f, 600) || !AiIn(j->hover_speed, 1, 40) ||
+        !AiIn(j->climb_rate, 0.1f, 20) || !AiIn(j->ceiling, 1, 500))
+        return "plane.vtol: thrust and thrust_dry 0.1 .. 3, water_time 0 .. 3600, nozzle_rate 5 .. 720, nozzle_max 90 .. 120, brake 0 .. 50, "
+               "brake_time 0.1 .. 600, hover_speed 1 .. 40, climb_rate 0.1 .. 20, ceiling 1 .. 500";
+    return NULL;
 }
 
 /* A plane's take-off, landing and wings (SDK 62). */
@@ -213,7 +246,7 @@ static const char* MvPlaneRefusal(const MvConf* d)
         !AiIn(d->alpha_max, 2 * MV_DEG, 30 * MV_DEG) || !AiIn(d->path_gain, 0.1f, 10) || !AiIn(d->glide, 0.5f * MV_DEG, 20 * MV_DEG) ||
         !AiIn(d->roll_rate, 5, 720))
         return "plane: climb_max 1 .. 60, pull_up 1 .. 12, push_down 0.1 .. 6, alpha_max 2 .. 30, path_gain 0.1 .. 10, glide 0.5 .. 20, control.roll_rate 5 .. 720";
-    return NULL;
+    return MvJetRefusal(d);
 }
 
 /* SDK 59's fields, the wheels block, and what a wheeled mover can't take. */
@@ -249,8 +282,8 @@ static const char* MvRangeRefusal(const MvConf* d)
         return "drive.reverse_speed 0 .. 40 (or -1 .. 0 of speed), acceleration and brake 0.1 .. 200, turn.rate 1 .. 1440, turn.radius 0 .. 100, "
                "ground steps 0 .. 10 up and 50 down, ground.reach 0 .. 20, control.start_delay 0 .. 120";
     if (!AiIn(d->wade_depth, 0, 20) || !AiIn(d->grip, 0.05f, 2) || !AiIn(d->max_slope, 1, 90) || !AiIn(d->tilt_limit, 0, 90) ||
-        !AiIn(d->boost_speed, 0, 60) || !AiIn(d->boost_time, 0.1f, 600) || !AiIn(d->strafe_speed, 0, 40))
-        return "ground.wade_depth or boat.draft 0 .. 20, ground.grip 0.05 .. 2, ground.max_slope 1 .. 90, body.tilt_limit 0 .. 90, drive.boost_speed 0 .. 60, "
+        !AiIn(d->boost_speed, 0, MvSpeedMost(d, 60.0f)) || !AiIn(d->boost_time, 0.1f, 600) || !AiIn(d->strafe_speed, 0, 40))
+        return "ground.wade_depth or boat.draft 0 .. 20, ground.grip 0.05 .. 2, ground.max_slope 1 .. 90, body.tilt_limit 0 .. 90, drive.boost_speed 0 .. 60 (a flier 200), "
                "boost_time 0.1 .. 600, strafe_speed 0 .. 40";
     return NULL;
 }
@@ -275,7 +308,7 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
     MvDefaults(d);
     const char* why = MvWheelsRefusal(d);
     if (why) return why;
-    if (!MvSpeedsIn(d)) return "drive.speed 0.1 .. 40 (a flier 120), plane.stall_speed 1 .. speed, plane.bank_max 5 .. 80";
+    if (!MvSpeedsIn(d)) return "drive.speed 0.1 .. 40 (a flier 200), plane.stall_speed 1 .. speed, plane.bank_max 5 .. 85";
     if ((why = MvPlaneRefusal(d)) != NULL) return why;
     if ((why = MvRangeRefusal(d)) != NULL) return why;
     if (!AiIn(d->ride_height, 0, 25) || !AiIn(d->ride_climb, 0.1f, 50) || !AiIn(d->ride_sink, 0.1f, 50)) return "ride: height 0 .. 25, climb_rate and sink_rate 0.1 .. 50";

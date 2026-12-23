@@ -178,6 +178,9 @@ static float HvSurface(MvUnit* m, const float p[3], float reach)
     return wet ? w : ground;
 }
 
+/* SDK 86 mover_thrust: the share of a hover's fans it still has (a helicopter's share is its rotor's: FlHeliHeave). */
+static float HvFansLeft(const MvUnit* m, const MvConf* d) { return d->mode == HF_MOVE_HOVER ? 1.0f - m->flThrustCut : 1.0f; }
+
 /* The horizontal push it wants, m/s2: thrust or brake along its level heading, or a mod's push; drag on top. */
 static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float v[3], float dt, float a[2], float* yawRate)
 {
@@ -207,6 +210,7 @@ static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float 
         }
         else if (t > 0) push = t * d->acceleration * (top * top) / (d->speed * d->speed); /* a boost: the fans push harder */
         else push = t * d->acceleration * (d->reverse_speed * d->reverse_speed) / (d->speed * d->speed); /* top speed backward is reverse_speed */
+        push *= HvFansLeft(m, d);
     }
     const float cd = d->acceleration / (d->speed * d->speed); /* quadratic air drag: full thrust tops out at speed */
     const float cap = d->side_grip * MV_G; /* a skirt's friction is capped; past it, it slides */
@@ -480,7 +484,7 @@ static void HvCopy(MvUnit* m, const MvDef* def, float dt)
     MvReadPose(m, dt);
     m->status = HF_MOVER_REMOTE; m->engaged = 0;
     m->throttle = m->lift = 0; m->driver = HF_DRIVER_NONE; /* left from when this machine moved it */
-    if (MvFlier(def->def.mode)) { m->vz = vz; FlCopyClimb(m, dt); } /* it eases vz itself, for the thrust */
+    if (MvFlier(def->def.mode)) { m->vz = vz; FlCopyClimb(m, dt); JtCopy(m, &def->def, dt); } /* it eases vz itself, for the thrust */
     MvSounds(m, &def->def.sounds);
 }
 

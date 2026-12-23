@@ -192,9 +192,10 @@ static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
     const HfFixedGunDef* d = &g->def;
     const int view = d->aim == HF_GUN_AIM_VIEW;
     float dir[3] = {d->converge > 0 && !view ? -d->muzzle[0] / d->converge : 0, 1, 0}, at[3], wd[3], muzzle[3];
-    if (d->spread > 0)
+    const float spread = m->gunSpread[g->slot] > 0 ? m->gunSpread[g->slot] - 1.0f : d->spread; /* SDK 86 fixed_gun_spread */
+    if (spread > 0)
     {
-        const float r = tanf(d->spread * 0.5f * MV_DEG) * sqrtf(KitRandom()), a = MV_TAU * KitRandom();
+        const float r = tanf(spread * 0.5f * MV_DEG) * sqrtf(KitRandom()), a = MV_TAU * KitRandom();
         dir[0] += r * cosf(a); dir[2] += r * sinf(a);
     }
     memcpy(muzzle, d->muzzle, sizeof muzzle);
@@ -211,11 +212,12 @@ static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
     KitToWorld(w, muzzle, 1, at);
     KitToWorld(w, dir, 0, wd);
     if (ActSpawnProjectile(g->mod, d->projectile, at, wd, m->unit) == 0) return 0; /* past its own vehicle, as vanilla's guns */
-    if (d->recoil > 0 && m->body && !m->remote) /* a copy's body is set from its sender's pose: no push here */
+    if ((d->recoil > 0 || d->recoil_impulse > 0) && m->body && !m->remote) /* a copy's body is set from its sender's pose: no push here */
     {
         float back[3];
-        const float b[3] = {0, -d->recoil * period, 0};
-        KitToWorld(w, b, 0, back);
+        const float kick = d->recoil * period + d->recoil_impulse; /* newton seconds, against the bore */
+        const float l = fmaxf(sqrtf(wd[0] * wd[0] + wd[1] * wd[1] + wd[2] * wd[2]), 1e-3f);
+        for (int k = 0; k < 3; k++) back[k] = -kick * wd[k] / l;
         g_hvImpulse(m->body, back, at);
     }
     return 1;
@@ -752,8 +754,8 @@ static const char* KitGunRefusal(const HfMod* mod, const HfFixedGunDef* in, HfFi
     if (d->fire_rate == 0) d->fire_rate = 600;
     if (!KitDefOf(d->entity)) return "add_mover it first";
     if (d->trigger > HF_TRIGGER_ALT || d->projectile == 0 || !AiIn(d->fire_rate, 1, 6000) || d->rounds > 100000 || !AiIn(d->spread, 0, 30) ||
-        !AiIn(d->converge, 0, 2000) || !AiIn(d->recoil, 0, 1e6f))
-        return "trigger FIRE or ALT, a projectile, fire_rate 1 .. 6000, rounds up to 100000, spread 0 .. 30, converge 0 .. 2000, recoil 0 .. 1e6";
+        !AiIn(d->converge, 0, 2000) || !AiIn(d->recoil, 0, 1e6f) || !AiIn(d->recoil_impulse, 0, 1e6f))
+        return "trigger FIRE or ALT, a projectile, fire_rate 1 .. 6000, rounds up to 100000, spread 0 .. 30, converge 0 .. 2000, recoil and recoil_impulse 0 .. 1e6";
     const char* where = KitSeatRefusal(d);
     if (where) return where;
     where = KitAimRefusal(d);
@@ -869,10 +871,12 @@ static int ApiFixedGunRefill(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t
 }
 
 /* SDK 66: set one gun's lock or rate; true when the gun is the unit's (gun 0: every gun of it). */
+#define KIT_SET_SPREAD 2 /* isLock: rate is a spread in degrees + 1, 0 the gun's own */
 static int KitGunApply(const MvUnit* m, MvUnit* mm, const KitGun* g, uint32_t gun, uint32_t locked, float rate, int isLock)
 {
     if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) return 0;
-    if (isLock) mm->gunLock[g->slot] = locked ? 1 : 0; else mm->gunRate[g->slot] = rate;
+    if (isLock == KIT_SET_SPREAD) mm->gunSpread[g->slot] = rate;
+    else if (isLock) mm->gunLock[g->slot] = locked ? 1 : 0; else mm->gunRate[g->slot] = rate;
     return 1;
 }
 
@@ -896,6 +900,13 @@ static int ApiFixedGunRate(HfMod* mod, uint32_t entity, uint32_t gun, float rate
 {
     if (!(rate == 0 || AiIn(rate, 1, 6000))) { ApiLog(mod, "fixed_gun_rate: refused: rounds a minute 1 .. 6000, or 0 for the gun's own"); return 1; }
     return KitGunSet(mod, entity, gun, "fixed_gun_rate", 0, rate, 0);
+}
+
+/* SDK 86, fixed_gun_spread: the cone its rounds scatter in from now on; negative back to the gun's own. */
+static int ApiFixedGunSpread(HfMod* mod, uint32_t entity, uint32_t gun, float degrees)
+{
+    if (!AiIn(degrees, -1e6f, 30)) { ApiLog(mod, "fixed_gun_spread: refused: degrees 0 .. 30, or negative for the gun's own"); return 1; }
+    return KitGunSet(mod, entity, gun, "fixed_gun_spread", 0, degrees < 0 ? 0 : degrees + 1.0f, KIT_SET_SPREAD);
 }
 
 #define MV_HOLD_API ApiFixedGunLock, ApiFixedGunRate, ApiMoverHold /* SDK 66, at the end of the table */

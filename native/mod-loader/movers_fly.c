@@ -15,6 +15,7 @@
 
 /* Nobody has flown it for auto_land_s (negative: it never comes down by itself). */
 static int FlUnmanned(const MvUnit* m, const MvConf* d) { return d->auto_land_s >= 0 && m->flIdle > d->auto_land_s; }
+#include "movers_jet.c" /* SDK 86: sled, nozzles, nose snap, and the wings' shared load (FlUnmanned) */
 #define FL_SETTLE_S 1.0f /* seconds a helicopter sits low with its collective down before it flattens, bouncing or not */
 #define FL_STANDS 0.2f    /* m/s: slower than this on its gear, its wheel brakes hold the spot */
 #define FL_SPOT_PULL 25.0f /* m/s2 back to the spot per metre off it: 0.5 m/s2 of slope moves it 2 cm */
@@ -33,7 +34,7 @@ static float FlGap(MvUnit* m, const MvDef* def, const float p[3], float dt)
     const float gap = p[2] - (good || !m->engaged ? surface : m->lastSurface);
     m->height = good || m->engaged ? gap : 0;
     m->lost = good ? 0 : m->lost + dt;
-    if (!m->engaged && good && gap < h->height_min + 1.0f)
+    if (!m->engaged && good && gap < fmaxf(h->height_min, m->jet.launch != HF_LAUNCH_DONE ? def->def.launch.height : 0) + 1.0f) /* or up on its rail, taken over */
     {
         m->engaged = 1;
         m->targetHeight = m->flWant = h->height_min;
@@ -62,7 +63,7 @@ static void FlWings(MvUnit* m, const MvConf* d, const float v[3], int onGround, 
     m->flIdle = m->driver != HF_DRIVER_NONE ? 0 : m->flIdle + dt;
     const float climbMax = d->climb_max;
     float want = m->lift * climbMax;
-    if (FlUnmanned(m, d)) want = -d->glide;
+    if (FlUnmanned(m, d)) want = JtVtol(d) ? 0 : -d->glide; /* a jet with nozzles slows level, then sinks on them */
     if (m->znSink > 0) want = -asinf(MvClamp(m->znSink / fmaxf(V, 1.0f), 0, sinf(climbMax)));
     want = MvClamp(fminf(want, (h->height_max - alt) / 30.0f * climbMax), -climbMax, climbMax); /* its ceiling */
     const float most = weight * V * V / (d->stall_speed * d->stall_speed); /* the wings' most lift, in g */
@@ -74,7 +75,10 @@ static void FlWings(MvUnit* m, const MvConf* d, const float v[3], int onGround, 
      * FL_ROTATE_G: a real rotation holds about 1.1-1.2 g and the plane accelerates to its climb speed in ground effect,
      * rather than zooming up on the margin its wings first have at takeoff_speed (1.15 x stall: 1.32 g) */
     if (!onGround && V < d->landing_speed && m->height < h->height_min + FL_CLIMB_OUT) n = fminf(n, FL_ROTATE_G * weight);
+    if (JtVtol(d)) m->jet.ask = MV_G * MvClamp(n, -d->push_down, d->pull_up) * cosf(gamma); /* its nozzles add what its wings can't */
     n = MvClamp(n, -fminf(d->push_down, 0.5f * most), fminf(d->pull_up, most));
+    /* the bank's turn, g tan(bank), takes its share of the same wings */
+    n = FlLoad(m, d, n, weight * cosf(gamma), most, V >= d->stall_speed ? tanf(m->steer * d->bank_max * MV_DEG) : 0);
     *az = MV_G * n * cosf(gamma);
     *aBack = MV_G * n * sinf(gamma); /* lift leans back with the climb */
     m->flThrust = n; /* SDK 56: what its wings carry, times its weight */
@@ -132,13 +136,15 @@ static void FlPlaneDrive(MvUnit* m, const MvDef* def, const float fl[2], const f
     if (t < -0.05f && vf > 0.1f) push = fmaxf(t * (onGround ? d->wheel_brake : d->air_brake), -vf / dt); /* SDK 62: wheel or air brakes */
     else if (t < -0.05f && onGround) push = t * d->acceleration * (d->reverse_speed * d->reverse_speed) / (d->speed * d->speed);
     else if (onGround && fabsf(t) < 0.05f && fabsf(vf) < 1.5f) push = -MvClamp(vf / dt, -d->wheel_brake, d->wheel_brake);
-    *yawRate = onGround || vf < d->stall_speed ? m->steer * MvRate(d, vf) : MV_G * tanf(m->steer * d->bank_max * MV_DEG) / vf;
+    *yawRate = onGround || vf < d->stall_speed ? m->steer * MvRate(d, vf) : MV_G * m->jet.turn / vf;
     if (d->drive != NULL) { const HfMoverPush p = MvPush(m, def, dt); push = p.forward; *yawRate = p.turn; }
     /* spare thrust: at top speed, full throttle holds a climb of climb_rate (g x climb_rate / speed); drag matches it
      * level, so the top speed stays `speed`. Climbing past it, gravity takes the speed; diving gives it back. */
     const float spare = MV_G * d->hover.climb_rate / d->speed;
     if (t > 0 && d->drive == NULL) push += t * spare * (top * top) / (d->speed * d->speed);
     const float cd = (d->acceleration + spare) / (d->speed * d->speed);
+    if (push > 0) push *= 1.0f - m->flThrustCut; /* SDK 86 mover_thrust: engines lost */
+    m->jet.engine = fmaxf(push, 0);
     a[0] = push * fl[0] - cd * vh * v[0] + d->hover.side_drag * side * fl[1];
     a[1] = push * fl[1] - cd * vh * v[1] - d->hover.side_drag * side * fl[0];
 }
@@ -149,8 +155,9 @@ static void FlUp(const MvUnit* m, const MvConf* d, const float fl[2], const floa
 {
     if (d->mode == HF_MOVE_PLANE)
     {
-        const float vf = fmaxf(v[0] * fl[0] + v[1] * fl[1], d->stall_speed), lat = vf * yawRate;
-        const float nose = MvClamp(atan2f(v[2], vf), -d->climb_max, d->climb_max) + m->flAoa; /* its path, and the wing's angle to it */
+        const float vf = fmaxf(v[0] * fl[0] + v[1] * fl[1], d->stall_speed), h = m->jet.hover, lat = (1.0f - h) * vf * yawRate;
+        /* its path, and the wing's angle to it; hovering on its nozzles, the view's pitch */
+        const float nose = (1.0f - h) * (MvClamp(atan2f(v[2], vf), -d->climb_max, d->climb_max) + m->flAoa) + h * m->viewPitch + m->jet.nose[0];
         const float climb = tanf(MvClamp(nose, -1.2f, 1.2f)) * MV_G;
         n[0] = -fl[1] * lat - fl[0] * climb; n[1] = fl[0] * lat - fl[1] * climb; n[2] = MV_G;
     }
@@ -231,6 +238,7 @@ static void FlCopyClimb(MvUnit* m, float dt)
 static void FlLandUnmanned(MvUnit* m, const MvConf* d, int onGround, float vf)
 {
     if (!FlUnmanned(m, d) || d->drive != NULL) return;
+    if (JtVtol(d)) { m->throttle = vf > (onGround ? 1.5f : d->vtol.hover_speed) ? -1.0f : 0.0f; return; } /* it slows, hovers and sinks */
     m->throttle = onGround ? (vf > 1.5f ? -1.0f : 0.0f) : MvClamp((d->landing_speed - vf) / 5.0f, -1, 1);
 }
 
@@ -244,6 +252,24 @@ static void FlRestUp(const MvUnit* m, const MvConf* d, const float* w, float n[3
     if (m->waterDepth > 0) return;
     if (w[10] >= cosf(lim)) { memcpy(n, w + 8, 12); return; }
     if (side > 1e-4f) { n[0] = w[8] / side * sinf(lim); n[1] = w[9] / side * sinf(lim); n[2] = cosf(lim); }
+}
+
+/* A plane's push: its wings, engine and drag, and with vtol its nozzles. Returns the up part, m/s2. */
+static float FlPlane(MvUnit* m, const MvDef* def, float fl[2], float dt, float a[2], float* yawRate)
+{
+    const MvConf* d = &def->def;
+    const float* v = m->jet.v;
+    const int onGround = m->height < d->hover.height_min + FL_GEAR;
+    const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
+    float az, back, noseYaw = 0, swing[2] = {0, 0};
+    const int off = JtNose(m, d, v, dt, fl, swing, &noseYaw);
+    if (JtVtol(d)) JtNozzles(m, d, sqrtf(vh * vh + v[2] * v[2]), dt);
+    FlWings(m, d, v, onGround, dt, &az, &back);
+    FlLandUnmanned(m, d, onGround, v[0] * fl[0] + v[1] * fl[1]);
+    FlPlaneDrive(m, def, fl, v, dt, a, yawRate);
+    if (vh > 1.0f) { a[0] -= back * v[0] / vh; a[1] -= back * v[1] / vh; }
+    if (off) { a[0] += swing[0]; a[1] += swing[1]; *yawRate = noseYaw; }
+    return JtVtol(d) && d->drive == NULL ? JtPush(m, d, fl, az, dt, a, yawRate) : az;
 }
 
 /* One update of a flier on the machine that simulates it. */
@@ -260,15 +286,16 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
     const int plane = d->mode == HF_MOVE_PLANE, onGround = gap < d->hover.height_min + FL_GEAR;
     const float vf = v[0] * fl[0] + v[1] * fl[1];
     float az;
-    if (plane)
+    memcpy(m->jet.v, v, sizeof m->jet.v);
+    if (JtLaunch(m, def, w + 12, dt, a, &yawRate, n))
     {
-        float back;
-        FlWings(m, d, v, onGround, dt, &az, &back);
-        FlLandUnmanned(m, d, onGround, vf);
-        FlPlaneDrive(m, def, fl, v, dt, a, &yawRate);
-        const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
-        if (vh > 1.0f) { a[0] -= back * v[0] / vh; a[1] -= back * v[1] / vh; }
+        const float push[3] = {a[0] * mass * dt, a[1] * mass * dt, a[2] * mass * dt};
+        g_hvImpulse(m->body, push, NULL);
+        HvAttitude(m, d, w, om, n, yawRate, dt);
+        m->speed = vf; m->turning = om[2];
+        return;
     }
+    if (plane) az = FlPlane(m, def, fl, dt, a, &yawRate);
     else { az = FlHeliHeave(m, d, w + 12, gap, v[2], dt); FlHeliPush(m, def, fl, v, dt, a, &yawRate); }
     yawRate += m->znSpin; /* a broken tail rotor's torque turns it whatever the pedals do */
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt};

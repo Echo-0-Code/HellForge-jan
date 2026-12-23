@@ -365,6 +365,7 @@ static void ViewLogLine(MvUnit* m, const MvDef* def, float e, const float to[3],
 static void ViewNose(MvUnit* m, const MvConf* d, float pitch)
 {
     if (d->mode == HF_MOVE_HOVER) m->viewPitch = MvClamp(pitch, -d->nose_follow, d->nose_follow);
+    else if (JtVtol(d)) m->viewPitch = MvClamp(pitch, -JT_HOVER_PITCH, JT_HOVER_PITCH);
 }
 
 /* MvDriver, a seated mouse_steer driver: steer (and a flier's lift) toward the point under the crosshair, unless A/D
@@ -378,7 +379,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     const float e = remainderf(m->viewBear - m->yaw, 6.28318531f);
     /* a plane's nose rides its wing's angle of attack over its flight path (movers_fly.c FlUp): the path is asked that
      * much under the point, so the nose and its guns, not the path, land on it */
-    const float pitch = atan2f(to[2], h) - (d->mode == HF_MOVE_PLANE ? m->flAoa : 0.0f);
+    const float pitch = atan2f(to[2], h) - (d->mode == HF_MOVE_PLANE ? m->flAoa * (1.0f - JtDown(m)) : 0.0f);
     ViewCenteringOff(def);
     const float roll = d->mode == HF_MOVE_PLANE && d->bank_max > 0 ? d->roll_rate / d->bank_max : 1e3f;
     m->viewSteer = ViewEase(m->viewSteer, fabsf(m->seatKeys) < 0.1f ? ViewTurn(m, d, e) : m->steer, roll, dt);
@@ -387,7 +388,7 @@ static void ViewSteer(MvUnit* m, const MvDef* def, float dt)
     if (d->mode != HF_MOVE_PLANE && d->mode != HF_MOVE_HELI) return;
     if (d->mode == HF_MOVE_HELI && KitViewGun(d->entity)) { ViewLogLine(m, def, e, to, h, dt); return; } /* SDK 56: the view's pitch aims its chin gun */
     if (d->mode == HF_MOVE_HELI && d->heli_pitch == HF_HELI_PITCH_NOSE) { ViewCyclic(m, d, atan2f(to[2], h), dt); ViewLogLine(m, def, e, to, h, dt); return; }
-    m->viewLift = ViewEase(m->viewLift, m->seatLift == 0 ? ViewLift(m, d, pitch) : m->lift, VW_LIFT_RATE, dt);
+    m->viewLift = ViewEase(m->viewLift, m->seatLift == 0 ? ViewLift(m, d, pitch) * (1.0f - m->jet.hover) : m->lift, VW_LIFT_RATE, dt);
     if (m->seatLift == 0) m->lift = m->viewLift;
     ViewLogLine(m, def, e, to, h, dt);
 }

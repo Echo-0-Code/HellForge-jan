@@ -50,7 +50,23 @@ typedef struct MvConf
     /* SDK 72: ride (HfMoverRide), a root-writing mover's height over its ground */
     float ride_height, ride_climb, ride_sink;
     float walk_lateral; /* SDK 79: HfMoverWalk.lateral */
+    HfMoverLaunch launch; /* SDK 86: plane */
+    HfMoverVtol vtol;
 } MvConf;
+
+/* SDK 86: one plane's launch sled, nozzles and nose snap (movers_jet.c). */
+typedef struct MvJet
+{
+    uint32_t launch, ready, asked; /* HF_LAUNCH_..; ready: the nozzles' start values are in; asked: an angle was */
+    float railAt[3], railYaw, burn;
+    float nozzle, want, water, brakeLeft; /* degrees now and asked; seconds */
+    float hover;               /* 0 .. 1: how much of its control is a hover's */
+    float hoverCut, speedCut;  /* mover_hover_thrust's and mover_speed's lost share (speedCut: any mover) */
+    float v[3];                /* its velocity this update */
+    float ask, engine;         /* m/s2: the lift its path asks (FlWings), its engine's push (FlPlaneDrive) */
+    float turn;                /* the turn its wings can hold, g sideways (FlLoad) */
+    float noseLeft, noseAsk[2], nose[2], noseBrake; /* mover_nose: seconds; pitch and yaw, radians */
+} MvJet;
 
 /* How a mode moves: HellForge writes its root (feet, wheels), pushes its physics body (hover, fliers, boats), or the
  * game's own wheels or code move it. Everything but MV_BODY_ROOT is replicated by the engine. */

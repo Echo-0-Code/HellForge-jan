@@ -17,6 +17,11 @@ On `dev`, since 0.5.0-beta.
 - **Walk animation speed.** `Locomotion` has `animation_speed_turn_range`, `animation_speed_straight`,
   `animation_speed_turning` and `animation_speed_max`, so the legs of a resized enemy keep pace with its movement
   ([reference](docs/sdk-reference.md#hflocomotion)).
+- **Jets (SDK 86).** Planes fly up to 200 m/s, take off from a launch sled (`plane.launch`) and hover on swivelling
+  nozzles (`plane.vtol`, `mover_nozzles`). `mover_nose` snaps the nose off the flight path. `mover_thrust` takes planes
+  and hovers, and `mover_speed` slows one craft ([jets](docs/modding/jets.md)).
+- **Gun kick and spread (SDK 86).** `recoil_impulse` rocks a light body with each round, and `fixed_gun_spread` changes
+  a gun's cone while it plays ([movers](docs/modding/movers.md#fixed-weapons)).
 - **Thrust per craft (SDK 85).** `mover_thrust` sets one helicopter's share of its `thrust_max`, so a craft that lost
   engines is weaker on its own ([movers](docs/modding/movers.md#helicopters-and-planes)).
 - **Leg options (SDK 83).** For spider walkers, `add_legs` takes coxa and chained joints, an x-forward body, standing
@@ -183,6 +188,11 @@ On `dev`, since 0.5.0-beta.
     that shows a shrapnel count has its Shrapnel cone too.
 
 ### Changed
+
+- **A plane's wings share their load.** A banked turn now takes its part of `plane.pull_up`, and near `stall_speed` a
+  steep bank turns less ([jets](docs/modding/jets.md#speed-and-load)).
+- **A turret gun's recoil pushes against its bore.** `recoil` of an `HF_GUN_AIM_VIEW` gun pushed along the nose, also
+  when it fired sideways ([movers](docs/modding/movers.md#fixed-weapons)).
 
 - **Walkers and drivers turn with their own yaw inertia.** A body-driven walker or driver now turns with
   `body.unit_inertia`'s yaw, as a hover does, so a heavy walker no longer needs a made-up value to turn at the right

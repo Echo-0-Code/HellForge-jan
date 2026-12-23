@@ -268,8 +268,71 @@ static void MoversCargoFixture(void)
     assert(!MvCargoOf((uintptr_t)manager, tank));
 }
 
+/* SDK 86, a plane's sled and nozzles: what add_mover takes, and the defaults it fills. */
+static void MoversJetRefusalFixture(void)
+{
+    HfMoverDef in = {.size = sizeof(HfMoverDef), .mode = HF_MOVE_PLANE, .entity = 0x1234};
+    MvConf d;
+    in.drive.speed = 200; in.plane.stall_speed = 30; in.plane.bank_max = 82;
+    in.plane.launch.accel = 27;
+    assert(MvRefusal(&in, &d) == NULL);
+    assert(d.launch.time == 3.0f && d.launch.pitch == 20.0f && d.launch.height == d.hover.height_min && !JtVtol(&d));
+    in.plane.vtol.thrust = 1.13f;
+    assert(MvRefusal(&in, &d) != NULL); /* a sled or nozzles, not both */
+    in.plane.launch.accel = 0;
+    assert(MvRefusal(&in, &d) == NULL && JtVtol(&d));
+    assert(d.vtol.thrust_dry == d.vtol.thrust && d.vtol.nozzle_max == 98.5f && d.vtol.brake > 1.5f && d.vtol.brake < 1.8f);
+    in.plane.vtol.nozzle_max = 130;
+    assert(MvRefusal(&in, &d) != NULL);
+    in.plane.vtol.nozzle_max = 0;
+    in.drive.speed = 201;
+    assert(MvRefusal(&in, &d) != NULL);
+}
+
+/* A plane's wings carry its weight first, then share what is left between the pull and the turn. */
+static void MoversLoadFixture(void)
+{
+    MvConf d = {.pull_up = 7};
+    MvUnit* m = calloc(1, sizeof *m);
+    assert(m != NULL);
+    assert(fabsf(FlLoad(m, &d, 1, 1, 40, 2) - 1) < 1e-3f && fabsf(m->jet.turn - 2) < 1e-3f); /* room for both */
+    const float n = FlLoad(m, &d, 7, 1, 40, 7), t = m->jet.turn;
+    assert(fabsf(sqrtf(n * n + t * t) - 7) < 0.01f && n > 1 && t > 1);
+    assert(fabsf(FlLoad(m, &d, 1, 1, 40, 11) - 1) < 1e-3f && fabsf(m->jet.turn - sqrtf(48)) < 0.01f); /* level at 7 g */
+    FlLoad(m, &d, 1, 1, 1, 5); /* at a stall: its weight, and a shallow turn */
+    assert(m->jet.turn > 0.4f && m->jet.turn < 0.6f);
+    assert(fabsf(FlLoad(m, &d, 0.5f, 1, 0.5f, 0) - 0.5f) < 1e-3f && m->jet.turn == 0); /* it sinks, it isn't lifted */
+    free(m);
+}
+
+/* Its nozzles start down, turn at their rate, and give a hover's controls only slow and down. */
+static void MoversNozzleFixture(void)
+{
+    MvConf d = {.mode = HF_MOVE_PLANE, .stall_speed = 30, .auto_land_s = 3, .vtol = {.thrust = 1.1f, .nozzle_rate = 90, .nozzle_max = 98.5f, .brake_time = 2}};
+    MvUnit* m = calloc(1, sizeof *m);
+    assert(m != NULL);
+    JtNozzles(m, &d, 0, 0.1f);
+    assert(m->jet.nozzle == 90 && m->jet.hover == 1);
+    m->jet.want = 0;
+    JtNozzles(m, &d, 0, 0.5f);
+    assert(fabsf(m->jet.nozzle - 45) < 0.01f && fabsf(m->jet.hover - 0.5f) < 0.01f);
+    JtNozzles(m, &d, 30, 0.1f);
+    assert(m->jet.hover == 0);
+    m->flIdle = 4; /* nobody has flown it: they swing down */
+    JtNozzles(m, &d, 0, 1);
+    assert(m->jet.nozzle == 90);
+    m->flIdle = 0;
+    m->jet.want = 98.5f;
+    for (int i = 0; i < 40; i++) JtNozzles(m, &d, 50, 0.1f);
+    assert(m->jet.nozzle == 90); /* braked for brake_time, then back */
+    free(m);
+}
+
 static void MoversFixture(void)
 {
+    MoversJetRefusalFixture();
+    MoversLoadFixture();
+    MoversNozzleFixture();
     MoversCargoFixture();
     MoversRestFixture();
     MoversWheelBrakeFixture();

@@ -346,7 +346,8 @@ carries most of its weight (0.9), with a low `thrust_max` (about 1.1), a small `
 
 A plane needs airspeed:
 
-- Its wings carry its weight at `stall_speed` and grow with speed squared. Below it, it sinks.
+- Its wings carry its weight at `stall_speed` and grow with speed squared. Below it, it sinks. [Jets](jets.md) adds
+  a launch sled, swivelling nozzles and lost engines (SDK 86).
 - On its gear it rolls and steers like a car, with an 8 m `turn.radius`.
 - Aloft, steer banks it up to `bank_max`, and the bank sets the turn: g × tan(bank) / speed.
 - Throttle below 0 brakes: `air_brake` aloft, `wheel_brake` on the ground. Rolling slower than 1.5 m/s, it parks.
@@ -362,6 +363,7 @@ to 14. Times `body.mass` it is the body's inertia, which the game sets from thos
 - Give it for any flier whose `VRD` words differ from the FRV's. Without it, a 20 t gunship at yaw 21 turns 20 times
   slower than asked, and a light helicopter at 0.37 is pushed nearly 3 times too hard.
 - Hovers and vessels read it too.
+
 A seated driver gives throttle and steer, and `lift` with Space (up) and Control (down).
 
 ## Mouse steering

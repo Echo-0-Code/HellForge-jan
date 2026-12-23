@@ -69,7 +69,7 @@ typedef struct HfMoverBody
 typedef struct HfMoverDrive
 {
     float speed;          /* top speed forward, m/s (default walk 4, drive 4, hover 22, heli 40, plane 60, boat 12,
-                           * tracks 10; at most 40, a flier 120). HF_MOVE_WHEELS: a governor (0: the engine's own) */
+                           * tracks 10; at most 40, a flier 200: the game's physics stop a body there). HF_MOVE_WHEELS: a governor (0: the engine's own) */
     float reverse_speed;  /* top speed backward, m/s; negative: a share of speed (-0.5 half); 0: it can't reverse */
     float acceleration;   /* m/s2 speeding up (default per mode; a plane's from plane.takeoff_run) */
     float brake;          /* m/s2 slowing down or turning about (default acceleration) */
@@ -160,6 +160,39 @@ typedef struct HfMoverSounds
     uint32_t blocked;     /* a step, wall, slope or water stops it */
 } HfMoverSounds;
 
+/* SDK 86, HfMoverPlane.launch: a rocket booster on a rail, for a take-off with no runway. Once it has sat down, the plane
+ * rides `height` up on its rail with its nose at `pitch` and waits. Its pilot's first throttle over half lights the
+ * booster, once a craft. HfMoverState.launch tells the mod when to show and drop the sled. */
+typedef struct HfMoverLaunch
+{
+    float accel;          /* m/s2 it gains along the rail, its weight already carried (0: no sled) */
+    float time;           /* seconds the booster burns (default 3) */
+    float pitch;          /* degrees the rail points up, 0 .. 60 (default 20) */
+    float height;         /* metres its root waits over the ground (default gear_height) */
+} HfMoverLaunch;
+#define HF_LAUNCH_NONE 0u
+#define HF_LAUNCH_RAIL 1u
+#define HF_LAUNCH_BURN 2u
+#define HF_LAUNCH_DONE 3u
+
+/* SDK 86, HfMoverPlane.vtol: a plane whose jet nozzles swivel. At 0 degrees they push it forward, at 90 they carry it.
+ * It spawns with them at 90. What its wings can't lift the nozzles carry, as far as their angle and thrust allow. Slow
+ * and with the nozzles down, its pilot has hover controls: lift moves its height, throttle its speed, steer turns it
+ * on the spot. They fade into a plane's as its wings take its weight. */
+typedef struct HfMoverVtol
+{
+    float thrust;         /* the nozzles' most lift over its weight (0: no nozzles), at most 3 */
+    float thrust_dry;     /* the same once its water is used up (default thrust) */
+    float water_time;     /* seconds of nozzle lift on full water; it refills as fast on its wings or gear (0: no limit) */
+    float nozzle_rate;    /* degrees a second they swivel (default 90) */
+    float nozzle_max;     /* degrees, 90 .. 120: past 90 they brake (default 98.5) */
+    float brake;          /* m/s2 they brake with at nozzle_max (default: thrust's own backward part) */
+    float brake_time;     /* seconds past 90 before they swing back (default 2) */
+    float hover_speed;    /* m/s in the hover, at most 40 (default 20) */
+    float climb_rate;     /* m/s in the hover (default 3) */
+    float ceiling;        /* metres over the ground in the hover (default 40) */
+} HfMoverVtol;
+
 /* HF_MOVE_PLANE. It flies on its wings: lift carries its weight at stall_speed and grows with airspeed squared, the
  * pilot asks for a climb angle and the wings turn the flight path onto it. Nothing lifts it off its gear but its wings:
  * it rolls until the pilot pulls up at takeoff_speed or faster. Four values describe most planes: drive.speed,
@@ -177,14 +210,17 @@ typedef struct HfMoverPlane
     float air_brake;      /* m/s2 throttle back slows it aloft (default drive.brake) */
     float climb_rate;     /* m/s its spare thrust holds in a climb at top speed (default 8); faster climbs cost speed */
     float climb_max;      /* degrees: the steepest climb or dive the pilot can ask (default 30) */
-    float bank_max;       /* degrees: its steepest bank at full steer; the bank sets its turn (default 40) */
-    float pull_up;        /* the most load its wings take pulling up, in g (default 4; a light attack jet's limit ~6) */
+    float bank_max;       /* degrees: its steepest bank at full steer; the bank sets its turn (default 40, at most 85) */
+    float pull_up;        /* the most load its wings take, pulling up and turning together, in g (default 4; a light
+                           * attack jet's limit ~6) */
     float push_down;      /* the most they push the other way, in g (default 1) */
     float alpha_max;      /* degrees: the wing's angle of attack at its most lift, the nose over the path (default 14) */
     float path_gain;      /* 1/s: how fast the flight path turns onto the asked climb (default 1.5) */
     float glide;          /* degrees: the glide it takes with nobody flying it (default 3) */
     float gear_height;    /* metres: its root over the ground sitting on its gear (default 1) */
     float ceiling;        /* metres over where it first sat: the pilot can't climb past it (default 160, at most 500) */
+    HfMoverLaunch launch; /* SDK 86 */
+    HfMoverVtol vtol;     /* SDK 86 */
 } HfMoverPlane;
 
 /* HF_MOVE_HELI. A collective: lift moves the altitude where its thrust equals its weight, and it holds there. Thrust
@@ -426,6 +462,10 @@ typedef struct HfFixedGunDef
      * fire_loop_stop and fire_single audio events), else none */
     uint32_t sound_start, sound_stop, sound_shot;
     uint64_t sounds_of;
+    /* SDK 86: newton seconds each round kicks back at the muzzle, all at once: a slow heavy gun rocks a light body.
+     * `recoil` spreads its push over the time between rounds instead (0: none) */
+    float recoil_impulse;
+    float reserved_86;    /* 0 */
 } HfFixedGunDef;
 
 #define HF_GUN_AIM_NOSE 0u /* SDK 56: HfFixedGunDef.aim: along the nose (converge, as before) */
@@ -544,7 +584,22 @@ typedef struct HfMoverState
                            * a plane's wing lift over its weight; 0 for the rest. Another machine's copy reads it from
                            * how it climbs, smoothed: drive a wing beat or rotor sound with it on every machine */
     float vertical_speed; /* m/s up (negative down) */
+    /* SDK 86 (an SDK 56 size gets the fields above): a plane's launch sled and nozzles */
+    uint32_t launch;      /* HF_LAUNCH_..., on the machine that moves it */
+    float nozzles;        /* degrees its nozzles point now, 0 aft .. 90 down */
+    float water_left;     /* seconds of nozzle lift its water still gives (0 without a limit), on the machine that moves it */
 } HfMoverState;
+#define HF_MOVER_STATE_SIZE_56 ((uint32_t)offsetof(HfMoverState, launch))
+
+/* SDK 86, mover_nose: a plane's nose swung off its flight path, a short post-stall snap to point its guns. */
+typedef struct HfMoverNose
+{
+    uint32_t size;        /* sizeof(HfMoverNose) */
+    float pitch;          /* degrees up from its flight path, -60 .. 60 */
+    float yaw;            /* degrees left of it, -60 .. 60 */
+    float time;           /* seconds it is held, 0 .. 5; then the nose swings back */
+    float brake;          /* m/s2 of speed it costs meanwhile, 0 .. 100 */
+} HfMoverNose;
 
 #define HF_MOVER_STATE_SIZE_37 ((uint32_t)offsetof(HfMoverState, thrust))
 
