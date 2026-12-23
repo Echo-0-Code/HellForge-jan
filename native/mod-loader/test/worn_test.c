@@ -87,7 +87,7 @@ static void WtMake(int unit, uint32_t count, const uint32_t* names, const uint32
     u->count = count; u->alive = 1;
     const uint32_t handle = WtHandle(unit), graph = 0x40;
     const uintptr_t resource = (uintptr_t)u->resource;
-    memcpy(u->object + 8, &handle, 4); memcpy(u->object + 0x30, &resource, 8);
+    memcpy(u->object + 8, &handle, 4); memcpy(u->object + TCAM_UNIT_WORLD, &(uintptr_t){1}, 8); memcpy(u->object + 0x30, &resource, 8);
     u->resource[0x28] = 2;
     memcpy(u->resource + 0x34, &graph, 4); memcpy(u->resource + graph, &count, 4);
     uint8_t* local = u->resource + graph + 16;
@@ -225,9 +225,21 @@ static void HangingUnitsCheck(void)
     g_wt[WT_STALE].alive = 0;
     g_wtUpdates = 0;
     for (int i = 0; i < WT_UNITS; i++) g_wt[i].updated = 0;
-    JpUpdateTree(1, WtHandle(WT_BODY));
+    assert(JpUpdateTree(1, WtHandle(WT_BODY)) == 4);
     assert(g_wt[WT_BODY].updated == 1 && g_wt[WT_ARMOUR].updated && g_wt[WT_CAPE].updated && g_wt[WT_BADGE].updated > g_wt[WT_ARMOUR].updated);
     assert(g_wtUpdates == 4 && !g_wt[WT_STALE].updated && !g_wt[WT_PACK].updated);
+    /* the main world changed while the units live: none is updated in the new one's name, and none of another world */
+    g_wtUpdates = 0;
+    for (int i = 0; i < WT_UNITS; i++) g_wt[i].updated = 0;
+    assert(JpUpdateTree(2, WtHandle(WT_BODY)) == 0 && g_wtUpdates == 0);
+    memcpy(g_wt[WT_CAPE].object + TCAM_UNIT_WORLD, &(uintptr_t){2}, 8);
+    assert(JpUpdateTree(1, WtHandle(WT_BODY)) == 3 && !g_wt[WT_CAPE].updated && g_wt[WT_BADGE].updated);
+    memcpy(g_wt[WT_CAPE].object + TCAM_UNIT_WORLD, &(uintptr_t){1}, 8);
+    /* a mod's own call in the wrong world's name goes nowhere; the right one goes through */
+    g_tcamUpdateNext = WtUpdate; g_wtUpdates = 0; g_wt[WT_BODY].updated = 0;
+    TcamUpdateDetour(2, (uintptr_t)g_wt[WT_BODY].object); TcamUpdateDetour(1, 0); assert(g_wtUpdates == 0);
+    TcamUpdateDetour(1, (uintptr_t)g_wt[WT_BODY].object); assert(g_wtUpdates == 1);
+    g_tcamUpdateNext = NULL;
     g_jpTouchedCount = 0;
     JpTouch(WtHandle(WT_BADGE)); assert(!JpUnderTouched(WtHandle(WT_BADGE)));
     JpTouch(WtHandle(WT_BODY)); assert(JpUnderTouched(WtHandle(WT_BADGE)) && !JpUnderTouched(WtHandle(WT_BODY)));

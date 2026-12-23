@@ -341,6 +341,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A crash as a mission ends.** With a walker such as the Jericho still standing, the game could crash when it left the mission's
+  scene. HellForge moved the walker's joints in the scene the game had just changed to, which does not have it. It now leaves
+  units of another scene alone, also when a mod asks for them.
 - **Units that come by hellpod start moving at once.** Walkers, tracked units and walking mines stood still for a minute after
   landing. HellForge took their hellpod for a Pelican that still carries them. It now waits for Pelicans only.
 - **Calling some modded units crashed the host.** A unit that adds health to a game type without it (such as the Scuttler
