@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Damage zones that move with a part (SDK 97).** A zone can cover a whole walker leg as it steps, or follow a joint such
+  as a turret's ([movers](docs/modding/mover-damage.md#zones-on-moving-parts)).
 - **Setting a vehicle down with a lean (SDK 96).** A mod can spawn a vehicle leaning as the ground does, and it keeps that
   pose until it is first driven ([world calls](docs/modding/world.md#set-a-vehicle-down)).
 - **Vehicle fights (SDK 87).** Guns lock on from a seat, impacts damage fliers, hovers and boats, and an AI gun holds

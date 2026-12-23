@@ -147,6 +147,15 @@ static void MoversLegsFixture(void)
             for (int k = 0; k < 3; k++)
                 assert(fabsf(ta[k] + q[0] * tr[k] + q[1] * tr[3 + k] + q[2] * tr[6 + k] - want[k]) < 2e-3f);
             assert(fabsf(p[1].position[0] - (L->hip[0] - d.coxa[i].at[0])) < 1e-5f); /* the femur rides the coxa */
+            /* a damage zone on the leg (SDK 97) follows it: hip, knee and the stepping foot, and what lies between them */
+            float femur[16] = {0}, tibia[16] = {0}, path[3][3];
+            for (int r = 0; r < 3; r++) for (int k = 0; k < 3; k++) { femur[4 * r + k] = fr[3 * r + k]; tibia[4 * r + k] = tr[3 * r + k]; }
+            memcpy(femur + 12, fa, 12); memcpy(tibia + 12, ta, 12);
+            LgPathOf(&g, i, femur, tibia, path);
+            assert(fabsf(path[0][2] - fa[2]) < 1e-6f && fabsf(path[1][2] - ta[2]) < 1e-6f && fabsf(path[2][0] - want[0]) < 2e-3f && fabsf(path[2][2] - want[2]) < 2e-3f);
+            const float shin[3] = {(path[1][0] + path[2][0]) / 2, (path[1][1] + path[2][1]) / 2 + 0.05f, (path[1][2] + path[2][2]) / 2};
+            assert(LgFromPath(path, shin) <= 0.05f && LgFromPath(path, shin) > 0.01f);
+            assert(fabsf(LgFromPath(path, (const float[3]){path[2][0], path[2][1], path[2][2] - 1}) - 1) < 0.02f); /* past the foot: from its tip */
         }
         if (f == 100) assert(s.kind == 0);
     }

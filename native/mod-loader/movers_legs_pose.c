@@ -272,6 +272,31 @@ static void LgRest(LgDef* g)
     }
 }
 
+/* A leg's hip, knee and foot from its two joints' poses (4x4, rows): the foot sits in the tibia's frame as it does at rest. */
+static void LgPathOf(const LgDef* g, uint32_t i, const float femur[16], const float tibia[16], float path[3][3])
+{
+    float shin[3];
+    LgSub(g->def.legs[i].foot, g->def.legs[i].knee, shin);
+    for (int k = 0; k < 3; k++) { path[0][k] = femur[12 + k]; path[1][k] = path[2][k] = tibia[12 + k]; }
+    for (int r = 0; r < 3; r++)
+        for (int k = 0; k < 3; k++) path[2][k] += LgDot(shin, g->t0[i] + 3 * r) * tibia[4 * r + k];
+}
+
+/* Metres from p to the nearest point of a leg's path hip, knee, foot. */
+static float LgFromPath(const float path[3][3], const float p[3])
+{
+    float best = INFINITY;
+    for (int i = 0; i < 2; i++)
+    {
+        float ab[3], ap[3], bb = 0, along = 0, dd = 0;
+        for (int k = 0; k < 3; k++) { ab[k] = path[i + 1][k] - path[i][k]; ap[k] = p[k] - path[i][k]; bb += ab[k] * ab[k]; along += ab[k] * ap[k]; }
+        const float t = bb > 1e-9f ? fminf(fmaxf(along / bb, 0), 1) : 0;
+        for (int k = 0; k < 3; k++) { const float d = ap[k] - t * ab[k]; dd += d * d; }
+        best = fminf(best, sqrtf(dd));
+    }
+    return best;
+}
+
 /* How many times a cycle a foot lands in a gait: its distinct phases (two for tripods, four for a four-beat crawl). */
 static uint32_t LgBeats(const HfLegsDef* d, uint32_t kind)
 {

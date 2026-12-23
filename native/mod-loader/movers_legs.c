@@ -70,6 +70,18 @@ static void LgCarry(const MvUnit* m, float w[16])
     for (int k = 0; k < 3; k++) w[12 + k] -= w[8 + k] * s->brace * g->def.brace_drop;
 }
 
+/* Whether p (world) is at most `within` metres from the line hip - knee - foot of a unit's leg `leg` (1 and up). The line
+ * comes from the joints, so a lifted, folded or braced leg counts where it is. 0 when it has no such leg. */
+static int LgHits(const MvUnit* m, uint32_t leg, const float p[3], float within)
+{
+    const LgDef* g = LgDefOfUnit(m);
+    float femur[16], tibia[16], path[3][3];
+    if (g == NULL || leg == 0 || leg > g->def.leg_count) return 0;
+    if (!ApiJointPose(&g_mvMod, m->unit, g->femur[leg - 1], HF_POSE_WORLD, femur) || !ApiJointPose(&g_mvMod, m->unit, g->tibia[leg - 1], HF_POSE_WORLD, tibia)) return 0;
+    LgPathOf(g, leg - 1, femur, tibia, path);
+    return LgFromPath(path, p) <= within;
+}
+
 /* One legged unit's gait moved on and its poses set, in update_scene (locks held). */
 static void LgSceneUnit(int i, float dt)
 {
