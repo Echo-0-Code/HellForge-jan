@@ -156,7 +156,6 @@
     {"unit": "mod-sdk", "file": "hellforge_mod.h", "rule": "R16", "function": "", "value": 13},
     {"unit": "mod-sdk", "file": "hellforge_mod.h", "rule": "R16", "function": "", "value": 12},
     {"unit": "mod-sdk", "file": "hellforge_mod.h", "rule": "R16", "function": "", "value": 11},
-    {"unit": "mod-sdk", "file": "hellforge_mod.h", "rule": "R16", "function": "", "value": 11},
     {"unit": "network-block", "file": "hellforge_wfp.c", "rule": "R16", "function": "", "value": 17},
     {"unit": "sdk-shims", "file": "lobby_shim.cpp", "rule": "R16", "function": "", "value": 11},
     {"unit": "sdk-shims", "file": "party_shim.cpp", "rule": "R16", "function": "", "value": 11},

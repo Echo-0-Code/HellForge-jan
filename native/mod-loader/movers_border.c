@@ -106,14 +106,18 @@ static void BrDetour(void* desertion, float dt)
     ReleaseSRWLockExclusive(&g_ejLock);
 }
 
-/* Hooked once a mover asks. After the mods' hooks: they see the game's own border. */
-static int BrHook(HfMod* mod)
+/* Hooked once a mod asks for either call. After the mods' hooks: they see the game's own border. */
+static int BrHook(void)
 {
     static volatile LONG state;
     if (InterlockedCompareExchange(&state, 1, 0) == 0 && ApiHookFunction(&g_mvMod, "DesertionUpdate", (void*)BrDetour, (void**)&g_brNext, HOOK_AFTER_MODS))
         InterlockedExchange(&state, -1);
-    if (state < 0) ApiLog(mod, "mover_border: refused: the game's border check is not the reviewed one");
     return state > 0;
+}
+
+static void BrTell(HfMod* mod, const char* call)
+{
+    ApiLog(mod, "%s: refused: the game's border check is not the reviewed one", call);
 }
 
 /* *row from the mod's values with the defaults; why not, else NULL. */
@@ -135,7 +139,7 @@ static int ApiMoverBorder(HfMod* mod, uint64_t entity, const HfMoverBorder* in)
     BrRow row;
     const char* why = BrRefusal(mod, entity, in, &row);
     if (why != NULL) { ApiLog(mod, "mover_border(%016llx): refused: %s", (unsigned long long)entity, why); return 1; }
-    if (!BrHook(mod)) return 1;
+    if (!BrHook()) { BrTell(mod, "mover_border"); return 1; }
     static SRWLOCK addLock = SRWLOCK_INIT;
     AcquireSRWLockExclusive(&addLock);
     LONG at = 0;
@@ -152,6 +156,11 @@ static int ApiMoverBorder(HfMod* mod, uint64_t entity, const HfMoverBorder* in)
 
 static int ApiBorderState(HfMod* mod, HfBorderState* state)
 {
-    (void)mod;
-    return !g_brCount || EjCopy(state, state != NULL ? state->size : 0, &g_brShown, sizeof *state);
+    static volatile LONG told; /* a HUD asks every frame */
+    if (!BrHook())
+    {
+        if (InterlockedExchange(&told, 1) == 0) BrTell(mod, "border_state");
+        return 1;
+    }
+    return EjCopy(state, state != NULL ? state->size : 0, &g_brShown, sizeof *state);
 }

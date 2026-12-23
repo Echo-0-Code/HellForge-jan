@@ -1916,7 +1916,7 @@ typedef struct HfApi
     int (*eject_state)(HfMod* mod, HfEjectState* state); /* any thread */
     /* mover_border: for the riders of every unit of this mod's mover `entity`. On every machine, after add_mover. */
     int (*mover_border)(HfMod* mod, uint64_t entity, const HfMoverBorder* border);
-    int (*border_state)(HfMod* mod, HfBorderState* state); /* any thread; refused before the first mover_border */
+    int (*border_state)(HfMod* mod, HfBorderState* state); /* any thread; radius is 0 until a mission's border was read */
     /* mover_seat_arc (mover-damage.md "A passenger's firing arc"): one seat of this mod's mover. On every machine, after add_mover. */
     int (*mover_seat_arc)(HfMod* mod, uint64_t entity, const HfSeatArc* arc);
     int (*seat_arc_state)(HfMod* mod, HfSeatArcState* state); /* any thread */

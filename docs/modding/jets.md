@@ -96,7 +96,7 @@ the riders of a mover more time. Call it once on every machine, after `add_mover
 - The time runs from the first moment outside, and refills only inside.
 - A rider who gets out or ejects past the border keeps what was left of it.
 - `border_state` is for your HUD: `seconds_left` counts the game's 10 too and is 0 inside. `distance` is to the border,
-  negative past it, and `edge_distance` to the edge of the map.
+  negative past it, and `edge_distance` to the edge of the map. Any mod may ask, with or without a mover.
 
 The border's `radius` depends on the difficulty. HellForge's log says it once a mission.
 
