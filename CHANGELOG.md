@@ -37,7 +37,11 @@ On `dev`, since 0.5.0-beta.
   ([legs](docs/modding/legs.md#sdk-83-options)).
 - **Hovercraft among rocks (SDK 94).** A hover jumped up to 17 m over a rock beside it. It now stops at the top, and
   no longer drifts off while in the air. With `hover.half_width`, a long one rides over low rocks and is stopped by high
-  ones ([movers](docs/modding/movers.md#hover-vehicles)).
+  ones; caught on one, it tips down to the ground instead of hanging level in the air
+  ([movers](docs/modding/movers.md#hover-vehicles)).
+- **Soft parts on armoured vehicles (SDK 95).** Rounds that a vehicle's armour stops can break a damage zone with an
+  `armor` of its own ([movers](docs/modding/movers.md#damage-zones)). `damage_penetration` gives the armour penetration
+  as a number; it gave a float's bits.
 - **Empty hovercraft set down (SDK 92).** With `hover.rest_height`, a skirted craft's lift fan runs down once nobody
   drives it, and friction holds it on slopes. Before, one could slide away ([movers](docs/modding/movers.md#hover-vehicles)).
   A craft on skids can rest right on the ground (0.02 m), and a stiff hover no longer flips below 23 FPS.

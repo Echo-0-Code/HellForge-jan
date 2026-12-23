@@ -149,7 +149,7 @@ The kinds:
 | `hf_on_state` | `HF_ON_STATE` | `HfStateEvent` | the game's state changes (`HF_STATE_TITLE`, `_SHIP`, `_MISSION`, `_PREPARE_SHIP`...); `hf->game_state(mod)` reads it any time |
 | `hf_on_mission_start`, `hf_on_mission_end` | `HF_ON_MISSION_START`, `HF_ON_MISSION_END` | `HfStateEvent` | a mission starts or ends |
 | `hf_on_player_spawn`, `hf_on_player_down` | `HF_ON_PLAYER_SPAWN`, `HF_ON_PLAYER_DOWN` | `HfPlayerEvent` | a player lands (dropped in, reinforced) or dies; players by peer id, `local` marks this machine's |
-| `hf_on_damage` | `HF_ON_DAMAGE` | `HfDamageEvent` | damage this machine applies: target, kind, element, dealer, owner, creditor, amount (before armour and multipliers), where it hit |
+| `hf_on_damage` | `HF_ON_DAMAGE` | `HfDamageEvent` | damage this machine applies: target, kind, element, dealer, owner, creditor, amount (what the armour it hit let through, before multipliers), where it hit |
 | `hf_on_damage_pre` | `HF_ON_DAMAGE_PRE` (SDK 11) | `HfDamagePreEvent` | the same, before it applies: a listener may change `damage.amount` or set `cancel` (its struct is not `const`) |
 | `hf_on_kill` | `HF_ON_KILL` | `HfKillEvent` | something is killed: victim, dealer, creditor, kind, element |
 | `hf_on_stratagem` | `HF_ON_STRATAGEM` | `HfStratagemEvent` | a stratagem's beacon activates: its type, the thrower, the beacon's position |

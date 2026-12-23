@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 94
+#define HF_MOD_SDK_VERSION 95
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -779,7 +779,8 @@ typedef struct HfDamageEvent
     uint32_t element;
     uint32_t dealer;      /* the network ids of what dealt it and its owner (0x7FFF: none) */
     uint32_t owner;
-    int32_t amount;       /* before the target's armour and multipliers; -1 kills */
+    int32_t amount;       /* what the armour class of the part it hit let through (0: it stopped the round), before the target's
+                           * multipliers; -1 kills */
     uint64_t creditor;    /* the peer credited with it (0: none) */
     float position[3];    /* where it hit */
 } HfDamageEvent;

@@ -57,7 +57,8 @@ static __attribute__((noinline)) void HoProduceTarget(uint64_t unused, float* va
 }
 static void HoRetarget(uint64_t unused, float* values, uint8_t* hit, uint32_t key)
 {
-    const uint32_t other = 9, penetration = 5;
+    const uint32_t other = 9;
+    const float penetration = 5;
     memcpy(hit + 0x20, &other, 4);
     memcpy(hit + 0x9C, &penetration, 4);
     g_hoProduce(unused, values, hit, key);
@@ -65,9 +66,12 @@ static void HoRetarget(uint64_t unused, float* values, uint8_t* hit, uint32_t ke
 
 static void HoDamageFixture(void)
 {
-    uint8_t hit[0x120] = {0}, event[0x30] = {0};
-    const uint32_t first = 7, penetration = 3, other = 9, key = 41;
+    uint8_t hit[0x120] = {0}, event[0x60] = {0};
+    const uint32_t first = 7, other = 9, key = 41;
+    const float penetration = 3, speed = 0.5f, damage = 101;
     memcpy(hit + 0x20, &first, 4);
+    memcpy(hit + 0x94, &speed, 4);
+    memcpy(hit + 0x98, &damage, 4);
     memcpy(hit + 0x9C, &penetration, 4);
     assert(ApiHook(&g_mods[0], (uintptr_t)HoProduceTarget, (void*)HoRetarget, (void**)&g_hoProduce) == 0);
     assert(ApiHookEx(&g_wcMod, (uintptr_t)HoProduceTarget, (void*)DapProduceDetour, (void**)&g_dapProduce, HOOK_AFTER_MODS) == 0);
@@ -80,6 +84,12 @@ static void HoDamageFixture(void)
     g_gameThread = GetCurrentThreadId();
     g_dapEvent = event;
     assert(ApiDamagePenetration(&g_mods[0]) == 5);
+    /* a round the vehicle's armour stopped (0) against a zone's own armour: all of 50.5 above it, 0.65 at it, else none */
+    assert(DapAgainst(event, 2) == 50 && DapAgainst(event, 5) == 32 && DapAgainst(event, 6) == 0);
+    const int32_t through = 40;
+    memcpy(event + 0x2C, &through, 4);
+    memcpy(event + 0x20, &first, 4); /* a hit not remembered: as it came */
+    assert(DapAgainst(event, 2) == 40);
     g_dapEvent = NULL;
     g_gameThread = thread;
 }
