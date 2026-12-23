@@ -25,7 +25,10 @@ with an `HfLegsDef` for the same entity resource (its `entity` is the resource's
 
 - SDK 103: `HF_LEG_OFF_KNEE` or `HF_LEG_OFF_HIP` instead of 1 [breaks the leg off](#a-leg-that-breaks-off-sdk-103).
 
-Every machine poses its own copy from that copy's movement, so nothing is sent. Call `legs_pose` and `legs_disable`
+- `legs_push(entity, right, ahead)` (SDK 105) draws the body up to 3 m from its place, over feet that stay, as a gun's recoil
+  throws it. Call it each update while it moves, and with 0, 0 at the end. The vehicle itself doesn't move.
+
+Every machine poses its own copy from that copy's movement, so nothing is sent. Call `legs_pose`, `legs_push` and `legs_disable`
 on every machine.
 
 ## SDK 83 options

@@ -206,12 +206,14 @@ static void MoversLegsFixture(void)
         root[13] += v * dt;
         LgGait(&s, &d, root, dt);
         s.count = 0;
+        s.push[0] = 0.04f * sinf((float)f * 0.1f); s.push[1] = -0.03f * sinf((float)f * 0.07f);
         const float off = LgBodyOff(&s, &g), L0y = d.legs[0].foot[1];
         for (uint32_t i = 0; i < 2; i++)
         {
             LgLeg(&s, &g, i, off);
             float want[3], body[3] = {d.body_at[0], d.body_at[1], d.body_at[2] + off}, cr[9], ca[3], fr[9], fa[3], tr[9], ta[3];
             LgFoot(&s, &d, i, want);
+            body[0] += s.push[0]; body[1] += s.push[1]; /* SDK 105: a pushed body takes the hips along, the foot stays */
             if (i == 0 && f > 60) { lo = fminf(lo, want[0]); hi = fmaxf(hi, want[0]); assert(fabsf(want[1] - L0y) < 1e-5f); }
             const HfJointPose* p = &s.pose[s.count - 3];
             MoversLegsCompose(kI, body, p, cr, ca);

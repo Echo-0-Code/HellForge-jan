@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 104
+#define HF_MOD_SDK_VERSION 105
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1983,6 +1983,12 @@ typedef struct HfApi
     int (*update_unit_pose)(HfMod* mod, uint32_t unit);
     /* ---- SDK 104: mod-owned editor settings (hellforge_provider.h; upstream has them since its SDK 23) ---------------- */
     HF_PROVIDER_API_FIELDS
+    /* ---- SDK 105: a walker's body pushed over its planted feet (docs/modding/legs.md; check hf->size) ---------------- */
+    /* legs_push: the body of one spawned unit with legs (entity as legs_pose) is drawn right and ahead metres from its place,
+     * in its own axes, -3 .. 3 each, until the next call; its feet stay where they stand and its knees bend for it, as for a gun's
+     * recoil. 0, 0 puts it back. Only the picture moves, not the vehicle. Call it as it moves, each update, on every machine (it is
+     * not sent). 0 done, 1 refused or no legged unit of entity here (not logged). */
+    int (*legs_push)(HfMod* mod, uint32_t entity, float right, float ahead);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
