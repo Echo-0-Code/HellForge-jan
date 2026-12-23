@@ -177,6 +177,36 @@ static void SlingWordFixture(void)
     assert(g_slInboxCount == 0);
 }
 
+static uint8_t SlingUnitAlive(uint32_t unit) { return unit == 3; } /* only the low byte is the game's answer */
+
+/* A load destroyed on its line goes before its craft moves it: by its entity, or by its unit alone. */
+static void SlingGoneFixture(void)
+{
+    static uint8_t gens[16], manager[0x90];
+    const uint32_t size = sizeof gens;
+    uintptr_t p = (uintptr_t)gens;
+    memcpy(manager + 0x80, &size, 4); memcpy(manager + 0x88, &p, 8);
+    uint8_t* exe = (uint8_t*)VirtualAlloc(NULL, EVP_EXE_ENTITIES + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    assert(exe != NULL);
+    p = (uintptr_t)manager; memcpy(exe + EVP_EXE_ENTITIES, &p, 8);
+    const uintptr_t was = g_evpExe;
+    g_evpExe = (uintptr_t)exe; g_mvAlive = SlingUnitAlive;
+    memset(g_slLoads, 0, sizeof g_slLoads);
+    const SlLoad load = {.cargo = 9, .craft = 5, .unit = 3, .kind = kSlingRack};
+    g_slLoads[0] = load;
+    SlSweep();
+    assert(SlLoadOf(5) == &g_slLoads[0]); /* it is there */
+    gens[9] = 1; /* the entity's place holds another now */
+    SlSweep();
+    assert(SlLoadOf(5) == NULL && SlLoadFor(9) == NULL);
+    gens[9] = 0;
+    g_slLoads[0] = load; g_slLoads[0].unit = 4;
+    SlSweep();
+    assert(SlLoadOf(5) == NULL);
+    g_evpExe = was; g_mvAlive = NULL;
+    VirtualFree(exe, 0, MEM_RELEASE);
+}
+
 static void SlingFixture(void)
 {
     const HvImpulseFn impulse = g_hvImpulse;
@@ -188,6 +218,7 @@ static void SlingFixture(void)
     SlingBodyFixture();
     SlingFlightFixture();
     SlingWordFixture();
+    SlingGoneFixture();
     g_hvImpulse = impulse; g_mvPos = put; g_mvDefs[0].def = was;
     g_slRowCount = 0;
     memset(g_slRows, 0, sizeof g_slRows);

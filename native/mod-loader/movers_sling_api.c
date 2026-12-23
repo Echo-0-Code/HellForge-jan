@@ -192,7 +192,20 @@ static int SlLoose(SlLoad* l, float dt)
     return l->mine || l->body || l->falling > SL_LOST_S;
 }
 
-/* After the craft: what hangs on none falls, and what is gone goes. */
+/* Before anything moves a load: one that was destroyed (its craft may land on it) goes. The game's teleport reads
+ * through a null unit for a handle that is gone. */
+static void SlSweep(void)
+{
+    for (int i = 0; i < SL_LOADS; i++)
+    {
+        SlLoad* l = &g_slLoads[i];
+        if (!l->cargo || (EvpAlive(l->cargo) && (g_mvAlive == NULL || (g_mvAlive(l->unit) & 1)))) continue;
+        if (l->craft) ApiLog(&g_mvMod, "sling: craft %u lost its load, entity %u is gone", l->craft, l->cargo);
+        l->cargo = 0;
+    }
+}
+
+/* After the craft: what hangs on none falls. */
 static void SlTick(float dt)
 {
     for (int i = 0; i < SL_LOADS; i++)
@@ -200,7 +213,7 @@ static void SlTick(float dt)
         SlLoad* l = &g_slLoads[i];
         if (!l->cargo) continue;
         if (l->craft && MvUnitOf(l->craft) == NULL) l->craft = 0;
-        if (!EvpAlive(l->cargo) || (!l->craft && dt > 0 && SlLoose(l, fminf(dt, HV_STEP_MOST)))) l->cargo = 0;
+        if (!l->craft && dt > 0 && SlLoose(l, fminf(dt, HV_STEP_MOST))) l->cargo = 0;
     }
 }
 

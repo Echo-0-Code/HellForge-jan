@@ -155,6 +155,7 @@ an `HF_MOVE_HELI` mover of your own mod. Call it on every machine, after `add_mo
 - The load pulls on the craft. Its rotor carries the weight, never past `heli.thrust_max`, and it climbs slower.
 - Supply racks and pods stand still in the game. HellForge swings and places those itself. They stay upright, stop at
   walls and come to rest on the ground.
+- A load that is destroyed on its line is gone from the hook: `sling_state` gives no cargo.
 - A sling knows only cargo that appeared after `add_sling`.
 - A player who joins while a load hangs sees it where it stood, until it is set down.
 

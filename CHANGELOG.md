@@ -62,6 +62,8 @@ On `dev`, since 0.5.0-beta.
 - **A launch sled finds its own way out.** A Pelican sets a plane down facing any way, sometimes at a rock. Its sled now
   turns it to the longest clear line first, and the booster waits until it is up on its rail
   ([jets](docs/modding/jets.md#launch-sled)).
+- **A load destroyed on its line no longer crashes the game.** The helicopter's sling lets it go
+  ([jets](docs/modding/jets.md#carrying-cargo)).
 - **Gun kick and spread (SDK 86).** `recoil_impulse` rocks a light body with each round, and `fixed_gun_spread` changes
   a gun's cone while it plays ([movers](docs/modding/movers.md#fixed-weapons)).
 - **Thrust per craft (SDK 85).** `mover_thrust` sets one helicopter's share of its `thrust_max`, so a craft that lost

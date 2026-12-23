@@ -141,6 +141,7 @@ static SRWLOCK g_mvLock = SRWLOCK_INIT;
 static HfMod g_mvMod;
 static volatile LONG g_mvTicking;
 static MvPosFn g_mvPos, g_mvRot;
+static uint8_t (*g_mvAlive)(uint32_t unit);
 static MvLevelFn g_mvLevel, g_mvFromHandle;
 static MvWaterFn g_mvWater;
 static DWORD g_mvPushThread; /* the game thread while a mod's drive function runs: mover_* refuse rather than deadlock */
@@ -807,6 +808,7 @@ static int DrFalls(MvUnit* m, const MvDef* def, float dt); /* movers_drop.c */
 static void DrSpawned(MvUnit* m, uint64_t resource, int authority);
 static void DrBlasts(void);
 static void SlTick(float dt);            /* movers_sling_api.c */
+static void SlSweep(void);
 static void SlTake(void);
 static void SlSpawned(const HfSpawnEvent* e);
 static void SlForget(const HfMod* mod);
@@ -920,6 +922,7 @@ static int MvCalls(float dt)
     if (said || !g_fired[HF_EVENT_GAME_LOADED]) return 0;
     g_mvPos = (MvPosFn)ApiFunction(&g_mvMod, "UnitTeleportLocalPosition");
     g_mvRot = (MvPosFn)ApiFunction(&g_mvMod, "UnitTeleportLocalRotation");
+    g_mvAlive = (uint8_t (*)(uint32_t))ApiFunction(&g_mvMod, "UnitAlive");
     if (!g_mvLevel) g_mvLevel = (MvLevelFn)ApiFunction(&g_mvMod, "UnitLevel");
     if (!g_mvFromHandle) g_mvFromHandle = (MvLevelFn)ApiFunction(&g_mvMod, "UnitFromHandle");
     if (!g_mvWater) g_mvWater = (MvWaterFn)ApiFunction(&g_mvMod, "WaterHeight");
@@ -935,7 +938,8 @@ static void MvTick(HfMod* mod, float dt, void* user)
     AcquireSRWLockExclusive(&g_mvLock);
     MvSyncTake();
     JtTake();
-    SlTake(); /* movers_sling_api.c */
+    SlSweep(); /* movers_sling_api.c: loads that are gone, before a craft moves its own */
+    SlTake();
     KitTake(); /* joiners' fixed-gun triggers (movers_kit.c) */
     for (int i = 0; i < MV_UNITS; i++)
     {
