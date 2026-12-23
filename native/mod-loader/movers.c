@@ -105,6 +105,10 @@ typedef struct MvUnit
     uint32_t zSeenOk;
     /* SDK 59 (movers_hover.c): a skirted hover vents past vent_tilt; holding, its brake held it still this update */
     uint32_t vented, holding;
+    /* SDK 92 (movers_rest.c): how far its lift fan has run down, 0 hovering .. 1 off, and whether that was read yet;
+     * empty: nobody can drive it */
+    float down;
+    uint32_t downRead, downTold, empty;
     /* SDK 60, wheels (movers_wheels.c): the seat's raw steer and the steer written over it, and its own counters */
     float whRaw, whOut;
     uint32_t whOutOk, whSeen, whTold, whTyreLogs, whSlipTries;

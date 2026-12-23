@@ -532,6 +532,59 @@ static void MoversSeatArcFixture(void)
 #include "sling_test.c"
 #include "drop_test.c"
 
+/* SDK 92: with its fan off a skirted hover sinks to its rest height and friction stops it on a slope or at speed; with a
+ * driver, or without rest_height, nothing changes. */
+static void MoversSkirtFixture(void)
+{
+    HfMoverDef in = {.size = sizeof(HfMoverDef), .mode = HF_MOVE_HOVER, .entity = 0x1234, .body.mass = 9700, .drive.brake = 2, .hover.height = 0.95f};
+    MvConf d;
+    assert(MvRefusal(&in, &d) == NULL && d.rest_height == 0 && RsLowest(&d) == 0.95f);
+    static MvUnit unit;
+    MvUnit* m = &unit;
+    memset(m, 0, sizeof *m);
+    m->engaged = 1; m->targetHeight = 0.95f; m->empty = 1;
+    const float v[3] = {7, 0, 0}, dt = 1.0f / 60;
+    float a[2] = {1, 0};
+    RsFan(m, &d, 0.95f, dt);
+    RsSkid(m, &d, v, 1, 0.95f, dt, a);
+    assert(m->down == 0 && HvWant(m, &d) == 0.95f && a[0] == 1);
+
+    in.hover.rest_height = 1.0f; assert(MvRefusal(&in, &d) != NULL);
+    in.hover.rest_height = 0.1f; assert(MvRefusal(&in, &d) != NULL);
+    in.hover.rest_height = 0.42f; in.hover.rest_friction = 3; assert(MvRefusal(&in, &d) != NULL);
+    in.hover.rest_friction = 0; assert(MvRefusal(&in, &d) == NULL && d.rest_friction == 0.6f && RsLowest(&d) == 0.42f);
+
+    /* left at speed: the propellers brake it first, then the skirt, no more than to a stop */
+    RsSkid(m, &d, v, 1, 0.95f, dt, a);
+    assert(fabsf(a[0] - (1 - 2)) < 0.01f);
+    for (int i = 0; i < 130; i++) RsFan(m, &d, 0.95f, dt);
+    assert(m->down == 1 && fabsf(HvWant(m, &d) - 0.42f) < 0.001f);
+    a[0] = 1; RsSkid(m, &d, v, 1, 0.42f, dt, a);
+    assert(fabsf(a[0] - (1 - 0.6f * MV_G)) < 0.01f);
+    a[0] = 1; RsSkid(m, &d, v, 1, 0.42f + RS_NEAR + 2 * RS_TOUCH, dt, a); /* in the air: no friction */
+    assert(fabsf(a[0] - (1 - 2)) < 0.01f);
+    const float still[3] = {0, 0, 0};
+    a[0] = MV_G * 0.5f; RsSkid(m, &d, still, 0.87f, 0.42f, dt, a); /* a 30 degree slope */
+    assert(fabsf(a[0]) < 0.01f);
+
+    /* its driver is back: up again; over water the fan runs on */
+    m->empty = 0;
+    for (int i = 0; i < 130; i++) RsFan(m, &d, 0.42f, dt);
+    assert(m->down == 0 && HvWant(m, &d) == 0.95f);
+    m->empty = 1; m->waterDepth = 3; RsFan(m, &d, 0.95f, dt); assert(m->down == 0);
+    m->waterDepth = 0;
+
+    /* taken over from another machine while it rests; a height set to the rest height counts as down, a torn skirt's not */
+    m->downRead = 0; RsFan(m, &d, 0.42f, dt); assert(m->down == 1);
+    m->targetHeight = 0.42f; RsLift(m, &d, dt); assert(m->targetHeight == 0.42f);
+    m->empty = 0;
+    for (int i = 0; i < 130; i++) RsFan(m, &d, 0.42f, dt);
+    assert(m->down == 1);
+    m->targetHeight = 0.6f;
+    for (int i = 0; i < 130; i++) RsFan(m, &d, 0.6f, dt);
+    assert(m->down == 0 && HvWant(m, &d) == 0.6f);
+}
+
 static void MoversFixture(void)
 {
     FlyInFixture();
@@ -549,6 +602,7 @@ static void MoversFixture(void)
     MoversLockFixture();
     MoversCargoFixture();
     MoversRestFixture();
+    MoversSkirtFixture();
     MoversWheelBrakeFixture();
     MoversChassisFixture();
     MoversAimHoldFixture();

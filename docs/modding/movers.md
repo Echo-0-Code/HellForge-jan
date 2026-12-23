@@ -235,10 +235,19 @@ replicates and seats players as before. HellForge pushes its chassis on the mach
 | `climb_max`, `sink_max` | 2 m/s, 4 m/s | It never pushes up climbing faster than `climb_max`, and sinks to a surface far below (off a ledge) no faster than `sink_max` |
 | `vent_tilt` | 0: off | A skirted cushion. It lifts square to its hull, so it drifts down slopes its thrust or `brake` can't hold. Tilted this many degrees off the up it rights toward, it vents: no lift, no righting |
 | `nose_follow` | 0: level | SDK 67, with `control.mouse_steer`: degrees, up to 30, its nose tips toward the crosshair's point. A gun fixed to the nose aims up and down that far. Its lift stays straight up |
+| `rest_height` | 0: it hovers on | SDK 92, a skirt: its root over the ground with the lift fan off. See below |
+| `rest_friction` | 0.6 | SDK 92: the friction of the skirt it rests on. 0.6 holds slopes up to about 27 degrees |
 
 Its mass, buoyancy, stiffness, damping, side drag and side grip are in `body`, its slower turn at speed is
 `turn.rate_top`. A hover's `strafe_speed` defaults to 5 m/s, and its `control.drive` function, if any, gives forward
 and sideways pushes and a turn.
+
+Without `rest_height` a craft with nobody in it hovers on. Its brake holds it only below 1.5 m/s, so one dropped or left
+faster slides away. With it, the lift fan runs down in 2 s once the driver's seat is empty and no mod or AI drives. The
+craft sets down and friction stops it; a passenger alone doesn't lift it. It lifts in 2 s when a driver gets in.
+
+Over water the fan runs on and its brake stops it at any speed. `mover_height` can set such a craft as low as `rest_height`,
+where it counts as set down.
 
 With `vent_tilt`, set `body.tilt_limit` too, so it lies along the ground. Its brake holds it on a slope while it stands
 with no throttle, up to `brake` of the slope's pull.

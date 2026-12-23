@@ -34,6 +34,7 @@ typedef struct MvConf
     float stall_speed, bank_max, thrust_max;
     uint32_t mouse_steer;
     float side_grip, vent_tilt, turn_rate_top, nose_follow; /* nose_follow: SDK 67, radians */
+    float rest_height, rest_friction; /* SDK 92: HfMoverHover */
     HfMoverWheels wheels;
     float unit_inertia[3];
     /* SDK 62: values that were fixed in code */

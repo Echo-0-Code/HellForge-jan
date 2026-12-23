@@ -123,6 +123,7 @@ static void MvDefaults(MvConf* d)
     MvOr(&d->glide, 3.0f * MV_DEG);
     MvOr(&d->spool_time, 1.0f);
     MvOr(&d->keel, 0.2f);
+    MvOr(&d->rest_friction, 0.6f);
     MvOr(&d->wheels.governor_fade, 1.0f);
     if (d->tread > 0)
     {
@@ -186,6 +187,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
         d->hover.height = h->height; d->hover.height_min = h->height_min; d->hover.height_max = h->height_max;
         d->hover.climb_rate = h->climb_rate; d->hover.climb_max = h->climb_max; d->hover.sink_max = h->sink_max; d->vent_tilt = h->vent_tilt;
         d->nose_follow = h->nose_follow * MV_DEG;
+        d->rest_height = h->rest_height; d->rest_friction = h->rest_friction;
     }
     else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
     if (!MvPhysical(d->mode)) { d->ride_height = in->ride.height; d->ride_climb = in->ride.climb_rate; d->ride_sink = in->ride.sink_rate; }
@@ -288,6 +290,15 @@ static const char* MvRangeRefusal(const MvConf* d)
     return NULL;
 }
 
+/* The hover block's heights, then SDK 92's rest. */
+static const char* MvRestRefusal(const MvConf* d)
+{
+    const char* why = MvHoverRefusal(&d->hover, MvFlier(d->mode));
+    if (why) return why;
+    if (d->rest_height != 0 && !AiIn(d->rest_height, 0.2f, d->hover.height)) return "hover.rest_height 0 (it hovers on) or 0.2 .. hover.height";
+    return AiIn(d->rest_friction, 0.05f, 2) ? NULL : "hover.rest_friction 0.05 .. 2";
+}
+
 /* add_mover's checks on the public layout, then its MvConf with the defaults. */
 static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
 {
@@ -313,5 +324,5 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
     if ((why = MvRangeRefusal(d)) != NULL) return why;
     if (!AiIn(d->ride_height, 0, 25) || !AiIn(d->ride_climb, 0.1f, 50) || !AiIn(d->ride_sink, 0.1f, 50)) return "ride: height 0 .. 25, climb_rate and sink_rate 0.1 .. 50";
     if (!AiIn(d->walk_lateral, 0, 100)) return "walk.lateral 0 .. 100 m/s2";
-    return MvHoverRefusal(&d->hover, MvFlier(d->mode));
+    return MvRestRefusal(d);
 }
