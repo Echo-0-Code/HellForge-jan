@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51417867305"
-          TAG: "test-3e02690"
-          TARGET: "3e02690d66a2218b4d19e3e623023073dd4fd847"
-          TITLE: "Test build 3e02690, SDK 103, hellpod units start at once, walkers stay off walls (run 51417867305)"
+          RUN_ID: "51426167458"
+          TAG: "test-bde29fc"
+          TARGET: "bde29fc1b3bd7c51833b878f4b43c0490bbe3793"
+          TITLE: "Test build bde29fc, Upstream HellForge up to 21 December, SDK 104 (run 51426167458)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
