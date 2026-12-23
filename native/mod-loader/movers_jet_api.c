@@ -90,6 +90,13 @@ static void JtTake(void)
 /* Another machine's jet: its nozzles swing here as asked, so mover_state shows them. */
 static void JtCopy(MvUnit* m, const MvConf* d, float dt)
 {
+    /* a pilot who leaves may hand it to this machine: it then coasts on from the path it had, not from none */
+    if (d->mode == HF_MOVE_PLANE)
+    {
+        const float V2 = m->speed * m->speed + m->vz * m->vz;
+        m->jet.trim = V2 > 1.0f ? (1.0f - d->hover.carried) * fabsf(m->speed) / sqrtf(V2) / V2 : 0;
+        m->jet.steer = 0;
+    }
     if (!JtVtol(d)) return;
     if (!m->jet.ready) JtReady(m, d);
     m->jet.nozzle = MvToward(m->jet.nozzle, m->jet.want, d->vtol.nozzle_rate * dt);

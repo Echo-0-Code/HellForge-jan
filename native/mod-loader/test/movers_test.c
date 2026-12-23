@@ -416,6 +416,24 @@ static void MoversEmptyFixture(void)
     assert(fabsf(m->jet.trim * 50 * 50 - 0.25f) < 1e-4f); /* half the speed, a quarter of the lift */
     d.auto_land_s = 3;
     assert(!JtCoasts(m, &d, 0));
+    /* the seat's last input doesn't fly on one that coasts, but does on its rail, and on any other */
+    d.mouse_steer = 1;
+    assert(!JtLeft(m, &d));
+    d.auto_land_s = -1;
+    assert(JtLeft(m, &d));
+    m->seatLocal = 1;
+    assert(!JtLeft(m, &d));
+    m->seatAge = 0.3;
+    assert(JtLeft(m, &d));
+    m->jet.launch = HF_LAUNCH_RAIL;
+    assert(!JtLeft(m, &d));
+    /* a copy keeps the trim of the path it flies: 1 g level at its speed */
+    m->speed = 100; m->vz = 0;
+    JtCopy(m, &d, 0.1f);
+    assert(fabsf(m->jet.trim * 100 * 100 - 1) < 1e-4f);
+    m->speed = m->vz = 0;
+    JtCopy(m, &d, 0.1f);
+    assert(m->jet.trim == 0);
     free(m);
 }
 

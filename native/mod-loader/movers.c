@@ -679,12 +679,13 @@ static void MvTrace(MvUnit* m, const MvDef* def, float dt)
 static void ViewSteer(MvUnit* m, const MvDef* def, float dt); /* movers_view.c (SDK 48) */
 static void ViewCenteringBack(void);                         /* movers_view.c (SDK 61) */
 static void ViewCameraTick(const MvUnit* m);
+static int JtLeft(const MvUnit* m, const MvConf* d);         /* movers_jet.c */
 /* Who drives it now: a mod's input while it holds, a hover's seated driver, the custom AI, or nobody. */
 static void MvDriverRead(MvUnit* m, const MvDef* def, float dt)
 {
     if (m->inputAge < MV_INPUT_S) { m->driver = HF_DRIVER_MOD; return; }
     m->strafe = m->lift = m->boost = 0; /* a mod's input has them, and a seat's lift keys */
-    if (m->seatAge < HV_SEAT_S) /* any mover whose unit has a driver's seat, read where it is moved */
+    if (m->seatAge < HV_SEAT_S && !JtLeft(m, &def->def)) /* any mover whose unit has a driver's seat, read where it is moved */
     {
         m->driver = HF_DRIVER_SEAT; m->throttle = m->seatThrottle; m->steer = m->seatSteer; m->lift = m->seatLift;
         m->viewPitch = 0;
