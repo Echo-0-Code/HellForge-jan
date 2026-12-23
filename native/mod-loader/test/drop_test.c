@@ -99,7 +99,8 @@ static void DropStartFixture(void)
     assert(DrStart(&d, 20, 0) == 4 && DrStart(&d, 20, DrPace(&d, 20)) <= 0);
 }
 
-/* Down, it is let go and its explosion waits for the lock; another machine only follows it. */
+/* Down, it is let go and its explosion waits for the lock; another machine only follows it. Its mover starts at once, as on
+ * a unit a mod set down (MvPlaced): on wheels that roll freely the Anansi slid 7.4 m in the 8 s MvLanded waited (run 340). */
 static void DropLandedFixture(void)
 {
     MvUnit* m = calloc(1, sizeof *m);
@@ -111,9 +112,10 @@ static void DropLandedFixture(void)
     m->drop = (MvDrop){.phase = HF_DROP_BRAKING, .height = 0.5f, .speed = 3, .burn = 0.3f};
     m->vz = -2.25f;
     DrLanded(m, def, &d, w);
-    assert(m->drop.phase == HF_DROP_DOWN && m->drop.burn == 0 && m->vz == 0 && g_drBlastCount == 0);
+    assert(m->drop.phase == HF_DROP_DOWN && m->drop.burn == 0 && m->vz == 0 && g_drBlastCount == 0 && !m->placed);
     m->drop.phase = HF_DROP_BRAKING; m->drop.mine = 1; m->driver = HF_DRIVER_ARRIVE;
     DrLanded(m, def, &d, w);
+    assert(m->placed == 1 && m->landWait == 0);
     assert(m->driver == HF_DRIVER_NONE && g_drBlastCount == 1 && g_drBlasts[0].type == 7 && fabsf(g_drBlasts[0].at[2] - 24.5f) < 1e-3f);
     g_drBlastCount = 0;
     free(def);

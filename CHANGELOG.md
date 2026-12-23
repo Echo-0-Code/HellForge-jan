@@ -327,6 +327,8 @@ On `dev`, since 0.5.0-beta.
   under the hull for a moment and flew back out. In some seats it stayed there. It now stays outside.
 - **Damage at the start of an orbital drop.** A tank called in from orbit lost up to 250 health before it fell, as the
   game took its sudden start for an impact. It now gets up to speed over a third of a second.
+- **Sliding after an orbital drop.** Nothing held a walker or tank until it had come to rest by itself, so on uneven
+  ground it could roll away for seconds after its landing. HellForge now holds it from the moment it touches down.
 - **Vertical speed after an orbital drop.** `mover_state` kept a landed walker's or tank's last falling speed as its
   `vertical_speed`. It now gives the speed the vehicle has.
 - **A freeze while the game starts.** Two of HellForge's threads could pause each other while both changed game code, and

@@ -43,8 +43,8 @@ HellForge draws no flames. `drop_state(entity, &state)` works on every machine a
 | `burn` | Its rockets' share of full thrust, 0 to 1 |
 | `age` | Seconds since it appeared |
 
-`mover_state` gives `driver` as `HF_DRIVER_ARRIVE` on the machine that moves it. After the landing the mover starts as
-usual: `start_delay` counts from its spawn.
+`mover_state` gives `driver` as `HF_DRIVER_ARRIVE` on the machine that moves it. The mover holds the vehicle
+from the update after its landing, or from `start_delay` after its spawn when that is later.
 
 The machine of the player who threw the beacon moves it. When that player leaves, the machine that gets the vehicle
 lands it.
