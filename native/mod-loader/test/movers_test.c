@@ -269,8 +269,25 @@ static void MoversCargoFixture(void)
 }
 
 /* SDK 87: an impact is what the pushes don't explain, also when the engine applies a push one update late. */
+/* The impact of a landing on springs: a sink of `sink` m/s stopped in 0.12 s and thrown back at a third, at `rate` updates a second. */
+static float CrashLanding(float sink, float rate)
+{
+    MvCrash c = {.v = {0, 30, -sink}};
+    float most = 0;
+    for (float t = 0; t < 0.4f; t += 1 / rate)
+    {
+        const float turn = 1.5708f * t / 0.12f, back = turn < 1.5708f ? 1 : 1.0f / 3;
+        const float v[3] = {0, 30, turn < 3.1416f ? -sink * back * cosf(turn) : sink / 3};
+        if (CrSum(&c, 1000, 4, v, 1 / rate)) most = fmaxf(most, sqrtf(CrDot(c.hit, c.hit)));
+    }
+    return most;
+}
+
 static void MoversCrashFixture(void)
 {
+    const float landing = CrashLanding(8, 240);
+    assert(landing > 5 && landing < 8 && CrashLanding(2.6f, 240) == 0 && CrashLanding(2.6f, 30) == 0);
+    for (float rate = 30; rate < 500; rate += 30) assert(fabsf(CrashLanding(8, rate) - landing) < 0.1f * landing); /* the same on every PC */
     const HfMoverCrashDef d = {.size = sizeof d, .safe_speed = 4, .wreck_speed = 16};
     assert(CrShare(&d, 4) == 0 && CrShare(&d, 16) == 1 && CrShare(&d, 60) == 1);
     assert(fabsf(CrShare(&d, 10) - 84.0f / 240.0f) < 1e-4f);
