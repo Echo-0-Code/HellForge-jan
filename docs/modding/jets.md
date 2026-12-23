@@ -26,7 +26,11 @@ and SDK 91 cargo hooks.
 | `pitch` | Degrees the rail points up | 20 |
 | `height` | Metres its root waits over the ground | `gear_height` |
 
-Once it has sat down, the plane rises onto its rail and waits, nose up. The first throttle over half lights the booster,
+A Pelican sets a plane down facing any way. Once it has sat down, HellForge looks 300 m along 36 headings and turns the
+plane to the longest line free of rocks and inside the mission border, which takes up to 9 seconds. `launch` is
+`HF_LAUNCH_NONE` until then: keep your sled under the plane, turning with it.
+
+The plane then rises onto its rail and waits, nose up. The first throttle over half lights the booster,
 once a craft. `drive.sounds.boost` plays then. HellForge draws no sled: show and drop your own by `mover_state`'s
 `launch` (`HF_LAUNCH_RAIL`, `HF_LAUNCH_BURN`, `HF_LAUNCH_DONE`).
 
