@@ -4583,13 +4583,23 @@ static void BehaviourStubsFixture(void)
     HfBehaviour transport = {sizeof transport}, turret = {sizeof turret};
     transport.base = HF_BEHAVIOUR_PELICAN_TRANSPORT;
     turret.base = HF_BEHAVIOUR_PELICAN_TURRET;
-    assert(ApiAddBehaviour(mod, &transport) == BHV_FIRST && ApiAddBehaviour(mod, &turret) == BHV_FIRST + 1);
+    for (uint32_t i = 0; i < BHV_MAX; i++) assert(ApiAddBehaviour(mod, i % 2 == 0 ? &transport : &turret) == BHV_FIRST + i);
+    assert(ApiAddBehaviour(mod, &turret) == 0); /* full */
     assert(InstallBehaviours((uintptr_t)game) == 1 && g_behaviourState == 1);
     ResumeFn resume = BehaviourResume(game);
     assert((uint8_t*)resume < game || (uint8_t*)resume >= game + size); /* patched into HellForge's block */
     assert(resume(NULL, BHV_FIRST) == (int)(BHV_PELICAN_TRANSPORT - BHV_RESUME_FIRST));   /* 694 resumes as 667 */
     assert(resume(NULL, BHV_FIRST + 1) == (int)(BHV_PELICAN_TURRET - BHV_RESUME_FIRST)); /* 695 as 645 */
-    assert(resume(NULL, BHV_FIRST + 2) == -2 && resume(NULL, 300) == -2 && resume(NULL, BHV_PELICAN_TRANSPORT) == -2); /* every other id as before */
+    assert(resume(NULL, BHV_FIRST + BHV_MAX) == -2 && resume(NULL, 300) == -2 && resume(NULL, BHV_PELICAN_TRANSPORT) == -2); /* every other id as before */
+    for (uint32_t i = 0; i < BHV_MAX; i++) /* each id has answers of its own: no table runs into the next */
+    {
+        uint32_t stages, resumed;
+        uintptr_t to, from;
+        BehaviourAnswers(&g_behaviours[i], (uintptr_t)game, &stages, &to, &from, &resumed);
+        assert(resume(NULL, BHV_FIRST + i) == (int)resumed);
+        assert(((uint32_t*)(g_bhvBlock + BHV_AT_STAGE_COUNTS))[i] == stages);
+        assert(((uintptr_t*)(g_bhvBlock + BHV_AT_TO_SLOT))[i] == to && ((uintptr_t*)(g_bhvBlock + BHV_AT_FROM_SLOT))[i] == from);
+    }
     g_behaviourCount = 0; g_behaviourState = 0; g_bhvGame = 0; g_bhvBlock = NULL;
     VirtualFree(game, 0, MEM_RELEASE);
 }

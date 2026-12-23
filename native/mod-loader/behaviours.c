@@ -46,7 +46,15 @@
  * the orbit step does. Without the two, a friend's Pelican sat where it spawned on the other machines. */
 
 #define BHV_FIRST 694u
-#define BHV_MAX 8u
+#define BHV_MAX 32u /* at most 32: `announced` in BehaviourUpdate is a bit per id */
+
+/* The stubs' block: code, slots from 0x600, unwind data at 0x800 and 0x900, then the per-id answers, BHV_MAX each. */
+#define BHV_BLOCK_SIZE 0x1000u
+#define BHV_AT_STAGE_COUNTS 0xA00u                              /* u32 */
+#define BHV_AT_TO_SLOT (BHV_AT_STAGE_COUNTS + 4 * BHV_MAX)      /* u64 */
+#define BHV_AT_FROM_SLOT (BHV_AT_TO_SLOT + 8 * BHV_MAX)         /* u64 */
+#define BHV_AT_RESUME_CASE (BHV_AT_FROM_SLOT + 8 * BHV_MAX)     /* u32 */
+_Static_assert(BHV_MAX <= 32 && BHV_AT_RESUME_CASE + 4 * BHV_MAX <= BHV_BLOCK_SIZE, "the behaviours' answers fit the stubs' block");
 #define BHV_PELICAN_TRANSPORT 667u
 #define BHV_PELICAN_TURRET 645u
 
@@ -811,16 +819,16 @@ static int InstallBehaviours(uintptr_t game)
     uint32_t failedAt = 0;
     const char* why = BehaviourSitesFailed(game, &failedAt);
     if (why != NULL) return RefuseBehaviours(why, failedAt);
-    uint8_t* block = AllocateNearGame(game, 0x1000);
+    uint8_t* block = AllocateNearGame(game, BHV_BLOCK_SIZE);
     if (block == NULL) return RefuseBehaviours("no memory near game.dll", 0);
     Emit e = {block};
     uint8_t* slots = block + 0x600;
     g_bhvCountSites = 0;
     /* Per-id answers of the helpers: the stage count (u32) and the two slot mappings (absolute targets). */
-    uint32_t* stageCounts = (uint32_t*)(block + 0x700);
-    uintptr_t* toSlot = (uintptr_t*)(block + 0x740);
-    uintptr_t* fromSlot = (uintptr_t*)(block + 0x780);
-    uint32_t* resumeCase = (uint32_t*)(block + 0x7C0); /* the base's index in resume's switch (or past it: nothing) */
+    uint32_t* stageCounts = (uint32_t*)(block + BHV_AT_STAGE_COUNTS);
+    uintptr_t* toSlot = (uintptr_t*)(block + BHV_AT_TO_SLOT);
+    uintptr_t* fromSlot = (uintptr_t*)(block + BHV_AT_FROM_SLOT);
+    uint32_t* resumeCase = (uint32_t*)(block + BHV_AT_RESUME_CASE); /* the base's index in resume's switch (or past it: nothing) */
     for (uint32_t i = 0; i < g_behaviourCount; i++)
         BehaviourAnswers(&g_behaviours[i], game, &stageCounts[i], &toSlot[i], &fromSlot[i], &resumeCase[i]);
     uint8_t* stubs[S_COUNT];
@@ -904,8 +912,8 @@ static int InstallBehaviours(uintptr_t game)
         functions[k].UnwindData = (DWORD)((uint8_t*)&unwind[k] - block);
     }
     DWORD old;
-    if (!VirtualProtect(block, 0x1000, PAGE_EXECUTE_READ, &old)) return RefuseBehaviours("the stubs could not be made executable", 0);
-    FlushInstructionCache(GetCurrentProcess(), block, 0x1000);
+    if (!VirtualProtect(block, BHV_BLOCK_SIZE, PAGE_EXECUTE_READ, &old)) return RefuseBehaviours("the stubs could not be made executable", 0);
+    FlushInstructionCache(GetCurrentProcess(), block, BHV_BLOCK_SIZE);
     if (!RtlAddFunctionTable(functions, 3, (DWORD64)(uintptr_t)block)) Note("behaviours: the stubs' unwind data was not registered");
 
     why = RetargetBranches(game, stubs, &failedAt);
