@@ -23,7 +23,9 @@ public static class UnitMesh
     // A mesh's kind without its flag bits: the tanks' render meshes are 0x89 and 0x189 (flags 0x80, 0x100 over a render
     // mesh 9; the FRVs' are plain 9). Their vertices are written in their stream's own layout like any other, so the flags
     // stay as they are. Other high bits are not known, so such a mesh is left alone.
-    static uint Kind(uint type) => (type & ~0x1FFu) == 0 ? type & 0x7F : type;
+    // A mesh that is both (0xB: bit 1 drawn, bit 2 casts the shadow, like the tank guns' nearest LOD, 0x10B) counts as a render
+    // mesh; left alone, it shows the game's own model up close.
+    static uint Kind(uint type) => (type & ~0x1FFu) != 0 ? type : (type & 0x7F) == (RenderMesh | ShadowMesh) ? RenderMesh : type & 0x7F;
 
     sealed record Item(uint Type, uint Format, uint Layer);
     sealed record Stream(int At, IReadOnlyList<Item> Items, uint Vertices, uint Stride, uint Indices, uint IndexType, uint VbOffset, uint VbSize, uint IbOffset, uint IbSize);

@@ -62,13 +62,15 @@ static void ViewCenteringBack(void)
     Note("movers: vehicle camera centering given back");
 }
 
-/* Whether this machine's Helldiver sits in the unit's driver seat (its attach_driver joint; else near its root). */
+/* Whether this machine's Helldiver sits in the unit's driver seat: at its attach_driver joint. A unit without that joint (the
+ * tanks name their seat joints by hash only) asks the game's seat map, whose node 0 is the driver; else near its root. */
 static int ViewLocalDriver(const MvUnit* m)
 {
     float root[3], w[16], at[3];
     if (!KitLocalRoot(root)) return 0;
     if (g_vwDriverNode == 0) g_vwDriverNode = (uint32_t)(ApiResourceHash("attach_driver") >> 32);
     if (ApiJointPose(&g_mvMod, m->unit, g_vwDriverNode, HF_POSE_WORLD, w)) { at[0] = w[12]; at[1] = w[13]; at[2] = w[14]; }
+    else if (KitGameNode(m) != 0) return KitGameNode(m) == 1;
     else { at[0] = m->pos[0]; at[1] = m->pos[1]; at[2] = m->pos[2] + 1.0f; }
     const float dx = root[0] - at[0], dy = root[1] - at[1], dz = root[2] - at[2];
     return dx * dx + dy * dy + dz * dz < VW_SEAT_R * VW_SEAT_R;

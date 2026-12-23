@@ -876,6 +876,14 @@ static class DataBuilderTests
             check(taken[0] is (3, "hull") && taken[1] is (6, "pod_front"), "The pod's part is not on the pod in the track's material: " + string.Join(", ", taken));
             var both = Groups(UnitMesh.Replace(tank.Main, tank.Gpu, Obj("o pod_front\nf 1 2 3\no pod_front@track\nf 1 2 3\nf 1 3 2\n"), true));
             check(both[0].Indices == 6 && both[1].Indices == 6, "The pod's own part does not keep the hull's material beside its belt: " + string.Join(", ", both));
+            // a tank gun's nearest LOD is drawn and casts its shadow in one mesh, type 0x10B: it gets the geometry like the others
+            var gun = tank.Main.ToArray();
+            int first = (int)BinaryPrimitives.ReadUInt32LittleEndian(gun.AsSpan(0x64));
+            first += (int)BinaryPrimitives.ReadUInt32LittleEndian(gun.AsSpan(first + 4));
+            check(BinaryPrimitives.ReadUInt32LittleEndian(gun.AsSpan(first + 0x24)) == 0x9, "The first mesh is not a render mesh.");
+            BinaryPrimitives.WriteUInt32LittleEndian(gun.AsSpan(first + 0x24), 0x10B);
+            var near = Groups(UnitMesh.Replace(gun, tank.Gpu, Obj("o pod_front\nf 1 2 3\nf 1 3 2\n"), true));
+            check(near[0].Indices == 9, "A mesh drawn and casting its shadow (0x10B) keeps the game's geometry: " + string.Join(", ", near));
             foreach (var (more, why) in new[] { ("o pod_front@track\nf 1 2 3\no pod_rear@track\nf 1 2 3\n", "more parts take one material"),
                 ("o pod_front@wheel\nf 1 2 3\n", "no joint named wheel"), ("o pod_front@track@hull\nf 1 2 3\n", "names more than a joint") })
                 try { UnitMesh.Replace(tank.Main, tank.Gpu, Obj(more), true); throw new Exception("Accepted: " + why); }

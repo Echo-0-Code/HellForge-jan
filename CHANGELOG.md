@@ -285,6 +285,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Own models on tank guns.** A copy of a tank's gun with a model of its own showed the game's barrel up close.
+- **Tank drivers.** The mover camera, the lift keys and the hidden gear row did nothing in the driver's seat of a copied
+  tank.
 - **Helicopters with a gunner's turret** (`heli.mouse_pitch` nose mode) fly by the pilot's view again: they brake to a
   hover at a level view instead of coasting ([mouse steering](docs/modding/movers.md#mouse-steering)).
 - **`border_state` answers any mod.** It was refused until a mod had called `mover_border`
