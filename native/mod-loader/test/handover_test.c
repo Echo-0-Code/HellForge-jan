@@ -37,13 +37,13 @@ static void HandoverZoneFixture(void)
     MvUnit m = {.entity = 42};
     m.znHealth[2] = 100;
     HandoverSet(0); /* the hit was computed here, the craft is flown elsewhere: no count, no break */
-    ZnCount(&m, &zone, 150);
-    assert(m.znHealth[2] == 100);
+    ZnCount(&m, &zone, 150, HF_LEG_LOWER);
+    assert(m.znHealth[2] == 100 && m.znHalf[2] == 0);
     HandoverSet(1);
-    ZnCount(&m, &zone, 30);
-    assert(m.znHealth[2] == 70);
-    ZnCount(&m, &zone, 150);
-    assert(m.znHealth[2] == 0);
+    ZnCount(&m, &zone, 30, HF_LEG_UPPER);
+    assert(m.znHealth[2] == 70 && m.znHalf[2] == -30);
+    ZnCount(&m, &zone, 150, HF_LEG_LOWER); /* only the 70 it had left count */
+    assert(m.znHealth[2] == 0 && m.znHalf[2] == 40);
 }
 
 static void HandoverEffectFixture(void)
