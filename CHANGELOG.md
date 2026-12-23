@@ -298,8 +298,8 @@ On `dev`, since 0.5.0-beta.
   - `damage_penetration` knows a hit whose target or penetration a mod changed.
   - A comms wheel order a mod stops or swaps is not obeyed as first picked.
 - **Vehicles left out when many are installed.** Two of the game's tables were full (`component 96's table is full`), so
-  the last vehicles and bombs were not added. Both grow now, and so do six more that the next aircraft and exosuits would
-  fill ([how](docs/internals.md)). All mods together can also have 128 `on_render` callbacks instead of 32, so suits and
+  the last vehicles and bombs were not added. Both grow now, and so do eight more that were nearly full
+  ([how](docs/internals.md)). All mods together can also have 128 `on_render` callbacks instead of 32, so suits and
   vehicles past the 32nd move their joints again.
 - **More than three mod weapons with a feed belt or hose.** The game's table for backpack belts and hoses had room for
   three copies, so a fourth weapon's backpack was left out (`component 252's table is full`). It grows now, and so do the

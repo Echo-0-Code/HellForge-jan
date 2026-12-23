@@ -1,7 +1,7 @@
 {
  "build": "25480438",
  "game_dll_sha256": "2E2C3B7C2500646DADD5F2B4C6E0504DBB7E7896139F64CDDC0D1813C718F51E",
- "method": "Ghidra pass on the decoded game.dll: every instruction reading table 80 (entity state + 0xF126F8; 3, all lookups) and every use of the /18 magic 0xE38E38E38E38E38F classified by the table it reads (25; the other 22 read tables 70, 75, 108, 219, 245, 267 and 300). No default-record offset (0x860) and no other 0x120/0xE8 use next to a table 80 load. Tables 91, 225, 231 (25 Nov): every instruction reading them (91: 3 at entity state + 0xF12750; 225: 1 at +0xF12B80; 231: 2 at +0xF12BB0) and every use of their magics (/40 0xCCCCCCCCCCCCCCCD, /28 0x2492492492492493, /26 0x4EC4EC4EC4EC4EC5) classified by the table loaded next to it; only the listed ones read these tables. Table 91 has a default-record offset 0x123E0 = 16*40 + 20*3704 in its two lookup fallbacks. Table 279 (25 Nov): 1 load at entity state + 0xF12D30 (0x50FDE1, the lookup 0x50FDC0); the other 16 uses of the /28 magic read other tables. Tables 95 and 96 (23 Dec): every instruction holding their offset in the entity state (95: 2 at +0xF12770; 96: 3 at +0xF12778), all lookups; none in helldivers2.exe, and the code that takes the table list's own address (0x56953D, 0x569B7A, 0x747FEE, 0x9F1E26) reads tables 29 and 271 only. Neither has a default-record offset, so their record counts (written as half the slots) are not read by any constant. Table 95 masks (S a power of two, 64 at most: its probe bound is a signed byte). Table 96 adds its records' place (2*S, in 8-byte records) as a signed byte, which stops it at 63: `add r,58h; lea r,[t+r*8]` becomes one lea with a 32-bit offset, in the same 8 bytes; no branch leads between the two. Tables 132, 133, 242, 289, 299 and 317 (23 Dec), the next that more aircraft, exosuits and vehicles would fill: every instruction holding their offset (1, 9, 4, 3, 3 and 1), none in HellForge's own hooks or pins. Where a loop keeps the magic in a register, every load of that register in the function is a site, and the lookup is its only user. 299's third read adds the records' place into four field offsets. Only 242 has a default record (0x5380 = 16*64 + 32*636); its probe bound, a signed byte, becomes 127 at 128 slots, which finds every row while one is free. The other record counts are half the slots and not read by any constant.",
+ "method": "Ghidra pass on the decoded game.dll: every instruction reading table 80 (entity state + 0xF126F8; 3, all lookups) and every use of the /18 magic 0xE38E38E38E38E38F classified by the table it reads (25; the other 22 read tables 70, 75, 108, 219, 245, 267 and 300). No default-record offset (0x860) and no other 0x120/0xE8 use next to a table 80 load. Tables 91, 225, 231 (25 Nov): every instruction reading them (91: 3 at entity state + 0xF12750; 225: 1 at +0xF12B80; 231: 2 at +0xF12BB0) and every use of their magics (/40 0xCCCCCCCCCCCCCCCD, /28 0x2492492492492493, /26 0x4EC4EC4EC4EC4EC5) classified by the table loaded next to it; only the listed ones read these tables. Table 91 has a default-record offset 0x123E0 = 16*40 + 20*3704 in its two lookup fallbacks. Table 279 (25 Nov): 1 load at entity state + 0xF12D30 (0x50FDE1, the lookup 0x50FDC0); the other 16 uses of the /28 magic read other tables. Tables 95 and 96 (23 Dec): every instruction holding their offset in the entity state (95: 2 at +0xF12770; 96: 3 at +0xF12778), all lookups; none in helldivers2.exe, and the code that takes the table list's own address (0x56953D, 0x569B7A, 0x747FEE, 0x9F1E26) reads tables 29 and 271 only. Neither has a default-record offset, so their record counts (written as half the slots) are not read by any constant. Table 95 masks (S a power of two, 64 at most: its probe bound is a signed byte). Table 96 adds its records' place (2*S, in 8-byte records) as a signed byte, which stops it at 63: `add r,58h; lea r,[t+r*8]` becomes one lea with a 32-bit offset, in the same 8 bytes; no branch leads between the two. Tables 132, 133, 242, 289, 299 and 317 (23 Dec), the next that more aircraft, exosuits and vehicles would fill: every instruction holding their offset (1, 9, 4, 3, 3 and 1), none in HellForge's own hooks or pins. Where a loop keeps the magic in a register, every load of that register in the function is a site, and the lookup is its only user. 299's third read adds the records' place into four field offsets. Only 242 has a default record (0x5380 = 16*64 + 32*636); its probe bound, a signed byte, becomes 127 at 128 slots, which finds every row while one is free. The other record counts are half the slots and not read by any constant. Tables 131 (every row taken in the same session) and 193 (38 of 44; 23 Dec): 3 instructions hold each offset, all listed, but 0x1346471, a lea of game.dll+0xF12A80 itself. 131's `sub r,-80h; lea r,[t+r*4]` is one lea like 96's. 193 has a default record (0x1340 = 16*44 + 22*192).",
  "tables": {
   "80": {
    "name": "component 80 (vehicles)",
@@ -504,6 +504,126 @@
        "imm_size": 8,
        "formula": "lea32(16*S)",
        "divisor": 3549728079
+      }
+     ]
+    }
+   ]
+  },
+  "131": {
+   "name": "component 131 (32 slots, all taken with 23 vehicles and 53 weapons in)",
+   "growable": true,
+   "slots": 32,
+   "records": 16,
+   "stride": 4,
+   "rules": {
+    "max_slots": 128,
+    "slots_multiple_of": 1,
+    "pow2": true,
+    "magic64": false
+   },
+   "sites": [
+    {
+     "function": "0x4fe850",
+     "what": "the lookup (entity -> record), masked",
+     "constants": [
+      {
+       "rva": "0x4fe85f",
+       "bytes": "4183e01f",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1@mask"
+      },
+      {
+       "rva": "0x4fe89b",
+       "bytes": "4183f920",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "min(S,127)"
+      },
+      {
+       "rva": "0x4fe894",
+       "bytes": "83f81f",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4fe8ac",
+       "bytes": "4883e880498d0482",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 2189725001
+      }
+     ]
+    },
+    {
+     "function": "0x4fe8c0",
+     "what": "the lookup by a pointer to the entity, masked",
+     "constants": [
+      {
+       "rva": "0x4fe8e1",
+       "bytes": "4183e01f",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1@mask"
+      },
+      {
+       "rva": "0x4fe929",
+       "bytes": "4183fa20",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "min(S,127)"
+      },
+      {
+       "rva": "0x4fe91e",
+       "bytes": "4183f81f",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x4fe93c",
+       "bytes": "4983e9804f8d0c8b",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 2341244239
+      }
+     ]
+    },
+    {
+     "function": "0x6b03f0",
+     "what": "the lookup, inlined, masked",
+     "constants": [
+      {
+       "rva": "0x6b0580",
+       "bytes": "4183e01f",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1@mask"
+      },
+      {
+       "rva": "0x6b05b9",
+       "bytes": "4183f920",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "min(S,127)"
+      },
+      {
+       "rva": "0x6b05ae",
+       "bytes": "4183f81f",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x6b05c9",
+       "bytes": "4883ee80498d34b2",
+       "imm_offset": 0,
+       "imm_size": 8,
+       "formula": "lea32(16*S)",
+       "divisor": 2998177097
       }
      ]
     }
@@ -1066,6 +1186,90 @@
        "imm_size": 4,
        "formula": "16*S/m",
        "divisor": 1
+      }
+     ]
+    }
+   ]
+  },
+  "193": {
+   "name": "BombardmentComponentData",
+   "growable": true,
+   "slots": 44,
+   "records": 23,
+   "stride": 192,
+   "rules": {
+    "max_slots": 127,
+    "slots_multiple_of": 1,
+    "pow2": false,
+    "magic64": true
+   },
+   "sites": [
+    {
+     "function": "0x503dc0",
+     "what": "the lookup (entity -> record)",
+     "constants": [
+      {
+       "rva": "0x503dd6",
+       "bytes": "48b8a38b2ebae8a28b2e",
+       "imm_offset": 2,
+       "imm_size": 8,
+       "formula": "magic64(S)"
+      },
+      {
+       "rva": "0x503de3",
+       "bytes": "48c1ea03",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "shift(S)"
+      },
+      {
+       "rva": "0x503de7",
+       "bytes": "6bc22c",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x503e1b",
+       "bytes": "4183f92c",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x503e14",
+       "bytes": "83f82b",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x503e34",
+       "bytes": "4805c0020000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S/m",
+       "divisor": 1
+      }
+     ]
+    },
+    {
+     "function": "0x5043a0, 0x855c10",
+     "what": "the default record",
+     "constants": [
+      {
+       "rva": "0x5043ae",
+       "bytes": "480540130000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S+(R-1)*stride"
+      },
+      {
+       "rva": "0x85670d",
+       "bytes": "480540130000",
+       "imm_offset": 2,
+       "imm_size": 4,
+       "formula": "16*S+(R-1)*stride"
       }
      ]
     }
