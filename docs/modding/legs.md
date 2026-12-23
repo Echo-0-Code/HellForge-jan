@@ -23,6 +23,8 @@ with an `HfLegsDef` for the same entity resource (its `entity` is the resource's
   instead and `lost_out` moves it out from the body (negative: in), so it looks lost. Lifting a foot straight up tips the
   thigh toward the hull; some `lost_out` keeps it clear. Cap the walker's speed yourself.
 
+- SDK 103: `HF_LEG_OFF_KNEE` or `HF_LEG_OFF_HIP` instead of 1 [breaks the leg off](#a-leg-that-breaks-off-sdk-103).
+
 Every machine poses its own copy from that copy's movement, so nothing is sent. Call `legs_pose` and `legs_disable`
 on every machine.
 
@@ -83,3 +85,34 @@ Set these for a walker that crosses rocks and is stopped by walls:
 6. Shapes that only rounds hit, on the belly and the legs, so shots still count there.
 
 The body rises and falls gently: a 1 m rock under one of four feet lifts it 0.25 m in about a second.
+
+## A leg that breaks off (SDK 103)
+
+`legs_disable(entity, leg, HF_LEG_OFF_KNEE)` breaks the tibia off, and the femur stays as a stump. With `HF_LEG_OFF_HIP`
+femur and tibia come off together. The part falls away from the body, lies on the ground, then sinks into it.
+
+| Field | What it does |
+|---|---|
+| `break_lie` | Seconds the part lies there, up to 600 (0: 20). It sinks at once when the walker is over 40 m away |
+| `break_radius` | Metres, half the part's thickness: it lies this high (0: 0.3) |
+| `break_fling` | Metres a second its broken end is thrown outward (0: just enough to fall away from the body) |
+| `stump_sag` | Degrees, 0 to 60, the stump hangs lower than the leg stood |
+
+- The part is the walker's own joints, so its mesh and hit shapes go with it. Hits on it do the walker no harm.
+- Model the torn metal inside the joint, on both sides of the break: it shows once the leg is off.
+- Put `"cullMargin": 45` beside `"parts"` in the unit's [`mesh`](data.md#copy). Without it the part vanishes when the
+  walker is out of view.
+- The first break holds: a leg off at the knee can't lose its femur later. 0 gives the whole leg back.
+- Smoke and sparks are the mod's: hang them with `play_effect` on the femur's joint, or on the body's at the hip.
+
+To break the leg where it was shot, read its zone. For a zone on a `leg`, `zone_state` gives `half`: the half that took
+more of the damage, `HF_LEG_UPPER` or `HF_LEG_LOWER`.
+
+```c
+HfZoneState st = {sizeof st};
+if (hf->zone_state(mod, walker, zone, &st) && st.broken)
+    hf->legs_disable(mod, walker, leg, st.half == HF_LEG_UPPER ? HF_LEG_OFF_HIP : HF_LEG_OFF_KNEE);
+```
+
+Only the machine that moves the walker counts hits. Send the leg and its half to the others, and call `legs_disable` on
+every machine: each works out the same fall for its own copy.

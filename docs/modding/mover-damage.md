@@ -75,7 +75,8 @@ A plain zone stays at `center` in the mover's frame, so a stepping leg or a turn
 for that:
 
 - `leg`: a leg of `add_legs`, counted from 1. Hits within `radius` of the line hip, knee, foot count, wherever the leg
-  stands. `center` isn't used.
+  stands. `center` isn't used. `zone_state` says in `half` which half took more of the damage, thigh or shin (SDK 103), so a
+  mod knows where to [break the leg](legs.md#a-leg-that-breaks-off-sdk-103).
 - `joint`: a joint's name, or `"#"` and its id in 8 hex digits. `center` is then in that joint's frame.
 
 Name one of the two. A rotor (`strike_damage`) can have neither.

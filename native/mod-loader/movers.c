@@ -89,7 +89,7 @@ typedef struct MvUnit
     /* co-op (movers_kit.c "@hellforge.guns"): a joiner's trigger on the host (seconds it holds), and what a joiner last sent */
     float gunRemote[MV_KIT_SLOTS][MV_GUN_SEATS], gunSent[MV_KIT_SLOTS]; /* gunRemote: seconds a joiner's seat stays taken */
     uint8_t gunRemoteHeld[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentSeat[MV_KIT_SLOTS], gunSentHeld[MV_KIT_SLOTS], gunSeat[MV_KIT_SLOTS];
-    int32_t znHealth[MV_ZONE_SLOTS];
+    int32_t znHealth[MV_ZONE_SLOTS], znHalf[MV_ZONE_SLOTS]; /* znHalf: a leg zone's damage to its shin less that to its thigh */
     /* SDK 48 (movers_view.c): mouse_steer's throttle lever, whether this machine's Helldiver drives it, and A/D */
     float seatLever, seatKeys, viewSteer, viewLift; /* viewSteer, viewLift: the view's asks, eased in */
     float seatStrafe, viewPitch; /* SDK 67: mouse_steer KEYS's A/D, and hover.nose_follow's nose-up ask, radians */
@@ -951,7 +951,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
                 (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
             memset(m, 0, sizeof *m);
         }
-        if (m->entity) { MvUnitTick(m, dt); LgFeel(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
+        if (m->entity) { MvUnitTick(m, dt); LgFeel(m, dt); LgFall(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
         MmPublish(m, i, dt);
     }
     SlTick(dt); /* movers_sling_api.c: loads let go, and those whose craft is gone */

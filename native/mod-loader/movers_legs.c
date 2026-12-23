@@ -10,6 +10,7 @@
 typedef void (*LgSceneFn)(void* world, float dt, float xmm2);
 
 static LgDef g_lgDefs[MV_DEFS];
+static volatile LONG g_lgBroken; /* a leg broke off since the start */
 static volatile LONG g_lgDefCount, g_lgHooked; /* hooked: 0 not yet, 1 scene and render, -1 render only */
 static LgUnit g_lgUnits[MV_UNITS];
 static SRWLOCK g_lgLock = SRWLOCK_INIT;
@@ -139,16 +140,131 @@ static void LgCarry(const MvUnit* m, float w[16])
     for (int k = 0; k < 3; k++) w[12 + k] -= w[8 + k] * s->brace * g->def.brace_drop;
 }
 
-/* Whether p (world) is at most `within` metres from the line hip - knee - foot of a unit's leg `leg` (1 and up). The line
- * comes from the joints, so a lifted, folded or braced leg counts where it is. 0 when it has no such leg. */
-static int LgHits(const MvUnit* m, uint32_t leg, const float p[3], float within)
+/* A leg's hip, knee and foot in the world, from its joints. 0: they don't read. */
+static int LgPathNow(const MvUnit* m, const LgDef* g, uint32_t i, float femur[16], float tibia[16], float path[3][3])
+{
+    if (!ApiJointPose(&g_mvMod, m->unit, g->femur[i], HF_POSE_WORLD, femur) || !ApiJointPose(&g_mvMod, m->unit, g->tibia[i], HF_POSE_WORLD, tibia)) return 0;
+    LgPathOf(g, i, femur, tibia, path);
+    return 1;
+}
+
+/* What of a unit's leg i broke off: 0, HF_LEG_OFF_KNEE or HF_LEG_OFF_HIP. */
+static uint32_t LgCutOf(const MvUnit* m, uint32_t i)
+{
+    const LgUnit* s = &g_lgUnits[m - g_mvUnits];
+    return s->entity == m->entity && s->unit == m->unit ? s->cut[i] : 0;
+}
+
+/* Whether p (world) is at most `within` metres from the line hip - knee - foot of a unit's leg `leg` (1 and up), and on which
+ * half. The line comes from the joints, so a lifted, folded or braced leg counts where it is. 0 when it has no such leg, or
+ * that half broke off. */
+static int LgHits(const MvUnit* m, uint32_t leg, const float p[3], float within, uint32_t* half)
 {
     const LgDef* g = LgDefOfUnit(m);
     float femur[16], tibia[16], path[3][3];
-    if (g == NULL || leg == 0 || leg > g->def.leg_count) return 0;
-    if (!ApiJointPose(&g_mvMod, m->unit, g->femur[leg - 1], HF_POSE_WORLD, femur) || !ApiJointPose(&g_mvMod, m->unit, g->tibia[leg - 1], HF_POSE_WORLD, tibia)) return 0;
-    LgPathOf(g, leg - 1, femur, tibia, path);
-    return LgFromPath(path, p) <= within;
+    if (g == NULL || leg == 0 || leg > g->def.leg_count || !LgPathNow(m, g, leg - 1, femur, tibia, path)) return 0;
+    const uint32_t cut = LgCutOf(m, leg - 1);
+    if (cut == HF_LEG_OFF_KNEE) memcpy(path[2], path[1], sizeof path[2]);
+    uint32_t nearest = 0;
+    if (cut == HF_LEG_OFF_HIP || LgFromPath(path, p, &nearest) > within) return 0;
+    *half = nearest;
+    return 1;
+}
+
+#define LG_OFF_NEAR 1.5f /* m round a part that broke off where a hit is taken as one on it */
+
+/* Whether a hit at p (world) lands on a part that broke off: it still belongs to the unit, but does it no harm. */
+static int LgOffHit(const MvUnit* m, const float p[3])
+{
+    const LgDef* g = LgDefOfUnit(m);
+    for (uint32_t i = 0; g != NULL && i < g->def.leg_count; i++)
+    {
+        float femur[16], tibia[16], path[3][3];
+        uint32_t half;
+        const uint32_t cut = LgCutOf(m, i);
+        if (!cut || !LgPathNow(m, g, i, femur, tibia, path)) continue;
+        if (cut == HF_LEG_OFF_KNEE) memcpy(path[0], path[1], sizeof path[0]);
+        if (LgFromPath(path, p, &half) <= LG_OFF_NEAR) return 1;
+    }
+    return 0;
+}
+
+/* The ground under a part's three points, from a little over each: it falls onto rocks and wrecks too. */
+static void LgUnderPiece(const MvUnit* m, LgPiece* p)
+{
+    for (int i = 0; i < 3; i++)
+    {
+        const float from[3] = {p->at[i][0], p->at[i][1], p->at[i][2] + 0.5f}, to[3] = {p->at[i][0], p->at[i][1], p->at[i][2] - 30.0f};
+        float z;
+        if (MvRay(m, from, to, &z)) p->ground[i] = z;
+    }
+}
+
+/* A leg that is to break off does, as it stands now. 0: its joints don't read yet. */
+static int LgStartPiece(const MvUnit* m, const LgDef* g, const LgUnit* s, uint32_t i, const float root[16], LgPiece* p)
+{
+    LgStands leg;
+    const int hip = s->cut[i] == HF_LEG_OFF_HIP;
+    if (!LgPathNow(m, g, i, leg.femur, leg.tibia, leg.path)) return 0;
+    const float v[3] = {root[4] * s->speed, root[5] * s->speed, root[6] * s->speed};
+    LgBreak(p, hip, &leg, root + 12, v, g->def.break_fling, g->def.break_radius > 0 ? g->def.break_radius : LG_THICK);
+    ApiLog(g->mod, "legs: unit %u: leg %u breaks off at the %s", m->entity, i, hip ? "hip" : "knee");
+    return 1;
+}
+
+/* SDK 103, in the movers' update: legs that are to break off do, and what came off falls and lies. */
+static void LgFall(const MvUnit* m, float dt)
+{
+    const LgDef* g = m->unit && g_lgBroken ? LgDefOfUnit(m) : NULL;
+    float root[16];
+    if (g == NULL || !(dt > 0) || !ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, root) || !isfinite(root[12])) return;
+    AcquireSRWLockExclusive(&g_lgLock);
+    LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
+    for (uint32_t i = 0; i < g->def.leg_count; i++)
+    {
+        LgPiece* p = &s->piece[i];
+        float away[3];
+        if (!s->cut[i] || p->gone || (!p->live && !LgStartPiece(m, g, s, i, root, p))) continue;
+        if (p->lay <= 0) LgUnderPiece(m, p);
+        LgSub(p->at[1], root + 12, away);
+        LgPieceMove(p, dt, g->def.break_lie > 0 ? g->def.break_lie : LG_LIE_S, LgLen(away) > LG_FAR);
+    }
+    ReleaseSRWLockExclusive(&g_lgLock);
+}
+
+/* The joint a leg's femur or tibia hangs from. */
+static uint32_t LgParentOf(const LgDef* g, uint32_t i, int tibia)
+{
+    if (!(g->def.flags & HF_LEGS_CHAINED)) return g->body;
+    return tibia ? g->femur[i] : g->coxa[i] ? g->coxa[i] : g->body;
+}
+
+/* One joint of a part that came off, set where the part is now. on_pose: as its callbacks pose, else as update_scene's start does. */
+static void LgPosePiece(const LgUnit* s, const LgDef* g, uint32_t i, int tibia, const float root[16], int on_pose)
+{
+    const uint32_t node = tibia ? g->tibia[i] : g->femur[i], up = LgParentOf(g, i, tibia);
+    float at[16], parent[16];
+    HfJointPose local;
+    LgPieceAt(&s->piece[i], tibia, root, at);
+    if (up == g->femur[i] && s->cut[i] == HF_LEG_OFF_HIP) LgPieceAt(&s->piece[i], 0, root, parent); /* that came off with it */
+    else if (!ApiJointPose(&g_mvMod, s->unit, up, HF_POSE_WORLD, parent)) return;
+    LgUnderParent(parent, at, &local);
+    const int32_t index = JpNodeOf(s->unit, node);
+    if (on_pose) JpApply(s->unit, node, &local);
+    else if (index >= 0) g_tcamSetPose(s->unit, index, (const float*)&local);
+}
+
+/* A unit's parts that came off, under the poses their parents have now (locks held). */
+static void LgPosePieces(const LgUnit* s, const LgDef* g, int on_pose)
+{
+    float root[16];
+    if (!g_lgBroken || !ApiJointPose(&g_mvMod, s->unit, 0, HF_POSE_WORLD, root)) return;
+    for (uint32_t i = 0; i < g->def.leg_count; i++)
+    {
+        if (!s->cut[i] || !s->piece[i].live) continue;
+        if (s->cut[i] == HF_LEG_OFF_HIP) LgPosePiece(s, g, i, 0, root, on_pose);
+        LgPosePiece(s, g, i, 1, root, on_pose);
+    }
 }
 
 /* One legged unit's gait moved on and its poses set, in update_scene (locks held). */
@@ -165,6 +281,7 @@ static void LgSceneUnit(int i, float dt)
         const int32_t index = JpNodeOf(s->unit, s->node[k]);
         if (index >= 0) g_tcamSetPose(s->unit, index, (const float*)&s->pose[k]);
     }
+    LgPosePieces(s, g, 0);
 }
 
 /* In update_scene, main world, after the clips: every legged unit's gait moves on and its poses are set. Try: a movers
@@ -198,11 +315,27 @@ static void LgRender(HfMod* mod, void* user)
     ReleaseSRWLockExclusive(&g_lgLock);
 }
 
+/* on_pose, once the frame's root poses are final: what came off stands still on the ground however its walker moves. */
+static void LgPosePiecesAll(HfMod* mod, void* user)
+{
+    (void)mod; (void)user;
+    if (!g_lgBroken || !TryAcquireSRWLockShared(&g_mvLock)) return;
+    AcquireSRWLockExclusive(&g_lgLock);
+    for (int i = 0; i < MV_UNITS; i++)
+    {
+        const MvUnit* m = &g_mvUnits[i];
+        const LgDef* g = m->entity && m->unit ? LgDefOfUnit(m) : NULL;
+        if (g != NULL && g_lgUnits[i].entity == m->entity && g_lgUnits[i].unit == m->unit) LgPosePieces(&g_lgUnits[i], g, 1);
+    }
+    ReleaseSRWLockExclusive(&g_lgLock);
+    ReleaseSRWLockShared(&g_mvLock);
+}
+
 /* A definition from add_legs's. Strings are hashed here. */
 static void LgMake(HfMod* mod, const HfLegsDef* in, LgDef* g)
 {
     memset(g, 0, sizeof *g);
-    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK101_END ? LG_SDK101_END : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
+    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK102_END ? LG_SDK102_END : in->size >= LG_SDK101_END ? LG_SDK101_END : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
     g->mod = mod;
     g->body = LgNode(in->body);
     g->rise = in->size >= LG_SDK83_END ? LgNode(in->rise) : 0;
@@ -280,8 +413,20 @@ static int ApiAddLegs(HfMod* mod, const HfLegsDef* in)
     InterlockedExchange(&g_jpWanted, 1);
     static int posed; /* one render step serves every entity's legs */
     if (!posed && !(posed = ApiOnRender(&g_mvMod, LgRender, NULL))) { ApiLog(mod, "add_legs: joint poses are off (modloader.log says why): legs stay still"); return 1; }
+    static int pieces;
+    if (!pieces && !(pieces = ApiOnPose(&g_mvMod, HF_POSE_STAGE_VEHICLES, LgPosePiecesAll, NULL))) ApiLog(mod, "add_legs: parts that break off may tremble as the walker moves (on_pose is off)");
     ApiLog(mod, "add_legs: entity %u, %u legs, %u beats a cycle, flags %X%s", in->entity, in->leg_count, fresh.beats[0], fresh.def.flags, fresh.def.gait2.duty > 0 ? ", two gaits" : "");
     return 0;
+}
+
+/* legs_disable on one unit. A leg that broke off stays as it broke until it is given back. */
+static void LgLose(LgUnit* s, uint32_t leg, uint32_t how)
+{
+    s->disabled = how ? s->disabled | (1u << leg) : s->disabled & ~(1u << leg);
+    if (how >= HF_LEG_OFF_KNEE && !s->cut[leg]) { s->cut[leg] = (uint8_t)how; g_lgBroken = 1; }
+    if (how) return;
+    s->cut[leg] = 0;
+    memset(&s->piece[leg], 0, sizeof s->piece[leg]);
 }
 
 /* The leg state of each of entity's units on this machine, under the lock: set the pose (leg < 0) or a disabled leg. */
@@ -297,7 +442,7 @@ static int LgSet(HfMod* mod, const char* what, uint32_t entity, int leg, uint32_
         if (!g || (leg < 0 && value == HF_LEGS_FOLD && !(g->def.flags & HF_LEGS_FOLDS))) continue;
         LgUnit* s = LgUnitAt(i, m, g);
         if (leg < 0) { s->braceWant = value == HF_LEGS_BRACE; s->foldWant = value == HF_LEGS_FOLD; s->braceRate = blend; }
-        else s->disabled = value ? s->disabled | (1u << leg) : s->disabled & ~(1u << leg);
+        else LgLose(s, (uint32_t)leg, value);
         done = 0;
     }
     ReleaseSRWLockExclusive(&g_lgLock);
@@ -315,10 +460,12 @@ static int ApiLegsPose(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s
 
 
 
-/* SDK 68, legs_disable: a lost leg (index from 0) is held up off the ground (SDK 99: lost_lift, lost_out); 0 gives it back. */
+/* SDK 68, legs_disable: a lost leg (index from 0) is held up off the ground (SDK 99: lost_lift, lost_out) or, SDK 103, breaks
+ * off (HF_LEG_OFF_KNEE, HF_LEG_OFF_HIP); 0 gives it back. */
 static int ApiLegsDisable(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t disabled)
 {
     if (leg >= HF_LEGS_MAX) { ApiLog(mod, "legs_disable: refused: leg 0 .. 7"); return 1; }
+    if (disabled > HF_LEG_OFF_HIP) { ApiLog(mod, "legs_disable: refused: disabled 0 .. 3 (HF_LEG_...)"); return 1; }
     return MvInDrive(mod, "legs_disable") || LgSet(mod, "legs_disable", entity, (int)leg, disabled, 0);
 }
 

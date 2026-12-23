@@ -100,7 +100,7 @@ static void KitInit(MvUnit* m)
             KitSoundsOf(g);
             if (g->def.aim == HF_GUN_AIM_VIEW) m->gunYaw[g->slot] = g->def.aim_center;
         }
-    for (LONG i = 0; i < g_kitZoneCount; i++) if (g_kitZones[i].def.entity == resource) m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health;
+    for (LONG i = 0; i < g_kitZoneCount; i++) if (g_kitZones[i].def.entity == resource) { m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health; m->znHalf[g_kitZones[i].slot] = 0; }
 }
 
 /* The trigger's button, held while the game's window has the keyboard (HvLiftKeys's check) and no modal screen (a
@@ -656,35 +656,39 @@ static int ZnInside(const HfDamageZoneDef* z, const float local[3])
     return fabsf(along) <= ZN_DISC_HALF && all - along * along <= z->radius * z->radius;
 }
 
-static int LgHits(const MvUnit* m, uint32_t leg, const float p[3], float within); /* movers_legs.c */
+static int LgHits(const MvUnit* m, uint32_t leg, const float p[3], float within, uint32_t* half); /* movers_legs.c */
+static int LgOffHit(const MvUnit* m, const float p[3]);
 
 /* Whether a hit at p (world; `local` in the mover's frame) lands in the zone where the unit's parts stand now. A leg or
  * joint that doesn't read takes no hits. */
-static int ZnTakes(const MvUnit* m, const KitZone* z, const float p[3], const float local[3])
+static int ZnTakes(const MvUnit* m, const KitZone* z, const float p[3], const float local[3], uint32_t* half)
 {
     float w[16], at[3];
-    if (z->def.leg) return LgHits(m, z->def.leg, p, z->def.radius);
+    if (z->def.leg) return LgHits(m, z->def.leg, p, z->def.radius, half);
     if (!z->node) return ZnInside(&z->def, local);
     if (!ApiJointPose(&g_mvMod, m->unit, z->node, HF_POSE_WORLD, w)) return 0;
     KitToLocal(w, p, at);
     return ZnInside(&z->def, at);
 }
 
-/* The first zone of the unit a hit at p lands in, or NULL. */
-static const KitZone* ZnAt(const MvUnit* m, const float p[3], const float local[3])
+/* The first zone of the unit a hit at p lands in, or NULL. half: which half of a leg (HF_LEG_UPPER, _LOWER), else 0. */
+static const KitZone* ZnAt(const MvUnit* m, const float p[3], const float local[3], uint32_t* half)
 {
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
+    *half = 0;
     for (LONG i = 0; i < g_kitZoneCount; i++)
-        if (g_kitZones[i].def.entity == resource && !g_kitZones[i].orphan && ZnTakes(m, &g_kitZones[i], p, local)) return &g_kitZones[i];
+        if (g_kitZones[i].def.entity == resource && !g_kitZones[i].orphan && ZnTakes(m, &g_kitZones[i], p, local, half)) return &g_kitZones[i];
     return NULL;
 }
 
 /* A hit off a zone's health. The game consumes a hit on the machine that computed it, whoever simulates the target,
  * and a break only acts where the unit is moved: a machine that does not simulate it keeps no count. */
-static void ZnCount(MvUnit* m, const KitZone* z, int32_t amount)
+static void ZnCount(MvUnit* m, const KitZone* z, int32_t amount, uint32_t half)
 {
     if (ApiIsAuthority(&g_mvMod, m->entity) == 0) return;
     int32_t* hp = &m->znHealth[z->slot];
+    const int32_t took = amount < *hp ? amount : *hp; /* a shot's overkill doesn't outvote the shots before it */
+    if (half) m->znHalf[z->slot] += half == HF_LEG_LOWER ? took : -took;
     if (*hp > 0 && *hp <= amount)
     {
         ZnBreak(m, z);
@@ -716,16 +720,18 @@ static void ZnDamage(uint8_t* event)
     memcpy(&target, event, 4); memcpy(&amount, event + 0x2C, 4); memcpy(p, event + 0x50, 12);
     MvUnit* m = MvUnitOf(target);
     const KitZone* z = NULL;
+    uint32_t half = 0;
     if (m != NULL && m->unit && amount >= 0 && ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w))
     {
         KitInit(m);
         LgCarry(m, w);
         KitToLocal(w, p, local);
-        z = ZnAt(m, p, local);
+        z = ZnAt(m, p, local, &half);
+        if (z == NULL && LgOffHit(m, p)) { amount = 0; memcpy(event + 0x2C, &amount, 4); } /* a leg lying on the ground */
     }
     if (z != NULL)
     {
-        ZnCount(m, z, z->def.armor ? DapAgainst(event, z->def.armor) : amount);
+        ZnCount(m, z, z->def.armor ? DapAgainst(event, z->def.armor) : amount, half);
         const int32_t scaled = z->def.scale < 0 ? 0 : (int32_t)lroundf((float)amount * z->def.scale);
         memcpy(event + 0x2C, &scaled, 4);
     }
@@ -1082,23 +1088,37 @@ static uint32_t ApiAddDamageZone(HfMod* mod, const HfDamageZoneDef* in)
     return slot + 1;
 }
 
+/* The unit's kit zone in a slot, or NULL. */
+static const KitZone* ZnOfSlot(const MvUnit* m, uint32_t slot)
+{
+    for (LONG i = 0; i < g_kitZoneCount; i++)
+        if (g_kitZones[i].def.entity == g_mvDefs[m->def - 1].def.entity && g_kitZones[i].slot == slot) return &g_kitZones[i];
+    return NULL;
+}
+
+/* The half of a leg zone that took more damage. */
+static uint32_t ZnHalfOf(const MvUnit* m, uint32_t slot)
+{
+    const int32_t lower = m->kitInit ? m->znHalf[slot] : 0;
+    if (lower == 0) return 0;
+    return lower > 0 ? HF_LEG_LOWER : HF_LEG_UPPER;
+}
+
 static uint32_t ApiZoneState(HfMod* mod, uint32_t entity, uint32_t zone, HfZoneState* out)
 {
-    if (out == NULL || out->size < sizeof *out || zone == 0 || zone > MV_ZONE_SLOTS) return 0;
-    uint32_t found = 0;
+    if (out == NULL || out->size < HF_ZONE_STATE_SIZE_47 || zone == 0 || zone > MV_ZONE_SLOTS) return 0;
     if (MvInDrive(mod, "zone_state")) return 0;
     AcquireSRWLockShared(&g_mvLock);
     const MvUnit* m = MvUnitOf(entity);
-    if (m != NULL)
-        for (LONG i = 0; i < g_kitZoneCount; i++)
-            if (g_kitZones[i].def.entity == g_mvDefs[m->def - 1].def.entity && g_kitZones[i].slot == zone - 1)
-            {
-                const int32_t hp = m->kitInit ? m->znHealth[zone - 1] : g_kitZones[i].def.health;
-                *out = (HfZoneState){sizeof *out, hp, g_kitZones[i].def.health, hp == 0};
-                found = 1;
-            }
+    const KitZone* z = m != NULL ? ZnOfSlot(m, zone - 1) : NULL;
+    if (z != NULL)
+    {
+        const int32_t hp = m->kitInit ? m->znHealth[zone - 1] : z->def.health;
+        const HfZoneState now = {out->size, hp, z->def.health, hp == 0, ZnHalfOf(m, zone - 1)};
+        memcpy(out, &now, out->size < sizeof now ? HF_ZONE_STATE_SIZE_47 : sizeof now);
+    }
     ReleaseSRWLockShared(&g_mvLock);
-    return found;
+    return z != NULL;
 }
 
 /* Makes the unit's zone (0: all) whole; the effects of zones still broken stay. 1 when it had one. */
@@ -1108,7 +1128,7 @@ static int ZnRepair(MvUnit* m, uint32_t zone)
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
     KitInit(m);
     for (LONG i = 0; i < g_kitZoneCount; i++)
-        if (g_kitZones[i].def.entity == resource && (!zone || g_kitZones[i].slot == zone - 1)) { m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health; found = 1; }
+        if (g_kitZones[i].def.entity == resource && (!zone || g_kitZones[i].slot == zone - 1)) { m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health; m->znHalf[g_kitZones[i].slot] = 0; found = 1; }
     m->znSink = m->znSpin = m->znSlow = m->znBurn = 0;
     m->znGunsOut = 0;
     for (LONG i = 0; i < g_kitZoneCount; i++)
