@@ -889,6 +889,12 @@ static class DataBuilderTests
             check(still.Gpu.SequenceEqual(wide.Gpu) && Enumerable.Range(0, 3).All(k => Math.Abs(Box(wide.Main, 4 * k) - Box(still.Main, 4 * k) + 45) < 1e-3
                 && Math.Abs(Box(wide.Main, 12 + 4 * k) - Box(still.Main, 12 + 4 * k) - 45) < 1e-3) && Box(wide.Main, 24) > Box(still.Main, 24) + 70,
                 "cullMargin does not grow a mesh in parts' cull box and radius.");
+            // parts on joints the spec moved: the cull box still holds the model at rest, round the mesh's own joint (the hull's, at 0)
+            var stretched = tank.Main.ToArray();
+            UnitJoints.Move(stretched, new Dictionary<string, double[]> { ["pod_front"] = [9, 0.2, -1], ["pod_rear"] = [0, 0.2, 7] }, new Dictionary<string, string>());
+            var far = UnitMesh.Replace(stretched, tank.Gpu, UnitMesh.ReadObj("v 9 0 0\nv 10 0 0\nv 9 1 0\nv 0 0 7\nv 1 0 8\nv 0 1 7\nv 0 0 0\no pod_front\nf 1 2 3\no pod_rear\nf 4 5 6\no hull\nf 7 4 6\n", 1, false, parts: true)).Main;
+            check(new[] { 0f, 0, 0, 10, 1, 8 }.Select((want, k) => Math.Abs(Box(far, 4 * k) - want)).Max() < 1e-3,
+                "The cull box of a mesh in parts misses parts on moved joints: " + string.Join(" ", Enumerable.Range(0, 7).Select(k => Box(far, 4 * k))));
             // a tank gun's nearest LOD is drawn and casts its shadow in one mesh, type 0x10B: it gets the geometry like the others
             var gun = tank.Main.ToArray();
             int first = (int)BinaryPrimitives.ReadUInt32LittleEndian(gun.AsSpan(0x64));
