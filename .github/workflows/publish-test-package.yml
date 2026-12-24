@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51532596569"
-          TAG: "test-31b8ff7"
-          TARGET: "31b8ff783b08320606912d8cf62a013e19921bde"
-          TITLE: "Test build 31b8ff7, Big walkers no longer stop on uneven ground (SDK 111) (run 51532596569)"
+          RUN_ID: "51544219236"
+          TAG: "test-8d835ca"
+          TARGET: "8d835ca037ca725dd05d6618e753c39d3d3c2c61"
+          TITLE: "Test build 8d835ca, Walkers and movers: long vehicles keep turning over rocks (run 51544219236)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
