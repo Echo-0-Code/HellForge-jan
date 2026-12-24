@@ -107,7 +107,7 @@ public static class SoundBank
         var found = all.FirstOrDefault(o => o.Id == mixer && o.Type == MixerType);
         if (found.Data == null) throw new InvalidDataException($"the bank has no actor-mixer 0x{mixer:X8}.");
         var node = NodeBase.Read(found.Data);
-        if (node.Bus == 0) throw new InvalidDataException($"mixer 0x{mixer:X8} is has no output bus of its own, only its parent's: name the parent.");
+        if (node.Bus == 0) throw new InvalidDataException($"mixer 0x{mixer:X8} has no output bus of its own, only its parent's: name the parent.");
         var list = new List<(byte, uint, byte[])>();
         if (node.Props.TryGetValue(AttenuationId, out var attenuation) && attenuation != 0)
         {
