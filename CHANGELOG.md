@@ -360,6 +360,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Mods can add more one-way shield walls.** The game's table for them (the SH-51's wall) had room for one mod wall; every
+  further one was left out (`component 194's table is full`). It now holds seven of them.
 - **Mod weapons that load when picked have their base's sounds again.** The package of the gun a weapon copies was never
   loaded with it, so its shot was silent unless someone carried that gun (`set_weapon_package`).
 - **Long vehicles no longer slow down in a turn over rocks.** A mover with `walk.turn_lever` turned at a fraction of its rate
