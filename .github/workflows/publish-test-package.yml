@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51519766573"
-          TAG: "test-37be89f"
-          TARGET: "37be89f8cf58641e5b47e362f45138e6da386b42"
-          TITLE: "Test build 37be89f, SDK 111: Ark turns on uneven ground, 64 movers, own mod sounds heard (run 51519766573)"
+          RUN_ID: "51532596569"
+          TAG: "test-31b8ff7"
+          TARGET: "31b8ff783b08320606912d8cf62a013e19921bde"
+          TITLE: "Test build 31b8ff7, Big walkers no longer stop on uneven ground (SDK 111) (run 51532596569)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
