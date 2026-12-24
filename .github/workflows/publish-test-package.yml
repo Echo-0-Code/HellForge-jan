@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51493576531"
-          TAG: "test-e955069"
-          TARGET: "e9550695f8cff0d7f0cf6487c84ccfdc84d714ae"
-          TITLE: "Test build e955069, SDK 108, vehicles load only when picked (run 51493576531)"
+          RUN_ID: "51496881712"
+          TAG: "test-382ead3"
+          TARGET: "382ead377759e072f51c7d37d47333b2006b5c94"
+          TITLE: "Test build 382ead3, Equal model vertices stored once, 128 MiB upload limit (run 51496881712)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
