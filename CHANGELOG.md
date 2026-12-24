@@ -18,6 +18,8 @@ On `dev`, since 0.5.0-beta.
 - **Heavy walkers crush small buildings (SDK 106).** A mod can give a walker's feet a demolition force, as the game's own giants
   have. The feet then go through what that force destroys, and destroy it. Rocks, terrain, bunkers and objectives still stop it
   ([legs](docs/modding/legs.md#feet-that-crush-sdk-106)).
+- **Walk on while a mod's screen is open.** A screen with `HF_SCREEN_WALK` takes the mouse, but W A S D and left Shift still move
+  the Helldiver ([overlay](docs/modding/overlay.md)).
 - **A walker rocks back as its gun fires (SDK 105).** A mod can push a walker's body over its planted feet, and the knees bend
   for it ([legs](docs/modding/legs.md)).
 - **A walker's leg breaks off (SDK 103).** A mod can break a leg at the knee or at the hip, whichever half took more damage.
