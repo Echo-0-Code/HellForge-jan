@@ -377,6 +377,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Fewer crashes in the NVIDIA driver at startup.** The in-game editor made a hidden swap chain while the game was
+  already drawing, which could crash `nvwgf2umx.dll` 15 to 20 s after the start. It now uses what the overlay host found.
 - **The game no longer dies while a Helldiver drops in when a mod's unit joins at that moment.** A unit that a mod posed for the first
   time in `on_pose` was missing from the engine's table of the frame's changes, and the engine read past its end. HellForge now
   adds it.

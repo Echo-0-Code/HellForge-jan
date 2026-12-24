@@ -60,6 +60,8 @@ extern HCURSOR volatile g_gameCursor;
 
 /* ---- present.cpp: the swap chain's and the queue's hooks ---- */
 bool HookPresent();
+extern HfOverlayMethods g_methods; /* what the probes found; whole once g_methodsReady is set */
+extern volatile LONG g_methodsReady;
 typedef void(STDMETHODCALLTYPE* ExecuteFn)(ID3D12CommandQueue*, UINT, ID3D12CommandList* const*);
 extern ExecuteFn g_execute;
 

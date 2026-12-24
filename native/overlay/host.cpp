@@ -224,7 +224,11 @@ extern "C" HF_OVERLAY_API int hf_overlay_start(const HfOverlayStart* start)
     ReleaseSRWLockExclusive(&g_logLock);
     g_window = (HWND)start->window;
     SetFontFiles(start->font_body, start->font_title);
-    if (HookPresent()) return 0;
+    if (HookPresent())
+    {
+        InterlockedExchange(&g_methodsReady, 1);
+        return 0;
+    }
     Log("overlay: the swap chain could not be hooked; no screens are drawn");
     return 1;
 }
@@ -273,6 +277,14 @@ extern "C" HF_OVERLAY_API void hf_overlay_show(int id, int open)
     AcquireSRWLockExclusive(&g_screensLock);
     if (id >= 1 && id <= g_screenCount) Ask(g_screens[id - 1], open != 0);
     ReleaseSRWLockExclusive(&g_screensLock);
+}
+
+extern "C" HF_OVERLAY_API int hf_overlay_methods(HfOverlayMethods* out)
+{
+    if (out == NULL || out->size < sizeof g_methods || !g_methodsReady) return 1;
+    *out = g_methods;
+    out->size = sizeof g_methods;
+    return 0;
 }
 
 extern "C" HF_OVERLAY_API int hf_overlay_imgui(HfOverlayImGui* shared)

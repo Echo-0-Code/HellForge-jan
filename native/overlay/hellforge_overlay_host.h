@@ -64,6 +64,21 @@ typedef struct HfOverlayImGui
 HF_OVERLAY_API int hf_overlay_imgui(HfOverlayImGui* shared);
 typedef int (*HfOverlayImGuiFn)(HfOverlayImGui*);
 
+/* The method tables the host's own probe found, for another DLL that hooks the same methods (the editor): each throwaway
+ * swap chain made while the game presents risks a crash in the driver, so one probe serves both. */
+typedef struct HfOverlayMethods
+{
+    uint32_t size;       /* in: sizeof(HfOverlayMethods) */
+    void** chain12;      /* the table a D3D12 swap chain has, or NULL: the game's device could not be probed */
+    void** queue12;      /* the table every D3D12 command queue has */
+    size_t queue_offset; /* where a D3D12 swap chain keeps its queue; 0 unknown */
+    void** chain11;      /* the table a D3D11 swap chain has, or NULL */
+} HfOverlayMethods;
+
+/* 0 filled; 1 not (the host has not started, could not hook, or the struct is smaller): the caller probes itself. */
+HF_OVERLAY_API int hf_overlay_methods(HfOverlayMethods* out);
+typedef int (*HfOverlayMethodsFn)(HfOverlayMethods*);
+
 #ifdef IMGUI_VERSION
 #define HF_OVERLAY_IMGUI_LAYOUT sizeof(HfOverlayImGui), IMGUI_VERSION, sizeof(ImGuiIO), sizeof(ImGuiStyle), sizeof(ImVec2), \
     sizeof(ImVec4), sizeof(ImDrawVert), sizeof(ImDrawIdx)

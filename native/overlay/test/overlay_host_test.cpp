@@ -574,7 +574,8 @@ int main(int argc, char** argv)
     HfOverlayAddScreenFn add = host ? (HfOverlayAddScreenFn)(void*)GetProcAddress(host, "hf_overlay_add_screen") : NULL;
     HfOverlayShowFn show = host ? (HfOverlayShowFn)(void*)GetProcAddress(host, "hf_overlay_show") : NULL;
     HfOverlayImGuiFn imgui = host ? (HfOverlayImGuiFn)(void*)GetProcAddress(host, "hf_overlay_imgui") : NULL;
-    if (!start || !add || !show || !imgui) { puts("FAIL the host's exports are missing"); return 1; }
+    HfOverlayMethodsFn methods = host ? (HfOverlayMethodsFn)(void*)GetProcAddress(host, "hf_overlay_methods") : NULL;
+    if (!start || !add || !show || !imgui || !methods) { puts("FAIL the host's exports are missing"); return 1; }
 
     HfScreen demo = {sizeof demo, "Demo map", 'M', HF_SCREEN_MODAL, NULL, DemoDraw, DemoOpened, DemoCanOpen};
     int demoId = add(&demo); /* before the start: the host keeps it */
@@ -589,7 +590,12 @@ int main(int argc, char** argv)
     ShowCursor(FALSE); /* hidden, as a game in play has it */
     int hidden = CursorCount();
     HfOverlayStart s = {sizeof s, NULL, Log, Hook, window, font, font, GamePointer};
+    HfOverlayMethods found = {sizeof found};
+    Check(methods(&found) == 1, "hf_overlay_methods refuses before the start");
     Check(start(&s) == 0, "hf_overlay_start");
+    HfOverlayMethods small = {sizeof small - 1};
+    Check(methods(&small) == 1 && small.chain12 == NULL, "hf_overlay_methods refuses a smaller struct");
+    Check(methods(&found) == 0 && (g_d3d11 ? found.chain11 : found.chain12) == *(void***)g_chain, "hf_overlay_methods gives the game's swap chain table");
     HfScreen hud = {sizeof hud, "HUD", 0, 0, NULL, HudDraw, NULL, NULL};
     int hudId = add(&hud);
     Check(hudId == 2, "a non-modal screen added after the start: id %d", hudId);

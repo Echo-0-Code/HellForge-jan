@@ -165,6 +165,7 @@ first `add_screen` and starts it when the entities are ready. `scripts/Build-Ove
 | `hf_overlay_add_screen(const HfScreen*)` | As `add_screen`, without the mod. |
 | `hf_overlay_show(int id, int open)` | As `screen_show`. |
 | `hf_overlay_imgui(HfOverlayImGui*)` | The ImGui context and heap, for C++ screens. |
+| `hf_overlay_methods(HfOverlayMethods*)` | The swap chain and queue method tables, so the in-game editor makes no swap chain of its own. |
 
 ## Click boxes
 

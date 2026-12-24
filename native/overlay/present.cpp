@@ -7,6 +7,8 @@
 namespace overlay
 {
 ExecuteFn g_execute;
+HfOverlayMethods g_methods;
+volatile LONG g_methodsReady;
 
 namespace
 {
@@ -22,6 +24,7 @@ struct Methods
     void* resize;
     void* execute;
     void** slots[4];
+    void** table; /* the swap chain's whole method table */
 };
 
 /* A present can pass the host twice (its first hook, and one put in front of an overlay that calls on into the first);
@@ -128,6 +131,7 @@ DXGI_SWAP_CHAIN_DESC1 ProbeDesc()
 void TakeChainMethods(IUnknown* chain, Methods* out)
 {
     void** table = *(void***)chain;
+    out->table = table;
     out->present = table[8];   /* IDXGISwapChain::Present */
     out->resize = table[13];   /* IDXGISwapChain::ResizeBuffers */
     out->present1 = table[22]; /* IDXGISwapChain1::Present1 */
@@ -389,6 +393,7 @@ void HookD3D11(const Methods& first)
 {
     Methods m = {};
     if (!Probe11(&m)) { Log("overlay: no D3D11 probe; a game drawing with D3D11 gets no screens"); return; }
+    g_methods.chain11 = m.table;
     if (m.present != first.present) Hook(m.present, kPresentHooks[1], (void**)&g_present[1]);
     if (m.present1 != first.present1) Hook(m.present1, kPresent1Hooks[1], (void**)&g_present1[1]);
     if (m.resize != first.resize) Hook(m.resize, kResizeHooks[1], (void**)&g_resize[1]);
@@ -406,12 +411,16 @@ bool HookPresent()
         /* no D3D12 at all: the D3D11 methods alone */
         Log("overlay: no D3D12 device for the probe; trying D3D11 only");
         if (!Probe11(&m)) return false;
+        g_methods.chain11 = m.table;
         bool hooked = HookMethod("ResizeBuffers", m.resize, m.slots[2], kResizeHooks[0], (void**)&g_resize[0]) &&
             HookMethod("Present", m.present, m.slots[0], kPresentHooks[0], (void**)&g_present[0]) &&
             HookMethod("Present1", m.present1, m.slots[1], kPresent1Hooks[0], (void**)&g_present1[0]);
         HookCursor();
         return hooked;
     }
+    g_methods.chain12 = m.table;
+    g_methods.queue12 = (void**)g_queueTable;
+    g_methods.queue_offset = g_queueOffset;
     Log(g_queueOffset != 0 ? "overlay: a swap chain keeps its queue at +0x%x" : "overlay: where a swap chain keeps its queue is unknown (%x)",
         (unsigned)g_queueOffset);
     bool hooked = HookMethod("ExecuteCommandLists", m.execute, m.slots[3], (void*)ExecuteHook, (void**)&g_execute) &&

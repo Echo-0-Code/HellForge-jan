@@ -3,7 +3,7 @@
  * through set_live.
  *
  * Drawing: the game renders with D3D12 (borderless). The editor hooks IDXGISwapChain::Present / Present1 and
- * ResizeBuffers where their code is (their addresses come from a throwaway device and swap chain), and hooks them again
+ * ResizeBuffers where their code is (their addresses come from probe.cpp), and hooks them again
  * in front of any overlay that later writes its own jump over the editor's (Watchdog: RivaTuner does, issue #5, F8 took
  * the input and nothing was drawn), and ID3D12CommandQueue::ExecuteCommandLists, which shows the direct queues in use.
  * The swap chain's own queue (the one it keeps, at the offset a throwaway swap chain shows) is the one drawn on: overlays can make direct queues of their own on the game's device,
@@ -44,7 +44,10 @@
 #include "hellforge_mod.h"
 #include "icons.h"
 #include "local_stats.h"
+#include "probe.h"
 #include "sounds.h"
+
+using probe::Readable;
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND window, UINT message, WPARAM w, LPARAM l);
 
@@ -72,7 +75,7 @@ static volatile LONG g_modal;     /* the MOD SYNC prompt is shown over the game,
 static ID3D12CommandQueue* g_queue;
 static int g_ready, g_failed;
 /* The direct queues seen (ExecuteDetour) until one is drawn on, with how often each ran lists; where a D3D12 swap chain
- * keeps its queue (FindMethods; 0 unknown) and the method table every queue shares; whether g_queue is the swap
+ * keeps its queue (probe.cpp; 0 unknown) and the method table every queue shares; whether g_queue is the swap
  * chain's own (then only a swap chain presenting on it is drawn into). */
 #define MAX_QUEUES 16
 static struct { ID3D12CommandQueue* queue; LONG calls; bool direct; } g_queues[MAX_QUEUES];
@@ -401,16 +404,7 @@ static void LogOverlays()
     g_api->log(g_mod, "editor: overlays loaded: %s", found.empty() ? "none known" : found.c_str());
 }
 
-/* `size` bytes at `at` can be read (committed, readable, not a guard page) */
-static bool Readable(const void* at, size_t size)
-{
-    MEMORY_BASIC_INFORMATION memory;
-    const DWORD readable = PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
-    return VirtualQuery(at, &memory, sizeof memory) && memory.State == MEM_COMMIT && (memory.Protect & readable) && !(memory.Protect & PAGE_GUARD) &&
-        (const char*)at + size <= (const char*)memory.BaseAddress + memory.RegionSize;
-}
-
-/* The queue a D3D12 swap chain presents on, read where FindMethods saw the throwaway swap chain keep its own (DXGI has
+/* The queue a D3D12 swap chain presents on, read where the probe saw a throwaway swap chain keep its own (DXGI has
  * no call for it; RivaTuner reads it the same way); NULL unknown. Only compared, never used, until PickQueue checks it. */
 static ID3D12CommandQueue* QueueOf(IDXGISwapChain3* swapChain)
 {
@@ -469,7 +463,7 @@ static ID3D12CommandQueue* BusiestQueue()
 }
 
 /* The queue to draw on, from the first frames of a D3D12 swap chain: the swap chain's own, once it is a queue (it ran
- * lists here, or it has every queue's method table). Where that cannot be read (FindMethods found no offset: after 30
+ * lists here, or it has every queue's method table). Where that cannot be read (the probe found no offset: after 30
  * frames; what is there is no queue: after 120), the direct queue that ran the most lists (the game submits many a
  * frame, an overlay one or two), logged as a guess. false: none yet. */
 static bool PickQueue(IDXGISwapChain3* swapChain)
@@ -845,7 +839,7 @@ static HRESULT STDMETHODCALLTYPE Present1Detour(IDXGISwapChain3* swapChain, UINT
 static HRESULT STDMETHODCALLTYPE ResizeBuffersDetour(IDXGISwapChain3* swapChain, UINT count, UINT width, UINT height, DXGI_FORMAT format, UINT flags)
 { return Resize_(g_resize, swapChain, count, width, height, format, flags); }
 
-/* A Direct3D 11 swap chain's own methods, where they are not the D3D12 one's (FindMethods11). */
+/* A Direct3D 11 swap chain's own methods, where they are not the D3D12 one's (probe.cpp). */
 static HRESULT STDMETHODCALLTYPE Present11Detour(IDXGISwapChain3* swapChain, UINT interval, UINT flags)
 { return Present_(g_present11, swapChain, interval, flags); }
 static HRESULT STDMETHODCALLTYPE Present1_11Detour(IDXGISwapChain3* swapChain, UINT interval, UINT flags, const DXGI_PRESENT_PARAMETERS* parameters)
@@ -1087,95 +1081,6 @@ static void Watch(int i, const char* name, void* code, void* const* detours, voi
     w.code = (uint8_t*)code;
 }
 
-/* Where a swap chain keeps the queue it presents on: the first place in it holding the queue's address. */
-static void FindQueueOffset(IDXGISwapChain1* swapChain, ID3D12CommandQueue* queue)
-{
-    IDXGISwapChain3* chain3 = NULL; /* the object Present is called on */
-    if (FAILED(swapChain->QueryInterface(IID_PPV_ARGS(&chain3)))) return;
-    for (size_t at = sizeof(void*); at < 0x2000 && g_queueOffset == 0 && Readable((const char*)chain3 + at, sizeof(void*)); at += sizeof(void*))
-        if (*(void* const*)((const char*)chain3 + at) == (void*)queue) g_queueOffset = at;
-    chain3->Release();
-}
-
-/* The addresses of the swap chain's and the queue's methods: a throwaway device, queue and swap chain on a hidden
- * window show them (every swap chain and queue of the process shares these implementations). They also show where a
- * swap chain keeps the queue it presents on (the first place in it holding the queue's address; 0x140 on Windows 11
- * 25H2) and the method table every queue has (PickQueue). */
-static bool FindMethods(void** present, void** present1, void** resize, void** execute)
-{
-    WNDCLASSEXW type = {sizeof type, 0, DefWindowProcW, 0, 0, GetModuleHandleW(NULL), NULL, NULL, NULL, NULL, L"HellForgeEditorProbe", NULL};
-    RegisterClassExW(&type);
-    HWND window = CreateWindowExW(0, type.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, NULL, NULL, type.hInstance, NULL);
-    ID3D12Device* device = NULL;
-    ID3D12CommandQueue* queue = NULL;
-    IDXGIFactory2* factory = NULL;
-    IDXGISwapChain1* swapChain = NULL;
-    bool found = false;
-    D3D12_COMMAND_QUEUE_DESC queueDesc = {D3D12_COMMAND_LIST_TYPE_DIRECT, 0, D3D12_COMMAND_QUEUE_FLAG_NONE, 0};
-    DXGI_SWAP_CHAIN_DESC1 desc = {};
-    desc.Width = desc.Height = 64;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1;
-    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    desc.BufferCount = 2;
-    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    if (window != NULL && SUCCEEDED(D3D12CreateDevice(NULL, D3D_FEATURE_LEVEL_11_0, IID_PPV_ARGS(&device))) &&
-        SUCCEEDED(device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&queue))) && SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) &&
-        SUCCEEDED(factory->CreateSwapChainForHwnd(queue, window, &desc, NULL, NULL, &swapChain)))
-    {
-        void** chain = *(void***)swapChain;
-        void** commands = *(void***)queue;
-        *present = chain[8];    /* IDXGISwapChain::Present */
-        *resize = chain[13];    /* IDXGISwapChain::ResizeBuffers */
-        *present1 = chain[22];  /* IDXGISwapChain1::Present1 */
-        *execute = commands[10]; /* ID3D12CommandQueue::ExecuteCommandLists */
-        g_queueTable = commands;
-        FindQueueOffset(swapChain, queue);
-        found = true;
-    }
-    if (swapChain) swapChain->Release();
-    if (factory) factory->Release();
-    if (queue) queue->Release();
-    if (device) device->Release();
-    if (window) DestroyWindow(window);
-    UnregisterClassW(type.lpszClassName, type.hInstance);
-    return found;
-}
-
-/* The same for a Direct3D 11 swap chain (a game started with --use-d3d11): a throwaway device and swap chain show them. */
-static bool FindMethods11(void** present, void** present1, void** resize)
-{
-    WNDCLASSEXW type = {sizeof type, 0, DefWindowProcW, 0, 0, GetModuleHandleW(NULL), NULL, NULL, NULL, NULL, L"HellForgeEditorProbe11", NULL};
-    RegisterClassExW(&type);
-    HWND window = CreateWindowExW(0, type.lpszClassName, L"", WS_OVERLAPPEDWINDOW, 0, 0, 64, 64, NULL, NULL, type.hInstance, NULL);
-    ID3D11Device* device = NULL;
-    IDXGIFactory2* factory = NULL;
-    IDXGISwapChain1* swapChain = NULL;
-    bool found = false;
-    DXGI_SWAP_CHAIN_DESC1 desc = {};
-    desc.Width = desc.Height = 64;
-    desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
-    desc.SampleDesc.Count = 1;
-    desc.BufferUsage = DXGI_USAGE_RENDER_TARGET_OUTPUT;
-    desc.BufferCount = 2;
-    desc.SwapEffect = DXGI_SWAP_EFFECT_FLIP_DISCARD;
-    if (window != NULL && SUCCEEDED(D3D11CreateDevice(NULL, D3D_DRIVER_TYPE_HARDWARE, NULL, 0, NULL, 0, D3D11_SDK_VERSION, &device, NULL, NULL)) &&
-        SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&factory))) && SUCCEEDED(factory->CreateSwapChainForHwnd(device, window, &desc, NULL, NULL, &swapChain)))
-    {
-        void** chain = *(void***)swapChain;
-        *present = chain[8];
-        *resize = chain[13];
-        *present1 = chain[22];
-        found = true;
-    }
-    if (swapChain) swapChain->Release();
-    if (factory) factory->Release();
-    if (device) device->Release();
-    if (window) DestroyWindow(window);
-    UnregisterClassW(type.lpszClassName, type.hInstance);
-    return found;
-}
-
 static void ModsChanged(HfMod* mod, HfEvent event, void* user) { editorapp::ModsChanged(); }
 
 /* Mods' explosions, beams and arcs are content once the projectile list is in, which the loader may see after the entity
@@ -1197,10 +1102,10 @@ static void WatchHooks(void* present, void* present1, void* resize)
 }
 
 /* a Direct3D 11 swap chain's methods, hooked too where they are other code than the D3D12 one's */
-static void HookD3D11(HfMod* mod, void* present, void* present1, void* resize)
+static void HookD3D11(HfMod* mod, void** chain11, void* present, void* present1, void* resize)
 {
-    void *present11, *present1_11, *resize11;
-    if (!FindMethods11(&present11, &present1_11, &resize11)) return;
+    if (chain11 == NULL) return;
+    void *present11 = chain11[8], *resize11 = chain11[13], *present1_11 = chain11[22];
     if (present11 != present) g_api->hook(mod, (uintptr_t)present11, (void*)Present11Detour, (void**)&g_present11);
     if (present1_11 != present1) g_api->hook(mod, (uintptr_t)present1_11, (void*)Present1_11Detour, (void**)&g_present1_11);
     if (resize11 != resize) g_api->hook(mod, (uintptr_t)resize11, (void*)Resize11Detour, (void**)&g_resize11);
@@ -1212,8 +1117,14 @@ static void Start(HfMod* mod, HfEvent event, void* user)
     editorapp::AddStartContent(); /* every mod has registered its content by now (its explosions maybe not: ProjectilesReady); before the first frame */
     /* game.dll runs by now (its code is unpacked once it starts): the menu sounds can be checked */
     g_api->log(mod, "editor: menu sounds %s", sounds::Init(g_api, mod) ? "on (the game's UI sound function checked)" : "off");
-    void *present, *present1, *resize, *execute;
-    if (!FindMethods(&present, &present1, &resize, &execute)) { g_api->log(mod, "editor: no D3D12 device for the probe; the editor stays off"); return; }
+    HfOverlayMethods methods;
+    bool fromHost;
+    if (!probe::SwapChainMethods(&methods, &fromHost)) { g_api->log(mod, "editor: no D3D12 device for the probe; the editor stays off"); return; }
+    if (fromHost) g_api->log(mod, "editor: the swap chain's methods are the overlay host's; no swap chain is made for them");
+    /* the slots of Present, ResizeBuffers and Present1 in a swap chain's table, and of ExecuteCommandLists in a queue's */
+    void *present = methods.chain12[8], *resize = methods.chain12[13], *present1 = methods.chain12[22], *execute = methods.queue12[10];
+    g_queueTable = methods.queue12;
+    g_queueOffset = methods.queue_offset;
     if (g_queueOffset != 0) g_api->log(mod, "editor: a swap chain keeps its queue at +0x%x", (unsigned)g_queueOffset);
     else g_api->log(mod, "editor: where a swap chain keeps its queue was not found; the busiest direct queue will be drawn on");
     LogOverlays();
@@ -1224,7 +1135,7 @@ static void Start(HfMod* mod, HfEvent event, void* user)
         !HookMethod(mod, "Present", present, (void*)PresentDetour, (void**)&g_present) &&
         !HookMethod(mod, "Present1", present1, (void*)Present1Detour, (void**)&g_present1);
     if (hooked) WatchHooks(present, present1, resize);
-    if (hooked) HookD3D11(mod, present, present1, resize);
+    if (hooked) HookD3D11(mod, methods.chain11, present, present1, resize);
     if (hooked && user32 != NULL)
     {
         g_api->hook(mod, (uintptr_t)GetProcAddress(user32, "ClipCursor"), (void*)ClipCursorDetour, (void**)&g_clipCursor);
