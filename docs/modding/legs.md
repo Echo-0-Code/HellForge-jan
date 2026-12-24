@@ -59,6 +59,8 @@ Without these fields every foot steps to one flat height, level with the unit's 
 | `level` | Degrees, 0 to 30. A walker moved through its physics body holds that body upright on ground that slopes up to this under its feet, and leans by what is over it. With `body_sink` it leans less where its legs reach the ground without |
 
 - Keep `ground_up` and `ground_down` within what the leg can bend. A foot past the leg's length stops short of the ground.
+- Feet far apart run out of reach on a gentle slope: 70 m apart with 4 m each way, at 6.5 degrees. Set `level` low there. With
+  `body_sink` the body still leans only as far as its feet need.
 - The points must be in the unit's root frame.
 - Feet pass Helldivers, enemies and other vehicles. A prop is ground or a wall like any rock, also one that can be destroyed,
   such as a tree or a container. Every machine casts the rays for its own copy, so nothing is sent.
@@ -72,7 +74,8 @@ feet, so a foot reaches a little over `ground_up`.
 
 - A swinging foot goes round a taller rock, up to half a `stride` to either side, or comes down short of it.
 - Where a foot finds no foothold ahead, a walker moved through its physics body stops, level, at three times its `brake`. That is
-  at a wall, a building, or a drop deeper than `ground_down` and 1 m. The log names the place and the leg, and `mover_state`
+  at a wall, a building, or a drop deeper than `ground_down` and 1 m under its level or, on a slope, under the ground the foot
+  stands on. The log names the place and the leg, and `mover_state`
   reads `HF_MOVER_BLOCKED`. It can still go back or turn away.
 - Where one foot has no room for a turn, the walker steps aside at 0.4 of its `speed`, off what stands there, and turns on.
 - A walker that is barred on every side may push through after it has tried them, so it never stays stuck.

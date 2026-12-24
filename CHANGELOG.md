@@ -360,6 +360,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Big walkers no longer stop for good on uneven ground.** A walker with feet far apart took ground just past a foot's reach for
+  a cliff, stopped, and could go neither on nor back, with a foot in the air. Now it comes down and leans for that ground. It still
+  stops at walls and cliffs ([legs](docs/modding/legs.md#walls-and-tall-rocks)).
 - **Mods can bring up to 64 vehicles, walkers and sentries that HellForge moves.** `add_mover` refused every one past 32, all mods
   together. The room for their fixed guns grows with it to 512, for damage zones to 1024.
 - **Models and textures too large for the game are refused.** A vertex buffer, index buffer or texture over 128 MiB

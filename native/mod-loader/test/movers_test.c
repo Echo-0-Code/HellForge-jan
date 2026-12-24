@@ -620,7 +620,8 @@ static void MoversRideFixture(void)
 
 /* The ground of MoversWallFixture: 1 a building 7 m high from y = 8 on, 2 a boulder 3.5 m high in the left feet's way, 3 rocks 1.5 m
  * high, 4 a slope of 25 degrees from y = 4 on, 5 a wall 12 m high and 0.4 m thin, 6 a drop of 8 m at y = 8, 7 a building beside
- * it, 8 walls all round it, 9 a slope of 15 degrees, 10 a building ahead and a boulder inside its right front foot, 11 WallField's rocks. */
+ * it, 8 walls all round it, 9 a slope of 15 degrees, 10 a building ahead and a boulder inside its right front foot, 11 WallField's rocks,
+ * 12 hills 90 m long and 9 m high with a swell across them. */
 static int g_wallKind;
 static float g_wallRock[40][4], g_wallTilt; /* where, radius, height */
 static float WallGround(float x, float y)
@@ -642,6 +643,7 @@ static float WallGround(float x, float y)
         for (int i = 0; i < 40; i++) if (hypotf(x - g_wallRock[i][0], y - g_wallRock[i][1]) < g_wallRock[i][2]) top = fmaxf(top, g_wallRock[i][3]);
         return top + g_wallTilt * x;
     }
+    case 12: return 4.5f * sinf(0.0698f * y) + 2.0f * sinf(0.11f * x + 0.05f * y);
     case 10: return y > 2 ? 7.0f : hypotf(x - 4.8f, y + 2.6f) < 1.6f ? 3.5f : 0;
     default: return 0;
     }
@@ -769,6 +771,47 @@ static void MoversSolidFixture(void)
     m.physics = 1;
     assert(!MvSolid(&m, 5) && MvSolid(&m, 7) && MvSolid(&m, 9));
     g_mvLevel = level; g_mvFromHandle = handle;
+}
+
+/* A long walker on hills no steeper than 20 degrees, its feet up to 70 m apart: ground just past a foot's reach is no cliff. It
+ * walks on, comes down and leans for it (the Babel, run 435c: it stopped for good and a foot hung 5 m up). On a crest its front and
+ * rear feet lie up to 9.6 m under the middle ones, more than the 8 m its legs take: there a foot may hang a little. */
+static void MoversHillFixture(void)
+{
+    static const float at[8][2] = {{-23.1f, 35.3f}, {-28.5f, 13.3f}, {-28.5f, -13.3f}, {-23.1f, -35.3f}, {23.1f, 35.3f}, {28.5f, 13.3f}, {28.5f, -13.3f}, {23.1f, -35.3f}};
+    static const float phase[8] = {0, 0.25f, 0.5f, 0.75f, 0.5f, 0.75f, 0, 0.25f};
+    HfLegsDef d = {.size = sizeof d, .leg_count = 8, .stride = 12, .speed = 2, .lift = 3, .duty = 0.75f, .turn_reach = 36.5f,
+                   .ground_up = 4, .ground_down = 4, .level = 2, .body_sink = 4};
+    int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
+    static WallWalk k;
+    int worst = 0;
+    for (int i = 0; i < 8; i++) { d.legs[i].femur = "f"; d.legs[i].tibia = "t"; d.legs[i].phase = phase[i]; memcpy(d.legs[i].foot, at[i], 8); d.legs[i].hip[2] = 12; }
+    g_lgRay = WallRay;
+    for (int back = 0; back < 2; back++)
+    {
+        const float dt = 1.0f / 30;
+        int bars = 0;
+        float off = 0;
+        WallStart(&k, 12);
+        k.root[14] = WallGround(0, -12) + 1;
+        for (int f = 0; f < 30 * 80; f++)
+        {
+            WallStep(&k, &d, (const float[3]){f < 300 ? 0 : back ? -1.0f : 2.0f, 0, 0}, dt);
+            bars += k.bar != 0;
+            for (uint32_t i = 0; f > 300 && i < 8; i++)
+            {
+                float foot[3], w[3], u;
+                if (LgSwings(&k.s, &d, i, &u)) continue;
+                LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                off = fmaxf(off, fabsf(w[2] - WallGround(w[0], w[1])));
+            }
+        }
+        const float gone = hypotf(k.root[12], k.root[13] + 12);
+        printf("hills: %s %.0f m, stopped %d times, leaned %.1f deg, a standing foot %.2f m off its ground\n", back ? "back" : "ahead", (double)gone, bars, k.lean, (double)off);
+        worst += bars || gone < (back ? 60 : 120) || off > 2.0f || k.lean > 20;
+    }
+    g_lgRay = ray;
+    assert(worst == 0);
 }
 
 static void MoversWallFixture(void)
@@ -1924,6 +1967,7 @@ static void MoversFixture(void)
     MoversRideFixture();
     MoversSolidFixture();
     MoversWallFixture();
+    MoversHillFixture();
     MoversCrushFixture();
     MoversFlipFixture();
     MoversFieldFixture();

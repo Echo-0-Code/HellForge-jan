@@ -27,9 +27,10 @@ static int LgRay(const LgLook* k, const float from[3], const float to[3], float*
 /* The most a leg steps up: the body rises with its feet, so a little over ground_up. */
 static float LgStepUp(const HfLegsDef* d) { return fmaxf(1.25f * d->ground_up, 0.3f); }
 
-/* The ground's world height at a foot's place p (root frame): 1 found, -1 it is higher than a step, 0 none within reach. The ray
- * starts at the hip's height, so it meets the roof of a low building too. A step counts from its level place, or from the
- * ground at `from` it stands on, up to ground_up higher: on a slope the body leans less than the ground. */
+/* The ground's world height at a foot's place p (root frame): 1 found, -1 it is higher than a step, 0 none within reach (*z: the
+ * ground deeper down, -INFINITY without). The ray starts at the hip's height, so it meets the roof of a low building too. A step
+ * counts from its level place, or from the ground at `from` it stands on, up to ground_up higher and ground_down lower: on a slope
+ * the body leans less than the ground, and it comes down after its feet. */
 static int LgFind(const LgLook* k, uint32_t i, const float p[3], float from, float* z)
 {
     const HfLegsDef* d = k->d;
@@ -38,8 +39,9 @@ static int LgFind(const LgLook* k, uint32_t i, const float p[3], float from, flo
     float at[3];
     LgWorld(d, k->root, level, at);
     const float up = fmaxf(d->legs[i].hip[2] - base, d->ground_up + 0.5f);
-    const float top[3] = {at[0], at[1], at[2] + up}, low[3] = {at[0], at[1], at[2] - d->ground_down - 1.0f};
-    if (!LgRay(k, top, low, z)) return 0;
+    const float top[3] = {at[0], at[1], at[2] + up}, low[3] = {at[0], at[1], at[2] - 2 * d->ground_down - 1.0f};
+    if (!LgRay(k, top, low, z)) { *z = -INFINITY; return 0; }
+    if (*z < fminf(at[2], fmaxf(from, at[2] - d->ground_down)) - d->ground_down - 1.0f) return 0;
     return *z > fmaxf(at[2], fminf(from, at[2] + d->ground_up)) + LgStepUp(d) ? -1 : 1;
 }
 
@@ -164,7 +166,8 @@ static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* 
         const int known = s->rayed && s->miss[i] < LG_MISS_S;
         LgFoot(s, d, i, foot);
         const int found = LgFind(&k, i, foot, known ? s->under[i] : -INFINITY, &under);
-        if (!found || (found < 0 && !known)) continue;
+        /* ground deeper than its reach still counts: the body comes down and leans for it (LgRideOff, LgLean), or the foot would hang */
+        if ((!found && !isfinite(under)) || (found < 0 && !known)) continue;
         if (found < 0) /* no ground for it: it keeps the height it had */
         {
             LgInside(&k, s, i, foot, under);
