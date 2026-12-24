@@ -74,11 +74,13 @@ static const char* WsSightWhyNot(uintptr_t game, const float* from, const float*
     return why;
 }
 
+static uint32_t g_wsHitActor; /* the actor of the last ray's nearest hit (game thread); bit 23: what it names as its unit is an instance id */
+
 /* The nearest of n hits that counts (the engine does not sort them): 1 with *hit filled (when not NULL). */
 static int WsFirstHit(const uint8_t* hits, uint32_t n, const float* from, const float* dir, float range, const HfSight* how, HfSightHit* hit)
 {
     float skipFrom = how ? how->skip_from : 0, skipTo = how ? how->skip_to : 0, best = -1;
-    uint32_t bestUnit = 0;
+    uint32_t bestUnit = 0, bestActor = 0;
     for (uint32_t h = 0; h < n && h < WS_RAY_HITS; h++)
     {
         float d;
@@ -88,7 +90,9 @@ static int WsFirstHit(const uint8_t* hits, uint32_t n, const float* from, const 
         if (!isfinite(d) || d < skipFrom || d > range - skipTo || WsIgnored(how, unit) || (best >= 0 && d >= best)) continue;
         best = d;
         bestUnit = unit == 0xFFFFFFFFu ? 0 : unit;
+        memcpy(&bestActor, hits + h * WS_HIT_SIZE + WS_HIT_DISTANCE + 8, 4);
     }
+    g_wsHitActor = bestActor;
     if (best >= 0 && hit) *hit = (HfSightHit){best, bestUnit, {from[0] + dir[0] * best, from[1] + dir[1] * best, from[2] + dir[2] * best}};
     return best >= 0;
 }

@@ -536,8 +536,9 @@ static void MoversRideFixture(void)
 
 /* The ground of MoversWallFixture: 1 a building 7 m high from y = 8 on, 2 a boulder 3.5 m high in the left feet's way, 3 rocks 1.5 m
  * high, 4 a slope of 25 degrees from y = 4 on, 5 a wall 12 m high and 0.4 m thin, 6 a drop of 8 m at y = 8, 7 a building beside
- * it, 8 walls all round it, 9 a slope of 15 degrees, 10 a building ahead and a boulder inside its right front foot. */
+ * it, 8 walls all round it, 9 a slope of 15 degrees, 10 a building ahead and a boulder inside its right front foot, 11 WallField's rocks. */
 static int g_wallKind;
+static float g_wallRock[40][4], g_wallTilt; /* where, radius, height */
 static float WallGround(float x, float y)
 {
     switch (g_wallKind)
@@ -551,6 +552,12 @@ static float WallGround(float x, float y)
     case 6: return y > 8 ? -8.0f : 0;
     case 7: return x > 9 ? 7.0f : 0;
     case 8: return hypotf(x, y + 12) > 11.5f ? 7.0f : 0;
+    case 11:
+    {
+        float top = 0;
+        for (int i = 0; i < 40; i++) if (hypotf(x - g_wallRock[i][0], y - g_wallRock[i][1]) < g_wallRock[i][2]) top = fmaxf(top, g_wallRock[i][3]);
+        return top + g_wallTilt * x;
+    }
     case 10: return y > 2 ? 7.0f : hypotf(x - 4.8f, y + 2.6f) < 1.6f ? 3.5f : 0;
     default: return 0;
     }
@@ -738,7 +745,96 @@ static void MoversWallFixture(void)
     assert(worst == 0);
 }
 
-/* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgHurry). On ground of 15
+/* SDK 106, feet that crush: a hut of force 50 (unit 100, 4 m high, y 8 to 14) and a fence of 30 (unit 101, 1 m high, y 20) in front of a
+ * building nothing breaks (unit 200, y from 34 on). The Jericho's feet go through the first two and break them, and it stops at
+ * the third. With less force, or none, the hut stops it as before. */
+static int g_crushGone[2], g_crushBlows;
+static float g_crushDeep, g_crushLate;
+static uint32_t CrushThing(float x, float y, float* high)
+{
+    (void)x;
+    *high = 0;
+    if (y > 8 && y < 14 && !g_crushGone[0]) { *high = 4; return 100; }
+    if (y > 20 && y < 20.2f && !g_crushGone[1]) { *high = 1; return 101; }
+    if (y > 34) { *high = 7; return 200; }
+    return 0;
+}
+static int CrushSee(const uint32_t past[4], const float from[3], const float to[3], LgHit* hit)
+{
+    const float l = hypotf(hypotf(to[0] - from[0], to[1] - from[1]), to[2] - from[2]);
+    const int n = 1 + (int)(l / 0.04f);
+    float high;
+    const uint32_t start = CrushThing(from[0], from[1], &high), within = high > from[2] ? start : 0; /* from inside a thing the game's ray meets only others */
+    for (int k = 1; k <= n; k++)
+    {
+        const float t = (float)k / (float)n, p[3] = {from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t};
+        const uint32_t unit = CrushThing(p[0], p[1], &high);
+        const int out = unit && (unit == within || unit == past[0] || unit == past[1] || unit == past[2] || unit == past[3]);
+        if (p[2] > (out ? 0 : high)) continue;
+        *hit = (LgHit){out ? 0 : unit, 0, {p[0], p[1], p[2]}};
+        return 1;
+    }
+    return 0;
+}
+static int CrushYields(uint32_t force, const LgHit* hit) { return hit->unit == 100 ? force >= 50 && !g_crushGone[0] : hit->unit == 101 && force >= 30 && !g_crushGone[1]; }
+static void CrushSmash(uint32_t force, const LgHit* hit, const float way[3])
+{
+    assert(CrushYields(force, hit) && isfinite(way[0]) && LgLen(way) > 0.9f && LgLen(way) < 1.1f);
+    g_crushGone[hit->unit - 100] = 1; g_crushBlows++;
+}
+static void MoversCrushFixture(void)
+{
+    static const struct { uint32_t force; float back; int gone; float from, to; } kGo[] = {{50, 0, 3, 20, 34}, {255, 0, 3, 20, 34}, {30, 0, 0, -4, 4}, {50, 1, 0, -4, 4}};
+    int (*see)(const uint32_t*, const float*, const float*, LgHit*) = g_lgSee;
+    int (*yields)(uint32_t, const LgHit*) = g_lgYields;
+    void (*smash)(uint32_t, const LgHit*, const float*) = g_lgSmash;
+    static WallWalk k;
+    static MvUnit unit;
+    g_lgSee = CrushSee; g_lgYields = CrushYields; g_lgSmash = CrushSmash;
+    for (int fps = 20; fps <= 140; fps += 60)
+        for (size_t c = 0; c < sizeof kGo / sizeof *kGo; c++)
+        {
+            const float dt = 1.0f / (float)fps;
+            HfLegsDef d = WallWalker();
+            d.crush = kGo[c].force; d.crush_reach = 1;
+            memset(g_crushGone, 0, sizeof g_crushGone);
+            g_crushBlows = 0; g_crushDeep = g_crushLate = 0;
+            unit.remote = kGo[c].back > 0; /* another machine's: its feet pass the hut too, but it strikes nothing */
+            WallStart(&k, 0);
+            for (float t = 0; t < 30; t += dt)
+            {
+                WallStep(&k, &d, (const float[3]){2.5f, 0, 0}, dt);
+                const LgLook look = {&unit, &d, k.root};
+                LgCrushFeet(&look, &k.s, dt);
+                LgBlows(&unit, &g_mvMod, d.crush);
+                for (uint32_t i = 0; i < 4; i++)
+                {
+                    float foot[3], w[3], high;
+                    LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                    const uint32_t in = CrushThing(w[0], w[1], &high);
+                    if (in == 100 && w[2] < high - 0.3f) g_crushDeep = fmaxf(g_crushDeep, w[1] - 8);
+                    if (in == 200 && w[2] < high) g_crushLate = fmaxf(g_crushLate, w[1] - 34);
+                }
+            }
+            printf("crush: force %u%s at %d fps: %d broken, %d blows, stands at %.1f m%s, a foot %.2f m in the hut at most, leaned %.1f deg\n", d.crush,
+                unit.remote ? " elsewhere" : "", fps, g_crushGone[0] + g_crushGone[1], g_crushBlows, (double)k.root[13], k.bar ? ", stopped" : "", (double)g_crushDeep, k.lean);
+            assert(g_crushLate < 0.1f && k.lean < 1);
+            if (unit.remote) { assert(g_crushBlows == 0 && k.root[13] > 20); continue; } /* the hut's own machine breaks it there too */
+            assert(g_crushGone[0] + 2 * g_crushGone[1] == kGo[c].gone && k.bar && k.root[13] > kGo[c].from && k.root[13] < kGo[c].to && g_crushDeep < 0.5f);
+        }
+    /* A definition of SDK 103's size has no crush, whatever lies behind it. */
+    HfLegsDef old = WallWalker();
+    old.crush = 50; old.size = LG_SDK103_END;
+    LgDef made;
+    LgMake(&g_mvMod, &old, &made);
+    assert(made.def.crush == 0 && made.def.ground_up == 2);
+    old.size = sizeof old; assert(LgRefusal106(&old) == NULL);
+    old.crush = 256; assert(LgRefusal106(&old) != NULL);
+    old.crush = 50; old.ground_up = old.ground_down = 0; assert(LgRefusal106(&old) != NULL);
+    g_lgSee = see; g_lgYields = yields; g_lgSmash = smash;
+}
+
+/* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgEarly). On ground of 15
  * degrees its legs keep the body nearly level (LgReachShare). */
 static void MoversFlipFixture(void)
 {
@@ -771,6 +867,68 @@ static void MoversFlipFixture(void)
         printf("flip: at %d fps a planted foot slid %.2f m at most; up 15 deg it leaned %.1f deg, a foot %.2f m in it\n", fps, (double)worst, k.lean, (double)in[0]);
         assert(worst < 0.15f && k.lean < 4 && in[0] < 0.3f && k.root[13] > 25);
     }
+    g_lgRay = ray;
+}
+
+/* 40 rocks low and tall strewn round a walker, half the time on a slope of 7 degrees; the same for the same seed. */
+static float WallRandom(unsigned* seed)
+{
+    *seed = *seed * 1664525u + 1013904223u;
+    return (float)(*seed >> 8) / 16777216.0f;
+}
+static void WallField(unsigned* seed)
+{
+    for (int i = 0; i < 40; i++)
+    {
+        float* rock = g_wallRock[i];
+        do { rock[0] = -35 + 70 * WallRandom(seed); rock[1] = -45 + 70 * WallRandom(seed); }
+        while (hypotf(fabsf(rock[0]) - 7.3f, fabsf(rock[1] + 12) - 6.9f) < 4);
+        rock[2] = 0.8f + 2 * WallRandom(seed);
+        rock[3] = i & 1 ? 0.5f + 1.5f * WallRandom(seed) : 3 + 4 * WallRandom(seed);
+    }
+}
+
+/* The Jericho driven about at random among rocks: no planted foot is dragged, or it ends up inside a tall one (runs 381, 381c). */
+static void MoversFieldFixture(void)
+{
+    static const int field[] = {21, 30, 39, 46, 52}; /* where feet were dragged into one before LgEarly */
+    const HfLegsDef d = WallWalker();
+    int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
+    static WallWalk k;
+    float slid = 0, deep = 0;
+    g_lgRay = WallRay;
+    for (size_t n = 0; n < sizeof field / sizeof *field; n++)
+    {
+        unsigned seed = 77u + 1013u * (unsigned)field[n];
+        float spot[4][2];
+        int stood[4] = {0};
+        for (int i = 0; i < 5; i++) WallRandom(&seed);
+        g_wallTilt = field[n] & 1 ? 0.12f : 0;
+        WallField(&seed);
+        WallStart(&k, 11);
+        k.root[14] = WallGround(0, -12);
+        for (int part = 0; part < 10; part++)
+        {
+            const float pick = WallRandom(&seed), ahead = pick < 0.55f ? 2.5f : pick < 0.75f ? -1.0f : 0;
+            const float side = WallRandom(&seed), turn = 0.14f * (ahead == 0 ? (side < 0.5f ? 1.0f : -1.0f) : (float)((int)(3 * side) - 1));
+            for (int f = 0; f < 150; f++)
+            {
+                WallStep(&k, &d, (const float[3]){ahead, 0, turn}, 1.0f / 30);
+                for (uint32_t i = 0; i < 4; i++)
+                {
+                    float foot[3], w[3], u;
+                    if (LgSwings(&k.s, &d, i, &u)) { stood[i] = 0; continue; }
+                    LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                    if (!stood[i]) memcpy(spot[i], w, sizeof spot[i]);
+                    stood[i] = 1;
+                    slid = fmaxf(slid, hypotf(w[0] - spot[i][0], w[1] - spot[i][1]));
+                    deep = fmaxf(deep, WallGround(w[0], w[1]) - w[2]);
+                }
+            }
+        }
+    }
+    printf("field: among rocks a planted foot slid %.2f m at most and stood %.2f m in one at most; leaned %.1f deg\n", (double)slid, (double)deep, k.lean);
+    assert(slid < 0.3f && deep < 2);
     g_lgRay = ray;
 }
 
@@ -1644,7 +1802,9 @@ static void MoversFixture(void)
     MoversRideFixture();
     MoversSolidFixture();
     MoversWallFixture();
+    MoversCrushFixture();
     MoversFlipFixture();
+    MoversFieldFixture();
     MoversModesFixture();
     MoversRefusalFixture();
     MoversMathFixture();
