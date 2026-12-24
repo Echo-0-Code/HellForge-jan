@@ -152,6 +152,48 @@ static void MoversLegsCompose(const float pa[9], const float pat[3], const HfJoi
     for (int k = 0; k < 3; k++) at[k] = pat[k] + p->position[0] * pa[k] + p->position[1] * pa[3 + k] + p->position[2] * pa[6 + k];
 }
 
+/* A big walker goes from a walk with six of eight feet down into one with four down and back: no foot jumps, and within two steps each leg
+ * has the other gait's phase. */
+static void MoversGaitSwitchFixture(void)
+{
+    LgDef g = {0};
+    LgUnit s = {0};
+    HfLegsDef* d = &g.def;
+    d->size = sizeof *d; d->leg_count = 8; d->stride = 12; d->speed = 2; d->lift = 3; d->duty = 0.75f; d->turn_reach = 36;
+    d->ground_up = d->ground_down = 4;
+    d->gait2 = (HfLegsGait){.from_speed = 2.4f, .duty = 0.5f, .lift = 3};
+    for (int i = 0; i < 8; i++)
+    {
+        d->legs[i].phase = 0.25f * (float)(i % 4); d->gait2.phase[i] = 0.5f * (float)((i + i / 4) % 2);
+        d->legs[i].foot[0] = i < 4 ? -28.0f : 28.0f; d->legs[i].foot[1] = 35.0f - 23.0f * (float)(i % 4);
+    }
+    float was[8][3], jump = 0;
+    const float dt = 1.0f / 60;
+    for (int f = 0; f < 60 * 40; f++)
+    {
+        const float v = f < 600 ? 2.0f : f < 1500 ? 5.0f : 2.0f;
+        s.speed += (v - s.speed) * dt;
+        LgPhases(&s, d, dt);
+        LgStep(&s, d, (const float[3]){s.speed * dt, 0, 0}, 1.0f - expf(-dt * 4), dt);
+        s.phase -= floorf(s.phase);
+        for (uint32_t i = 0; i < 8; i++)
+        {
+            float at[3];
+            LgFoot(&s, d, i, at);
+            if (f) for (int k = 0; k < 3; k++) jump = fmaxf(jump, fabsf(at[k] - was[i][k]));
+            memcpy(was[i], at, sizeof at);
+        }
+        if (f == 1499 || f == 60 * 40 - 1)
+            for (uint32_t i = 0; i < 8; i++)
+            {
+                float off = s.legOff[i] - LgPhaseOf(d, s.kind, i);
+                off -= floorf(off + 0.5f);
+                assert(s.kind == (f == 1499) && fabsf(off) < 0.01f);
+            }
+    }
+    assert(jump < 0.4f); /* m a sixtieth of a second: 24 m/s, a hurried swing */
+}
+
 /* SDK 83 legs: a chained coxa-femur-tibia leg (a spider's) puts its foot where the gait says, at rest it is the rest
  * pose, an SDK 68 def is still taken, and gait2 takes over above its speed. movers_legs_pose.c. */
 static void MoversLegsFixture(void)
@@ -1849,6 +1891,7 @@ static void MoversFixture(void)
     MoversBodyGradeFixture();
     MoversSkidFixture();
     MoversLegsFixture();
+    MoversGaitSwitchFixture();
     MoversBreakFixture();
     MoversStumpFixture();
 }

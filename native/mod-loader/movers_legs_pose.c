@@ -161,22 +161,38 @@ static float LgDutyOf(const HfLegsDef* d, uint32_t kind) { return kind ? d->gait
 static float LgLiftOf(const HfLegsDef* d, uint32_t kind) { return kind ? d->gait2.lift : d->lift; }
 static float LgBobOf(const HfLegsDef* d, uint32_t kind) { return kind ? d->gait2.bob : d->bob; }
 
-/* Gait2 above from_speed (0.2 m/s either way), and each leg's phase moving to its gait's at 5/s by the shorter way. */
+#define LG_REPHASE 0.8f /* of its gait's pace: how much faster or slower a leg goes until it has the other gait's phase */
+
+/* A leg's place in its cycle under another duty: as far through its stance, or its swing, as it was. */
+static float LgReduty(float lp, float from, float to) { return lp < from ? lp / from * to : to + (lp - from) / (1.0f - from) * (1.0f - to); }
+
+/* Gait2 above from_speed (0.2 m/s either way). A leg goes on from where it is in its step, so no foot jumps, and comes into the
+ * other gait's phase by the shorter way, as fast as its steps allow: a small walker in a few tenths of a second, a big one in a step. */
 static void LgPhases(LgUnit* s, const HfLegsDef* d, float dt)
 {
+    const uint32_t was = s->kind;
     if (d->gait2.duty > 0)
     {
         const float v = fabsf(s->speed);
         if (s->kind == 0 && v > d->gait2.from_speed + 0.2f) s->kind = 1;
         else if (s->kind == 1 && v < d->gait2.from_speed - 0.2f) s->kind = 0;
     }
+    const float duty = LgDutyOf(d, s->kind);
+    const float step = fmaxf(fabsf(s->speed), fmaxf(hypotf(s->way[0], s->way[1]), fabsf(s->way[2]) * d->turn_reach));
+    const float most = LG_REPHASE * step * duty / d->stride * dt;
     for (uint32_t i = 0; i < d->leg_count; i++)
     {
         const float want = LgPhaseOf(d, s->kind, i);
         if (!s->phased) { s->legOff[i] = want; continue; }
+        if (was != s->kind)
+        {
+            float lp = s->phase + s->legOff[i] + s->early[i];
+            lp -= floorf(lp);
+            s->legOff[i] += LgReduty(lp, LgDutyOf(d, was), duty) - lp;
+        }
         float g = want - s->legOff[i];
         g -= floorf(g + 0.5f);
-        s->legOff[i] += g * fminf(1.0f, dt * 5.0f);
+        s->legOff[i] += fminf(fmaxf(g, -most), most);
         s->legOff[i] -= floorf(s->legOff[i]);
     }
     s->phased = 1;
