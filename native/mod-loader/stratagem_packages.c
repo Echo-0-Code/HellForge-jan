@@ -8,6 +8,10 @@
  * Should the hook be refused, the packages are held for the session. So are those of a stratagem written into a player's
  * record past the game's loading (test tools do), which the game would spawn without them. */
 
+/* The game releases a loadout's copy in 0x1369100 (history, copy), then asks again for each stratagem the copy lists, as
+ * "shared", until the ship. That is for things a leaving player left in the mission. It does so for a copy loaded on the
+ * ship (type 1) too, whose stratagems never loaded: the last mission's picks would fill video memory in the next one. */
+
 #define SP_PACKAGES 0x1753080u
 #define SP_OUT_MAX 10u
 #define SP_HISTORY 0x347CE50u
@@ -20,7 +24,13 @@
 #define SP_COUNT_AFTER 0x600u  /* from a slot list to its count */
 #define SP_SLOT 0x30u
 #define SP_WATCH_MS 1000u
+#define SP_HAS_COPY_AT 0x2Fu   /* set while the record's copy is loaded; cleared as a mission ends, before the state changes */
+#define SP_MISSION 2u
+#define SP_RELEASE 0x1369100u
 
+static const uint8_t kSpReleasePin[45] = {0x4C, 0x8B, 0xDC, 0x55, 0x53, 0x41, 0x57, 0x49, 0x8D, 0x6B, 0x88, 0x48, 0x81, 0xEC, 0x60,
+    0x01, 0x00, 0x00, 0x48, 0x8B, 0x05, 0xF7, 0x2E, 0x2D, 0x01, 0x48, 0x33, 0xC4, 0x48, 0x89, 0x45, 0x40, 0x83, 0xBA, 0xE4, 0x09, 0x00,
+    0x00, 0x00, 0x48, 0x8B, 0xDA, 0x4C, 0x8B, 0xF9};
 static const uint8_t kSpPin[28] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x48, 0x89, 0x7C,
     0x24, 0x20, 0x41, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x33, 0xFF};
 
@@ -35,6 +45,8 @@ typedef uint64_t (*SpPackagesFn)(uint64_t* out, uint32_t type, uint64_t unused, 
 static StratagemPackages g_spLists[STR_MAX_NEW];
 static volatile LONG g_spCount;
 static SpPackagesFn g_spOriginal;
+typedef void (*SpReleaseFn)(uintptr_t history, uint8_t* copy);
+static SpReleaseFn g_spReleaseOriginal;
 static volatile LONG g_spState; /* 0 not hooked yet, 1 hooked, -1 refused */
 static ULONGLONG g_spFirstTry, g_spWatched;
 static int g_spToldFull;
@@ -69,6 +81,24 @@ static uint64_t SpPackagesDetour(uint64_t* out, uint32_t type, uint64_t unused, 
         break;
     }
     return count;
+}
+
+/* A copy not loaded for a mission is released without the stratagems that bring packages, then gets its list back. */
+static void SpReleaseDetour(uintptr_t history, uint8_t* copy)
+{
+    uint8_t slots[SP_COUNT_AFTER], *list = copy + SP_COPY_SLOTS;
+    uint32_t type = 0, count = 0, kept = 0;
+    memcpy(&type, copy + SP_LOAD_TYPE_AT, 4); memcpy(&count, list + SP_COUNT_AFTER, 4);
+    if (type == 0 || type == SP_MISSION || count > SP_COUNT_AFTER / SP_SLOT) { g_spReleaseOriginal(history, copy); return; }
+    memcpy(slots, list, sizeof slots);
+    for (uint32_t i = 0; i < count; i++)
+    {
+        memcpy(&type, slots + i * SP_SLOT, 4);
+        if (SpListOf(type) == NULL) memcpy(list + kept++ * SP_SLOT, slots + i * SP_SLOT, SP_SLOT);
+    }
+    memcpy(list + SP_COUNT_AFTER, &kept, 4);
+    g_spReleaseOriginal(history, copy);
+    memcpy(list, slots, sizeof slots); memcpy(list + SP_COUNT_AFTER, &count, 4);
 }
 
 /* SDK 108, set_stratagem_packages. 0 done, 1 refused (logged). A type's list never changes: the game may hold the old one's
@@ -113,6 +143,9 @@ static void SpHook(void)
     g_spState = reviewed && !LoaderHook("stratagem packages", game + SP_PACKAGES, (void*)SpPackagesDetour, (void**)&g_spOriginal) ? 1 : -1;
     Note(g_spState == 1 ? "stratagem packages: %d stratagem(s) load theirs when picked" :
         "stratagem packages: the game's list is not the reviewed one or its hook was refused; the packages of %d stratagem(s) are held for the session", (int)g_spCount);
+    if (g_spState == 1 && (!PinMatches(game + SP_RELEASE, kSpReleasePin, sizeof kSpReleasePin) ||
+        LoaderHook("stratagem packages", game + SP_RELEASE, (void*)SpReleaseDetour, (void**)&g_spReleaseOriginal)))
+        Note("stratagem packages: the game's release is not the reviewed one or its hook was refused; the last mission's picks stay loaded for one more mission");
 }
 
 static int SpListed(uintptr_t slots, uint32_t type)
@@ -124,7 +157,8 @@ static int SpListed(uintptr_t slots, uint32_t type)
     return 0;
 }
 
-/* In a mission: holds the packages of each stratagem a player's record lists and its loaded copy does not. */
+/* In a mission: holds the packages of each stratagem a player's record lists and its loaded mission copy does not. A record
+ * without such a copy is left alone: the game has yet to load it, or has let it go as the mission ends. */
 static void SpWatch(uintptr_t history)
 {
     uint32_t records = 0;
@@ -135,8 +169,9 @@ static void SpWatch(uintptr_t history)
             const uintptr_t record = history + (uintptr_t)r * SP_RECORD, copy = record + SP_COPY_AT;
             const uint32_t type = g_spLists[i].type;
             uint32_t loaded = 0;
-            if (SpListOf(type) != &g_spLists[i] || !SpListed(record + SP_SLOTS, type)) continue;
-            if (!SafeRead(copy + SP_LOAD_TYPE_AT, &loaded, 4) && loaded == 2 && SpListed(copy + SP_COPY_SLOTS, type)) continue;
+            uint8_t has = 0;
+            if (SafeRead(record + SP_HAS_COPY_AT, &has, 1) || !has || SafeRead(copy + SP_LOAD_TYPE_AT, &loaded, 4) || loaded != SP_MISSION) continue;
+            if (SpListOf(type) != &g_spLists[i] || !SpListed(record + SP_SLOTS, type) || SpListed(copy + SP_COPY_SLOTS, type)) continue;
             SpHold(&g_spLists[i]);
         }
 }

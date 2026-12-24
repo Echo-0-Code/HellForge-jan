@@ -386,6 +386,7 @@ if (api->size >= offsetof(HfApi, set_stratagem_packages) + sizeof(void*))
 - Before a mission the game loads the packages of every player's loadout on every machine and waits for them. A player
   who joins later loads them before the drop.
 - It lets them go on the way back to the ship. Another stratagem that brings the same package keeps it.
+- A pick from the last mission that is not picked again is not loaded, unlike the game's own stratagems.
 - Name the package of every unit the stratagem can spawn, up to 9. `HfStratagem.package` stays as it is.
 - A unit of a package that is not loaded cannot be spawned: `entity_spawn` refuses it, `WorldSpawnUnit` crashes. Ask
   `CanGetResource` first.
