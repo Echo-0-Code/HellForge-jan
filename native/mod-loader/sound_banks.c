@@ -76,16 +76,19 @@ static void SoundBankLoad(ModBank* b, uintptr_t manager)
     else Note("ERROR: sound bank %016llx (%s) not loaded: Wwise refused it or its package lacks it", (unsigned long long)b->name, b->mod);
 }
 
-/* On the game thread: each bank loaded once its package is resident and Wwise is set up. */
+/* On the game thread: each bank loaded once its package is resident and Wwise is set up. A package that goes takes its bank
+ * out of Wwise, so a loaded bank is watched, one a check, and loaded again when its package comes back. */
 static void SoundBanksTick(void)
 {
-    static int failed;
+    static int failed, watched;
     static ULONGLONG last;
     ULONGLONG now = GetTickCount64();
     if (g_bankCount == 0 || failed || now - last < 500) return; /* each check walks the engine's package list */
     last = now;
     const char* why = NULL;
     uintptr_t manager = 0;
+    ModBank* b = &g_banks[watched++ % g_bankCount];
+    if (b->done && PackageResident(b->package) != PKG_RESIDENT) b->done = 0;
     for (int i = 0; i < g_bankCount; i++)
     {
         if (g_banks[i].done || PackageResident(g_banks[i].package) != PKG_RESIDENT) continue;

@@ -9,6 +9,8 @@ static uint64_t SpFixturePackages(uint64_t* out, uint32_t type, uint64_t unused,
     return g_spFixtureCount;
 }
 
+static uint64_t SpFixtureGone(uint64_t id) { (void)id; return PKG_WAITING; }
+
 static void StratagemPackagesFixture(void)
 {
     const uint32_t stratagems = g_stratagemCount, type = STR_VANILLA;
@@ -49,6 +51,14 @@ static void StratagemPackagesFixture(void)
     memset(copy + SP_COPY_SLOTS, 0, 4);
     SpWatch((uintptr_t)history); assert(g_heldCount == held + 2);
     free(history);
+
+    /* a bank whose package went is loaded again when it comes back (sound_banks.c) */
+    const int banks = g_bankCount;
+    const ModBank bank = g_banks[0];
+    uint64_t (*state)(uint64_t) = g_packageState;
+    g_bankCount = 1; g_banks[0].done = 1; g_packageState = SpFixtureGone;
+    SoundBanksTick(); assert(!g_banks[0].done);
+    g_bankCount = banks; g_banks[0] = bank; g_packageState = state;
     g_heldCount = held; g_modPackageCount = known; g_stratagemCount = stratagems; g_stratagems[0] = saved;
     g_spCount = 0; g_spOriginal = NULL; g_spToldFull = 0;
 }
