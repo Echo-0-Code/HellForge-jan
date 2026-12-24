@@ -166,6 +166,9 @@ public static class UnitMesh
             var (groups, bones, positions, normals, tangents) = (new int[count], new int[count], new double[count][], new double[count][], new (double[], int)[count]);
             double[] lo = [double.MaxValue, double.MaxValue, double.MaxValue], hi = [double.MinValue, double.MinValue, double.MinValue];
             var radius = 0.0;
+            // The box is round the mesh's own joint, and holds the model where it stands at rest. The stored vertices don't say
+            // where that is: each one is in its own bone's bind space, so parts on joints a spec moved would pile up in the middle.
+            var middle = skeleton[(int)meshes[i].Joint].World.Translation;
             for (var v = 0; v < count; v++)
             {
                 var (group, bone, inverse) = Place(wanted[v]);
@@ -174,8 +177,9 @@ public static class UnitMesh
                 positions[v] = Point(mesh.Positions[v], inverse);
                 normals[v] = Direction(mesh.Normals[v], inverse);
                 tangents[v] = (Direction(geometry.Tangents[v].T, inverse), geometry.Tangents[v].Sign);
-                for (var k = 0; k < 3; k++) { lo[k] = Math.Min(lo[k], positions[v][k]); hi[k] = Math.Max(hi[k], positions[v][k]); }
-                radius = Math.Max(radius, Math.Sqrt(Dot(positions[v], positions[v])));
+                double[] rest = [mesh.Positions[v][0] - middle.X, mesh.Positions[v][1] - middle.Y, mesh.Positions[v][2] - middle.Z];
+                for (var k = 0; k < 3; k++) { lo[k] = Math.Min(lo[k], rest[k]); hi[k] = Math.Max(hi[k], rest[k]); }
+                radius = Math.Max(radius, Math.Sqrt(Dot(rest, rest)));
             }
             parts[i] = new(groups, bones, positions, normals, tangents, [.. lo.Select(x => x - cullMargin)], [.. hi.Select(x => x + cullMargin)], radius + cullMargin * Math.Sqrt(3));
         }
