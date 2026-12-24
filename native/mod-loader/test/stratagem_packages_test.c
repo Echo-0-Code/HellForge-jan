@@ -11,6 +11,14 @@ static uint64_t SpFixturePackages(uint64_t* out, uint32_t type, uint64_t unused,
 
 static uint64_t SpFixtureGone(uint64_t id) { (void)id; return PKG_WAITING; }
 
+static uint32_t g_spReleased[4]; /* the count, then the types the game's release sees */
+static void SpFixtureRelease(uintptr_t history, uint8_t* copy)
+{
+    (void)history;
+    memcpy(g_spReleased, copy + SP_COPY_SLOTS + SP_COUNT_AFTER, 4);
+    for (uint32_t i = 0; i < 3; i++) memcpy(&g_spReleased[1 + i], copy + SP_COPY_SLOTS + i * SP_SLOT, 4);
+}
+
 static void StratagemPackagesFixture(void)
 {
     const uint32_t stratagems = g_stratagemCount, type = STR_VANILLA;
@@ -46,10 +54,27 @@ static void StratagemPackagesFixture(void)
     memcpy(history + SP_RECORDS_AT, &one, 4);
     SpWatch((uintptr_t)history); assert(g_heldCount == held);
     memcpy(record + SP_SLOTS, &type, 4); memcpy(record + SP_SLOTS + SP_COUNT_AFTER, &one, 4);
-    memcpy(copy + SP_COPY_SLOTS, &type, 4); memcpy(copy + SP_COPY_SLOTS + SP_COUNT_AFTER, &one, 4); memcpy(copy + SP_LOAD_TYPE_AT, &mission, 4);
+    memcpy(copy + SP_COPY_SLOTS, &type, 4); memcpy(copy + SP_COPY_SLOTS + SP_COUNT_AFTER, &one, 4); memcpy(copy + SP_LOAD_TYPE_AT, &mission, 4); record[SP_HAS_COPY_AT] = 1;
     SpWatch((uintptr_t)history); assert(g_heldCount == held);
     memset(copy + SP_COPY_SLOTS, 0, 4);
+    record[SP_HAS_COPY_AT] = 0; /* the mission ends: the copy is let go, the state still says mission */
+    SpWatch((uintptr_t)history); assert(g_heldCount == held);
+    record[SP_HAS_COPY_AT] = 1; memcpy(copy + SP_LOAD_TYPE_AT, &one, 4); /* not loaded for the mission yet */
+    SpWatch((uintptr_t)history); assert(g_heldCount == held);
+    memcpy(copy + SP_LOAD_TYPE_AT, &mission, 4);
     SpWatch((uintptr_t)history); assert(g_heldCount == held + 2);
+
+    /* the release: a ship copy without the types that bring packages, a mission copy as it is, both lists unchanged after */
+    const uint32_t listed[3] = {53, type, 92}, three = 3;
+    uint8_t before[SP_COUNT_AFTER + 4];
+    for (uint32_t i = 0; i < 3; i++) memcpy(copy + SP_COPY_SLOTS + i * SP_SLOT, &listed[i], 4);
+    memcpy(copy + SP_COPY_SLOTS + SP_COUNT_AFTER, &three, 4); memcpy(before, copy + SP_COPY_SLOTS, sizeof before);
+    g_spReleaseOriginal = SpFixtureRelease;
+    memcpy(copy + SP_LOAD_TYPE_AT, &one, 4); SpReleaseDetour((uintptr_t)history, copy);
+    assert(g_spReleased[0] == 2 && g_spReleased[1] == 53 && g_spReleased[2] == 92 && !memcmp(before, copy + SP_COPY_SLOTS, sizeof before));
+    memcpy(copy + SP_LOAD_TYPE_AT, &mission, 4); SpReleaseDetour((uintptr_t)history, copy);
+    assert(g_spReleased[0] == 3 && g_spReleased[2] == type && !memcmp(before, copy + SP_COPY_SLOTS, sizeof before));
+    g_spReleaseOriginal = NULL;
     free(history);
 
     /* a bank whose package went is loaded again when it comes back (sound_banks.c) */
