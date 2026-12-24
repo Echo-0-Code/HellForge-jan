@@ -343,8 +343,13 @@ static int ViewSeat(MvUnit* m, const float in[3], float dt)
     m->seatAge = 0;
     if (def->def.mouse_steer == HF_MOUSE_STEER_KEYS) { ViewSeatKeys(m, in); return 1; }
     ViewLever(m, in, dt);
-    /* SDK 64: a helicopter whose nose follows the view: W/S move its height too (its speed is the nose's) */
-    if (m->seatLift == 0 && def->def.mode == HF_MOVE_HELI && def->def.heli_pitch == HF_HELI_PITCH_NOSE) m->seatLift = MvClamp(in[1] - in[2], -1, 1);
+    /* SDK 64: a helicopter whose nose follows the view: W/S move its height too (its speed is the nose's), so they are no
+     * throttle: a lever left open by a climb drove it over the ground once it landed */
+    if (def->def.mode == HF_MOVE_HELI && def->def.heli_pitch == HF_HELI_PITCH_NOSE)
+    {
+        m->seatLever = m->seatThrottle = 0;
+        if (m->seatLift == 0) m->seatLift = MvClamp(in[1] - in[2], -1, 1);
+    }
     return 1;
 }
 
