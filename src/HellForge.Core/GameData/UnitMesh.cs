@@ -329,35 +329,33 @@ public static class UnitMesh
         return new([F32(m, matrix + 48), F32(m, matrix + 52), F32(m, matrix + 56)], bone);
     }
 
-    // One vertex stream rewritten into output: its meshes' vertices, then their indices (u16, or u32 when a block needs
+    // One vertex stream rewritten into output: its meshes' vertices, then their indices (u16, or u32 when a mesh needs
     // it), with the stream's and its groups' counts and offsets set in the model's main part.
     static void WriteStream(Model model, Stream s, int si, Geometry geometry, MemoryStream output)
     {
         var main = model.Main;
         var blocks = StreamBlocks(model, s, si, geometry, ItemOffsets(s));
-        var wide = blocks.Any(b => b.Count > 0xFFFF);
+        // a mesh that stays the game's keeps its vertices as they are
+        var packed = VertexStream.Pack([.. blocks.Select(b => new VertexStream.Mesh(b.Vertices, b.Count, b.Lists, model.Replaced.Contains(b.Mesh)))], (int)s.Stride);
         Align(output);
         var vbOffset = (uint)output.Length;
-        var first = new Dictionary<int, uint>();
-        uint vertexCount = 0;
-        foreach (var b in blocks) { first[b.Mesh] = vertexCount; output.Write(b.Vertices); vertexCount += (uint)b.Count; }
-        var vbSize = (uint)output.Length - vbOffset;
+        output.Write(packed.Vertices);
         Align(output);
         var ibOffset = (uint)output.Length;
         uint indexCount = 0;
-        foreach (var b in blocks)
+        foreach (var (b, range) in blocks.Zip(packed.Meshes))
         {
             var m = model.Meshes[b.Mesh];
-            indexCount = WriteIndices(main, m, b, first[b.Mesh], indexCount, wide, output);
+            indexCount = WriteIndices(main, m, range, indexCount, packed.Wide, output);
             if (model.Parts?.GetValueOrDefault(b.Mesh) is { } parted) WriteBox(main, m.At, parted.Lo, parted.Hi, parted.Radius);
             else if (model.Replaced.Contains(b.Mesh)) WriteBox(main, m.At, geometry, model.Binds[b.Mesh].Shift);
         }
         var ibSize = (uint)output.Length - ibOffset;
-        Write(main, s.At + 352, vertexCount);
+        Write(main, s.At + 352, packed.Count);
         Write(main, s.At + 392, indexCount);
-        Write(main, s.At + 396, wide ? 1u : 0u);
+        Write(main, s.At + 396, packed.Wide ? 1u : 0u);
         Write(main, s.At + 416, vbOffset);
-        Write(main, s.At + 420, vbSize);
+        Write(main, s.At + 420, (uint)packed.Vertices.Length);
         Write(main, s.At + 424, ibOffset);
         Write(main, s.At + 428, ibSize);
     }
@@ -419,16 +417,16 @@ public static class UnitMesh
         return new(i, gpu.AsSpan(from, (int)(g0.Vertices * s.Stride)).ToArray(), (int)g0.Vertices, lists);
     }
 
-    // A block's groups: their vertex and index ranges set in main, their indices into output. Returns the stream's index
+    // A mesh's groups: their vertex and index ranges set in main, their indices into output. Returns the stream's index
     // count after them.
-    static uint WriteIndices(byte[] main, UnitMeshRecord m, Block b, uint firstVertex, uint indexCount, bool wide, MemoryStream output)
+    static uint WriteIndices(byte[] main, UnitMeshRecord m, VertexStream.Range range, uint indexCount, bool wide, MemoryStream output)
     {
         for (var g = 0; g < m.Groups.Count; g++)
         {
-            var list = b.Lists[g];
+            var list = range.Lists[g];
             var at = m.GroupsAt + 24 * g;
-            Write(main, at + 4, firstVertex);
-            Write(main, at + 8, (uint)b.Count);
+            Write(main, at + 4, range.First);
+            Write(main, at + 8, range.Count);
             Write(main, at + 12, indexCount);
             Write(main, at + 16, (uint)list.Count);
             foreach (var index in list)

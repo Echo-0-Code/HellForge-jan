@@ -994,6 +994,38 @@ static class DataBuilderTests
             catch (InvalidDataException error) { check(error.Message.Contains("joint bolt's rest pose"), "Refused for another reason: " + error.Message); }
         });
 
+        test("Meshes of one vertex stream share equal vertices, and a buffer the game cannot upload is refused", () =>
+        {
+            // vertices of 4 bytes; what a mesh draws is its lists' vertices in order
+            static VertexStream.Mesh Of(int[] vertices, uint[] list, bool shared = true) => new([.. vertices.SelectMany(BitConverter.GetBytes)], vertices.Length, [list], shared);
+            static int[] Drawn(VertexStream.Packed p, int m) => [.. p.Meshes[m].Lists[0].Select(i => BitConverter.ToInt32(p.Vertices, (int)(p.Meshes[m].First + i) * 4))];
+            var packed = VertexStream.Pack([Of([1, 2, 3], [0, 1, 2]), Of([9, 2, 3, 4], [1, 2, 3]), Of([3, 2, 1], [2, 1, 0]), Of([1, 2, 3], [0, 1, 2], false)], 4);
+            check(packed.Count == 8 && packed.Vertices.Length == 32, $"5 distinct vertices and a kept mesh's 3 take {packed.Count}.");
+            check(Drawn(packed, 0).SequenceEqual([1, 2, 3]) && Drawn(packed, 1).SequenceEqual([2, 3, 4]) && Drawn(packed, 2).SequenceEqual([1, 2, 3]) && Drawn(packed, 3).SequenceEqual([1, 2, 3]),
+                "A mesh draws other vertices than it was given.");
+            check(packed.Meshes[3] is { First: 5, Count: 3 } && packed.Meshes.All(m => m.Lists[0].All(i => i < m.Count) && m.First + m.Count <= packed.Count), "A mesh's range does not hold its vertices.");
+
+            // the third mesh reaches from the first's vertices to the second's: 32-bit indices for all would cost more than its two vertices
+            int[] near = [.. Enumerable.Range(0, 40_000)], far = [.. Enumerable.Range(40_000, 40_000)];
+            var plain = VertexStream.Pack([Of(near, [0, 1, 2]), Of(far, [0, 1, 2]), Of([0, 79_999, 5], [.. Enumerable.Repeat(1u, 30)])], 4);
+            check(!plain.Wide && plain.Count == 80_003 && Drawn(plain, 2).All(v => v == 79_999), "A stream grows by sharing its vertices.");
+
+            VertexStream.CheckSize("vertex", 128 << 20);
+            try { VertexStream.CheckSize("vertex", (128 << 20) + 1); throw new Exception("Accepted a buffer over 128 MiB."); }
+            catch (InvalidDataException error) { check(error.Message.Contains("vertex buffer") && error.Message.Contains("128 MiB"), "Refused for another reason: " + error.Message); }
+
+            // a far LOD with the near one's geometry takes no vertices of its own
+            UnitWriter.Model Model(params string[] names) => ModelUnit.Build(Gltf.Read(Glb([.. names.Select(n => new GlbNode(n, -1, [0, 0, 0], [("Body", [-1, 0, -1], [1, 1, 1])]))]),
+                _ => throw new Exception("no external buffers")), new Dictionary<string, ulong> { ["Body"] = 0x1111 }, null);
+            uint Vertices(byte[] unit)
+            {
+                uint U(int at) => BinaryPrimitives.ReadUInt32LittleEndian(unit.AsSpan(at));
+                return U((int)U(0x5C) + (int)U((int)U(0x5C) + 4) + 352);
+            }
+            var (one, two) = (UnitWriter.Write(Model("body")).Main, UnitWriter.Write(Model("body", "body_lod1")).Main);
+            check(Vertices(one) > 0 && Vertices(two) == Vertices(one), $"Two equal LODs take {Vertices(two)} vertices, one takes {Vertices(one)}.");
+        });
+
         test("A skinned glTF mesh bends: vertices weighted on up to four joints, written as half4 weights", () =>
         {
             double[] none = [0, 0, 0], turn = [0, 0, 0, 1], one = [1, 1, 1];
