@@ -8,8 +8,8 @@
 
 #include "movers_seats.c" /* SDK 82: closed seats (g_mvDefs, MvSlotOf, ApiGlobal) */
 
-#define KIT_GUNS 256  /* all movers' guns: 8 a mover */
-#define KIT_ZONES 512 /* all movers' zones (armour plates and rotors): up to MV_ZONE_SLOTS a mover, 512 in all */
+#define KIT_GUNS (MV_DEFS * MV_KIT_SLOTS) /* all movers' guns */
+#define KIT_ZONES (MV_DEFS * 16) /* all movers' zones (armour plates and rotors): one may have MV_ZONE_SLOTS, few have */
 #define KIT_SEAT_R 1.2f   /* metres: a Helldiver's root this near the seat sits in it */
 #define KIT_MAX_SHOTS 4   /* rounds one update may fire (a 60 fps update at 3,000 rpm fires about 1) */
 #define ZN_RAYS 8         /* rays round a rotor's disc, hub to tip */

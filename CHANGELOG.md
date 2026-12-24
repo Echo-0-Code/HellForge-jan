@@ -358,6 +358,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Mods can bring up to 64 vehicles, walkers and sentries that HellForge moves.** `add_mover` refused every one past 32, all mods
+  together. The room for their fixed guns grows with it to 512, for damage zones to 1024.
 - **Models and textures too large for the game are refused.** A vertex buffer, index buffer or texture over 128 MiB
   crashed the game at the start. HellForge now leaves that mod's data out and names the file
   ([limits](docs/modding/models.md#limits)).

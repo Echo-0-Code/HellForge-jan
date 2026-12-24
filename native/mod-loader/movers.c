@@ -4,7 +4,7 @@
  * SDK 36's hover vehicles stay physics bodies, pushed by movers_hover.c where they are simulated.
  * Included by world_calls.c after ai_orders.c (AiDrivePoint, ApiAiObey). */
 
-#define MV_DEFS 32
+#define MV_DEFS 64    /* entities with a mover, all mods together; the tables with a row a mover follow it */
 #define MV_UNITS 256
 #define MV_KIT_SLOTS 8   /* fixed guns on one mover */
 #define MV_GUN_SEATS (1 + HF_GUN_FALLBACK_SEATS) /* a fixed gun's seat and its fallbacks (SDK 53) */
