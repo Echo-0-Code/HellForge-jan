@@ -745,6 +745,95 @@ static void MoversWallFixture(void)
     assert(worst == 0);
 }
 
+/* SDK 106, feet that crush: a hut of force 50 (unit 100, 4 m high, y 8 to 14) and a fence of 30 (unit 101, 1 m high, y 20) in front of a
+ * building nothing breaks (unit 200, y from 34 on). The Jericho's feet go through the first two and break them, and it stops at
+ * the third. With less force, or none, the hut stops it as before. */
+static int g_crushGone[2], g_crushBlows;
+static float g_crushDeep, g_crushLate;
+static uint32_t CrushThing(float x, float y, float* high)
+{
+    (void)x;
+    *high = 0;
+    if (y > 8 && y < 14 && !g_crushGone[0]) { *high = 4; return 100; }
+    if (y > 20 && y < 20.2f && !g_crushGone[1]) { *high = 1; return 101; }
+    if (y > 34) { *high = 7; return 200; }
+    return 0;
+}
+static int CrushSee(const uint32_t past[4], const float from[3], const float to[3], LgHit* hit)
+{
+    const float l = hypotf(hypotf(to[0] - from[0], to[1] - from[1]), to[2] - from[2]);
+    const int n = 1 + (int)(l / 0.04f);
+    float high;
+    const uint32_t start = CrushThing(from[0], from[1], &high), within = high > from[2] ? start : 0; /* from inside a thing the game's ray meets only others */
+    for (int k = 1; k <= n; k++)
+    {
+        const float t = (float)k / (float)n, p[3] = {from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t};
+        const uint32_t unit = CrushThing(p[0], p[1], &high);
+        const int out = unit && (unit == within || unit == past[0] || unit == past[1] || unit == past[2] || unit == past[3]);
+        if (p[2] > (out ? 0 : high)) continue;
+        *hit = (LgHit){out ? 0 : unit, 0, {p[0], p[1], p[2]}};
+        return 1;
+    }
+    return 0;
+}
+static int CrushYields(uint32_t force, const LgHit* hit) { return hit->unit == 100 ? force >= 50 && !g_crushGone[0] : hit->unit == 101 && force >= 30 && !g_crushGone[1]; }
+static void CrushSmash(uint32_t force, const LgHit* hit, const float way[3])
+{
+    assert(CrushYields(force, hit) && isfinite(way[0]) && LgLen(way) > 0.9f && LgLen(way) < 1.1f);
+    g_crushGone[hit->unit - 100] = 1; g_crushBlows++;
+}
+static void MoversCrushFixture(void)
+{
+    static const struct { uint32_t force; float back; int gone; float from, to; } kGo[] = {{50, 0, 3, 20, 34}, {255, 0, 3, 20, 34}, {30, 0, 0, -4, 4}, {50, 1, 0, -4, 4}};
+    int (*see)(const uint32_t*, const float*, const float*, LgHit*) = g_lgSee;
+    int (*yields)(uint32_t, const LgHit*) = g_lgYields;
+    void (*smash)(uint32_t, const LgHit*, const float*) = g_lgSmash;
+    static WallWalk k;
+    static MvUnit unit;
+    g_lgSee = CrushSee; g_lgYields = CrushYields; g_lgSmash = CrushSmash;
+    for (int fps = 20; fps <= 140; fps += 60)
+        for (size_t c = 0; c < sizeof kGo / sizeof *kGo; c++)
+        {
+            const float dt = 1.0f / (float)fps;
+            HfLegsDef d = WallWalker();
+            d.crush = kGo[c].force; d.crush_reach = 1;
+            memset(g_crushGone, 0, sizeof g_crushGone);
+            g_crushBlows = 0; g_crushDeep = g_crushLate = 0;
+            unit.remote = kGo[c].back > 0; /* another machine's: its feet pass the hut too, but it strikes nothing */
+            WallStart(&k, 0);
+            for (float t = 0; t < 30; t += dt)
+            {
+                WallStep(&k, &d, (const float[3]){2.5f, 0, 0}, dt);
+                const LgLook look = {&unit, &d, k.root};
+                LgCrushFeet(&look, &k.s, dt);
+                LgBlows(&unit, &g_mvMod, d.crush);
+                for (uint32_t i = 0; i < 4; i++)
+                {
+                    float foot[3], w[3], high;
+                    LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                    const uint32_t in = CrushThing(w[0], w[1], &high);
+                    if (in == 100 && w[2] < high - 0.3f) g_crushDeep = fmaxf(g_crushDeep, w[1] - 8);
+                    if (in == 200 && w[2] < high) g_crushLate = fmaxf(g_crushLate, w[1] - 34);
+                }
+            }
+            printf("crush: force %u%s at %d fps: %d broken, %d blows, stands at %.1f m%s, a foot %.2f m in the hut at most, leaned %.1f deg\n", d.crush,
+                unit.remote ? " elsewhere" : "", fps, g_crushGone[0] + g_crushGone[1], g_crushBlows, (double)k.root[13], k.bar ? ", stopped" : "", (double)g_crushDeep, k.lean);
+            assert(g_crushLate < 0.1f && k.lean < 1);
+            if (unit.remote) { assert(g_crushBlows == 0 && k.root[13] > 20); continue; } /* the hut's own machine breaks it there too */
+            assert(g_crushGone[0] + 2 * g_crushGone[1] == kGo[c].gone && k.bar && k.root[13] > kGo[c].from && k.root[13] < kGo[c].to && g_crushDeep < 0.5f);
+        }
+    /* A definition of SDK 103's size has no crush, whatever lies behind it. */
+    HfLegsDef old = WallWalker();
+    old.crush = 50; old.size = LG_SDK103_END;
+    LgDef made;
+    LgMake(&g_mvMod, &old, &made);
+    assert(made.def.crush == 0 && made.def.ground_up == 2);
+    old.size = sizeof old; assert(LgRefusal106(&old) == NULL);
+    old.crush = 256; assert(LgRefusal106(&old) != NULL);
+    old.crush = 50; old.ground_up = old.ground_down = 0; assert(LgRefusal106(&old) != NULL);
+    g_lgSee = see; g_lgYields = yields; g_lgSmash = smash;
+}
+
 /* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgHurry). On ground of 15
  * degrees its legs keep the body nearly level (LgReachShare). */
 static void MoversFlipFixture(void)
@@ -1713,6 +1802,7 @@ static void MoversFixture(void)
     MoversRideFixture();
     MoversSolidFixture();
     MoversWallFixture();
+    MoversCrushFixture();
     MoversFlipFixture();
     MoversFieldFixture();
     MoversModesFixture();

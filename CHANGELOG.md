@@ -15,6 +15,9 @@ On `dev`, since 0.5.0-beta.
 - **Upstream HellForge up to 21 December.** This version has upstream's `dev` branch up to #675. Upstream's SDK 22 and 23
   calls (#600, #601) are this HellForge's own, under the names and SDK numbers they already had here. Its new
   `HfProjectile.title` and `provider_...` calls (#617) are SDK 104.
+- **Heavy walkers crush small buildings (SDK 106).** A mod can give a walker's feet a demolition force, as the game's own giants
+  have. The feet then go through what that force destroys, and destroy it. Rocks, terrain, bunkers and objectives still stop it
+  ([legs](docs/modding/legs.md#feet-that-crush-sdk-106)).
 - **A walker rocks back as its gun fires (SDK 105).** A mod can push a walker's body over its planted feet, and the knees bend
   for it ([legs](docs/modding/legs.md)).
 - **A walker's leg breaks off (SDK 103).** A mod can break a leg at the knee or at the hip, whichever half took more damage.

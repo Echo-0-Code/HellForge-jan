@@ -77,6 +77,22 @@ feet, so a foot reaches a little over `ground_up`.
 - Where one foot has no room for a turn, the walker steps aside at 0.4 of its `speed`, off what stands there, and turns on.
 - A walker that is barred on every side may push through after it has tried them, so it never stays stuck.
 
+### Feet that crush (SDK 106)
+
+A heavy walker need not stop at a small building. With `crush` set, its feet go through what the game can destroy and that force
+is enough for, and destroy it there, with the game's own rubble, sound and effects. Everything else stops it as before.
+
+| Field | What it does |
+|---|---|
+| `crush` | The feet's demolition force, 0 to 255. 0: off. The game's own: an Exosuit 30, a Crusher 31, a Charger 41, a Factory Strider 50. Needs `ground_up` or `ground_down` |
+| `crush_reach` | Metres, half a foot's width, 0 to 5 (0: 0.5) |
+
+- Only the level's own things break: small buildings, walls, fences, containers. Entities stay, so a bunker, a Fabricator or an
+  objective stops the walker.
+- A thing with several stages may take several steps.
+- The machine that moves the walker strikes, and the game tells the others.
+- The mod's log names the first 40 things each walker crushes. Helldivers and enemies are not hurt by it.
+
 ## A body that rides on its feet (SDK 102)
 
 Without these fields a walker with a physics body rests on its unit's own wheels, hidden under its outer feet. The highest

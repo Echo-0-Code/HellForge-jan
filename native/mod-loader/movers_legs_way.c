@@ -16,6 +16,14 @@ static int (*g_lgRay)(const MvUnit* m, const float from[3], const float to[3], f
 /* Who looks for a foothold: the unit whose legs d stand at `root`. */
 typedef struct LgLook { const MvUnit* m; const HfLegsDef* d; const float* root; } LgLook;
 
+#include "movers_legs_crush.c" /* SDK 106: feet that go through what they break (LgThrough, LgCrushFeet) */
+
+/* What a foot's way meets: the first solid thing, past what its walker crushes. */
+static int LgRay(const LgLook* k, const float from[3], const float to[3], float* z)
+{
+    return k->d->crush ? LgThrough(k->m, k->d->crush, from, to, z, NULL) : g_lgRay(k->m, from, to, z);
+}
+
 /* The most a leg steps up: the body rises with its feet, so a little over ground_up. */
 static float LgStepUp(const HfLegsDef* d) { return fmaxf(1.25f * d->ground_up, 0.3f); }
 
@@ -31,7 +39,7 @@ static int LgFind(const LgLook* k, uint32_t i, const float p[3], float from, flo
     LgWorld(d, k->root, level, at);
     const float up = fmaxf(d->legs[i].hip[2] - base, d->ground_up + 0.5f);
     const float top[3] = {at[0], at[1], at[2] + up}, low[3] = {at[0], at[1], at[2] - d->ground_down - 1.0f};
-    if (!g_lgRay(k->m, top, low, z)) return 0;
+    if (!LgRay(k, top, low, z)) return 0;
     return *z > fmaxf(at[2], fminf(from, at[2] + d->ground_up)) + LgStepUp(d) ? -1 : 1;
 }
 
@@ -48,7 +56,7 @@ static int LgClear(const LgLook* k, const float a[3], float za, const float b[3]
         float from[3], to[3], z;
         LgWorld(k->d, k->root, p, from); LgWorld(k->d, k->root, q, to);
         from[2] = za + over; to[2] = zb + over;
-        if (g_lgRay(k->m, from, to, &z)) return 0;
+        if (LgRay(k, from, to, &z)) return 0;
     }
     return 1;
 }

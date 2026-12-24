@@ -80,12 +80,15 @@ static void LgFeel(MvUnit* m, float dt)
     const uint32_t was = s->inLeg;
     s->inLeg = 0;
     LgFeet(m, s, &g->def, root);
-    const uint32_t leg = s->inLeg, in = s->inUnit;
+    const uint32_t leg = s->inLeg, in = s->inUnit, force = g->def.crush;
     const int told = leg && !was && s->inTold++ < 8;
     const float over = s->inOver, at[2] = {s->inAt[0], s->inAt[1]};
+    const LgLook look = {m, &g->def, root};
+    LgCrushFeet(&look, s, dt);
     ReleaseSRWLockExclusive(&g_lgLock);
     if (told) ApiLog(g->mod, "legs: unit %u, leg %u stands at %.1f %.1f in something %.1f m over its ground (unit %u; 0: the level's own)", m->entity, leg - 1,
         (double)at[0], (double)at[1], (double)over, in);
+    if (g_lgBlowCount) LgBlows(m, g->mod, force);
 }
 
 /* HfLegsDef.level: the turn impulse that holds a walker's physics body upright, added to t. w: its root, om: its spin. */
@@ -324,7 +327,7 @@ static void LgPosePiecesAll(HfMod* mod, void* user)
 static void LgMake(HfMod* mod, const HfLegsDef* in, LgDef* g)
 {
     memset(g, 0, sizeof *g);
-    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK102_END ? LG_SDK102_END : in->size >= LG_SDK101_END ? LG_SDK101_END : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
+    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK103_END ? LG_SDK103_END : in->size >= LG_SDK102_END ? LG_SDK102_END : in->size >= LG_SDK101_END ? LG_SDK101_END : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
     g->mod = mod;
     g->body = LgNode(in->body);
     g->rise = in->size >= LG_SDK83_END ? LgNode(in->rise) : 0;
