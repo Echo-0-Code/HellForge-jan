@@ -341,6 +341,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Only the one in the seat drives.** A Helldiver standing on or beside a vehicle, within 1.6 m of the driver's seat, counted as
+  its driver: the engine started, and a helicopter or plane followed their view and keys. Its guns also counted anyone within
+  1.2 m of their seat. Both now ask the game who sits where.
 - **A crash as a mission ends.** With a walker such as the Jericho still standing, the game could crash when it left the mission's
   scene. HellForge moved the walker's joints in the scene the game had just changed to, which does not have it. It now leaves
   units of another scene alone, also when a mod asks for them.
