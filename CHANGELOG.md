@@ -20,6 +20,8 @@ On `dev`, since 0.5.0-beta.
 - **Heavy walkers crush small buildings (SDK 106).** A mod can give a walker's feet a demolition force, as the game's own giants
   have. The feet then go through what that force destroys, and destroy it. Rocks, terrain, bunkers and objectives still stop it
   ([legs](docs/modding/legs.md#feet-that-crush-sdk-106)).
+- **Walk on while a mod's screen is open.** A screen with `HF_SCREEN_WALK` takes the mouse, but W A S D and left Shift still move
+  the Helldiver ([overlay](docs/modding/overlay.md)).
 - **A walker rocks back as its gun fires (SDK 105).** A mod can push a walker's body over its planted feet, and the knees bend
   for it ([legs](docs/modding/legs.md)).
 - **A walker's leg breaks off (SDK 103).** A mod can break a leg at the knee or at the hip, whichever half took more damage.
@@ -346,6 +348,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Only the one in the seat drives.** A Helldiver standing on or beside a vehicle, within 1.6 m of the driver's seat, counted as
+  its driver: the engine started, and a helicopter or plane followed their view and keys. Its guns also counted anyone within
+  1.2 m of their seat. Both now ask the game who sits where.
 - **A crash as a mission ends.** With a walker such as the Jericho still standing, the game could crash when it left the mission's
   scene. HellForge moved the walker's joints in the scene the game had just changed to, which does not have it. It now leaves
   units of another scene alone, also when a mod asks for them.

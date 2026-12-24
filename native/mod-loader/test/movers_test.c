@@ -1366,6 +1366,19 @@ static void MoversSettlingFixture(void)
     g_kitSeaters = reviewed;
 }
 
+/* A Helldiver who stands on the vehicle is as near to the seat as one who sits in it: only the second one has it. */
+static void MoversStandingOnSeatFixture(void)
+{
+    const float w[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 20, 30, 1};
+    const float onTop[3] = {10, 20.5f, 31.8f}, away[3] = {10, 23, 31};
+    HfFixedGunDef d = {sizeof d};
+    d.seat[1] = 0.5f; d.seat[2] = 0.8f;
+    d.fallback_count = 1; d.fallback_seats[0][1] = 0.5f; d.fallback_seats[0][2] = 1.7f;
+    assert(KitNearestSeat(&d, w, onTop) == 2 && KitNearestSeat(&d, w, away) == 0);
+    assert(!KitNearCounts(1, 0) && KitNearCounts(1, 1) && KitNearCounts(1, 3)); /* records read: only from a seat */
+    assert(KitNearCounts(-1, 0)); /* not the reviewed code: near counts, as before */
+}
+
 static void MoversSeatArcFixture(void)
 {
     const float w[16] = {0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 50, 60, 70, 1}; /* its nose along the world's x */
@@ -1802,6 +1815,7 @@ static void MoversFixture(void)
     SlingFixture();
     DeckFixture();
     MoversSettlingFixture();
+    MoversStandingOnSeatFixture();
     MoversSeatArcFixture();
     MoversEjectFixture();
     MoversBorderFixture();

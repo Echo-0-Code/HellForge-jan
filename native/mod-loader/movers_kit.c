@@ -174,13 +174,13 @@ static uint32_t KitLocalNode(const MvUnit* m, int settling)
 /* SDK 64: the seat map node + 1 this machine's Helldiver sits at on the unit's vehicle, or 0. */
 static uint32_t KitGameNode(const MvUnit* m) { return KitLocalNode(m, 0); }
 
-/* The gun's seat this machine's Helldiver sits in: 1 its `seat` (SDK 64: or its game_seat), 2 .. its fallback_seats
- * (SDK 53), 0 none. The nearest within KIT_SEAT_R when two are close. */
-static uint32_t KitSeatOf(const MvUnit* m, const HfFixedGunDef* d, const float w[16])
+/* Whether being near a seat counts as sitting in it. The game's own record decides (node: KitLocalNode's): someone who
+ * stands on the vehicle or beside it is in no seat. Only where the records are not the reviewed ones is near enough. */
+static int KitNearCounts(int reviewed, uint32_t node) { return reviewed <= 0 || node != 0; }
+
+/* The seat of a gun nearest to a place in the world, within KIT_SEAT_R: 1 its `seat`, 2 .. its fallback_seats, 0 none. */
+static uint32_t KitNearestSeat(const HfFixedGunDef* d, const float w[16], const float root[3])
 {
-    float root[3];
-    if (d->game_seat) return KitGameNode(m) == d->game_seat ? 1 : 0;
-    if (!KitLocalRoot(root)) return 0;
     uint32_t best = 0;
     float bestD = KIT_SEAT_R * KIT_SEAT_R;
     for (uint32_t i = 0; i <= d->fallback_count; i++)
@@ -191,6 +191,17 @@ static uint32_t KitSeatOf(const MvUnit* m, const HfFixedGunDef* d, const float w
         if (dd < bestD) { bestD = dd; best = i + 1; }
     }
     return best;
+}
+
+/* The gun's seat this machine's Helldiver sits in: 1 its `seat` (SDK 64: or its game_seat), 2 .. its fallback_seats
+ * (SDK 53), 0 none. */
+static uint32_t KitSeatOf(const MvUnit* m, const HfFixedGunDef* d, const float w[16])
+{
+    float root[3];
+    const uint32_t node = KitGameNode(m); /* first: it also reviews the records (g_kitSeaters) */
+    if (d->game_seat) return node == d->game_seat ? 1 : 0;
+    if (!KitNearCounts(g_kitSeaters, node) || !KitLocalRoot(root)) return 0;
+    return KitNearestSeat(d, w, root);
 }
 
 /* SDK 56: a turret's frame vector v turned by its aim: yaw degrees to the right about z, then pitch degrees up. */

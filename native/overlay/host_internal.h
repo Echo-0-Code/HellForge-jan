@@ -19,6 +19,7 @@ int Hook(void* target, void* detour, void** original);
 extern CRITICAL_SECTION g_lock;
 extern HWND g_window;            /* the game's window, once known */
 extern volatile LONG g_captured; /* a modal screen has the mouse and keys */
+extern volatile LONG g_walk;     /* and it leaves the walking keys to the game (HF_SCREEN_WALK) */
 bool AnyScreenWanted();          /* a screen is open, opening or closing */
 /* Draws every screen that is open into this frame's ImGui foreground list (render thread, g_lock held). */
 void DrawScreens(float width, float height, float dt);
@@ -45,6 +46,8 @@ void BeginClickBoxes(float width, float height);
 void AddClickBox(int id, float x0, float y0, float x1, float y1);
 void EndClickBoxes();
 int ClickOwner();
+/* What the game keeps of a raw input record while a modal screen has the input; false: nothing. */
+bool KeepRelease(RAWINPUT* input);
 void ReleaseCursorClip();
 void RestoreCursorClip(); /* the clip the game last asked for, back when a modal screen closes */
 /* After a capture change: the game's pointer while a screen has the mouse (NULL: ImGui draws its arrow). */

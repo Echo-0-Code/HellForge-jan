@@ -458,7 +458,7 @@ _Static_assert(sizeof(HfMoverDef) == 400, "HfMoverDef keeps its SDK 62 size: new
 
 /* SDK 47: fixed forward weapons a mover's driver fires (add_fixed_gun): gun pods and rocket pods locked to the nose,
  * aimed by pointing the vehicle. They fire on the host, while this machine's Helldiver sits in the driver's seat
- * (within 1.2 m of `seat`) and holds the trigger; each round is spawn_projectile's, credited to that Helldiver. */
+ * (in the mover, within 1.2 m of `seat`) and holds the trigger; each round is spawn_projectile's, credited to that Helldiver. */
 #define HF_TRIGGER_FIRE 1u /* the fire button (left mouse) */
 #define HF_TRIGGER_ALT 2u  /* the aim button (right mouse) */
 
@@ -493,7 +493,8 @@ typedef struct HfFixedGunDef
     float fire_rate;      /* rounds a minute (default 600) */
     uint32_t burst;       /* rounds one press fires (0: as long as the trigger is held) */
     float muzzle[3];      /* where a round starts, metres in the mover's frame (x right, y forward, z up) */
-    float seat[3];        /* the driver's seat in the mover's frame: the trigger counts only for a Helldiver within 1.2 m */
+    float seat[3];        /* the driver's seat in the mover's frame: the trigger counts only for a Helldiver who
+                           * sits in the mover, within 1.2 m of it */
     float spread;         /* degrees: the cone its rounds scatter in (0: none) */
     float converge;       /* metres ahead where its line crosses the mover's centre line (0: parallel to the nose) */
     float recoil;         /* newtons each shot pushes back at the muzzle, held for 60 / fire_rate s (0: none) */

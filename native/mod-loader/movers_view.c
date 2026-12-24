@@ -4,7 +4,7 @@
  * where it is left, so a pilot can fly with the mouse alone. Another machine's driver has no camera here: that seat
  * drives with the keys as before. Included by movers.c after movers_kit.c (KitLocalRoot). */
 
-#define VW_SEAT_R 1.6f       /* metres from the unit's driver seat joint that count as sitting in it */
+#define VW_SEAT_R 1.6f       /* metres from the driver seat joint that count as sitting in it, without the game's seat records */
 #define VW_LEVER_RATE 0.6f   /* the throttle lever's travel a second with W or S held */
 /* SDK 62: the plane's view turn gain, view turn max and roll rate are HfMoverControl's (view_turn_gain, view_turn_max,
  * roll_rate) */
@@ -62,15 +62,17 @@ static void ViewCenteringBack(void)
     Note("movers: vehicle camera centering given back");
 }
 
-/* Whether this machine's Helldiver sits in the unit's driver seat: at its attach_driver joint. A unit without that joint (the
- * tanks name their seat joints by hash only) asks the game's seat map, whose node 0 is the driver; else near its root. */
+/* Whether this machine's Helldiver sits in the unit's driver seat, node 0 of the game's seat map (from the moment they are
+ * on it, sitting down). Being near is not enough: a Helldiver standing on a helicopter's roof started its engine and flew
+ * it. Only where the seat records are not the reviewed ones: near its attach_driver joint, else near its root. */
 static int ViewLocalDriver(const MvUnit* m)
 {
     float root[3], w[16], at[3];
+    const uint32_t node = KitLocalNode(m, 1); /* it also reviews the records (g_kitSeaters) */
+    if (g_kitSeaters > 0) return node == 1;
     if (!KitLocalRoot(root)) return 0;
     if (g_vwDriverNode == 0) g_vwDriverNode = (uint32_t)(ApiResourceHash("attach_driver") >> 32);
     if (ApiJointPose(&g_mvMod, m->unit, g_vwDriverNode, HF_POSE_WORLD, w)) { at[0] = w[12]; at[1] = w[13]; at[2] = w[14]; }
-    else if (KitGameNode(m) != 0) return KitGameNode(m) == 1;
     else { at[0] = m->pos[0]; at[1] = m->pos[1]; at[2] = m->pos[2] + 1.0f; }
     const float dx = root[0] - at[0], dy = root[1] - at[1], dz = root[2] - at[2];
     return dx * dx + dy * dy + dz * dz < VW_SEAT_R * VW_SEAT_R;
