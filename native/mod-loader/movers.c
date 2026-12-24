@@ -133,6 +133,7 @@ typedef struct MvUnit
     MvArrive arrive;                                     /* SDK 90 (movers_arrive.c) */
     MvSlung slung;                                       /* SDK 91 (movers_sling.c) */
     MvDrop drop;                                         /* SDK 93 (movers_drop.c) */
+    MvDeck deck;                                         /* SDK 107 (movers_deck.c) */
 } MvUnit;
 
 static MvDef g_mvDefs[MV_DEFS];
@@ -870,7 +871,7 @@ static void MvUnitTick(MvUnit* m, float dt)
     m->seatAge += dt;
     if (!MvReadUnit(m, def)) return;
     if (DrFalls(m, def, dt)) return;
-    if (m->age < def->def.start_delay && !m->arrive.phase) { m->status = HF_MOVER_WAITING; return; }
+    if (m->age < def->def.start_delay && !m->arrive.phase && !m->deck.placed) { m->status = HF_MOVER_WAITING; return; }
     MvWhoMoves(m, def);
     if (MvBodyModes(m, def, dt)) return;
     if (!m->started)
@@ -920,6 +921,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     JtTake();
     SlSweep(); /* movers_sling_api.c: loads that are gone, before a craft moves its own */
     SlTake();
+    DkTick(dt); /* movers_deck.c */
     KitTake(); /* joiners' fixed-gun triggers (movers_kit.c) */
     for (int i = 0; i < MV_UNITS; i++)
     {
@@ -1170,6 +1172,7 @@ static void MvForget(const HfMod* mod)
     KitForget(mod);
     LgForget(mod);
     SlForget(mod);
+    DkForget(mod);
     ReleaseSRWLockExclusive(&g_mvLock);
 }
 

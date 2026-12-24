@@ -709,6 +709,32 @@ typedef struct HfMoverNose
 
 #define HF_MOVER_STATE_SIZE_35 ((uint32_t)offsetof(HfMoverState, height))
 
+/* SDK 107, deck_set: the flat top of a moving vehicle (docs/modding/decks.md). Lengths in metres, in the joint's axes: x right,
+ * y ahead, z up. */
+#define HF_DECKS 16u      /* decks on one carrier */
+typedef struct HfDeck
+{
+    uint32_t size;        /* sizeof(HfDeck) */
+    uint32_t index;       /* 0 .. 15: which of the carrier's decks */
+    uint32_t joint;       /* the joint it is fixed to: 0 the root, else hf_node_id of its name */
+    uint32_t on;          /* 1; 0 takes it away */
+    float centre[3];      /* the middle of its top */
+    float half[2];        /* half its width (x) and half its length (y), 0.5 .. 500 */
+} HfDeck;
+
+/* deck_state's answer. */
+typedef struct HfDeckState
+{
+    uint32_t size;        /* sizeof(HfDeckState) */
+    uint32_t carrier;     /* the entity it stands on, */
+    uint32_t index;       /* and which deck */
+    uint32_t held;        /* 1 while HellForge holds it to its spot: braked, or empty. Only where the craft is moved */
+    float x, y;           /* its root in the axes of the deck's joint, metres */
+    float yaw;            /* its heading from the joint's +Y, radians, counter-clockwise */
+    float height;         /* its root over the deck */
+    float speed;          /* m/s over the deck */
+} HfDeckState;
+
 /* ai_drive: the custom AI drives a mover's units (add_mover first). The orders are hellforge_ai.h's: Follow me and Hold
  * position from the comms wheel or ai_order, with routes round what is in the way. Zero fields take the defaults. */
 typedef struct HfAiDrive

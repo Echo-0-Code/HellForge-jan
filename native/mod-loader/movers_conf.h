@@ -171,5 +171,12 @@ static int MvPhysical(uint32_t mode) { return MvModeOf(mode)->body != MV_BODY_RO
 typedef struct MvSprings { float cut, slack, tried, length[WH_WHEELS_MAX], strength[WH_WHEELS_MAX]; uint32_t of, off, told; const char* fault; } MvSprings;
 /* A tracked vehicle coming to rest: seconds since its drive, the sums of its pose, seconds the hold carried it (RsStand). */
 typedef struct MvStand { uint32_t own; float age, time, hung, from[3], off[3], ahead[3], up[3]; } MvStand;
+/* A craft and the deck under it (movers_deck.c). share: how far it goes with it; gap: its root over it; at, yaw, spot: in the
+ * deck's joint's axes; air, airTurn: its own speeds in the world; to..: where deck_place wants it (placed: 1 asked, 2 there). */
+typedef struct MvDeck
+{
+    uint32_t carrier, index, keeps, held, placed, toCarrier, toIndex;
+    float share, gap, at[2], yaw, up[3], spot[2], spotYaw, air[3], airTurn[3], to[2], toYaw, speed;
+} MvDeck;
 
 #endif

@@ -731,10 +731,10 @@ or within 30 m when that is 0. Once the fight is over it goes back to its order.
 ## Read how it moves
 
 `mover_state` answers on any thread. Use `speed` and `turning` to animate legs or wheels.
+On another vehicle's [deck](decks.md) they are against the deck.
 
-On the other players' machines, a walker's or driver's `status` is `HF_MOVER_REMOTE`. Its other fields are the host's, so
-the same animation code works there. When the game hands the unit to another machine, as when the host leaves, that
-machine moves it on from where it shows.
+On the other players' machines, a walker's or driver's `status` is `HF_MOVER_REMOTE`. Its other fields are the host's. When
+the host leaves, the next machine moves it on from where it shows.
 
 | Field | Meaning |
 |---|---|
@@ -747,10 +747,10 @@ machine moves it on from where it shows.
 | `pitch`, `roll`, `boost_left`, `boosting`, `strafe`, `lift` | SDK 37: its tilt in radians, its boost, the two new inputs |
 | `thrust`, `vertical_speed` | SDK 56: a flier's thrust over its weight, and m/s up (see below) |
 
-SDK 56's `thrust` is a helicopter's thrust over its weight now: 1 holds its height, more climbs, `thrust_max` at
-most, near 0 with its blades flat on its gear. A plane's is what its wings carry over its weight. Other movers give 0.
-On the other players' machines a flier is the engine's copy, so `thrust` there comes from how it climbs, eased over
-0.3 s. Drive a rotor's pitch, a wing beat or an engine sound with it on every machine.
+SDK 56's `thrust` is a helicopter's thrust over its weight now: 1 holds its height, `thrust_max` is
+the most, near 0 is blades flat on its gear. A plane's is what its wings carry over its weight. Other movers give 0.
+On the other players' machines `thrust` comes from how it climbs, eased over
+0.3 s. Drive a rotor's pitch or an engine sound with it.
 
 ## Change it live
 

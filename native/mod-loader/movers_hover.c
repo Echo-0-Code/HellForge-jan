@@ -118,6 +118,8 @@ static uint32_t HvBodyOf(uint32_t unit)
 
 static uint32_t HvChassis(const MvUnit* m) { return HvBodyOf(m->unit); }
 
+#include "movers_deck.c" /* SDK 107: decks of moving vehicles, a surface like the ground (HvBodyOf, HvPush) */
+
 #define HV_PASS_SLOTS 8
 #define HV_PASS_MS 2000u /* a unit's verdict holds this long */
 static struct { uint32_t unit; int pass; uint64_t at; } g_hvPass[HV_PASS_SLOTS];
@@ -188,8 +190,8 @@ static float HvEye(const MvUnit* m)
     return HV_SKIP + (m->def && g_mvDefs[m->def - 1].def.rest_height > 0 ? HV_DIP : 0);
 }
 
-/* The surface under p: the ground (rays pass characters, its crew among them, not props) or the water over it, the
- * higher. -1e9 none.
+/* The surface under p: the ground (rays pass characters, its crew among them, not props), a deck or the water over it, the
+ * highest. -1e9 none.
  * SDK 64: the ray starts HV_SKIP over p, so its skipped stretch ends at p itself: from p it skipped ground nearer than
  * HV_SKIP, and a craft resting lower than that on its wheels (the AH-4 Eagle's root sits 0.46 m up) read no ground at
  * rest, only the water far under it. It took itself for flying, kept its blades pitched and floated ~0.85 m up. */
@@ -199,6 +201,7 @@ static float HvSurface(MvUnit* m, const float p[3], float reach)
     const float from[3] = {p[0], p[1], p[2] + HvEye(m)}, to[3] = {p[0], p[1], p[2] - reach};
     float ground = -1e9f;
     HvFirstSurface(&how, from, to, &ground);
+    ground = fmaxf(ground, DkSurface(m, p[0], p[1], p[2] + DK_UNDER));
     const float w = MvWaterAt(p[0], p[1], p[2]);
     const int wet = w > -499.0f && w < p[2] + 3.0f && w > ground; /* a craft sunk under the surface still floats up */
     m->waterDepth = wet ? (ground > -1e8f ? w - ground : reach) : 0;
@@ -381,13 +384,15 @@ static float HvGap(MvUnit* m, const MvDef* def, const float p[3], const float v[
     return gap;
 }
 
-/* The ground's height under (x, y), a prop's roof included (HvFirstSurface), or `fallback`. */
+/* The ground's height under (x, y), a prop's roof (HvFirstSurface) or a deck included, or `fallback`. */
 static float HvGroundAt(const MvUnit* m, float x, float y, float z, float fallback)
 {
     HfSight how = {sizeof how, {m->unit, 0, 0, 0}, HV_SKIP, 0};
     const float from[3] = {x, y, z}, to[3] = {x, y, z - HV_REACH};
+    const float deck = DkSurface(m, x, y, z);
     float top;
-    return HvFirstSurface(&how, from, to, &top) ? top : fallback;
+    if (!HvFirstSurface(&how, from, to, &top)) return deck > z - HV_REACH ? deck : fallback;
+    return fmaxf(top, deck);
 }
 
 /* The ground `at` metres along `dir` from its root, for its lean: what stands behind a wall doesn't tilt it. */
@@ -419,6 +424,7 @@ static void HvSlopes(const MvUnit* m, const MvConf* d, const float* w, float ris
 static void HvTargetUp(const MvUnit* m, const MvConf* d, const float* w, float n[3])
 {
     n[0] = n[1] = 0; n[2] = 1;
+    if (DkOn(m, d)) { memcpy(n, m->deck.up, 3 * sizeof *n); return; }
     if (d->tilt_limit <= 0 || m->waterDepth > 0) return;
     const float* r = w, * f = w + 4;
     float rise[2];
@@ -541,12 +547,11 @@ static float HvLeast(const MvUnit* m, const MvConf* d, float over, const float v
     return MV_G * fminf(low, -0.95f * m->down);
 }
 
-/* One update of a hover on the machine that simulates it. */
-static void HvControl(MvUnit* m, const MvDef* def, float dt)
+/* One update of a hover on the machine that simulates it, at the pose w and speeds v, om. */
+static void HvStep(MvUnit* m, const MvDef* def, const float w[16], float v[3], float om[3], float dt)
 {
     const MvConf* d = &def->def;
-    float w[16], v[3] = {0}, om[3] = {0};
-    if (!HvRead(m, w, v, om)) return;
+    DkEnter(m, def, w, v, om, dt);
     const float* f = w + 4, * p = w + 12;
     const float gap = HvGap(m, def, p, v, dt), mass = d->hover.mass;
     if (!m->engaged)
@@ -582,15 +587,24 @@ static void HvControl(MvUnit* m, const MvDef* def, float dt)
     HvCushion(m, d, w + 8, az, c);
     a[0] += c[0]; a[1] += c[1];
     RsSkid(m, d, v, w[10], gap, dt, a);
+    DkStay(m, d, p, v, dt, a, &yawRate);
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, c[2] * mass * dt};
     HvPush(m, j, NULL);
     HvAttitude(m, d, w, om, n, yawRate, dt);
     m->speed = len > 1e-3f ? v[0] * fl[0] + v[1] * fl[1] : 0;
     m->turning = om[2];
+    m->deck.speed = hypotf(v[0], v[1]);
 }
 
 #include "movers_fly.c" /* SDK 43: helicopters and planes (HvSurface, HvDrive, HvTargetUp, HvAttitude) */
 #include "movers_boat.c" /* SDK 43: boats and submarines (HvGroundAt, HvDrive, HvAttitude) */
+
+/* One update of a hover or a flier where it is simulated. */
+static void HvControl(MvUnit* m, const MvDef* def, float dt)
+{
+    float w[16], v[3] = {0}, om[3] = {0};
+    if (HvRead(m, w, v, om)) (MvFlier(def->def.mode) ? FlStep : HvStep)(m, def, w, v, om, dt);
+}
 
 /* Every 2 s for a minute from its start and from each change of driver, and while it is lost or over water. */
 static void HvLog(MvUnit* m, const MvDef* def, float dt)
@@ -613,6 +627,7 @@ static void HvCopy(MvUnit* m, const MvDef* def, float dt)
     const float vz = m->vz;
     MvReadPose(m, dt);
     SlFollow(m, dt);
+    if (!MvVessel(def->def.mode)) DkCopy(m, &def->def, dt);
     m->status = HF_MOVER_REMOTE; m->engaged = 0; m->downRead = 0;
     m->throttle = m->lift = 0; m->driver = HF_DRIVER_NONE; /* left from when this machine moved it */
     if (m->arrive.phase && (m->arrive.away += dt) > FA_AWAY_S) m->arrive.phase = 0; /* its new machine lands it */
@@ -638,8 +653,7 @@ static void HvUnitTick(MvUnit* m, const MvDef* def, float dt)
     }
     MvDriver(m, def, dt);
     const float moved = fminf(dt, HV_STEP_MOST);
-    if (MvFlier(def->def.mode)) FlControl(m, def, moved);
-    else if (MvVessel(def->def.mode)) BtControl(m, def, moved);
+    if (MvVessel(def->def.mode)) BtControl(m, def, moved);
     else HvControl(m, def, moved);
     MvSounds(m, &def->def.sounds);
     HvLog(m, def, dt);

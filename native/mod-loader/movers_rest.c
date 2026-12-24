@@ -76,9 +76,10 @@ static float RsAlong(const MvUnit* m, const float p[3], const float v[3])
 }
 
 /* The level speed back to the spot it stands on; one that doesn't stand has its spot where it is. The wheels' springs push
- * after HellForge did, so on a slope a craft whose speed alone is cancelled creeps down it. */
+ * after HellForge did, so on a slope a craft whose speed alone is cancelled creeps down it. On a deck DkStay holds it. */
 static void RsSpot(MvUnit* m, const float v[3], int stands, float back[2])
 {
+    if (m->deck.share > 0) stands = 0;
     if (!stands || v[0] * v[0] + v[1] * v[1] >= RS_STILL * RS_STILL || (m->flSpot[0] == 0 && m->flSpot[1] == 0)) memcpy(m->flSpot, m->pos, 8);
     back[0] = RS_SPOT * (m->flSpot[0] - m->pos[0]); back[1] = RS_SPOT * (m->flSpot[1] - m->pos[1]);
 }

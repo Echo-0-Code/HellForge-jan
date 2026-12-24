@@ -90,6 +90,7 @@ Reference and related pages:
 - [Jets](modding/jets.md): for code mod authors; a plane mover's launch sled, swivelling nozzles, nose snap, lost
   engines, ejecting, time past the mission border, and helicopters that fly themselves in or
   carry cargo.
+- [Decks](modding/decks.md): for code mod authors; planes, helicopters and hover vehicles that stand on a moving vehicle.
 - [Worn parts](modding/worn.md): for code mod authors; SDK 98 player tracking, the Helldiver's bones, and backpacks
   with parts that follow them, such as a suit's plates.
 - [Legs](modding/legs.md): for code mod authors; a walker's leg joints posed from its mover's movement (gaits, coxae,

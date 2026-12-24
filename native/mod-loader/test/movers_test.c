@@ -1393,6 +1393,7 @@ static void MoversSeatArcFixture(void)
 
 #include "fly_in_test.c"
 #include "sling_test.c"
+#include "deck_test.c"
 #include "drop_test.c"
 
 /* SDK 94: what a long hull climbs for, and how fast */
@@ -1799,6 +1800,7 @@ static void MoversFixture(void)
     FlyInFixture();
     DropFixture();
     SlingFixture();
+    DeckFixture();
     MoversSettlingFixture();
     MoversSeatArcFixture();
     MoversEjectFixture();

@@ -241,7 +241,7 @@ static void FlHeliPush(MvUnit* m, const MvDef* def, const float fl[2], const flo
     if (m->flCyclicOn && def->def.drive == NULL && !onGround) FlCyclic(m, &def->def, fl, v, a, a + 2, yawRate);
     else if (def->def.drive == NULL && FlLanded(m, &def->def)) FlLandedPush(m, &def->def, v, dt, a, yawRate);
     else { HvDrive(m, def, fl, v, dt, a, yawRate); a[2] = a[0]; a[3] = a[1]; }
-    if (onGround) FlWheelBrakes(m, &def->def, m->pos, v, a);
+    if (onGround && m->deck.share <= 0) FlWheelBrakes(m, &def->def, m->pos, v, a); /* on a deck: DkStay */
     else m->flSpot[0] = m->flSpot[1] = 0;
     m->flCyclicOn = 0; /* ViewSteer sets it again next update while the view flies it */
 }
@@ -278,6 +278,7 @@ static void FlLandUnmanned(MvUnit* m, const MvConf* d, int onGround, float vf)
  * slope pries it up off them, so it hops. */
 static void FlRestUp(const MvUnit* m, const MvConf* d, const float* w, float n[3])
 {
+    if (DkOn(m, d)) { memcpy(n, m->deck.up, 3 * sizeof *n); return; }
     const float lim = (d->tilt_limit > 0 ? d->tilt_limit : 30.0f) * MV_DEG, side = sqrtf(w[8] * w[8] + w[9] * w[9]);
     n[0] = n[1] = 0; n[2] = 1;
     if (m->waterDepth > 0) return;
@@ -290,30 +291,31 @@ static float FlPlane(MvUnit* m, const MvDef* def, float fl[2], float dt, float a
 {
     const MvConf* d = &def->def;
     const float* v = m->jet.v;
+    const float* air = m->deck.share > 0 ? m->deck.air : v; /* on a moving deck its wings feel the wind over it */
     const int onGround = m->height < d->hover.height_min + FL_GEAR;
     const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]);
     float az, back, noseYaw = 0, swing[2] = {0, 0};
     const int off = JtNose(m, d, v, dt, fl, swing, &noseYaw);
     if (JtVtol(d)) JtNozzles(m, d, sqrtf(vh * vh + v[2] * v[2]), dt);
-    FlWings(m, d, v, onGround, dt, &az, &back);
+    FlWings(m, d, air, onGround, dt, &az, &back);
     FlLandUnmanned(m, d, onGround, v[0] * fl[0] + v[1] * fl[1]);
     FlPlaneDrive(m, def, fl, v, dt, a, yawRate);
     if (vh > 1.0f) { a[0] -= back * v[0] / vh; a[1] -= back * v[1] / vh; }
     if (off) { a[0] += swing[0]; a[1] += swing[1]; *yawRate = noseYaw; }
+    DkPlaneBrake(m, d, v, dt, a);
     return JtVtol(d) && d->drive == NULL ? JtPush(m, d, fl, az, dt, a, yawRate) : az;
 }
 
 #include "movers_arrive.c" /* SDK 90: a helicopter flown in to its landing spot (HvRead, FlUp, HvAttitude) */
 
-/* One update of a flier on the machine that simulates it. */
-static void FlControl(MvUnit* m, const MvDef* def, float dt)
+/* One update of a flier on the machine that simulates it, at the pose w and speeds v, om. */
+static void FlStep(MvUnit* m, const MvDef* def, const float w[16], float v[3], float om[3], float dt)
 {
     const MvConf* d = &def->def;
-    float w[16], v[3] = {0}, om[3] = {0};
-    if (!HvRead(m, w, v, om)) return;
     const float gap = FlGap(m, def, w + 12, dt), mass = d->hover.mass;
     m->vz = v[2];
     if (FaFlies(m, def, w, v, om, gap, dt)) return;
+    DkEnter(m, def, w, v, om, dt);
     if (!m->engaged) { m->status = HF_MOVER_WAITING; m->flThrust = 0; return; }
     m->status = HF_MOVER_MOVING;
     float fl[2] = {-sinf(m->yaw), cosf(m->yaw)}, a[4] = {0, 0, 0, 0}, yawRate = 0, n[3];
@@ -330,14 +332,17 @@ static void FlControl(MvUnit* m, const MvDef* def, float dt)
         return;
     }
     if (plane) az = FlPlane(m, def, fl, dt, a, &yawRate);
-    else { SlCarry(m, w, v, om, mass, dt); az = FlHeliHeave(m, d, w + 12, gap, v[2], dt); FlHeliPush(m, def, fl, v, dt, a, &yawRate); }
+    else { SlCarry(m, w, m->deck.air, m->deck.airTurn, mass, dt); az = FlHeliHeave(m, d, w + 12, gap, v[2], dt); FlHeliPush(m, def, fl, v, dt, a, &yawRate); }
     yawRate += m->znSpin; /* a broken tail rotor's torque turns it whatever the pedals do */
+    DkStayDown(m, d, w + 12, v, dt, a, &yawRate);
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt};
     HvPush(m, j, NULL);
+    DkBear(m, d, v[2], dt);
     if (plane && onGround && m->flThrust < 0.95f * (1.0f - d->hover.carried)) HvTargetUp(m, d, w, n);
     else if (!plane && (m->flParked || (onGround && m->targetHeight <= FL_GEAR))) FlRestUp(m, d, w, n);
     else FlUp(m, d, fl, v, plane ? a : a + 2, yawRate, n);
     HvAttitude(m, d, w, om, n, yawRate, dt);
     m->speed = vf;
     m->turning = om[2];
+    m->deck.speed = hypotf(v[0], v[1]);
 }

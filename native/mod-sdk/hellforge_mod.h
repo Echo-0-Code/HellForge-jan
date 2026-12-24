@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 106
+#define HF_MOD_SDK_VERSION 107
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1989,6 +1989,18 @@ typedef struct HfApi
      * recoil. 0, 0 puts it back. Only the picture moves, not the vehicle. Call it as it moves, each update, on every machine (it is
      * not sent). 0 done, 1 refused or no legged unit of entity here (not logged). */
     int (*legs_push)(HfMod* mod, uint32_t entity, float right, float ahead);
+    /* ---- SDK 107: decks of moving vehicles (docs/modding/decks.md; check hf->size) */
+    /* deck_set: a flat top of the living entity `carrier`, that planes, helicopters and hovers of add_mover stand on, take off
+     * from and land on while it drives, turns and leans. Again with the same index it replaces that deck: call it each update for
+     * a lift. on 0 takes it away; a carrier's decks go with it. Game thread, on every machine. 0 done, 1 refused (logged). */
+    int (*deck_set)(HfMod* mod, uint32_t carrier, const HfDeck* deck);
+    /* deck_place: a craft just made with entity_spawn (entity: what that returned) stands on a deck at x, y (m) and yaw (radians,
+     * counter-clockwise from +Y), all in the axes of the deck's joint, until someone drives it. It has the carrier's speed from
+     * its first update: spawn it at that spot's place in the world. Game thread, the machine that spawned it. 0 done, 1 refused. */
+    int (*deck_place)(HfMod* mod, uint32_t entity, uint32_t carrier, uint32_t index, float x, float y, float yaw);
+    /* deck_state: where a craft stands on a deck, on every machine. Set state->size. Any thread. 1 with *state filled, 0 when it
+     * stands on none. */
+    int (*deck_state)(HfMod* mod, uint32_t entity, HfDeckState* state);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

@@ -29,6 +29,13 @@ bindings do. Each slot and the first bytes of its function are checked before th
 - A shared effect travels on the mod channel under the id `@hellforge.effects`, which no mod id can take. It names
   the entity by network id; the receiver finds it with `entity_of_network` and plays the effect on the game thread.
 
+## Decks of moving vehicles
+
+- `movers_deck.c` (SDK 107) hooks nothing. It reads the carrier's root pose and body speed each update, before the craft move.
+- `ActorVelocity` gives the speed of the body's centre of mass, not of its root. Where that lies is learnt from how the root
+  moves as the carrier turns.
+- The game steps its physics after this update, by the same time. So a pose is one update ahead of the last speeds.
+
 ## Where a call-in starts
 
 - game.dll+0x6A8F00 puts a call-in's origin 800 m above its spot, and up to 200 m to one side. The spawn adds nothing.

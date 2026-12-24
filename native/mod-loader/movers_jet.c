@@ -156,6 +156,7 @@ static int JtLaunch(MvUnit* m, const MvDef* def, const float w[16], float dt, fl
     const HfMoverLaunch* s = &d->launch;
     MvJet* j = &m->jet;
     if (d->mode != HF_MOVE_PLANE || s->accel <= 0 || j->launch == HF_LAUNCH_DONE) return 0;
+    if (j->launch == HF_LAUNCH_NONE && DkOn(m, d)) { j->launch = HF_LAUNCH_DONE; return 0; } /* its rail stands on the ground */
     const float weight = MV_G * (1.0f - d->hover.carried), up = s->pitch * MV_DEG, * v = j->v;
     m->flThrust = 1.0f - d->hover.carried; m->flAoa = 0; m->targetHeight = m->height;
     m->flIdle = m->driver != HF_DRIVER_NONE ? 0 : m->flIdle + dt;
