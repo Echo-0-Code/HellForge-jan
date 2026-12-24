@@ -394,7 +394,7 @@ static int ApiAddLegs(HfMod* mod, const HfLegsDef* in)
         LgMake(mod, in, &fresh);
         LgDef* has = (LgDef*)LgDefOf(in->entity);
         if (has != NULL) why = LgTake(mod, has, &fresh);
-        else if (g_lgDefCount >= MV_DEFS) why = "32 entities have legs already";
+        else if (g_lgDefCount >= MV_DEFS) why = "as many entities have legs as there is room for";
         else
         {
             g_lgDefs[g_lgDefCount] = fresh;

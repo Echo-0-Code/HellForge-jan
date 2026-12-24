@@ -57,6 +57,33 @@ static void MoversRefusalFixture(void)
     }
 }
 
+/* Every mover there is room for gets its guns, zones and closed seats; one more is refused. */
+static void MoversRoomFixture(void)
+{
+    static HfMod mod = {.id = "room", .loaded = 1, .log = INVALID_HANDLE_VALUE};
+    const LONG saved[] = {g_mvDefCount, g_kitGunCount, g_kitZoneCount, g_seatsCount, g_mvTicking, g_hvHooked};
+    g_mvTicking = g_hvHooked = 1; /* no ticks and hooks of the real ones here */
+    assert(MV_DEFS >= 40);
+    const uint64_t first = 0x700000000ull;
+    for (LONG i = saved[0]; i < MV_DEFS; i++)
+    {
+        const HfMoverDef mover = {.size = sizeof mover, .entity = first + (uint64_t)i, .mode = HF_MOVE_WALK, .drive.speed = 1 + (float)i / 16};
+        assert(ApiAddMover(&mod, &mover) == 0 && g_mvDefCount == i + 1);
+        assert(ApiMoverClosedSeats(&mod, mover.entity, 1) == 0);
+        const HfFixedGunDef gun = {.size = sizeof gun, .entity = mover.entity, .projectile = 1, .rounds = 1};
+        for (uint32_t k = 1; k <= MV_KIT_SLOTS; k++) assert(saved[1] || ApiAddFixedGun(&mod, &gun) == k);
+        const HfDamageZoneDef zone = {.size = sizeof zone, .entity = mover.entity, .health = 1};
+        for (uint32_t k = 1; k <= 16; k++) assert(saved[2] || ApiAddDamageZone(&mod, &zone) == k);
+    }
+    for (LONG i = saved[0]; i < MV_DEFS; i++)
+        assert(MvSlotOf(first + (uint64_t)i, g_mvDefCount) == i && KitDefOf(first + (uint64_t)i) == (uint32_t)i + 1 && g_mvDefs[i].def.speed == 1 + (float)i / 16);
+    const HfMoverDef over = {.size = sizeof over, .entity = first + MV_DEFS, .mode = HF_MOVE_WALK};
+    assert(ApiAddMover(&mod, &over) == 1 && g_mvDefCount == MV_DEFS);
+    memset(&g_mvDefs[saved[0]], 0, sizeof g_mvDefs[0] * (size_t)(MV_DEFS - saved[0]));
+    g_mvDefCount = saved[0]; g_kitGunCount = saved[1]; g_kitZoneCount = saved[2]; g_seatsCount = saved[3];
+    g_mvTicking = saved[4]; g_hvHooked = saved[5];
+}
+
 /* Drive share on a grade, and the tracks' turn limit. */
 static void MoversMathFixture(void)
 {
@@ -1887,6 +1914,7 @@ static void MoversFixture(void)
     MoversFieldFixture();
     MoversModesFixture();
     MoversRefusalFixture();
+    MoversRoomFixture();
     MoversMathFixture();
     MoversBodyGradeFixture();
     MoversSkidFixture();
