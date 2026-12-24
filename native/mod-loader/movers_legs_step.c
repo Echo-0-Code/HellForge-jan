@@ -5,7 +5,8 @@
 #define LG_SHORT 0.25f /* the shortest step, as a share of the stride: slower than this a walker steps less often */
 #define LG_LOW 0.35f   /* the lowest step, as a share of the lift: a short first step still clears the ground, or it looks dragged */
 #define LG_DRAG 0.75f  /* of the stride: farther from its standing point a planted foot is dragged along */
-#define LG_HASTE 5.0f  /* times its gait's pace it steps at most, to lift a foot that falls behind (LgHurry) */
+#define LG_HASTE 1.8f  /* times its gait's pace it steps at most, to lift a foot that falls behind (LgEarly) */
+#define LG_EASE_OFF 0.3f   /* of its gait's pace: how much slower a leg goes that stepped early, until it is back in its gait's time (LgEarly) */
 #define LG_DODGE 3.0f  /* strides a second a swinging foot's way moves aside for what stands on its spot (movers_legs_way.c) */
 
 static int LgGrounded(const HfLegsDef* d) { return d->ground_up > 0 || d->ground_down > 0; }
@@ -14,7 +15,7 @@ static int LgGrounded(const HfLegsDef* d) { return d->ground_up > 0 || d->ground
 static int LgSwings(const LgUnit* s, const HfLegsDef* d, uint32_t i, float* u)
 {
     const float duty = LgDutyOf(d, s->kind);
-    float lp = s->phase + s->legOff[i];
+    float lp = s->phase + s->legOff[i] + s->early[i];
     lp -= floorf(lp);
     *u = lp < duty ? 0 : (lp - duty) / (1.0f - duty);
     return lp >= duty;
@@ -43,25 +44,46 @@ static void LgPlant(const HfLegsDef* d, const float base[3], const float gone[3]
     if (l > most) { step[0] *= most / l; step[1] *= most / l; }
 }
 
-/* How much faster it steps than its gait has it, 1 .. LG_HASTE: a planted foot whose turn to swing would come only after the
- * body has left it LG_DRAG behind, as when a turn is flipped in full walk, gets it in time. */
-static float LgHurry(const LgUnit* s, const HfLegsDef* d)
+/* How much faster than its gait has it a leg must step for its planted foot to lift before the body has left it LG_DRAG behind, as
+ * when a turn is flipped in full walk; 0 for one that swings. */
+static float LgLate(const LgUnit* s, const HfLegsDef* d, uint32_t i)
 {
     const float duty = LgDutyOf(d, s->kind), most = 0.95f * LG_DRAG * d->stride, cycle = d->stride * fmaxf(s->gait, LG_SHORT) / duty;
-    float haste = 1;
+    float u, e[2], lp = s->phase + s->legOff[i] + s->early[i];
+    if (((s->disabled >> i) & 1) || LgSwings(s, d, i, &u)) return 0;
+    lp -= floorf(lp);
+    LgSweep(s->way, d, (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot, e);
+    /* it goes -e a metre walked: how far until it is `most` from its standing point */
+    const float x = s->step[i][0], y = s->step[i][1], b = -(x * e[0] + y * e[1]), a = e[0] * e[0] + e[1] * e[1];
+    if (a < 1e-4f) return 0;
+    const float room = (sqrtf(fmaxf(b * b + a * (most * most - x * x - y * y), 0)) - b) / a;
+    return (duty - lp) * cycle / fmaxf(room, 0.01f);
+}
+
+/* The cycle moves on by `pace`, up to LG_HASTE times as fast for a leg that is late. One that this doesn't help lifts out of turn,
+ * with at most one other in the air, and falls back into its gait's time after. */
+static void LgEarly(LgUnit* s, const HfLegsDef* d, float pace)
+{
+    float late[HF_LEGS_MAX], haste = 1, u;
+    uint32_t up = 0;
     for (uint32_t i = 0; i < d->leg_count; i++)
     {
-        float u, e[2], lp = s->phase + s->legOff[i];
-        if (((s->disabled >> i) & 1) || LgSwings(s, d, i, &u)) continue;
-        lp -= floorf(lp);
-        LgSweep(s->way, d, (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot, e);
-        /* it goes -e a metre walked: how far until it is `most` from its standing point */
-        const float x = s->step[i][0], y = s->step[i][1], b = -(x * e[0] + y * e[1]), a = e[0] * e[0] + e[1] * e[1];
-        if (a < 1e-4f) continue;
-        const float room = (sqrtf(fmaxf(b * b + a * (most * most - x * x - y * y), 0)) - b) / a;
-        haste = fmaxf(haste, (duty - lp) * cycle / fmaxf(room, 0.01f));
+        late[i] = LgLate(s, d, i);
+        haste = fmaxf(haste, late[i]);
+        up += (uint32_t)LgSwings(s, d, i, &u);
     }
-    return fminf(haste, LG_HASTE);
+    haste = fminf(haste, LG_HASTE);
+    for (uint32_t i = 0; i < d->leg_count; i++)
+    {
+        if (late[i] > haste && up < 2)
+        {
+            float lp = s->phase + s->legOff[i] + s->early[i];
+            lp -= floorf(lp);
+            s->early[i] += fminf(pace * (late[i] - haste), LgDutyOf(d, s->kind) - lp);
+        }
+        else if (late[i] > 0 && late[i] < 1 - LG_EASE_OFF) s->early[i] = fmaxf(s->early[i] - LG_EASE_OFF * pace, 0);
+    }
+    s->phase += pace * haste;
 }
 
 /* The cycle moved on, and each foot with it. It steps at the rate that suits the length of its steps now, and stands as it
@@ -72,7 +94,7 @@ static void LgStep(LgUnit* s, const HfLegsDef* d, const float gone[3], float k, 
     const float step = fmaxf(hypotf(s->way[0], s->way[1]), fabsf(s->way[2]) * d->turn_reach);
     s->gait += ((step > 0.15f ? fminf(step / d->speed, 1.0f) : 0.0f) - s->gait) * k;
     s->raise += ((step > 0.15f ? fmaxf(fminf(step / d->speed, 1.0f), LG_LOW) : 0.0f) - s->raise) * k;
-    s->phase += (step > 0.15f ? step : 0.0f) * LgDutyOf(d, s->kind) * dt / (d->stride * fmaxf(s->gait, LG_SHORT)) * LgHurry(s, d);
+    if (step > 0.15f) LgEarly(s, d, step * LgDutyOf(d, s->kind) * dt / (d->stride * fmaxf(s->gait, LG_SHORT)));
     for (uint32_t i = 0; i < d->leg_count; i++)
     {
         const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;

@@ -9,7 +9,7 @@
 #define LG_STOP 3.0f     /* times its brake it stops with there */
 #define LG_AWAY 2.0f     /* m from where it was barred: a new place (LgBoxed) */
 #define LG_OUT 15.0f     /* m a boxed in one may push through from there */
-#define LG_PICKED 0.7f   /* of the swing: from here on a foot comes down where it is going */
+#define LG_PICKED 0.85f  /* of the swing: from here on a foot comes down where it is going */
 
 static int (*g_lgRay)(const MvUnit* m, const float from[3], const float to[3], float* z) = MvRay; /* the fixtures put a made-up ground here */
 
@@ -73,6 +73,29 @@ static float LgStepWay(const HfLegsDef* d, const float way[3], const float base[
     return 0.5f * d->stride * l;
 }
 
+/* The place a swinging foot is about to come down on, `there` in the root frame, kept as one in the world until u, its swing, is
+ * at LG_PICKED. */
+static void LgAim(const LgLook* k, LgUnit* s, uint32_t i, const float there[3], float u)
+{
+    float at[3];
+    if (u <= 0 || u > LG_PICKED) return;
+    LgWorld(k->d, k->root, there, at);
+    memcpy(s->aim[i], at, sizeof s->aim[i]);
+    s->aimed |= 1u << i;
+}
+
+/* A foot on its way down keeps to its aim as the body turns or speeds up: `there` is where it would come down now. */
+static void LgHome(const LgLook* k, LgUnit* s, uint32_t i, const float there[3])
+{
+    float at[3];
+    if (!((s->aimed >> i) & 1)) return;
+    LgWorld(k->d, k->root, there, at);
+    const float x = s->aim[i][0] - at[0], y = s->aim[i][1] - at[1], *w = k->root;
+    const float right = x * w[0] + y * w[1], ahead = x * w[4] + y * w[5];
+    const int fwd = (k->d->flags & HF_LEGS_X_FORWARD) != 0;
+    s->dodgeTo[i][0] += fwd ? ahead : right; s->dodgeTo[i][1] += fwd ? -right : ahead;
+}
+
 /* Where a swinging foot comes down: on its step's spot if that holds it, else the nearest beside it or short of it that does,
  * else back at its standing point. */
 static void LgPick(const LgLook* k, LgUnit* s, uint32_t i)
@@ -83,9 +106,10 @@ static void LgPick(const LgLook* k, LgUnit* s, uint32_t i)
     const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;
     float foot[3], there[3], way[2], u, z;
     if (!LgSwings(s, d, i, &u)) { s->picking &= ~(1u << i); return; }
-    if (!((s->picking >> i) & 1)) { s->picking |= 1u << i; s->dodgeTo[i][0] = s->dodgeTo[i][1] = 0; } /* a new step: straight on, if it can */
-    if (u > LG_PICKED || s->miss[i] >= LG_MISS_S) return;
+    if (!((s->picking >> i) & 1)) { s->picking |= 1u << i; s->aimed &= ~(1u << i); s->dodgeTo[i][0] = s->dodgeTo[i][1] = 0; } /* a new step: straight on, if it can */
+    if (s->miss[i] >= LG_MISS_S) return;
     LgFoot(s, d, i, foot); LgLanding(s, d, i, foot, there);
+    if (u > LG_PICKED) { LgHome(k, s, i, there); return; }
     if (LgHolds(k, i, foot, s->under[i], there, &z) == 1) return;
     LgStepWay(d, s->way, base, way);
     const float straight[2] = {there[0] - s->dodgeTo[i][0], there[1] - s->dodgeTo[i][1]};
@@ -142,6 +166,7 @@ static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* 
         LgPick(&k, s, i);
         LgLanding(s, d, i, foot, there);
         const int swings = LgSwings(s, d, i, &u);
+        LgAim(&k, s, i, there, u);
         s->land[i] = swings && LgFind(&k, i, there, under, &land) > 0 ? land : under;
         s->ahead[i] = swings ? LgAhead(&k, i, foot, there, under) : under;
     }

@@ -181,6 +181,8 @@ static int MvSolid(const MvUnit* m, uint32_t unit)
     return 1;
 }
 
+#define MV_INSTANCE 0x800000u /* g_wsHitActor: a level prop of the destruction system, named by its instance, which MvSolid would take for a unit */
+
 /* The first solid hit on the ray, moving units passed (up to three). 1 with its height in *z. */
 static int MvRay(const MvUnit* m, const float from[3], const float to[3], float* z)
 {
@@ -190,7 +192,7 @@ static int MvRay(const MvUnit* m, const float from[3], const float to[3], float*
         HfSightHit hit;
         memset(&hit, 0, sizeof hit);
         if (ApiLineOfSight(&g_mvMod, from, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) return 0;
-        if (hit.unit == 0 || MvSolid(m, hit.unit)) { *z = hit.position[2]; ((MvUnit*)m)->lastHit = hit.unit; ((MvUnit*)m)->lastHitZ = hit.position[2]; return 1; }
+        if (hit.unit == 0 || (g_wsHitActor & MV_INSTANCE) || MvSolid(m, hit.unit)) { *z = hit.position[2]; ((MvUnit*)m)->lastHit = hit.unit; ((MvUnit*)m)->lastHitZ = hit.position[2]; return 1; }
         if (k < 4) how.ignore[k] = hit.unit;
     }
     return 0;
