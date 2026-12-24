@@ -156,6 +156,9 @@ static void LgInside(const LgLook* k, LgUnit* s, uint32_t i, const float foot[3]
     memcpy(s->inAt, at, sizeof s->inAt);
 }
 
+/* LgFind gave nothing to use: no ground at any depth, or a step too high with no height to keep */
+static int LgNoGround(int found, float under, int known) { return (!found && !isfinite(under)) || (found < 0 && !known); }
+
 /* LgFeel's look at the ground under each foot of a walker whose root stands at `root`, and where a swinging one comes down. */
 static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* root)
 {
@@ -167,7 +170,7 @@ static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* 
         LgFoot(s, d, i, foot);
         const int found = LgFind(&k, i, foot, known ? s->under[i] : -INFINITY, &under);
         /* ground deeper than its reach still counts: the body comes down and leans for it (LgRideOff, LgLean), or the foot would hang */
-        if ((!found && !isfinite(under)) || (found < 0 && !known)) continue;
+        if (LgNoGround(found, under, known)) continue;
         if (found < 0) /* no ground for it: it keeps the height it had */
         {
             LgInside(&k, s, i, foot, under);
