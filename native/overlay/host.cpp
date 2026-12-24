@@ -15,6 +15,7 @@ namespace overlay
 CRITICAL_SECTION g_lock;
 HWND g_window;
 volatile LONG g_captured;
+volatile LONG g_walk;
 int g_clickScreen;
 
 namespace
@@ -56,7 +57,9 @@ int FindCapturing()
 /* After a state change: the input taken from the game, or given back. */
 void FollowCapture()
 {
-    LONG captured = FindCapturing() != 0;
+    const int id = FindCapturing();
+    const LONG captured = id != 0;
+    InterlockedExchange(&g_walk, id != 0 && (g_screens[id - 1].def.flags & HF_SCREEN_WALK) != 0);
     if (InterlockedExchange(&g_captured, captured) == captured) return;
     /* also when it is given back: what the modal screen left (a button still down, a press it never read) is not a
      * click box's, and the screen that owns the click boxes reads the same pending input */

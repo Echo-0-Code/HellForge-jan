@@ -102,6 +102,9 @@ typedef struct HfInput
 /* A screen's flags. A non-modal screen gets only the mouse's position, plus the buttons pressed inside its own
  * take_clicks boxes. */
 #define HF_SCREEN_MODAL 1u /* while open, the mouse and keys are the screen's: the game gets none, the cursor is free */
+/* With HF_SCREEN_MODAL: the player can walk on while the screen is open. The keys W A S D and left Shift (by their place on the
+ * keyboard) still reach the game, and show up in input->keys as well. Hosts older than this flag ignore it. */
+#define HF_SCREEN_WALK 2u
 
 typedef struct HfScreen
 {

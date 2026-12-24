@@ -15,6 +15,7 @@ namespace overlay
 CRITICAL_SECTION g_lock;
 HWND g_window;
 volatile LONG g_captured;
+volatile LONG g_walk;
 static HCURSOR g_offered;
 static char g_lastLog[256];
 void Log(const char* format, ...)
@@ -35,7 +36,7 @@ extern "C" void hf_overlay_show(int, int) {}
 
 using namespace overlay;
 
-static int g_failures, g_gameSetCursor, g_gameButtons;
+static int g_failures, g_gameSetCursor, g_gameButtons, g_gameKeys;
 static void Check(bool ok, const char* what)
 {
     printf("  %s %s\n", ok ? "ok  " : "FAIL", what);
@@ -46,6 +47,7 @@ static LRESULT CALLBACK GameProc(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     if (message == WM_SETCURSOR) { g_gameSetCursor++; SetCursor(NULL); return TRUE; } /* the game in play: no cursor */
     if (message == WM_LBUTTONDOWN || message == WM_LBUTTONUP) g_gameButtons++;
+    if (message == WM_KEYDOWN) g_gameKeys++;
     return DefWindowProcW(window, message, w, l);
 }
 
@@ -179,6 +181,36 @@ int main()
     SendMessageW(g_window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(40, 40));
     Check(g_gameButtons == buttons + 5, "a modal screen opened by the click ends the box's press");
     SendMessageW(g_window, WM_LBUTTONUP, 0, MAKELPARAM(40, 40));
+
+    puts("  -- a modal screen the player can walk under (HF_SCREEN_WALK)");
+    const LPARAM w = 1 | (0x11 << 16), one = 1 | (0x02 << 16), up = 1 | (0x48 << 16) | 0x01000000;
+    int keys = g_gameKeys;
+    Capture(true);
+    SendMessageW(g_window, WM_KEYDOWN, 'W', w);
+    Check(g_gameKeys == keys, "without the flag, W is the screen's alone");
+    TakeInput(&in, true, false, 64, 64, 1);
+    g_walk = 1;
+    SendMessageW(g_window, WM_KEYDOWN, 'W', w);
+    Check(g_gameKeys == keys + 1, "with it, W reaches the game");
+    SendMessageW(g_window, WM_KEYDOWN, '1', one);
+    SendMessageW(g_window, WM_KEYDOWN, VK_UP, up);
+    Check(g_gameKeys == keys + 1, "1 and an arrow key do not");
+    TakeInput(&in, true, false, 64, 64, 1);
+    Check(in.key_count == 3 && in.keys[0] == 'W' && in.keys[1] == '1', "the screen sees them all");
+    buttons = g_gameButtons;
+    SendMessageW(g_window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(40, 40));
+    Check(g_gameButtons == buttons, "a click is the screen's alone");
+    SendMessageW(g_window, WM_LBUTTONUP, 0, MAKELPARAM(40, 40));
+    RAWINPUT raw = {};
+    raw.header.dwType = RIM_TYPEKEYBOARD;
+    raw.data.keyboard.MakeCode = 0x1E;
+    Check(KeepRelease(&raw), "raw input: A stays in the game's batch");
+    raw.data.keyboard.MakeCode = 0x02;
+    Check(!KeepRelease(&raw), "raw input: 1 does not");
+    raw.data.keyboard.Flags = RI_KEY_BREAK;
+    Check(KeepRelease(&raw), "raw input: its release does");
+    g_walk = 0;
+    Capture(false);
 
     printf(g_failures ? "FAIL %d check(s)\n" : "PASS\n", g_failures);
     return g_failures ? 1 : 0;

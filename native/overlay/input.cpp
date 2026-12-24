@@ -232,12 +232,24 @@ bool PointWithGameCursor(UINT message, LPARAM l)
     return false;
 }
 
+/* A key the game keeps while a HF_SCREEN_WALK screen has the input: W A S D and left Shift, by their place on the keyboard
+ * (scan codes), as the game's own default bindings are. */
+bool WalkKey(UINT scan, bool extended)
+{
+    return g_walk && !extended && (scan == 0x11 || scan == 0x1E || scan == 0x1F || scan == 0x20 || scan == 0x2A);
+}
+
+} // namespace
 /* While a screen has the input, the game still gets releases, with the presses and moves taken out. A key or button
  * it saw go down before the screen opened (the X that opens the search box) would otherwise stay held to the game, and
  * a held key keeps the keyboard its newest device: its mouse mode stays off and clicks do nothing until alt-tab. */
 bool KeepRelease(RAWINPUT* input)
 {
-    if (input->header.dwType == RIM_TYPEKEYBOARD) return (input->data.keyboard.Flags & RI_KEY_BREAK) != 0;
+    if (input->header.dwType == RIM_TYPEKEYBOARD)
+    {
+        const RAWKEYBOARD& key = input->data.keyboard;
+        return (key.Flags & RI_KEY_BREAK) != 0 || WalkKey(key.MakeCode, (key.Flags & (RI_KEY_E0 | RI_KEY_E1)) != 0);
+    }
     if (input->header.dwType != RIM_TYPEMOUSE) return false;
     const USHORT ups = input->data.mouse.usButtonFlags & (RI_MOUSE_LEFT_BUTTON_UP | RI_MOUSE_RIGHT_BUTTON_UP |
         RI_MOUSE_MIDDLE_BUTTON_UP | RI_MOUSE_BUTTON_4_UP | RI_MOUSE_BUTTON_5_UP);
@@ -245,14 +257,17 @@ bool KeepRelease(RAWINPUT* input)
     if (!(input->data.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)) input->data.mouse.lLastX = input->data.mouse.lLastY = 0;
     return ups != 0;
 }
-
-bool ReleaseMessage(UINT message)
+namespace
 {
+
+bool ReleaseMessage(UINT message, LPARAM l)
+{
+    if (message == WM_KEYDOWN || message == WM_SYSKEYDOWN) return WalkKey((UINT)(l >> 16) & 0xFF, (l & 0x01000000) != 0);
     return message == WM_KEYUP || message == WM_SYSKEYUP || message == WM_LBUTTONUP || message == WM_RBUTTONUP ||
         message == WM_MBUTTONUP || message == WM_XBUTTONUP;
 }
 
-/* A WM_INPUT the game gets while a screen has the input: a release only. */
+/* A WM_INPUT the game gets while a screen has the input: a release or a walking key only. */
 bool ReleaseInput(LPARAM l)
 {
     alignas(8) BYTE buffer[sizeof(RAWINPUT)];
@@ -285,7 +300,7 @@ LRESULT CapturedMessage(HWND window, UINT message, WPARAM w, LPARAM l)
     EnterCriticalSection(&g_lock);
     if (ImGui::GetCurrentContext() != NULL) ImGui_ImplWin32_WndProcHandler(window, message, w, l);
     LeaveCriticalSection(&g_lock);
-    if (ReleaseMessage(message) || (message == WM_INPUT && ReleaseInput(l)))
+    if (ReleaseMessage(message, l) || (message == WM_INPUT && ReleaseInput(l)))
         return CallWindowProcW(g_gameProc, window, message, w, l);
     if (InputMessage(message)) return message == WM_INPUT ? DefWindowProcW(window, message, w, l) : 0;
     return CallWindowProcW(g_gameProc, window, message, w, l);

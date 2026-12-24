@@ -36,7 +36,7 @@ int id = hf->add_screen(mod, &map);
 | `size` | `sizeof(HfScreen)` |
 | `name` | The name in the logs. The host copies it. |
 | `key` | The virtual key that opens and closes it (`'M'`, `VK_F7`), or 0 for none. Two screens cannot share a key. |
-| `flags` | `HF_SCREEN_MODAL`: while open, the mouse and keys are the screen's and the cursor is free. |
+| `flags` | `HF_SCREEN_MODAL`: while open, the mouse and keys are the screen's and the cursor is free. With `HF_SCREEN_WALK` too, the keys W A S D and left Shift still reach the game, so the player can walk on. |
 | `user` | Passed back to every callback. |
 | `draw` | Called every frame from the opening until it returns 0, on the host's render thread. |
 | `opened` | Optional. Called with 1 before the first draw and with 0 after the last. |
