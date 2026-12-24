@@ -187,43 +187,47 @@ public static class UnitWriter
         var weighted = own.Any(i => meshes[i].Parts.Any(p => p.Vertices.Any(v => v.Influences.Count > 1)));
         var items = (shadow ? ShadowItems : RenderItems).Select(e => weighted && e.Type == 7 ? (e.Type, Weights4, e.Layer) : e).ToArray();
         var stride = (uint)(shadow ? 28 : 36) + (weighted ? 4u : 0u);
-        var wide = own.Any(i => meshes[i].Parts.Sum(p => p.Vertices.Count) > 0xFFFF);
+        var packed = VertexStream.Pack([.. own.Select(i => Encoded(meshes[i], maps[i], shadow, weighted))], (int)stride);
         gpu.Align(16);
         var vb = (uint)gpu.Pos;
-        var ranges = new Dictionary<int, (uint, uint, List<(uint, uint)>)>();
-        uint vertices = 0;
-        foreach (var i in own)
-        {
-            var count = (uint)meshes[i].Parts.Sum(p => p.Vertices.Count);
-            foreach (var (part, remap) in meshes[i].Parts.Zip(maps[i].Remaps))
-                WriteVertices(gpu, part, remap, maps[i].Joints, shadow, weighted);
-            ranges[i] = (vertices, count, []);
-            vertices += count;
-        }
-        var vbSize = (uint)gpu.Pos - vb;
+        gpu.Bytes(packed.Vertices);
         gpu.Align(16);
         var ib = (uint)gpu.Pos;
+        var ranges = new Dictionary<int, (uint, uint, List<(uint, uint)>)>();
         uint indices = 0;
-        foreach (var i in own) indices = WriteIndices(gpu, meshes[i], wide, indices, ranges[i].Item3);
-        return new(shadow, items, stride, vertices, indices, wide, vb, vbSize, ib, (uint)gpu.Pos - ib, ranges);
+        foreach (var (i, range) in own.Zip(packed.Meshes))
+        {
+            ranges[i] = (range.First, range.Count, []);
+            indices = WriteIndices(gpu, range.Lists, packed.Wide, indices, ranges[i].Item3);
+        }
+        return new(shadow, items, stride, packed.Count, indices, packed.Wide, vb, (uint)packed.Vertices.Length, ib, (uint)gpu.Pos - ib, ranges);
     }
 
-    // A mesh's indices, relative to its first vertex, each part's range noted; returns the layout's index count after it.
-    static uint WriteIndices(Writer gpu, Mesh mesh, bool wide, uint indices, List<(uint At, uint Count)> ranges)
+    // A mesh's indices, each part's range noted; returns the layout's index count after it.
+    static uint WriteIndices(Writer gpu, IReadOnlyList<IReadOnlyList<uint>> lists, bool wide, uint indices, List<(uint At, uint Count)> ranges)
     {
-        uint first = 0;
-        foreach (var part in mesh.Parts)
+        foreach (var list in lists)
         {
-            foreach (var t in part.Triangles)
-            {
-                if (wide) gpu.U32((uint)(first + t));
-                else gpu.U16((ushort)(first + t));
-            }
-            ranges.Add((indices, (uint)part.Triangles.Count));
-            indices += (uint)part.Triangles.Count;
-            first += (uint)part.Vertices.Count;
+            foreach (var index in list) if (wide) gpu.U32(index); else gpu.U16((ushort)index);
+            ranges.Add((indices, (uint)list.Count));
+            indices += (uint)list.Count;
         }
         return indices;
+    }
+
+    // A mesh's vertices as its layout stores them, and each part's indices, relative to the mesh's first vertex.
+    static VertexStream.Mesh Encoded(Mesh mesh, Map map, bool shadow, bool weighted)
+    {
+        var vertices = new Writer();
+        var lists = new List<uint[]>();
+        var first = 0;
+        foreach (var (part, remap) in mesh.Parts.Zip(map.Remaps))
+        {
+            WriteVertices(vertices, part, remap, map.Joints, shadow, weighted);
+            lists.Add([.. part.Triangles.Select(t => (uint)(first + t))]);
+            first += part.Vertices.Count;
+        }
+        return new(vertices.Bytes(), first, lists);
     }
 
     static void WriteVertices(Writer gpu, Part part, List<int> remap, List<int> joints, bool shadow, bool weighted)

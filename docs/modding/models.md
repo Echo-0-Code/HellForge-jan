@@ -142,6 +142,8 @@ an LED headlamp's output. The light shines along its node's -Z, which is the joi
 - Cull boxes are the rest pose's. Geometry that a clip or ragdoll moves far outside them can be culled early; grow
   them with `cullMargin`.
 - At most 64 lights. They cast no shadows.
+- The game crashes on a vertex or index buffer over 128 MiB, so HellForge refuses a model that needs one. Render meshes
+  share one vertex buffer and shadow meshes another, 28 to 40 bytes a vertex. Equal vertices are stored once.
 - A weapon's attachments (magazine, muzzle, optic) are still its base's units, drawn at your `attach_` joints.
 
 Example: `model-carbine`, an original carbine of boxes with its charging handle on the `bolt` joint.
