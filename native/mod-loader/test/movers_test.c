@@ -835,6 +835,8 @@ static void MoversCrushFixture(void)
 }
 
 /* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgHurry). On ground of 15
+
+/* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgEarly). On ground of 15
  * degrees its legs keep the body nearly level (LgReachShare). */
 static void MoversFlipFixture(void)
 {
@@ -891,7 +893,7 @@ static void WallField(unsigned* seed)
 /* The Jericho driven about at random among rocks: no planted foot is dragged, or it ends up inside a tall one (runs 381, 381c). */
 static void MoversFieldFixture(void)
 {
-    static const int field[] = {21, 30, 46, 52}; /* where feet were dragged into one with LG_HASTE 1.8 */
+    static const int field[] = {21, 30, 39, 46, 52}; /* where feet were dragged into one before LgEarly */
     const HfLegsDef d = WallWalker();
     int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
     static WallWalk k;

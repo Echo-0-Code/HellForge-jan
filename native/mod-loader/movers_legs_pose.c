@@ -38,6 +38,7 @@ typedef struct LgUnit
     float phase, gait, raise, speed, brace, fold, braceWant, foldWant, braceRate, last[3], lastFwd[2], bodyRest[16];
     float push[2];                         /* SDK 105, legs_push: m the body stands right and ahead of its place, over its feet */
     float legOff[HF_LEGS_MAX];             /* each leg's phase now, moving to its gait's */
+    float early[HF_LEGS_MAX];              /* how far ahead of that a grounded leg is that had to step early (LgEarly) */
     float lost[HF_LEGS_MAX];               /* 0 walking .. 1 held up as a lost leg (disabled), moving there */
     float ahead[HF_LEGS_MAX], under[HF_LEGS_MAX], land[HF_LEGS_MAX]; /* SDK 101: world height of the ground under each foot and where it steps to */
     float miss[HF_LEGS_MAX];               /* seconds since a ray last found it (LG_MISS_S and over: no ground known) */
@@ -45,7 +46,8 @@ typedef struct LgUnit
     float way[3];                          /* grounded: the body's speed ahead, to its right (m/s) and turn rate (rad/s, + left), smoothed */
     float step[HF_LEGS_MAX][2], off[HF_LEGS_MAX][2]; /* grounded: each foot from its standing point (root frame), and as it lifted off */
     float dodge[HF_LEGS_MAX][2], dodgeTo[HF_LEGS_MAX][2]; /* its step's shift off what stands there (root frame): now, and as it comes down */
-    uint32_t picking;                      /* a bit for each foot whose swing began */
+    float aim[HF_LEGS_MAX][2];             /* the place in the world a swinging foot was last seen to come down on */
+    uint32_t picking, aimed;               /* a bit for each foot whose swing began, and that has its aim */
     int bar, barSign[3], barTold;          /* LgBar: 1 no foothold ahead, 2 none in the turn; for the way it looked */
     uint32_t barLeg, boxed;                /* boxed: the ways found barred, from boxAt (LgBoxed) */
     float barAge, boxAt[3];
@@ -233,7 +235,7 @@ static void LgFoot(const LgUnit* s, const HfLegsDef* d, uint32_t i, float foot[3
 {
     const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;
     const float duty = LgDutyOf(d, s->kind);
-    float lp = s->phase + s->legOff[i], dy, dz = 0;
+    float lp = s->phase + s->legOff[i] + s->early[i], dy, dz = 0;
     lp -= floorf(lp);
     if (lp < duty) dy = d->stride * (0.5f - lp / duty);
     else
