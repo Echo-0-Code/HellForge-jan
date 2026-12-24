@@ -369,6 +369,28 @@ static void Hold(HfMod* mod, HfEvent event, void* user)
 }
 ```
 
+### Load a stratagem's models only when picked
+
+A package with `"load": "session"` fills video memory in every game, picked or not. A stratagem of yours can bring its
+packages instead (SDK 108):
+
+1. Give the package `"load": "request"` in the data ([data](data.md#packages-of-your-own)).
+2. Name it after `add_stratagem`, in `hellforge_mod_init`.
+
+```c
+const uint64_t packages[] = {api->resource_hash("yourname/your_mod/tank")};
+if (api->size >= offsetof(HfApi, set_stratagem_packages) + sizeof(void*))
+    api->set_stratagem_packages(mod, type, packages, 1); /* type: what add_stratagem returned */
+```
+
+- Before a mission the game loads the packages of every player's loadout on every machine and waits for them. A player
+  who joins later loads them before the drop.
+- It lets them go on the way back to the ship. Another stratagem that brings the same package keeps it.
+- Name the package of every unit the stratagem can spawn, up to 9. `HfStratagem.package` stays as it is.
+- A unit of a package that is not loaded cannot be spawned: `entity_spawn` refuses it, `WorldSpawnUnit` crashes. Ask
+  `CanGetResource` first.
+- On an older HellForge, keep `"load": "session"`: a `"request"` package never loads there.
+
 ## The session, the player and other mods
 
 | Call | SDK | Gives |

@@ -15,6 +15,9 @@ On `dev`, since 0.5.0-beta.
 - **Upstream HellForge up to 21 December.** This version has upstream's `dev` branch up to #675. Upstream's SDK 22 and 23
   calls (#600, #601) are this HellForge's own, under the names and SDK numbers they already had here. Its new
   `HfProjectile.title` and `provider_...` calls (#617) are SDK 104.
+- **A stratagem's models load only when it is picked (SDK 108).** A mod's stratagem can bring packages of its own. The game
+  loads them before a mission in which a player of the squad has it, and lets them go after it
+  ([packages](docs/modding/runtime.md#load-a-stratagems-models-only-when-picked)).
 - **Vehicles stand on a moving vehicle (SDK 107).** A mod can give a carrier decks. Planes, helicopters and hover vehicles
   stay on them while it drives, turns and leans, take off from them and land on them ([decks](docs/modding/decks.md)).
 - **Heavy walkers crush small buildings (SDK 106).** A mod can give a walker's feet a demolition force, as the game's own giants

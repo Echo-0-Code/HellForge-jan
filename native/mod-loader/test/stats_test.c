@@ -51,6 +51,7 @@
 #include "stratagem_codes_test.c"
 #include "difficulty_codes_test.c"
 #include "stratagem_rearm_test.c"
+#include "stratagem_packages_test.c"
 #include "explosion_cover_test.c"
 #include "safe_read_test.c"
 #include "perf_speedtree_empty_cells_test.c"
@@ -5395,6 +5396,7 @@ int main(int argc, char** argv)
     GameMapFixture();
     DifficultyCodesFixture();
     StratagemRearmFixture();
+    StratagemPackagesFixture();
     StratagemCapFixture();
     ExplosionsFixture();
     ExplosionsWidthFixture();

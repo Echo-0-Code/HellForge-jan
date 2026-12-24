@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 107
+#define HF_MOD_SDK_VERSION 108
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -387,6 +387,7 @@ typedef struct HfStratagemCategory
     int32_t sort_order;       /* lower comes first; 0 is the default */
 } HfStratagemCategory;
 
+#define HF_STRATAGEM_PACKAGES_MAX 9u /* SDK 108: set_stratagem_packages; the game takes 10 in all */
 typedef struct HfStratagem
 {
     uint32_t size;            /* sizeof(HfStratagem) */
@@ -2001,6 +2002,12 @@ typedef struct HfApi
     /* deck_state: where a craft stands on a deck, on every machine. Set state->size. Any thread. 1 with *state filled, 0 when it
      * stands on none. */
     int (*deck_state)(HfMod* mod, uint32_t entity, HfDeckState* state);
+    /* ---- SDK 108: models loaded only when picked (docs/modding/runtime.md; check hf->size) */
+    /* set_stratagem_packages: packages (api->resource_hash of the name; "load": "request" in the data) that a stratagem of this
+     * mod brings besides HfStratagem.package. The game loads them on every machine before a mission in which any player has it
+     * in the loadout, waits for them, and lets them go after it. Name those of every unit it can spawn. Call it once, from
+     * hellforge_mod_init. 0 done, 1 refused (logged). */
+    int (*set_stratagem_packages)(HfMod* mod, uint32_t type, const uint64_t* packages, uint32_t count);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
