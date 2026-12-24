@@ -443,7 +443,8 @@ gun.seat[1] = 0.2f; gun.seat[2] = 1.0f;
 uint32_t id = api->add_fixed_gun(mod, &gun);
 ```
 
-- It fires while a Helldiver sits within 1.2 m of `seat` and holds `trigger`: the fire button (left mouse) or the
+- It fires while a Helldiver sits in the mover, within 1.2 m of `seat` (standing there doesn't count), and holds
+  `trigger`: the fire button (left mouse) or the
   aim button (right mouse). Any player can: a joiner's machine tells the host, which fires the shot. That holds when a
   joiner moves the walker, too.
 - SDK 53: `fallback_seats` (up to 3, `fallback_count`) are more seats that may fire it, after `seat` in priority
