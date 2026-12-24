@@ -332,6 +332,8 @@ How a helicopter climbs:
   `control.land_rate` and lands.
 - Resting on its gear with the collective down, it flattens its blades in `spool_time`. Its whole weight then settles it on
   its gear springs. Raising the collective brings the pitch back.
+- Landed, it brakes to a stop at `drive.brake` from any speed. Throttle, strafe and steer do nothing until the collective
+  comes up.
 - On its gear it stays as it lies, up to `body.tilt_limit`. Past that it rights itself back to it. With no input its
   wheel brakes hold its spot on a slope, up to `drive.brake`.
 

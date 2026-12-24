@@ -1030,6 +1030,27 @@ static void MoversWheelBrakeFixture(void)
     assert(a[0] == 1 && m.flSpot[0] == 12);
 }
 
+/* A landed helicopter stops from any speed with its lever left open, and stays; with its collective up it flies. */
+static void MoversLandedFixture(void)
+{
+    MvUnit m = {0};
+    MvDef def = {0};
+    def.def.mode = HF_MOVE_HELI;
+    def.def.speed = 40; def.def.acceleration = 5.5f; def.def.brake = 4; def.def.turn_rate = 90; def.def.turn_rate_top = 90;
+    def.def.hover.height_min = 0.3f;
+    m.height = 0.3f; m.targetHeight = -2;
+    m.throttle = m.strafe = m.steer = 1;
+    const float fl[2] = {0, 1}, v[3] = {0, 12, 0}, still[3] = {0, 0, 0};
+    float a[4], yawRate = 9;
+    FlHeliPush(&m, &def, fl, v, 0.02f, a, &yawRate);
+    assert(fabsf(a[0]) < 1e-4f && fabsf(a[1] + 4) < 1e-4f && yawRate == 0 && m.holding); /* 4 m/s2 of brake, no thrust, no turn */
+    FlHeliPush(&m, &def, fl, still, 0.02f, a, &yawRate);
+    assert(a[0] == 0 && a[1] == 0);
+    m.targetHeight = 0.5f; /* the collective comes up: the lever counts again */
+    FlHeliPush(&m, &def, fl, still, 0.02f, a, &yawRate);
+    assert(a[1] > 5 && yawRate > 1 && !m.holding);
+}
+
 /* A Pelican's cargo is carried until its record lets go of it; a hellpod's never is (it keeps the record once it is down,
  * run 365b); records past the count and a missing manager say nothing. */
 static void MoversCargoFixture(void)
@@ -1795,6 +1816,7 @@ static void MoversFixture(void)
     MoversRightingFixture();
     MoversSkirtFixture(); MoversSpanFixture();
     MoversWheelBrakeFixture();
+    MoversLandedFixture();
     MoversChassisFixture();
     MoversAimHoldFixture();
     MoversTreadFixture();
