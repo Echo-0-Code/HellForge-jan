@@ -834,8 +834,6 @@ static void MoversCrushFixture(void)
     g_lgSee = see; g_lgYields = yields; g_lgSmash = smash;
 }
 
-/* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgHurry). On ground of 15
-
 /* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgEarly). On ground of 15
  * degrees its legs keep the body nearly level (LgReachShare). */
 static void MoversFlipFixture(void)
