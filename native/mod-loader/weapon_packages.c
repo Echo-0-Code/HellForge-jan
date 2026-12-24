@@ -101,6 +101,19 @@ static int ApiSetWeaponPackage(HfMod* mod, uint32_t weapon, uint64_t package)
     return 0;
 }
 
+/* The game's gun a mod weapon was registered as a copy of, also through another mod's weapon; 0 before it is registered.
+ * Not baseEntity: only add_entity sets it, an add_weapon item names its base by its loadout id. */
+static uint64_t WpGameBase(uint64_t entity)
+{
+    for (int depth = 0; entity != 0 && depth < 8; depth++)
+    {
+        const Weapon* w = ModEntity(entity);
+        if (w == NULL) return entity;
+        entity = w->copies;
+    }
+    return 0;
+}
+
 /* The bases' packages, from the entity data. 0 while one can't be read. */
 static int WpReadBases(void)
 {
@@ -111,12 +124,19 @@ static int WpReadBases(void)
     {
         WeaponPackage* w = &g_wpList[i];
         uint32_t stride = 0;
-        const uint64_t from = ModelOrBase(w->entity);
-        const uint8_t* record = from && !w->base ? (const uint8_t*)g_fieldRecord(c->component, from, &stride, 1) : NULL;
+        const uint64_t from = w->base ? 0 : WpGameBase(w->entity);
+        const uint8_t* record = from ? (const uint8_t*)g_fieldRecord(c->component, from, &stride, 1) : NULL;
         if (record != NULL && stride == c->stride) memcpy(&w->base, record + f->offset, 8);
         if (w->base == 0) read = 0;
     }
     return read;
+}
+
+static int WpBasesKnown(void)
+{
+    int known = 0;
+    for (LONG i = 0; i < g_wpCount; i++) known += g_wpList[i].base != 0;
+    return known;
 }
 
 static int WpReviewed(uintptr_t game)
@@ -138,7 +158,7 @@ static void WpHook(void)
         LoaderHook("weapon previews", game + WP_PREVIEW, (void*)WpPreviewDetour, (void**)&g_wpPreview))) why = "a hook was refused";
     InterlockedExchange(&g_wpState, why ? -1 : 1);
     if (!why) Note("weapon packages: %d weapon(s) load their own with their base's", (int)g_wpCount);
-    else Note("weapon packages: %s; the packages of %d weapon(s)' bases are held for the session", why, (int)g_wpCount);
+    else Note("weapon packages: %s; the packages of %d of %d weapon(s)' bases are held for the session", why, WpBasesKnown(), (int)g_wpCount);
 }
 
 static void WpHoldBases(void)

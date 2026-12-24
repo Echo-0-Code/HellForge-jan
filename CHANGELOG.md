@@ -360,6 +360,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Mod weapons that load when picked have their base's sounds again.** The package of the gun a weapon copies was never
+  loaded with it, so its shot was silent unless someone carried that gun (`set_weapon_package`).
 - **Long vehicles no longer slow down in a turn over rocks.** A mover with `walk.turn_lever` turned at a fraction of its rate
   while the ground held it. It now pushes ahead of what the ground takes, up to its grip.
 - **Walkers with many legs no longer drag their feet when a turn flips.** With eight legs, no late leg could lift out of turn. Now
