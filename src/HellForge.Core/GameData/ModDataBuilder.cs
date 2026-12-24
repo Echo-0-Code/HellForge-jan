@@ -17,7 +17,8 @@ public static class ModDataBuilder
     // 5: four-joint skin weights, the BC7 start axis, and edits read from the patch archive's copy;
     // 6: sound stop events, model lights, unit meshes and the joint slots their clips follow
     // 7: meshes that are drawn and cast the shadow in one (a tank gun's nearest LOD) take the mod's geometry too
-    public const int Version = 7;
+    // 8: meshes of one vertex stream share equal vertices
+    public const int Version = 8;
 
     // Where a physics resource names its unit (after the type hash at +0): the havok layer files physics by the name at
     // +0x08, not the archive's, and a unit finds its bodies by its own name there (exe 0x7EDE60, 0x788E90); +0x38 and
@@ -234,7 +235,7 @@ public static class ModDataBuilder
             var key = new ResourceKey(ResourceTypes.Texture, Hash(texture.Name));
             ResourceParts parts;
             try { parts = TextureImage.Build([.. texture.Pngs.Select(p => File.ReadAllBytes(Path.Combine(modFolder, p)))], texture.Format, texture.Category); }
-            catch (InvalidDataException error) { throw new InvalidDataException($"{texture.Where}: {error.Message}"); }
+            catch (InvalidDataException error) { throw new InvalidDataException($"{texture.Where} ({texture.Pngs[0]}): {error.Message}"); }
             AddResource(resources, texture.Where, key, parts);
             added.Add(key);
         }
@@ -584,10 +585,14 @@ public static class ModDataBuilder
     static ResourceParts ReplaceMesh(MeshFile mesh, byte[] main, byte[] gpu, byte[] stream, string modFolder)
     {
         if (stream.Length != 0) throw new InvalidDataException("the model streams part of itself; HellForge cannot replace its mesh yet.");
-        var obj = UnitMesh.ReadObj(File.ReadAllText(Path.Combine(modFolder, mesh.Obj)), mesh.Scale, mesh.YUp, mesh.Parts);
-        if (mesh.DetailUv > 0) obj = UnitMesh.WithDetailUvs(obj, mesh.DetailUv);
-        var (meshMain, meshGpu) = UnitMesh.Replace(main, gpu, obj, mesh.UnitSpace, mesh.CullMargin);
-        return new(meshMain, meshGpu, stream);
+        try
+        {
+            var obj = UnitMesh.ReadObj(File.ReadAllText(Path.Combine(modFolder, mesh.Obj)), mesh.Scale, mesh.YUp, mesh.Parts);
+            if (mesh.DetailUv > 0) obj = UnitMesh.WithDetailUvs(obj, mesh.DetailUv);
+            var (meshMain, meshGpu) = UnitMesh.Replace(main, gpu, obj, mesh.UnitSpace, mesh.CullMargin);
+            return new(meshMain, meshGpu, stream);
+        }
+        catch (InvalidDataException error) { throw new InvalidDataException($"{mesh.Obj}: {error.Message}"); }
     }
 
     // The warm (or with match any, all) colour curve keys recoloured, as many as the spec says when it says.

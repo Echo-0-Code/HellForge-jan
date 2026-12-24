@@ -289,6 +289,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Changed
 
+- **Large models take less video memory.** HellForge writes vertices that a model's meshes have in common only once. Most
+  models on the M-102 FRV take about half, and look the same.
 - **A plane's wings share their load.** A banked turn now takes its part of `plane.pull_up`, and near `stall_speed` a
   steep bank turns less ([jets](docs/modding/jets.md#speed-and-load)).
 - **A turret gun's recoil pushes against its bore.** `recoil` of an `HF_GUN_AIM_VIEW` gun pushed along the nose, also
@@ -354,6 +356,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Models and textures too large for the game are refused.** A vertex buffer, index buffer or texture over 128 MiB
+  crashed the game at the start. HellForge now leaves that mod's data out and names the file
+  ([limits](docs/modding/models.md#limits)).
 - **Only the one in the seat drives.** A Helldiver standing on or beside a vehicle, within 1.6 m of the driver's seat, counted as
   its driver: the engine started, and a helicopter or plane followed their view and keys. Its guns also counted anyone within
   1.2 m of their seat. Both now ask the game who sits where.

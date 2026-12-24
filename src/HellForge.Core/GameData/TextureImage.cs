@@ -28,6 +28,7 @@ public static class TextureImage
         var (width, height, _) = layers[0];
         if (layers.Any(l => l.Width != width || l.Height != height)) throw new InvalidDataException("an array texture's layers are all the same size.");
         if (width > MaxSize || height > MaxSize) throw new InvalidDataException($"a texture is at most {MaxSize} x {MaxSize} pixels.");
+        CheckSize(format, width, height, layers.Count);
         var mips = MipCount(width, height);
         using var gpu = new MemoryStream();
         foreach (var layer in layers) gpu.Write(Chain(format, width, height, layer.Rgba));
@@ -56,6 +57,7 @@ public static class TextureImage
         if (pngs.Count == 0) throw new InvalidDataException("layers lists no PNGs.");
         var layers = pngs.Select(IconImage.ReadPng).ToList();
         if (layers.Any(l => l.Width != width || l.Height != height)) throw new InvalidDataException($"each added layer is {width} x {height} pixels, as the game texture is.");
+        CheckSize(format, width, height, count + layers.Count);
         var chains = layers.Select(l => Chain(format, width, height, l.Rgba)).ToList();
         if ((long)chains[0].Length * count != game.Gpu.Length)
             throw new InvalidDataException($"the game texture's pixels ({game.Gpu.Length} bytes) are not {count} layers of {chains[0].Length} bytes.");
@@ -79,6 +81,13 @@ public static class TextureImage
         var n = 1;
         for (var s = Math.Max(width, height); s > 1; s /= 2) n++;
         return n;
+    }
+
+    static void CheckSize(string format, int width, int height, int layers)
+    {
+        var (side, block) = format switch { "rgba8" => (1, 4), "bc1" or "bc4" => (4, 8), _ => (4, 16) };
+        GpuUpload.Check("texture with its layers and mips", GpuUpload.TextureBytes(width, height, MipCount(width, height), layers, side, block),
+            "use a compressed format, a smaller size or fewer layers");
     }
 
     // A layer's full mip chain, largest level first. Each channel is filtered on its own (a box filter, as the game's

@@ -124,7 +124,8 @@ mod, never a game resource's name. The copy can then be changed, in this order:
   a layer added with `layers`, by its PNG: your mod's own, or `"<mod id>:<png>"` for another mod's. The mips are rebuilt.
 - `mesh` (on a `unit`): your own geometry from a Wavefront OBJ in the mod folder, `{"obj": "models/cube.obj", "scale":
   1, "yUp": true, "unitSpace": false}`. Every render and shadow mesh in every LOD gets it, rigid on the unit's main bone.
-  Models HellForge cannot rebuild yet are refused with the reason.
+  Models HellForge cannot rebuild yet are refused with the reason, and so are
+  [ones too large for the game](models.md#limits).
   - By default the mesh is centred on the render mesh's joint (a weapon's grip area). With `"unitSpace": true` it sits
     at the OBJ's own coordinates in the unit, the frame of the unit's joints and attachment points. For a weapon that is
     +Y to the muzzle, +Z up and +X to its right: Blender's coordinates when Blender writes the OBJ.
