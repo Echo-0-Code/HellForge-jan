@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51551562017"
-          TAG: "test-88dd5cd"
-          TARGET: "88dd5cd2037253b485677d4d6c897ff6443fc305"
-          TITLE: "Test build 88dd5cd, Walkers with many legs no longer drag their feet when a turn flips (SDK 111) (run 51551562017)"
+          RUN_ID: "51592047922"
+          TAG: "test-7f3f8b9"
+          TARGET: "7f3f8b9f99c5dcdfa97412e044c2fd5cf597fea6"
+          TITLE: "Test build 7f3f8b9, Rime and weapon package fix (run 51592047922)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
