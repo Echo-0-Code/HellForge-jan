@@ -7,7 +7,9 @@ namespace HellForge.Core.GameData;
 // A Wwise sound bank of a mod's own (a data spec's "sounds"; docs/modding/data.md "Sounds of your own"): one event per
 // WAV file, each a Play action on a sound with the WAV as 16-bit PCM (plus Stop actions on the sounds it names in
 // Stops), and a second event "<event>_stop" that stops the sound on the game object it was posted on. All sounds sit under one actor-mixer copied from a
-// root mixer of a game bank (its bus, positioning, attenuation and game-parameter curves). The game's Wwise is bank
+// mixer of a game bank that names its own output bus (its bus, positioning, attenuation and game-parameter curves).
+// The game's root mixers (0x297CD954, 0x2D200575) are no use: they play into bus 0x78DBF1F3, which is at -96 dB with a
+// 4 m attenuation, and only the mixers nested under them name a bus that is heard. The game's Wwise is bank
 // version 154 and XORs the header's first words with a fixed key; the plugin registers the PCM codec itself.
 public static class SoundBank
 {
@@ -105,7 +107,7 @@ public static class SoundBank
         var found = all.FirstOrDefault(o => o.Id == mixer && o.Type == MixerType);
         if (found.Data == null) throw new InvalidDataException($"the bank has no actor-mixer 0x{mixer:X8}.");
         var node = NodeBase.Read(found.Data);
-        if (node.Parent != 0 || node.Bus == 0) throw new InvalidDataException($"mixer 0x{mixer:X8} is not a root mixer (no parent, its own bus).");
+        if (node.Bus == 0) throw new InvalidDataException($"mixer 0x{mixer:X8} is has no output bus of its own, only its parent's: name the parent.");
         var list = new List<(byte, uint, byte[])>();
         if (node.Props.TryGetValue(AttenuationId, out var attenuation) && attenuation != 0)
         {
@@ -113,7 +115,10 @@ public static class SoundBank
             if (att.Data == null) throw new InvalidDataException($"mixer 0x{mixer:X8}'s attenuation 0x{attenuation:X8} is not in its bank.");
             list.Add(att);
         }
-        list.Add((MixerType, mixerId, [.. found.Data.AsSpan(0, node.End), .. U32((uint)children.Count), .. children.SelectMany(U32)]));
+        // A nested mixer becomes a root: the game's parent is not in this bank. With no parent it uses its own settings.
+        var copy = found.Data.AsSpan(0, node.End).ToArray();
+        copy.AsSpan(node.ParentAt, 4).Clear();
+        list.Add((MixerType, mixerId, [.. copy, .. U32((uint)children.Count), .. children.SelectMany(U32)]));
         return list;
     }
 
@@ -324,8 +329,8 @@ public static class SoundBank
         }
     }
 
-    // What the writer needs of an actor-mixer's NodeBaseParams (v154): its bus, parent, props and where it ends.
-    sealed record NodeBase(uint Bus, uint Parent, Dictionary<byte, uint> Props, int End)
+    // What the writer needs of an actor-mixer's NodeBaseParams (v154): its bus, where its parent's id is, its props and where it ends.
+    sealed record NodeBase(uint Bus, int ParentAt, Dictionary<byte, uint> Props, int End)
     {
         public static NodeBase Read(byte[] d)
         {
@@ -333,7 +338,8 @@ public static class SoundBank
             r.SkipEffects(true);
             r.SkipEffects(false);
             var bus = r.U32();
-            var parent = r.U32();
+            var parentAt = r.At;
+            r.U32();
             r.U8();
             var props = r.Props();
             r.SkipRanged();
@@ -342,7 +348,7 @@ public static class SoundBank
             r.Skip(6);
             r.SkipStates();
             r.SkipCurves();
-            return new(bus, parent, props, r.At);
+            return new(bus, parentAt, props, r.At);
         }
     }
 

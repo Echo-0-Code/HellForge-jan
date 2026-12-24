@@ -4,10 +4,10 @@ using HellForge.Core;
 using HellForge.Core.GameData;
 
 // Sound banks of a mod's own (SoundBank, a data spec's "sounds") against a synthetic game bank with a root mixer, the
-// attenuation it names and a nested mixer, laid out as the game's version 154 banks are.
+// attenuation it names, a mixer nested under it and one with an output bus of its own, laid out as the game's version 154 banks are.
 static class SoundBankTests
 {
-    const uint Attenuation = 0x0F1679CE, Root = 0x2D200575, Nested = 0x3958659E, Bus = 0x78DBF1F3;
+    const uint Attenuation = 0x0F1679CE, Root = 0x2D200575, Nested = 0x3958659E, Heard = 0x2E3A07FE, Bus = 0x78DBF1F3, HeardBus = 0xD6E9BE4B;
 
     public static void Register(Action<string, Action> test, Action<bool, string> check, Action<Action> reject, string root)
     {
@@ -47,6 +47,12 @@ static class SoundBankTests
             var data = Chunk(bank, "DATA");
             check(Encoding.ASCII.GetString(data, 0, 4) == "RIFF" && BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(20)) == 0xFFFE &&
                 (U32(data, 40) == 0x4101 || U32(data, 40) == 0x3102), "The media is not a Wwise PCM file with its channel configuration.");
+
+            // the game's sounds are heard on nested mixers' buses: the copy keeps the bus and drops the parent, which this bank lacks
+            var (nested, _) = SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), 0)], GameBank(), Heard);
+            var heard = SoundBank.Objects(nested).Single(o => o.Type == 7);
+            check(U32(heard.Data, 4) == HeardBus && U32(heard.Data, 8) == 0 && U32(heard.Data, heard.Data.Length - 8) == 1 && U32(heard.Data, heard.Data.Length - 4) == SoundBank.Id("a/sound"),
+                "A nested mixer's copy lost its bus or kept the game's parent.");
 
             reject(() => SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), 0)], GameBank(), Nested));
             reject(() => SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), 0)], GameBank(), 0x1234));
@@ -138,7 +144,7 @@ static class SoundBankTests
     }
 
     // A game bank: its attenuation, a root mixer (no parent, its own bus, the attenuation as property 0x4B, one
-    // game-parameter curve) and a mixer nested under it.
+    // game-parameter curve), a mixer nested under it with no bus of its own, and one with.
     static byte[] GameBank(bool attenuation = true)
     {
         static byte[] Mixer(uint bus, uint parent, bool curve)
@@ -155,7 +161,7 @@ static class SoundBankTests
             w.Write(1); w.Write(parent == 0 ? Nested : 0x44444444u);
             return m.ToArray();
         }
-        var objects = new List<(byte, uint, byte[])> { (7, Root, Mixer(Bus, 0, true)), (7, Nested, Mixer(0, Root, false)) };
+        var objects = new List<(byte, uint, byte[])> { (7, Root, Mixer(Bus, 0, true)), (7, Nested, Mixer(0, Root, false)), (7, Heard, Mixer(HeardBus, Root, true)) };
         if (attenuation) objects.Insert(0, (14, Attenuation, Enumerable.Repeat((byte)0x5A, 40).ToArray()));
         using var hirc = new MemoryStream();
         hirc.Write(BitConverter.GetBytes(objects.Count));

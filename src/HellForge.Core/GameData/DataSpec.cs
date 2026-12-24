@@ -92,7 +92,7 @@ public sealed record AnimationsResource(string Where, string File, string Unit) 
 // its cull boxes grow by each way.
 public sealed record ModelResource(string Where, string Name, string File, IReadOnlyDictionary<string, ulong> Materials, IReadOnlyList<double>? LodSizes,
     ulong? Physics, ulong? AnimationsFrom, ulong? Ragdoll = null, double CullMargin = 0, PhysicsSpec? OwnPhysics = null) : DataResource(Where);
-// A sound bank of the mod's own: its events from WAVs in the mod folder, under a copy of a game bank's root mixer.
+// A sound bank of the mod's own: its events from WAVs in the mod folder, under a copy of a game bank's mixer.
 public sealed record SoundsResource(string Where, string Name, IReadOnlyList<SoundFile> Sounds, ulong MixerBank, uint Mixer) : DataResource(Where);
 public sealed record SoundFile(string Event, string Wav, double Gain, IReadOnlyList<string>? Stops = null, bool Loop = false,
     IReadOnlyList<string>? Plays = null, IReadOnlyList<SoundCurve>? Curves = null);
@@ -345,7 +345,7 @@ public static partial class DataSpecs
         var sounds = Items(e, "sounds", at).Select((s, i) => ReadSound(s, $"{at}.sounds[{i}]", folder, inputs)).ToList();
         if (sounds.Count == 0) throw new InvalidDataException($"{at}: sounds lists no sounds.");
         var mixer = Text(e, "mixer", at);
-        if (!Hash32().IsMatch(mixer)) throw new InvalidDataException($"{at}: mixer is a root actor-mixer of mixer_bank, 0x<8 hex digits>.");
+        if (!Hash32().IsMatch(mixer)) throw new InvalidDataException($"{at}: mixer is an actor-mixer of mixer_bank, 0x<8 hex digits>.");
         return new SoundsResource(at, Name(e, at), sounds, Id(Property(e, "mixer_bank", at), $"{at}.mixer_bank"),
             uint.Parse(mixer[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture));
     }
