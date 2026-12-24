@@ -174,6 +174,23 @@ guiding is set, and clears target and guiding near the end. A fired round gets i
 (0x6467F0 reads +0x79C and +0x7A0), so writing the instance is enough. 0x916FA0 reads row -1 for an entity with no
 row and a node other than 0x10, so `seeking_target` refuses that pair.
 
+## Destructibles
+
+What can be destroyed is a record in the destruction system (`[game.dll + 0x346D528]`, 12 bytes each at +0xC5F78: unit,
+template u16 at +4, stage u8 at +7, flags at +8). A template has up to three stages, each with a demolition template: the
+force a blow needs. A blow of enough force moves the record on, and `0x13E2930` sends that to the other machines itself.
+
+| Function | What it answers or does |
+|---|---|
+| `0x13E1850(system, unit)` | it is registered, not invulnerable, and has a stage left |
+| `0x13E2530(0, unit, force)` | this force breaks its next stage |
+| `0x13E2930(0, unit, at, way, strength, force, all, peer)` | the blow. A unit without a record crashes it, so ask both first |
+| `0x13E1960`, `0x13E2660`, `0x13E2BA0` | the same three for an instance id, which a physics hit gives in place of a unit when bit 23 of its actor is set |
+
+An entity's unit (`0xFD9980`, not the none handle) is the game's to break by damage. Giants carry their force in
+`OverlapDamageComponentData`: 8 zones of 0xC0 bytes, the force at +0x4C and +0x50. `HfLegsDef.crush`
+(`movers_legs_crush.c`) makes the calls of `0x13D9B60`, in its order. Read in the code; not proven in game yet.
+
 ## Where to go next
 
 - [internals.md](internals.md): the rest of how HellForge implements mods.

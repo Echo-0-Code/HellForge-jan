@@ -437,6 +437,11 @@ typedef struct HfLegsDef
     float break_radius;    /* m, half its thickness: it lies this high (0: 0.3) */
     float break_fling;     /* m/s its broken end is thrown outward (0: just enough to fall away from the body) */
     float stump_sag;       /* degrees, 0 .. 60, the thigh that stays hangs lower than it stood */
+    /* SDK 106: feet that crush. What the level has that can be destroyed, and that this force destroys, no longer stops a foot
+     * or carries it: the foot goes through and breaks it, for every player. Entities (bunkers, Fabricators, objectives) stay. */
+    uint32_t crush;        /* the feet's demolition force, 0 .. 255 (0: off; the game's: an Exosuit 30, a Charger 41, a Factory
+                            * Strider 50). Needs ground_up or ground_down */
+    float crush_reach;     /* m, half a foot's width, 0 .. 5 (0: 0.5) */
 } HfLegsDef;
 
 /* legs_disable's `disabled` */

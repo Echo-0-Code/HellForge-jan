@@ -8,6 +8,8 @@
 #define LG_SDK99_END offsetof(HfLegsDef, ground_up) /* the same for an SDK 99 mod's, also with 4 bytes of padding */
 #define LG_SDK101_END offsetof(HfLegsDef, body_sink) /* an SDK 101 mod's */
 #define LG_SDK102_END offsetof(HfLegsDef, break_lie) /* an SDK 102 mod's */
+#define LG_SDK103_END offsetof(HfLegsDef, crush) /* an SDK 103 mod's */
+#define LG_STRUCK 16 /* things a walker's feet struck last (movers_legs_crush.c) */
 #define LG_LOST_S 0.5f /* seconds a lost leg takes to rise, and to come back */
 
 static float LgLen(const float a[3]) { return sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); }
@@ -36,6 +38,7 @@ typedef struct LgUnit
     float phase, gait, raise, speed, brace, fold, braceWant, foldWant, braceRate, last[3], lastFwd[2], bodyRest[16];
     float push[2];                         /* SDK 105, legs_push: m the body stands right and ahead of its place, over its feet */
     float legOff[HF_LEGS_MAX];             /* each leg's phase now, moving to its gait's */
+    float early[HF_LEGS_MAX];              /* how far ahead of that a grounded leg is that had to step early (LgEarly) */
     float lost[HF_LEGS_MAX];               /* 0 walking .. 1 held up as a lost leg (disabled), moving there */
     float ahead[HF_LEGS_MAX], under[HF_LEGS_MAX], land[HF_LEGS_MAX]; /* SDK 101: world height of the ground under each foot and where it steps to */
     float miss[HF_LEGS_MAX];               /* seconds since a ray last found it (LG_MISS_S and over: no ground known) */
@@ -43,17 +46,24 @@ typedef struct LgUnit
     float way[3];                          /* grounded: the body's speed ahead, to its right (m/s) and turn rate (rad/s, + left), smoothed */
     float step[HF_LEGS_MAX][2], off[HF_LEGS_MAX][2]; /* grounded: each foot from its standing point (root frame), and as it lifted off */
     float dodge[HF_LEGS_MAX][2], dodgeTo[HF_LEGS_MAX][2]; /* its step's shift off what stands there (root frame): now, and as it comes down */
-    uint32_t picking;                      /* a bit for each foot whose swing began */
+    float aim[HF_LEGS_MAX][2];             /* the place in the world a swinging foot was last seen to come down on */
+    uint32_t picking, aimed;               /* a bit for each foot whose swing began, and that has its aim */
     int bar, barSign[3], barTold;          /* LgBar: 1 no foothold ahead, 2 none in the turn; for the way it looked */
     uint32_t barLeg, boxed;                /* boxed: the ways found barred, from boxAt (LgBoxed) */
     float barAge, boxAt[3];
     float aside[2], asideTo[2];            /* m/s ahead and to its right it steps aside to turn on (LgAside): now, and wanted */
+    uint32_t inLeg, inUnit, inTold;        /* the leg + 1 whose standing foot is inside something, and that unit (LgFeet) */
+    float inOver, inAt[2];                 /* m that rises over its sole, and where */
     float listAge;                         /* since the moving units round it were listed for its feet's rays */
     float lean[2];                         /* level: the gradient the body leans with now */
     float leanSum[2];                      /* level: the held turn, 1/s2 about world x and y */
     float leanMost;                        /* and the most of it */
     uint8_t cut[HF_LEGS_MAX];              /* SDK 103: HF_LEG_OFF_KNEE or HF_LEG_OFF_HIP once it broke off */
     LgPiece piece[HF_LEGS_MAX];            /* and what came off */
+    float toe[HF_LEGS_MAX][3];             /* SDK 106, crush: where each foot was at the last update, world; toed: a bit for each that is known */
+    uint32_t toed, crushTurn, struck[LG_STRUCK]; /* the sole's spot looked through next; what was struck last, and how long it is left alone, s */
+    float struckAge[LG_STRUCK];
+    int struckTold;
     int haveLast, bodyRead, count, phased, rayed;
     uint32_t node[LG_POSES];
     HfJointPose pose[LG_POSES];
@@ -225,7 +235,7 @@ static void LgFoot(const LgUnit* s, const HfLegsDef* d, uint32_t i, float foot[3
 {
     const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;
     const float duty = LgDutyOf(d, s->kind);
-    float lp = s->phase + s->legOff[i], dy, dz = 0;
+    float lp = s->phase + s->legOff[i] + s->early[i], dy, dz = 0;
     lp -= floorf(lp);
     if (lp < duty) dy = d->stride * (0.5f - lp / duty);
     else
@@ -556,9 +566,25 @@ static const char* LgRefusal102(const HfLegsDef* d)
 }
 static const char* LgRefusal103(const HfLegsDef* d)
 {
-    if (d->size < sizeof *d) return NULL;
+    if (d->size < LG_SDK103_END) return NULL;
     return AiIn(d->break_lie, 0, 600) && AiIn(d->break_radius, 0, 5) && AiIn(d->break_fling, 0, 30) && AiIn(d->stump_sag, 0, 60) ? NULL
         : "break_lie 0 .. 600 s, break_radius 0 .. 5 m, break_fling 0 .. 30 m/s, stump_sag 0 .. 60 degrees";
+}
+
+static const char* LgRefusal106(const HfLegsDef* d)
+{
+    if (d->size < sizeof *d) return NULL;
+    if (d->crush > 255 || !AiIn(d->crush_reach, 0, 5)) return "crush 0 .. 255, crush_reach 0 .. 5 m";
+    return d->crush && !LgGrounded(d) ? "crush needs ground_up or ground_down" : NULL;
+}
+
+/* The first of those that refuses it. */
+static const char* LgRefusalLater(const HfLegsDef* d)
+{
+    const char* why = LgRefusal99(d);
+    if (why == NULL) why = LgRefusal102(d);
+    if (why == NULL) why = LgRefusal103(d);
+    return why ? why : LgRefusal106(d);
 }
 
 /* Why a def is refused, or NULL. An SDK 68 def (its smaller size) is whole up to brace_widen, an SDK 83 one up to rise_z. */
@@ -569,9 +595,7 @@ static const char* LgRefusal(const HfLegsDef* d, uint32_t (*node)(const char*))
     if (!(d->stride > 0 && d->speed > 0 && d->duty > 0.05f && d->duty < 0.95f)) return "stride, speed > 0 and duty 0.05 .. 0.95";
     for (uint32_t i = 0; i < d->leg_count; i++)
         if (!node(d->legs[i].femur) || !node(d->legs[i].tibia) || !(d->legs[i].phase >= 0 && d->legs[i].phase < 1)) return "a leg's femur, tibia or phase (0 .. 1)";
-    const char* later = LgRefusal99(d);
-    if (later == NULL) later = LgRefusal102(d);
-    if (later == NULL) later = LgRefusal103(d);
+    const char* later = LgRefusalLater(d);
     if (later != NULL) return later;
     return d->size < LG_SDK83_END ? NULL : LgRefusal83(d, node);
 }

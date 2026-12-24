@@ -15,6 +15,9 @@ On `dev`, since 0.5.0-beta.
 - **Upstream HellForge up to 21 December.** This version has upstream's `dev` branch up to #675. Upstream's SDK 22 and 23
   calls (#600, #601) are this HellForge's own, under the names and SDK numbers they already had here. Its new
   `HfProjectile.title` and `provider_...` calls (#617) are SDK 104.
+- **Heavy walkers crush small buildings (SDK 106).** A mod can give a walker's feet a demolition force, as the game's own giants
+  have. The feet then go through what that force destroys, and destroy it. Rocks, terrain, bunkers and objectives still stop it
+  ([legs](docs/modding/legs.md#feet-that-crush-sdk-106)).
 - **A walker rocks back as its gun fires (SDK 105).** A mod can push a walker's body over its planted feet, and the knees bend
   for it ([legs](docs/modding/legs.md)).
 - **A walker's leg breaks off (SDK 103).** A mod can break a leg at the knee or at the hip, whichever half took more damage.
@@ -361,7 +364,7 @@ On `dev`, since 0.5.0-beta.
   moves, so a foot went through a container. Only Helldivers, enemies and vehicles are passed now.
 - **A walker's body stays level on steeper ground.** One that rides on its feet uses the whole reach of its legs before it leans.
 - **A walker's feet no longer drag.** A foot steps sooner when a turn flips in full walk, the first short steps clear the ground,
-  and a step over a rock rises before the rock.
+  and a step over a rock rises before the rock. A foot left behind steps early instead of sliding, sometimes into a rock.
 - **Rocks under a walker's hidden wheels don't lift it.** Their springs go slack while its feet carry it.
 - **A walker's body and a wheeled mover's tyres reach the game's wheels.** HellForge looked for the engine's vehicle calls in
   the wrong module and refused them. So a walker stayed on its springs instead of its feet, a mod's tyre grip was never set,
