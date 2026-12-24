@@ -391,6 +391,19 @@ if (api->size >= offsetof(HfApi, set_stratagem_packages) + sizeof(void*))
   `CanGetResource` first.
 - On an older HellForge, keep `"load": "session"`: a `"request"` package never loads there.
 
+### Load a weapon's model only when picked
+
+A weapon added with `add_weapon` takes one call instead (SDK 109). Its package holds its unit and what only that unit uses:
+
+```c
+if (api->size >= offsetof(HfApi, set_weapon_package) + sizeof(void*))
+    api->set_weapon_package(mod, weapon, api->resource_hash("yourname/your_mod/rifle")); /* weapon: what add_weapon returned */
+```
+
+- The weapon's `LoadoutPackage` record takes the package. HellForge loads the base's package ahead of it, for the sounds,
+  animations and textures the copy still uses.
+- The Armory loads both to show the weapon. Every machine loads them for each player who has the weapon.
+
 ## The session, the player and other mods
 
 | Call | SDK | Gives |

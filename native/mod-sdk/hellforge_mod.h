@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 108
+#define HF_MOD_SDK_VERSION 109
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -2008,6 +2008,12 @@ typedef struct HfApi
      * in the loadout, waits for them, and lets them go after it. Name those of every unit it can spawn. Call it once, from
      * hellforge_mod_init. 0 done, 1 refused (logged). */
     int (*set_stratagem_packages)(HfMod* mod, uint32_t type, const uint64_t* packages, uint32_t count);
+    /* ---- SDK 109: a weapon's model loaded only when picked (docs/modding/runtime.md; check hf->size) */
+    /* set_weapon_package: the package (api->resource_hash of the name; "load": "request" in the data) that holds the unit of a
+     * weapon of this mod. Its LoadoutPackage record takes it, and its base's package comes along, for every player who has the
+     * weapon and for the Armory's previews. Call it once, from hellforge_mod_init. 0 done, 1 refused (logged): the unit's
+     * package must then be loaded another way (load_package). */
+    int (*set_weapon_package)(HfMod* mod, uint32_t weapon, uint64_t package);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

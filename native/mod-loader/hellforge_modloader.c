@@ -566,6 +566,7 @@ static void ChannelInstall(uintptr_t game);
 #include "stats.c"
 #include "boosters.c" /* after stats.c (the booster table), before fields.c (content, find) */
 #include "fields.c" /* after stats.c: it reports conflicts with stats edits */
+#include "weapon_packages.c" /* the package a mod weapon loads when picked */
 #include "fields_live.c" /* right after fields.c: its live edits */
 #include "provider.c"    /* the editor's mod-owned settings, after its identity and game-tick state */
 #include "refs.c"

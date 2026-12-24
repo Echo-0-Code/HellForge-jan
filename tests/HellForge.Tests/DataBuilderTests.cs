@@ -1369,6 +1369,12 @@ static class DataBuilderTests
             var patchedPlan = ModLoaderPlan.Text([patched with { Packages = [new("test/mod/pkg", 1, true)] }], Path.Combine(root, "package-archives"), EntityProfile.Current, "25480438");
             check(patchedPlan.Contains("archive\ttest.package\t49fd919a67a5db66\n") && patchedPlan.Contains("archive\ttest.package\tdbd9381f9ea9788f\n"),
                 "The plan does not name the patched archives: " + patchedPlan);
+            // a pack may have a package per weapon, so a session takes many; the loader's table has its end
+            ModManifest With(int count) => patched with { Packages = [.. Enumerable.Range(1, count).Select(i => new ModDataPackage("test/mod/" + i, (ulong)i, false))] };
+            string Plan(int count) => ModLoaderPlan.Text([With(count)], Path.Combine(root, "package-count"), EntityProfile.Current, "25480438");
+            check(Plan(1024).Split('\n').Count(line => line.StartsWith("package\t", StringComparison.Ordinal)) == 1024, "A session does not take 1024 packages.");
+            try { Plan(1025); check(false, "A session takes more than 1024 packages."); }
+            catch (InvalidDataException) { }
             // a loader mod's built icons are named to the loader, the only ones an EncyclopediaEntry.icon edit may name
             Directory.CreateDirectory(Path.Combine(folder, "icons"));
             File.WriteAllBytes(Path.Combine(folder, "icons/rifle.png"), [1]);

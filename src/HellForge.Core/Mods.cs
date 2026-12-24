@@ -115,7 +115,7 @@ public static partial class ModCatalog
         File.Exists(Path.Combine(folder, ManifestName)) ? Path.Combine(folder, ManifestName)
         : File.Exists(Path.Combine(folder, LegacyManifestName)) ? Path.Combine(folder, LegacyManifestName) : null;
     // The mod SDK version this HellForge provides (native/mod-sdk/hellforge_mod.h).
-    public const int SdkVersion = 108;
+    public const int SdkVersion = 109;
 
     [GeneratedRegex("^[A-Za-z0-9_.-]{1,64}\\.dll$")]
     private static partial Regex DllName();
@@ -1000,7 +1000,8 @@ public static class ModLoaderPlan
         lines.AddRange(ModWarbonds.PlanLines(warbonds ?? []));
         // in the order given, a session's load order (ModCatalog.LoadOrder): code loads and stats apply in it, the last winning
         var mods = codeMods.Where(m => m.Enabled && m.NeedsLoader).ToList();
-        if (mods.Count > 64 || mods.Sum(m => m.Packages.Count) > 64)
+        // a pack of weapons has a package per weapon; the loader's table (PKG_MOD_KNOWN, 2048) also holds the patched game packages
+        if (mods.Count > 64 || mods.Sum(m => m.Packages.Count) > 1024)
             throw new InvalidDataException("Mod loader plan exceeds its mod or package capacity.");
         if (mods.Sum(m => StatsData.Edits(m).Count()) is var statEdits && statEdits > StatsData.MaxEdits)
             throw new InvalidDataException($"The mods' stats edits add up to {statEdits}, over the {StatsData.MaxEdits} a session takes.");

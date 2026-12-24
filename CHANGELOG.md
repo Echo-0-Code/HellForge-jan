@@ -18,6 +18,9 @@ On `dev`, since 0.5.0-beta.
 - **A stratagem's models load only when it is picked (SDK 108).** A mod's stratagem can bring packages of its own. The game
   loads them before a mission in which a player of the squad has it, and lets them go after it
   ([packages](docs/modding/runtime.md#load-a-stratagems-models-only-when-picked)).
+- **A mod weapon's model loads only when it is shown or picked (SDK 109).** Its package loads together with the package of the
+  weapon it copies ([packages](docs/modding/runtime.md#load-a-weapons-model-only-when-picked)). A session takes 1024 packages of its
+  mods, not 64.
 - **Vehicles stand on a moving vehicle (SDK 107).** A mod can give a carrier decks. Planes, helicopters and hover vehicles
   stay on them while it drives, turns and leans, take off from them and land on them ([decks](docs/modding/decks.md)).
 - **Heavy walkers crush small buildings (SDK 106).** A mod can give a walker's feet a demolition force, as the game's own giants

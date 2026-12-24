@@ -246,6 +246,14 @@ static int Presets(uintptr_t po, uint32_t hierarchy, uint32_t pc)
     return 1;
 }
 
+/* A package one of the game's own 540 loadout records names. */
+static int GamePackage(const uint8_t* records, uint64_t package)
+{
+    for (uint32_t i = 0; i < 540; i++)
+        if (ApcU64(records, i * 32 + 8) == package) return 1;
+    return 0;
+}
+
 /* The loadout package records: 1080 index rows {entity, record}, then 540 records with the package at +8. A row naming a
  * record past them (HellForge's own record for mod content) is read on its own (jan.1; before: skipped). */
 static int Weapons(uintptr_t wt, uint32_t* skipped)
@@ -263,6 +271,8 @@ static int Weapons(uintptr_t wt, uint32_t* skipped)
         /* jan.1: HellForge's record for mod content, in its copy of the table after the vanilla 540 (the index row names
          * it, so the copy holds it): read on its own, so mod items get leases too. Past 4096 or unreadable: skipped. */
         else if (index >= 4096 || !apc_read(wt + 17280 + (uintptr_t)index * 32 + 8, &package, 8)) { (*skipped)++; continue; }
+        /* A mod's own package (HellForge SDK 109) must load after its base weapon's, which the game's request sees to: no lease. */
+        else if (!GamePackage(records, package)) continue;
         if (package != 0) (void)apc_map_put(&g_weapons, id, package); /* 2048 slots for 1080 rows */
     }
     return 1;
