@@ -777,19 +777,61 @@ static void MoversSolidFixture(void)
     g_mvLevel = level; g_mvFromHandle = handle;
 }
 
-/* A long walker on hills no steeper than 20 degrees, its feet up to 70 m apart: ground just past a foot's reach is no cliff. It
- * walks on, comes down and leans for it (the Babel, run 435c: it stopped for good and a foot hung 5 m up). On a crest its front and
- * rear feet lie up to 9.6 m under the middle ones, more than the 8 m its legs take: there a foot may hang a little. */
-static void MoversHillFixture(void)
+/* A walker of the Babel's size: eight legs, its feet up to 70 m apart. */
+static HfLegsDef LongWalker(void)
 {
     static const float at[8][2] = {{-23.1f, 35.3f}, {-28.5f, 13.3f}, {-28.5f, -13.3f}, {-23.1f, -35.3f}, {23.1f, 35.3f}, {28.5f, 13.3f}, {28.5f, -13.3f}, {23.1f, -35.3f}};
     static const float phase[8] = {0, 0.25f, 0.5f, 0.75f, 0.5f, 0.75f, 0, 0.25f};
     HfLegsDef d = {.size = sizeof d, .leg_count = 8, .stride = 12, .speed = 2, .lift = 3, .duty = 0.75f, .turn_reach = 36.5f,
                    .ground_up = 4, .ground_down = 4, .level = 2, .body_sink = 4};
+    for (int i = 0; i < 8; i++) { d.legs[i].femur = "f"; d.legs[i].tibia = "t"; d.legs[i].phase = phase[i]; memcpy(d.legs[i].foot, at[i], 8); d.legs[i].hip[2] = 12; }
+    return d;
+}
+
+/* It turns on the spot and then back the other way, wherever its legs are in their steps: no standing foot is dragged, and at most
+ * three of the eight are in the air. */
+static void MoversLongFlipFixture(void)
+{
+    const HfLegsDef d = LongWalker();
+    int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
+    static WallWalk k;
+    float worst = 0;
+    uint32_t most = 0;
+    g_lgRay = WallRay;
+    for (int run = 0; run < 8; run++)
+    {
+        float spot[8][2];
+        int stood[8] = {0};
+        WallStart(&k, 0);
+        for (float t = -5; t < 22 + 0.4f * (float)run; t += 1.0f / 30)
+        {
+            uint32_t up = 0;
+            WallStep(&k, &d, (const float[3]){0, 0, t < 0 ? 0 : t < 10 + 0.4f * (float)run ? 0.0524f : -0.0524f}, 1.0f / 30);
+            for (uint32_t i = 0; i < 8; i++)
+            {
+                float foot[3], w[3], u;
+                LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                if (LgSwings(&k.s, &d, i, &u)) { stood[i] = 0; up++; continue; }
+                if (!stood[i]++) memcpy(spot[i], w, sizeof spot[i]);
+                worst = fmaxf(worst, hypotf(w[0] - spot[i][0], w[1] - spot[i][1]));
+            }
+            most = up > most ? up : most;
+        }
+    }
+    g_lgRay = ray;
+    printf("long flip: a planted foot slid %.2f m at most, %u of 8 in the air\n", (double)worst, most);
+    assert(worst < 0.3f && most <= 3);
+}
+
+/* A long walker on hills no steeper than 20 degrees, its feet up to 70 m apart: ground just past a foot's reach is no cliff. It
+ * walks on, comes down and leans for it (the Babel, run 435c: it stopped for good and a foot hung 5 m up). On a crest its front and
+ * rear feet lie up to 9.6 m under the middle ones, more than the 8 m its legs take: there a foot may hang a little. */
+static void MoversHillFixture(void)
+{
+    const HfLegsDef d = LongWalker();
     int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
     static WallWalk k;
     int worst = 0;
-    for (int i = 0; i < 8; i++) { d.legs[i].femur = "f"; d.legs[i].tibia = "t"; d.legs[i].phase = phase[i]; memcpy(d.legs[i].foot, at[i], 8); d.legs[i].hip[2] = 12; }
     g_lgRay = WallRay;
     for (int back = 0; back < 2; back++)
     {
@@ -1972,6 +2014,7 @@ static void MoversFixture(void)
     MoversSolidFixture();
     MoversWallFixture();
     MoversHillFixture();
+    MoversLongFlipFixture();
     MoversCrushFixture();
     MoversFlipFixture();
     MoversFieldFixture();

@@ -60,8 +60,17 @@ static float LgLate(const LgUnit* s, const HfLegsDef* d, uint32_t i)
     return (duty - lp) * cycle / fmaxf(room, 0.01f);
 }
 
+/* The most legs LgEarly has in the air: one more than the gait, no more than half of many legs. Two are always allowed. With two
+ * for any number, eight legs had none to spare as a turn flipped, and dragged their feet. */
+static uint32_t LgMostUp(const LgUnit* s, const HfLegsDef* d)
+{
+    const uint32_t gait = (uint32_t)lroundf((float)d->leg_count * (1.0f - LgDutyOf(d, s->kind))), half = d->leg_count / 2;
+    const uint32_t most = gait + 1 < half ? gait + 1 : half;
+    return most > 2 ? most : 2;
+}
+
 /* The cycle moves on by `pace`, up to LG_HASTE times as fast for a leg that is late. One that this doesn't help lifts out of turn,
- * with at most one other in the air, and falls back into its gait's time after. */
+ * with at most LgMostUp in the air, and falls back into its gait's time after. */
 static void LgEarly(LgUnit* s, const HfLegsDef* d, float pace)
 {
     float late[HF_LEGS_MAX], haste = 1, u;
@@ -73,9 +82,10 @@ static void LgEarly(LgUnit* s, const HfLegsDef* d, float pace)
         up += (uint32_t)LgSwings(s, d, i, &u);
     }
     haste = fminf(haste, LG_HASTE);
+    const uint32_t most = LgMostUp(s, d);
     for (uint32_t i = 0; i < d->leg_count; i++)
     {
-        if (late[i] > haste && up < 2)
+        if (late[i] > haste && up < most)
         {
             float lp = s->phase + s->legOff[i] + s->early[i];
             lp -= floorf(lp);

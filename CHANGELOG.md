@@ -362,6 +362,8 @@ On `dev`, since 0.5.0-beta.
 
 - **Long vehicles no longer slow down in a turn over rocks.** A mover with `walk.turn_lever` turned at a fraction of its rate
   while the ground held it. It now pushes ahead of what the ground takes, up to its grip.
+- **Walkers with many legs no longer drag their feet when a turn flips.** With eight legs, no late leg could lift out of turn. Now
+  one more than the gait's own may ([legs](docs/modding/legs.md)).
 - **Big walkers no longer stop for good on uneven ground.** A walker with feet far apart took ground just past a foot's reach for
   a cliff, stopped, and could go neither on nor back, with a foot in the air. Now it comes down and leans for that ground. It still
   stops at walls and cliffs ([legs](docs/modding/legs.md#walls-and-tall-rocks)).
