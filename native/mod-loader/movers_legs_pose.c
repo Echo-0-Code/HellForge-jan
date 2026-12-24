@@ -48,8 +48,6 @@ typedef struct LgUnit
     uint32_t barLeg, boxed;                /* boxed: the ways found barred, from boxAt (LgBoxed) */
     float barAge, boxAt[3];
     float aside[2], asideTo[2];            /* m/s ahead and to its right it steps aside to turn on (LgAside): now, and wanted */
-    uint32_t inLeg, inUnit, inTold;        /* the leg + 1 whose standing foot is inside something, and that unit (LgFeet) */
-    float inOver, inAt[2];                 /* m that rises over its sole, and where */
     float listAge;                         /* since the moving units round it were listed for its feet's rays */
     float lean[2];                         /* level: the gradient the body leans with now */
     float leanSum[2];                      /* level: the held turn, 1/s2 about world x and y */

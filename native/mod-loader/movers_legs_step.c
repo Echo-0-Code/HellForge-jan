@@ -5,7 +5,7 @@
 #define LG_SHORT 0.25f /* the shortest step, as a share of the stride: slower than this a walker steps less often */
 #define LG_LOW 0.35f   /* the lowest step, as a share of the lift: a short first step still clears the ground, or it looks dragged */
 #define LG_DRAG 0.75f  /* of the stride: farther from its standing point a planted foot is dragged along */
-#define LG_HASTE 5.0f  /* times its gait's pace it steps at most, to lift a foot that falls behind (LgHurry) */
+#define LG_HASTE 1.8f  /* times its gait's pace it steps at most, to lift a foot that falls behind (LgHurry) */
 #define LG_DODGE 3.0f  /* strides a second a swinging foot's way moves aside for what stands on its spot (movers_legs_way.c) */
 
 static int LgGrounded(const HfLegsDef* d) { return d->ground_up > 0 || d->ground_down > 0; }

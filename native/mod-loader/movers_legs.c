@@ -77,15 +77,8 @@ static void LgFeel(MvUnit* m, float dt)
     LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
     /* its feet pass Helldivers and enemies; MvSolidCheck lists them only for a walker HellForge moves by its root */
     if ((s->listAge -= dt) <= 0 && (m->physics || m->remote)) { MvListMobile(m); s->listAge = MV_SOLID_S; }
-    const uint32_t was = s->inLeg;
-    s->inLeg = 0;
     LgFeet(m, s, &g->def, root);
-    const uint32_t leg = s->inLeg, in = s->inUnit;
-    const int told = leg && !was && s->inTold++ < 8;
-    const float over = s->inOver, at[2] = {s->inAt[0], s->inAt[1]};
     ReleaseSRWLockExclusive(&g_lgLock);
-    if (told) ApiLog(g->mod, "legs: unit %u, leg %u stands at %.1f %.1f in something %.1f m over its ground (unit %u; 0: the level's own)", m->entity, leg - 1,
-        (double)at[0], (double)at[1], (double)over, in);
 }
 
 /* HfLegsDef.level: the turn impulse that holds a walker's physics body upright, added to t. w: its root, om: its spin. */

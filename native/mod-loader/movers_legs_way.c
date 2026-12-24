@@ -112,16 +112,6 @@ static float LgAhead(const LgLook* k, uint32_t i, const float foot[3], const flo
     return high;
 }
 
-/* A foot that stands has something on its spot up to height z, as the last ray found: noted for the log (LgFeel). */
-static void LgInside(const LgLook* k, LgUnit* s, uint32_t i, const float foot[3], float z)
-{
-    float at[3], u;
-    if (LgSwings(s, k->d, i, &u)) return;
-    LgWorld(k->d, k->root, foot, at);
-    s->inLeg = i + 1; s->inUnit = k->m->lastHit; s->inOver = z - s->under[i];
-    memcpy(s->inAt, at, sizeof s->inAt);
-}
-
 /* LgFeel's look at the ground under each foot of a walker whose root stands at `root`, and where a swinging one comes down. */
 static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* root)
 {
@@ -133,11 +123,7 @@ static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* 
         LgFoot(s, d, i, foot);
         const int found = LgFind(&k, i, foot, known ? s->under[i] : -INFINITY, &under);
         if (!found || (found < 0 && !known)) continue;
-        if (found < 0) /* no ground for it: it keeps the height it had */
-        {
-            LgInside(&k, s, i, foot, under);
-            under = s->under[i];
-        }
+        if (found < 0) under = s->under[i]; /* no ground for it: it keeps the height it had */
         s->under[i] = under; s->miss[i] = 0;
         LgPick(&k, s, i);
         LgLanding(s, d, i, foot, there);
