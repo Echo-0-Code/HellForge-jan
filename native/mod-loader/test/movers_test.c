@@ -143,15 +143,16 @@ static void MoversBodyGradeFixture(void)
 static float TestHeldTurn(const MvDef* def, float want, float inertia, float held)
 {
     const float dt = 1 / 60.0f, k = 8 * dt, mass = def->def.hover.mass, most = held * dt;
-    const MvUnit m = {.physics = 1, .turning = want};
-    float rate = 0;
+    MvUnit m = {.physics = 1, .turning = want};
+    float rate = 0, before = 0;
     for (int i = 0; i < 360; i++)
     {
         const float gap = (want - rate) * mass * inertia;
-        rate += (gap * k + MvSkid(&m, def, gap * (1 - k), mass, dt)) / (mass * inertia);
+        rate += (gap * k + MvSkid(&m, def, gap * (1 - k) + MvHeld(&m, def, rate) * mass * inertia, mass, dt)) / (mass * inertia);
+        m.turnPushed = before = rate;
         rate = MvToward(rate, 0, most);
     }
-    return rate;
+    return def->def.walk_lever > 0 ? 0.5f * (before + rate) : rate; /* what it turned over the update */
 }
 
 /* The same for a tank whose tyres drag with `drag` of its tracks' grip. */
@@ -181,6 +182,9 @@ static void MoversSkidFixture(void)
     assert(MvSkid(&(MvUnit){.turning = turn}, &ark, 1e6f, 200000, 1 / 60.0f) == 0); /* no lever: as before SDK 110 */
     ark.def.walk_lever = 64;
     assert(TestHeldTurn(&ark, turn, 84.36f, 1.5f) > 0.55f * turn && TestHeldTurn(&ark, turn, 84.36f, 0) <= turn * 1.001f);
+    ark.def.grip = 0.85f; /* its hull on a rock takes more in an update than the turn it wants */
+    assert(fabsf(TestHeldTurn(&ark, turn, 84.36f, 5) - turn) < 0.01f * turn && TestHeldTurn(&ark, turn, 84.36f, 0) <= turn * 1.001f);
+    assert(TestHeldTurn(&ark, -turn, 84.36f, 5) == -TestHeldTurn(&ark, turn, 84.36f, 5));
     ark.def.walk_lever = 0;
     assert(TestHeldTurn(&ark, turn, 84.36f, 1.5f) == 0);
     const MvUnit still = {.physics = 1};

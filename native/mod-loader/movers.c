@@ -70,6 +70,7 @@ typedef struct MvUnit
     float flAoa;          /* a plane: its wing's angle of attack, radians: the nose over the flight path (movers_fly.c) */
     float flPitch;        /* a helicopter: its blades' share of their pitch, 0 flat on its gear to 1 flying */
     float flThrustCut;    /* SDK 85 mover_thrust: the share of its def's thrust_max this craft has lost (0: all of it left) */
+    float turnPushed;     /* rad/s its last push left it turning with (MvHeld; 0: none) */
     float flSpot[2];      /* the spot a helicopter on its gear, a hover set down or a parked walker keeps */
     float flLow;          /* a helicopter: seconds with its collective down within FL_REST of its gear */
     float pitchRate, rollRate; /* SDK 62: a walker's or driver's body tilt, settling to the ground (MvAlign) */
@@ -709,6 +710,16 @@ static float MvSkid(const MvUnit* m, const MvDef* def, float gap, float mass, fl
     return MvClamp(gap, -most, most);
 }
 
+/* With walk.turn_lever: half the turn (rad/s) the ground took since the last push, given on top, so that the turn over an
+ * update, from the push to what is left at its end, is the one it wants. A push of only what is missing is lost again within
+ * the update: the Ark slowed to 0.5 of 3.6 degrees/s over rocks (run 446). */
+static float MvHeld(const MvUnit* m, const MvDef* def, float turning)
+{
+    const float lost = m->turnPushed - turning;
+    if (def->asked == HF_MOVE_TRACKS || def->def.walk_lever <= 0 || m->turnPushed == 0 || fabsf(m->turning) < 0.005f) return 0;
+    return lost * m->turning > 0 ? 0.5f * lost : 0;
+}
+
 /* A walker or driver whose physics body undid its moves: the body is pushed toward the speed, sideways speed and turn
  * HellForge wants, as tyres or feet would; the ground, walls and its height stay the body's own. */
 static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
@@ -739,7 +750,9 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     /* its physics data's yaw inertia, as a hover's turn uses: a heavy walker pushed with a car's 2 m^2 per kg spun too fast */
     const float yawInertia = d->unit_inertia[0] > 0 ? d->unit_inertia[0] : 2.0f;
     const float gap = (m->turning - om[2]) * mass * yawInertia;
-    float t[3] = {0, 0, gap * k + MvSkid(m, def, gap * (1 - k), mass, fminf(dt, HV_STEP_MOST))};
+    const float held = MvHeld(m, def, om[2]) * mass * yawInertia;
+    float t[3] = {0, 0, gap * k + MvSkid(m, def, gap * (1 - k) + held, mass, fminf(dt, HV_STEP_MOST))};
+    m->turnPushed = fabsf(m->turning) < 0.005f ? 0 : om[2] + t[2] / (mass * yawInertia);
     LgPushBody(m, def, w, v, mass, fminf(dt, HV_STEP_MOST), j);
     LgTurnBody(m, d, w, om, mass, fminf(dt, HV_STEP_MOST), t);
     const float got = v[0] * fx + v[1] * fy;
