@@ -89,6 +89,20 @@ static void FlWings(MvUnit* m, const MvConf* d, const float v[3], int onGround, 
 
 #include "movers_sling.c" /* SDK 91: a load on its line (HvPush, HvFirstSurface) */
 
+/* On its gear with the collective asking for less than its gear's height: it has landed. Until the collective comes up
+ * again nothing but its brake moves it: its rotor is all that could push or turn it, and that carries nothing. */
+static int FlLanded(const MvUnit* m, const MvConf* d)
+{
+    return m->height < d->hover.height_min + FL_GEAR && m->targetHeight < d->hover.height_min;
+}
+
+/* Landed (the collective `over` metres over the ground) with the keys let go, the pilot lowers it the rest of the way, or
+ * it stays light on its gear and slides. Metres this update. */
+static float FlLower(const MvUnit* m, const MvHover* h, float over, float dt)
+{
+    return m->height < h->height_min + FL_GEAR && over < h->height_min && m->lift <= 0 ? h->climb_rate * dt : 0;
+}
+
 /* A helicopter's collective (Jan's design): the keys move the altitude where its thrust equals its weight, and it stays
  * there when they let go. Thrust falls with air density, exp(-alt / H). Real air's H is 8.4 km; H = height_max / ln
  * thrust_max puts its ceiling at height_max over flDatum. No ground effect: at this H its real 10 % would hold it 15 m
@@ -102,6 +116,7 @@ static float FlHeliHeave(MvUnit* m, const MvConf* d, const float p[3], float gap
     if (m->znSink > 0) m->flWant = fminf(m->flWant, alt) - m->znSink * dt; /* it can only come down */
     else if (FlUnmanned(m, d)) m->flWant -= d->land_rate * dt; /* nobody flies it: it lowers the collective at land_rate */
     else m->flWant += m->lift * SlClimb(m, h->climb_rate) * dt;
+    m->flWant -= FlLower(m, h, m->flWant - groundAlt, dt);
     m->flWant = MvClamp(m->flWant, groundAlt - 2.0f, h->height_max); /* 2 m under the ground: it sits on its gear */
     m->targetHeight = m->flWant - groundAlt;
     /* The collective's floor still gives ~97 % of its weight at this H, so it would ride its gear springs at full droop.
@@ -206,12 +221,25 @@ static void FlWheelBrakes(MvUnit* m, const MvConf* d, const float* p, const floa
     if (all > d->brake) { a[0] *= d->brake / all; a[1] *= d->brake / all; }
 }
 
+/* Landed, it brakes to a stop from any speed, whatever its throttle lever and strafe ask, and its pedals turn it only as
+ * far as its blades still have pitch. HvDrive brakes under 1.5 m/s with the lever closed: a landing at 12 m/s slid 180 m,
+ * and with the lever left open it drove off over the ground at 35 m/s (Jan's Bee, 24 Dec). */
+static void FlLandedPush(MvUnit* m, const MvConf* d, const float v[3], float dt, float a[4], float* yawRate)
+{
+    const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]), b = vh > 1e-3f ? fminf(d->brake, vh / dt) / vh : 0;
+    a[0] = a[2] = -b * v[0];
+    a[1] = a[3] = -b * v[1];
+    *yawRate = m->steer * MvRate(d, 0) * m->flPitch;
+    m->holding = 1;
+}
+
 /* A helicopter's horizontal push (a[0..1]) and what its rotor tilts by (a[2..3]): its cyclic while the view flies its
  * nose aloft (SDK 64), else HvDrive's push, which it tilts by whole. */
 static void FlHeliPush(MvUnit* m, const MvDef* def, const float fl[2], const float v[3], float dt, float a[4], float* yawRate)
 {
     const int onGround = m->height < def->def.hover.height_min + FL_GEAR;
     if (m->flCyclicOn && def->def.drive == NULL && !onGround) FlCyclic(m, &def->def, fl, v, a, a + 2, yawRate);
+    else if (def->def.drive == NULL && FlLanded(m, &def->def)) FlLandedPush(m, &def->def, v, dt, a, yawRate);
     else { HvDrive(m, def, fl, v, dt, a, yawRate); a[2] = a[0]; a[3] = a[1]; }
     if (onGround) FlWheelBrakes(m, &def->def, m->pos, v, a);
     else m->flSpot[0] = m->flSpot[1] = 0;
