@@ -112,10 +112,10 @@ static void MoversBodyGradeFixture(void)
     assert(walker.grade == 0);
 }
 
-/* The turn a tank reaches on the spot, asked for `want` rad/s, against tyres that drag with `drag` of its tracks' grip. */
-static float TestTracksTurn(const MvDef* def, float want, float inertia, float drag)
+/* The turn a body reaches on the spot, asked for `want` rad/s, held by what takes `held` rad/s2 from it. */
+static float TestHeldTurn(const MvDef* def, float want, float inertia, float held)
 {
-    const float dt = 1 / 60.0f, k = 8 * dt, mass = def->def.hover.mass, most = drag * def->def.grip * MV_G * 0.5f * def->def.tread * dt / inertia;
+    const float dt = 1 / 60.0f, k = 8 * dt, mass = def->def.hover.mass, most = held * dt;
     const MvUnit m = {.physics = 1, .turning = want};
     float rate = 0;
     for (int i = 0; i < 360; i++)
@@ -125,6 +125,12 @@ static float TestTracksTurn(const MvDef* def, float want, float inertia, float d
         rate = MvToward(rate, 0, most);
     }
     return rate;
+}
+
+/* The same for a tank whose tyres drag with `drag` of its tracks' grip. */
+static float TestTracksTurn(const MvDef* def, float want, float inertia, float drag)
+{
+    return TestHeldTurn(def, want, inertia, drag * def->def.grip * MV_G * 0.5f * def->def.tread / inertia);
 }
 
 /* A 1,750 t tank that wants 4 degrees/s gets it, as a quick one does, without turning faster than asked; more drag than
@@ -141,6 +147,15 @@ static void MoversSkidFixture(void)
     const float fast = TestTracksTurn(&def, quick, 48, 0.5f);
     assert(fast > 0.95f * quick && fast <= quick);
     assert(TestTracksTurn(&def, slow, 48, 2) == 0);
+    /* the Ark: dips hold its wheels with 1.5 rad/s2, more than its soft push has at 3.6 degrees/s, less than its grip */
+    MvDef ark = {.asked = HF_MOVE_WALK};
+    ark.def.grip = 0.6f; ark.def.hover.mass = 200000;
+    const float turn = 3.6f * MV_DEG;
+    assert(MvSkid(&(MvUnit){.turning = turn}, &ark, 1e6f, 200000, 1 / 60.0f) == 0); /* no lever: as before SDK 110 */
+    ark.def.walk_lever = 64;
+    assert(TestHeldTurn(&ark, turn, 84.36f, 1.5f) > 0.55f * turn && TestHeldTurn(&ark, turn, 84.36f, 0) <= turn * 1.001f);
+    ark.def.walk_lever = 0;
+    assert(TestHeldTurn(&ark, turn, 84.36f, 1.5f) == 0);
     const MvUnit still = {.physics = 1};
     assert(MvSkid(&still, &def, 1e6f, 1750000, 1 / 60.0f) == 0);
 }

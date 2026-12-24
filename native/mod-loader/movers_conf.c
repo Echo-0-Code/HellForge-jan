@@ -191,7 +191,7 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
     }
     else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
     if (!MvPhysical(d->mode)) { d->ride_height = in->ride.height; d->ride_climb = in->ride.climb_rate; d->ride_sink = in->ride.sink_rate; }
-    if (d->mode == HF_MOVE_WALK) d->walk_lateral = in->walk.lateral; /* SDK 79: the union's WALK block */
+    if (d->mode == HF_MOVE_WALK) { d->walk_lateral = in->walk.lateral; d->walk_lever = in->walk.turn_lever; } /* SDK 79: the union's WALK block */
     else if (d->mode == HF_MOVE_TRACKS)
     {
         const HfMoverTracks* t = &in->tracks;
@@ -325,5 +325,6 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
     if ((why = MvRangeRefusal(d)) != NULL) return why;
     if (!AiIn(d->ride_height, 0, 25) || !AiIn(d->ride_climb, 0.1f, 50) || !AiIn(d->ride_sink, 0.1f, 50)) return "ride: height 0 .. 25, climb_rate and sink_rate 0.1 .. 50";
     if (!AiIn(d->walk_lateral, 0, 100)) return "walk.lateral 0 .. 100 m/s2";
+    if (!AiIn(d->walk_lever, 0, 200)) return "walk.turn_lever 0 .. 200 m";
     return MvRestRefusal(d);
 }

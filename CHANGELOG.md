@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Long vehicles turn on uneven ground (SDK 110).** A mover on legs or wheels can push its turn with its grip on a long lever
+  (`walk.turn_lever`), so it no longer sits fast in dips ([movers](docs/modding/movers.md)).
 - **Upstream HellForge up to 21 December.** This version has upstream's `dev` branch up to #675. Upstream's SDK 22 and 23
   calls (#600, #601) are this HellForge's own, under the names and SDK numbers they already had here. Its new
   `HfProjectile.title` and `provider_...` calls (#617) are SDK 104.

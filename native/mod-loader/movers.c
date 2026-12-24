@@ -698,11 +698,14 @@ static void MvDriver(MvUnit* m, const MvDef* def, float dt)
 
 /* A tracked vehicle on a wheeled body pivots against its tyres' sideways grip: the yaw impulse its tracks would add to
  * beat that skid, at most grip x weight on a 1.5 m half-track lever, and no more than the `gap` (kg m2/s) that is left to
- * the turn it wants: a tank slow to turn wants less than any fixed allowance. */
+ * the turn it wants: a tank slow to turn wants less than any fixed allowance. A walker with walk.turn_lever pushes the
+ * same way on that lever: the Ark's wheels, 64 m from its middle, sat fast in dips that its soft push could not lift them
+ * out of (run 417b), as its springs push along the slope under each wheel. */
 static float MvSkid(const MvUnit* m, const MvDef* def, float gap, float mass, float dt)
 {
-    if (def->asked != HF_MOVE_TRACKS || fabsf(m->turning) < 0.005f) return 0;
-    const float most = def->def.grip * mass * MV_G * (def->def.tread > 0 ? 0.5f * def->def.tread : 1.5f) * dt;
+    const float lever = def->asked != HF_MOVE_TRACKS ? def->def.walk_lever : def->def.tread > 0 ? 0.5f * def->def.tread : 1.5f;
+    if (lever <= 0 || fabsf(m->turning) < 0.005f) return 0;
+    const float most = def->def.grip * mass * MV_G * lever * dt;
     return MvClamp(gap, -most, most);
 }
 

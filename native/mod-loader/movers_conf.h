@@ -52,7 +52,7 @@ typedef struct MvConf
     float tread, contact, side_mu, power, crr;
     /* SDK 72: ride (HfMoverRide), a root-writing mover's height over its ground */
     float ride_height, ride_climb, ride_sink;
-    float walk_lateral; /* SDK 79: HfMoverWalk.lateral */
+    float walk_lateral, walk_lever; /* SDK 79 and 110: HfMoverWalk.lateral, turn_lever */
     HfMoverLaunch launch; /* SDK 86: plane */
     HfMoverVtol vtol;
 } MvConf;

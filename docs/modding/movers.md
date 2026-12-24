@@ -701,6 +701,8 @@ A mover on a unit the game moves as an AI body, such as a copy of an enemy, owns
 - Its speed goes to the game as the body's velocity, so its own walk animation plays at that speed.
 - `walk.lateral` (`HF_MOVE_WALK`, m/s²) keeps speed × turn rate under a narrow stance's tip-over limit: it brakes
   before a sharp turn and turns only as tight as its speed allows.
+- `walk.turn_lever` (`HF_MOVE_WALK`, m, SDK 110): turns a long body with up to `ground.grip` × weight, out of
+  dips too. Needs the real `body.unit_inertia`.
 
 ## Let it fight
 

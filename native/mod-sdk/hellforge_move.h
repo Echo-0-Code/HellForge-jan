@@ -99,7 +99,7 @@ typedef struct HfMoverGround
     uint32_t water;       /* HF_WATER_WADE (default), _DRY, _FLOAT or _SINK */
     float wade_depth;     /* the deepest water it wades, or its depth afloat, metres (default walk 0.8, drive 0.5,
                            * tracks 1.2) */
-    float grip;           /* friction on the ground with a drivetrain, and tracks' (default 0.7, dirt and gravel; tracks 1) */
+    float grip;           /* friction on the ground with a drivetrain, tracks' and walk.turn_lever's (default 0.7, dirt and gravel; tracks 1) */
     uint32_t drivetrain;  /* HF_MOVE_DRIVE: HF_AXLE_ bits of its driven axles (0: no grip limit) */
 } HfMoverGround;
 
@@ -314,7 +314,10 @@ typedef struct HfMoverWheels
 typedef struct HfMoverWalk
 {
     float lateral;        /* m/s2, the sideways acceleration its stance carries (0: no limit), at most 100 */
-    float reserved[3];    /* 0 */
+    float turn_lever;     /* SDK 110: metres from its middle to its wheels or feet, at most 200. A turn then pushes with up to
+                           * ground.grip x weight on this lever, so a long body lifts its wheels out of dips and turns on
+                           * uneven ground; give body.unit_inertia its real yaw value (0: a soft push only) */
+    float reserved[2];    /* 0 */
 } HfMoverWalk;
 
 /* SDK 72: a walker's, driver's or tracks' root held over the ground it travels on: a drone that flies low over its path
