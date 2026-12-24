@@ -235,7 +235,7 @@ public static class ModDataBuilder
             var key = new ResourceKey(ResourceTypes.Texture, Hash(texture.Name));
             ResourceParts parts;
             try { parts = TextureImage.Build([.. texture.Pngs.Select(p => File.ReadAllBytes(Path.Combine(modFolder, p)))], texture.Format, texture.Category); }
-            catch (InvalidDataException error) { throw new InvalidDataException($"{texture.Where}: {error.Message}"); }
+            catch (InvalidDataException error) { throw new InvalidDataException($"{texture.Where} ({texture.Pngs[0]}): {error.Message}"); }
             AddResource(resources, texture.Where, key, parts);
             added.Add(key);
         }

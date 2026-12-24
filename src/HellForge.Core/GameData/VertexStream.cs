@@ -7,9 +7,7 @@ namespace HellForge.Core.GameData;
 // 0x510AC0, 0x6FA980), and skins in the vertex shader, so the vertex ranges of meshes may overlap.
 static class VertexStream
 {
-    // The game copies a new buffer to the graphics card through upload pages of 128 MiB (0x7009C0). One that fits in no
-    // page makes it create pages until memory runs out, and it crashes at the start.
-    public const long MaxBuffer = 128L << 20;
+    const string Advice = "give the model fewer vertices or split it in two";
 
     // A mesh's encoded vertices and its groups' index lists, relative to its first vertex. Shared: its vertices may be stored
     // among other meshes'.
@@ -28,19 +26,12 @@ static class VertexStream
     public static Packed Pack(IReadOnlyList<Mesh> meshes, int stride)
     {
         var shared = Share(meshes, stride);
-        CheckSize("vertex", shared.Vertices.LongLength);
+        GpuUpload.Check("model's vertex buffer", shared.Vertices.LongLength, Advice);
         var plainVertices = meshes.Sum(m => (long)m.Count) * stride;
         var plainIndices = shared.Indices * (meshes.Any(m => m.Count > 0xFFFF) ? 4 : 2);
-        var packed = plainVertices <= MaxBuffer && plainVertices + plainIndices <= shared.Bytes ? Plain(meshes) : shared;
-        CheckSize("index", packed.IndexBytes);
+        var packed = plainVertices <= GpuUpload.Max && plainVertices + plainIndices <= shared.Bytes ? Plain(meshes) : shared;
+        GpuUpload.Check("model's index buffer", packed.IndexBytes, Advice);
         return packed;
-    }
-
-    public static void CheckSize(string buffer, long bytes)
-    {
-        if (bytes > MaxBuffer)
-            throw new InvalidDataException(FormattableString.Invariant(
-                $"the model's {buffer} buffer is {bytes / 1048576.0:F1} MiB, and the game crashes on one over {MaxBuffer >> 20} MiB; give the model fewer vertices or split it in two."));
     }
 
     static Packed Plain(IReadOnlyList<Mesh> meshes)

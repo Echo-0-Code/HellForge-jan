@@ -1010,9 +1010,16 @@ static class DataBuilderTests
             var plain = VertexStream.Pack([Of(near, [0, 1, 2]), Of(far, [0, 1, 2]), Of([0, 79_999, 5], [.. Enumerable.Repeat(1u, 30)])], 4);
             check(!plain.Wide && plain.Count == 80_003 && Drawn(plain, 2).All(v => v == 79_999), "A stream grows by sharing its vertices.");
 
-            VertexStream.CheckSize("vertex", 128 << 20);
-            try { VertexStream.CheckSize("vertex", (128 << 20) + 1); throw new Exception("Accepted a buffer over 128 MiB."); }
-            catch (InvalidDataException error) { check(error.Message.Contains("vertex buffer") && error.Message.Contains("128 MiB"), "Refused for another reason: " + error.Message); }
+            // the limit itself still fits; a 4096 rgba8 texture takes 85 MiB with its mips, two layers of it are too much
+            GpuUpload.Check("buffer", 128 << 20, "");
+            foreach (var bytes in new[] { (128L << 20) + 1, GpuUpload.TextureBytes(4096, 4096, 13, 2, 1, 4) })
+                try { GpuUpload.Check("buffer", bytes, "split it"); throw new Exception("Accepted a buffer over 128 MiB."); }
+                catch (InvalidDataException error) { check(error.Message.Contains("over 128 MiB; split it"), "Refused for another reason: " + error.Message); }
+            check(GpuUpload.TextureBytes(4096, 4096, 13, 1, 1, 4) is > 85L << 20 and < 86L << 20 && GpuUpload.TextureBytes(8, 8, 4, 1, 4, 8) == 1536 + 8,
+                "A texture's upload size is not Direct3D's.");
+            // one triangle more than fits in the index buffer
+            try { VertexStream.Pack([new(new byte[4], 1, [new uint[(64 << 20) + 2]])], 4); throw new Exception("Accepted an index buffer over 128 MiB."); }
+            catch (InvalidDataException error) { check(error.Message.Contains("model's index buffer"), "Refused for another reason: " + error.Message); }
 
             // a far LOD with the near one's geometry takes no vertices of its own
             UnitWriter.Model Model(params string[] names) => ModelUnit.Build(Gltf.Read(Glb([.. names.Select(n => new GlbNode(n, -1, [0, 0, 0], [("Body", [-1, 0, -1], [1, 1, 1])]))]),

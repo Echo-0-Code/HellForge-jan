@@ -91,6 +91,8 @@ with a copy of the lookup texture and its `lut` edit ([copy](data.md#copy)); a P
 ## Limits
 
 - At most 4096 x 4096 pixels, as the game's largest textures.
+- At most 128 MiB with all layers and mips, because the game crashes on more. One 4096 x 4096 `rgba8` layer takes 85 MiB,
+  a `bc7` one 21 MiB.
 - Textures are written whole, without streamed mips, as half of the game's textures are. A large texture costs its
   full size in memory whenever its bundle is loaded.
 - The bc1 to bc5 compression is simple and fast, not a quality encoder. For fine detail, use `bc7`, `rgba8` or a larger texture.

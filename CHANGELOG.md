@@ -350,8 +350,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
-- **Models too large for the game are refused.** A vertex or index buffer over 128 MiB crashed the game at the start.
-  HellForge now leaves that mod's data out and names the model ([limits](docs/modding/models.md#limits)).
+- **Models and textures too large for the game are refused.** A vertex buffer, index buffer or texture over 128 MiB
+  crashed the game at the start. HellForge now leaves that mod's data out and names the file
+  ([limits](docs/modding/models.md#limits)).
 - **Only the one in the seat drives.** A Helldiver standing on or beside a vehicle, within 1.6 m of the driver's seat, counted as
   its driver: the engine started, and a helicopter or plane followed their view and keys. Its guns also counted anyone within
   1.2 m of their seat. Both now ask the game who sits where.
