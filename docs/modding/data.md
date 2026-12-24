@@ -211,7 +211,7 @@ its sounds, and name a mixer of a game bank whose routing, 3D placement and dist
 ```json
 { "sounds": [{ "event": "yourname_rifle_fire", "wav": "sounds/fire.wav", "gain": -3 }],
   "name": "yourname/your_mod/rifle_sounds",
-  "mixer_bank": "content/audio/wep_cr1_adjudicator", "mixer": "0x2D200575" }
+  "mixer_bank": "0x7EDDC17721735229", "mixer": "0x2E3A07FE" }
 ```
 
 | Field | Value |
@@ -223,7 +223,18 @@ its sounds, and name a mixer of a game bank whose routing, 3D placement and dist
 | `loop` | optional, SDK 69: `true` plays it until a stop event ends it, such as an engine |
 | `plays` | optional, SDK 69: other sounds of this bank that this sound's event also plays, and its stop event stops |
 | `curves` | optional, SDK 69: its `pitch` (cents, -2400 to 2400) or `volume` (dB, -96 to 24) along a game parameter, linear between 2 to 32 `points` `[x, y]` |
-| `mixer_bank`, `mixer` | a game bank and one of its root actor-mixers: no parent, its own output bus |
+| `mixer_bank`, `mixer` | a game bank and one of its actor-mixers with an output bus of its own. It decides how far the sound carries and which volume setting it follows |
+
+Don't take a root mixer (no parent): `0x297CD954` and `0x2D200575` play into a bus at -96 dB, so nothing under them is heard.
+Their nested mixers name the buses that are heard (SDK 111; before it, only root mixers were taken). In the FRV bank
+`0x7EDDC17721735229`:
+
+| Mixer | Full volume up to | Silent from |
+|---|---|---|
+| `0x2E3A07FE` | 6 m | 120 m |
+| `0x139FDBE1` | 3.2 m | 64 m |
+| `0x09E25FEC` | 1.6 m | 32 m |
+
 
 - The bank and its `wwise_dep` take `name`. Put them in the package or bundle that loads with what plays them, such as
   the weapon's package. The mod loader loads the bank into Wwise once that package is resident; `modloader.log` says

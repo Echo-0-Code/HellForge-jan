@@ -20,6 +20,8 @@ On `dev`, since 0.5.0-beta.
 - **A stratagem's models load only when it is picked (SDK 108).** A mod's stratagem can bring packages of its own. The game
   loads them before a mission in which a player of the squad has it, and lets them go after it
   ([packages](docs/modding/runtime.md#load-a-stratagems-models-only-when-picked)).
+- **A mod's own sounds can be heard (SDK 111).** `sounds` takes a game mixer nested under another. Before, it took only root
+  mixers, which the game keeps silent ([sounds](docs/modding/data.md)).
 - **A mod weapon's model loads only when it is shown or picked (SDK 109).** Its package loads together with the package of the
   weapon it copies ([packages](docs/modding/runtime.md#load-a-weapons-model-only-when-picked)). A session takes 1024 packages of its
   mods, not 64.
