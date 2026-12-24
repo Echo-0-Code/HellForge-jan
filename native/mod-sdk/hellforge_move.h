@@ -380,7 +380,7 @@ typedef struct HfLegsGait
 {
     float from_speed;      /* m/s: this gait above it, the first below (0.2 m/s either way before it switches) */
     float duty, lift, bob; /* as HfLegsDef's, for this gait */
-    float phase[HF_LEGS_MAX]; /* each leg's phase in this gait; legs move to it over ~0.2 s */
+    float phase[HF_LEGS_MAX]; /* each leg's phase in this gait; a leg moves to it as it steps, up to 1.8 times its pace */
 } HfLegsGait;
 typedef struct HfLeg
 {

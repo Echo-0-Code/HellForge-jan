@@ -43,7 +43,7 @@ An `HfLegsDef` of the SDK 68 size still works. The fields after `brace_widen` ad
 | `HF_LEGS_STANCES`, `stance[]` | Standing foot points, for a model that rests folded |
 | `HF_LEGS_CARRIES` (SDK 93) | The walker's fixed guns and damage zones go down with the body as it braces. Without it they stay where they are |
 | `HF_LEGS_FOLDS`, `fold[]` | Folded foot points. A new unit starts folded, as in a hellpod; `legs_pose(entity, HF_LEGS_WALK, s)` unfolds it and `HF_LEGS_FOLD` folds it again |
-| `gait2` | A second gait above `from_speed` (0.2 m/s either way), with its own `duty`, `lift`, `bob` and leg phases. Legs move to its phases over about 0.2 s |
+| `gait2` | A second gait above `from_speed` (0.2 m/s either way), with its own `duty`, `lift`, `bob` and leg phases. A foot goes on from where it is in its step, and its leg comes into the new phase by stepping up to 1.8 times as fast or a fifth as fast |
 | `rise`, `rise_z` | A joint (a deploy clip's) whose height over `rise_z` lifts the body and legs, as it rises out of a pod |
 
 Give every point in the body joint's frame. Rest axes are the joints' local ones, as `joint_pose` `HF_POSE_LOCAL` gives
