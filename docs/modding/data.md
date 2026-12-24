@@ -235,7 +235,6 @@ Their nested mixers name the buses that are heard (SDK 111; before it, only root
 | `0x139FDBE1` | 3.2 m | 64 m |
 | `0x09E25FEC` | 1.6 m | 32 m |
 
-
 - The bank and its `wwise_dep` take `name`. Put them in the package or bundle that loads with what plays them, such as
   the weapon's package. The mod loader loads the bank into Wwise once that package is resident; `modloader.log` says
   `sound bank <id> (<mod>) loaded`.
