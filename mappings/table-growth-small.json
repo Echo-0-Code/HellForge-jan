@@ -1,7 +1,7 @@
 {
  "build": "25480438",
  "game_dll_sha256": "2E2C3B7C2500646DADD5F2B4C6E0504DBB7E7896139F64CDDC0D1813C718F51E",
- "method": "Tables of 6 slots whose record address or default record is added as a signed byte, which stopped them at 7. Every instruction holding their offset in the entity state (252: +0xF12C58, 2; 264: +0xF12CB8, 4; 99: +0xF12790, 4) read in the decoded game.dll (22 Dec). The instructions around such a byte are rewritten together, in the same number of bytes, to forms that hold 32 (16) bits; no branch leads inside them.",
+ "method": "Tables of 6 slots whose record address or default record is added as a signed byte, which stopped them at 7. Every instruction holding their offset in the entity state (252: +0xF12C58, 2; 264: +0xF12CB8, 4; 99: +0xF12790, 4) read in the decoded game.dll (22 Dec). The instructions around such a byte are rewritten together, in the same number of bytes, to forms that hold 32 (16) bits; no branch leads inside them. 194 (+0xF12A88, 2 slots): two masked lookups and no default record (24 Dec); its record offset is a signed byte in records of 4 bytes, which stops it at 16 slots.",
  "tables": {
   "99": {
    "name": "RechargeComponentData",
@@ -118,6 +118,91 @@
        "imm_size": 7,
        "formula": "add(table)",
        "divisor": 15804304
+      }
+     ]
+    }
+   ]
+  },
+  "194": {
+   "name": "ShieldHitFilterComponentData",
+   "growable": true,
+   "slots": 2,
+   "records": 1,
+   "stride": 4,
+   "rules": {
+    "max_slots": 16,
+    "slots_multiple_of": 1,
+    "pow2": true,
+    "magic64": false
+   },
+   "sites": [
+    {
+     "function": "0x504490",
+     "what": "the lookup (entity -> record), masked",
+     "constants": [
+      {
+       "rva": "0x50449f",
+       "bytes": "4183e001",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1@mask"
+      },
+      {
+       "rva": "0x5044db",
+       "bytes": "4183f902",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x5044d4",
+       "bytes": "83f801",
+       "imm_offset": 2,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x5044ec",
+       "bytes": "4883c008",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "16*S/m",
+       "divisor": 4
+      }
+     ]
+    },
+    {
+     "function": "0x504500",
+     "what": "the lookup by a pointer to the entity, masked",
+     "constants": [
+      {
+       "rva": "0x504521",
+       "bytes": "4183e001",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1@mask"
+      },
+      {
+       "rva": "0x504569",
+       "bytes": "4183fa02",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S"
+      },
+      {
+       "rva": "0x50455e",
+       "bytes": "4183f801",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "S-1"
+      },
+      {
+       "rva": "0x50457c",
+       "bytes": "4983c108",
+       "imm_offset": 3,
+       "imm_size": 1,
+       "formula": "16*S/m",
+       "divisor": 4
       }
      ]
     }

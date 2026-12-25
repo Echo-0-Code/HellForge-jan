@@ -368,6 +368,8 @@ On `dev`, since 0.5.0-beta.
 
 - **A walker's planted feet stay put on rocks.** A foot slid as the body leaned or rose over it, and one that had stepped round a
   rock was dragged up to 1 m when the turn flipped. Now each stays on its spot, and a leg about to be dragged lifts at once.
+- **Mods can add more one-way shield walls.** The game's table for them (the SH-51's wall) had room for one mod wall; every
+  further one was left out (`component 194's table is full`). It now holds seven of them.
 - **Mod weapons that load when picked have their base's sounds again.** The package of the gun a weapon copies was never
   loaded with it, so its shot was silent unless someone carried that gun (`set_weapon_package`).
 - **Long vehicles no longer slow down in a turn over rocks.** A mover with `walk.turn_lever` turned at a fraction of its rate
