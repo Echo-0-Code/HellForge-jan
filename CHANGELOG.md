@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Entities from parts can fire arcs and lose a component (SDK 112).** A part adds `ArcWeaponComponentData` to a base whose
+  network type has none, and `HF_PART_NONE` leaves one of the base's components out
+  ([parts](docs/modding/enemies.md#an-entity-from-parts)).
 - **Long vehicles turn on uneven ground (SDK 110).** A mover on legs or wheels can push its turn with its grip on a long lever
   (`walk.turn_lever`), so it no longer sits fast in dips ([movers](docs/modding/movers.md)).
 - **Upstream HellForge up to 21 December.** This version has upstream's `dev` branch up to #675. Upstream's SDK 22 and 23

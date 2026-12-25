@@ -19,6 +19,17 @@ static void NoCheck(const uint8_t* config, const uint8_t* entry, uint32_t shortI
     for (uint32_t k = 0; k < 7; k++) assert(NtU32(keys + 4 * (2 + k)) == kNetExtras[0].keys[k]);
 }
 
+/* The own type at `entry` over type 20 with ArcWeapon's field: type 20's eight fields and defaults, then type 10's
+ * second field, the only one with ArcWeapon's key. */
+static void NoArcCheck(const uint8_t* config, const uint8_t* entry, uint32_t shortId)
+{
+    assert(NtU32(entry) == shortId && NtU32(entry + 0x18) == 9 && NtU32(entry + 0x30) == 9 && NtU32(entry + 4) == 36);
+    const uint8_t* defaults = NoDefaults(config, entry);
+    for (uint32_t i = 0; i < 32; i++) assert(defaults[i] == 1 + 8 + i);
+    for (uint32_t i = 0; i < 4; i++) assert(defaults[32 + i] == 1 + 4 + i);
+    assert(NtU32(NtPointer(entry + 0x38) + 4 * 8) == kNetExtras[1].keys[0]);
+}
+
 static void NetworkOwnTypesFixture(void)
 {
     static const uint8_t tail[] = {0x48, 0x8b, 0x00, 0x48, 0x83, 0xc4, 0x38, 0xc3}; /* as NetworkTypesFixture's */
@@ -55,25 +66,28 @@ static void NetworkOwnTypesFixture(void)
         NtArray(entries + (size_t)i * 80 + 0x30, &allocator, slots, slots, 4, 1000);
     }
     memcpy(NtPointer(entries + 80 + 0x38) + 4, kNetExtras[0].keys, sizeof(uint32_t) * 7);
+    memcpy(NtPointer(entries + 0x38) + 4, kNetExtras[1].keys, sizeof(uint32_t));
 
     uint32_t savedTypeCount = g_networkTypeCount, savedVanilla = g_networkVanillaTypes, savedCapacity = g_netCapacity;
     uint8_t *savedEntries = g_netEntries, *savedOwn = g_netOwn, *savedValues = g_netValues;
     int savedWeaponCount = g_weaponCount;
-    Weapon savedWeapons[2];
-    assert(WeaponRoom(2));
+    Weapon savedWeapons[3];
+    assert(WeaponRoom(3));
     memcpy(savedWeapons, g_weapons, sizeof savedWeapons);
     g_netSlotOffset = NoSlotOffset;
     g_networkTypeCount = 0;
-    g_weaponCount = 2;
+    g_weaponCount = 3;
     g_weapons[0] = (Weapon){.entity = 0x100, .state = 1, .shortId = 31, .baseShortId = 10, .netExtras = 1, .name = "fixture/mine"};
     g_weapons[1] = (Weapon){.entity = 0x200, .state = 1, .shortId = 32, .baseShortId = 10, .netExtras = 1, .name = "fixture/dog"};
+    g_weapons[2] = (Weapon){.entity = 0x300, .state = 1, .shortId = 33, .baseShortId = 20, .netExtras = 2, .name = "fixture/arcs"};
 
     NetworkConfig n = {(uintptr_t)config, 2, entries, NtPointer(config + 0x30), NtPointer(config + 0x48)};
     AddNetworkTypes(&n);
     const uint8_t* added = NtPointer(config + 0x78);
-    assert(NtU32(config + 0x70) == 4 && g_networkTypeCount == 2);
+    assert(NtU32(config + 0x70) == 5 && g_networkTypeCount == 3);
     NoCheck(config, added + 2 * 80, 31);
     NoCheck(config, added + 3 * 80, 32);
+    NoArcCheck(config, added + 4 * 80, 33);
     /* the game's own types keep their offsets and defaults, and each added type's are inside what the array counts */
     assert(NtU32(added + 8) == 0 && NtU32(added + 80 + 8) == 8 && !memcmp(NtPointer(config + 0x60), taken, 40));
     assert(NtU32(added + 2 * 80 + 8) >= 40 && NtU32(added + 3 * 80 + 8) >= NtU32(added + 2 * 80 + 8) + 36);

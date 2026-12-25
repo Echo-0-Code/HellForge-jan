@@ -9,12 +9,14 @@
 #define NET_SLOT_OFFSET 0x173DE0u  /* exe: (configuration, entry, slot) -> the slot's byte offset in the state buffer */
 #define NET_DEFAULTS_USE 0x34B77Bu /* exe: mov edi,[rsi+8]; mov r9d,8; add rdi,[r14+0x60]: a new object's defaults */
 #define NET_EXTRA_KEYS 8
+#define NET_APPLIER_PIN 12
 
 static const uint8_t kNetSlotOffsetPin[16] = {0x40, 0x55, 0x48, 0x83, 0xEC, 0x20, 0x45, 0x33, 0xD2, 0x48, 0x8B, 0xE9, 0x45, 0x85, 0xC0, 0x0F};
 static const uint8_t kNetDefaultsPin[13] = {0x8B, 0x7E, 0x08, 0x41, 0xB9, 0x08, 0x00, 0x00, 0x00, 0x49, 0x03, 0x7E, 0x60};
 
 /* A component an own type may add: its field keys (its create-fields function's), its manager's offset in the apply
- * switch's world (rbx there), the global that holds that manager, its applier and the bytes the applier reads. */
+ * switch's world (rbx there), the global that holds that manager, its applier, the state bytes the applier reads and
+ * the applier's first code bytes, checked before it is called. */
 typedef struct NetExtra
 {
     uint16_t component;
@@ -22,11 +24,16 @@ typedef struct NetExtra
     uint32_t keys[NET_EXTRA_KEYS];
     uint32_t manager, managerGlobal, applier, bytes;
     const char* name;
+    uint8_t pin[NET_APPLIER_PIN];
 } NetExtra;
 
 static const NetExtra kNetExtras[] = {
     /* Health: create-fields game.dll 0x927830, applier 0x927AC0 reads 7 four-byte fields into HealthComponent +0x1060 */
-    {224, 7, {0xDAB52FE8u, 0x0565F571u, 0x169D5ED7u, 0x82830AEDu, 0xCAD5B537u, 0x9DDF0683u, 0x95417727u}, 0x7C6230u, 0x3326688u, 0x927AC0u, 28, "Health"},
+    {224, 7, {0xDAB52FE8u, 0x0565F571u, 0x169D5ED7u, 0x82830AEDu, 0xCAD5B537u, 0x9DDF0683u, 0x95417727u}, 0x7C6230u, 0x3326688u, 0x927AC0u, 28, "Health",
+        {0x48, 0x89, 0x5C, 0x24, 0x20, 0x41, 0x56, 0x41, 0x57, 0x3B, 0x15, 0x51}},
+    /* ArcWeapon: create-fields game.dll 0x545E30, applier 0x80E5C0 reads the arcs' random seed (game-code/ARC-SHOT-TRACE.md) */
+    {265, 1, {0x7030C54Eu}, 0xEB64A0u, 0x3326C10u, 0x80E5C0u, 4, "ArcWeapon",
+        {0x41, 0x56, 0x41, 0x57, 0x3B, 0x15, 0x6A, 0x56, 0xC7, 0x02, 0x4D, 0x8B}},
 };
 #define NET_EXTRAS ((uint32_t)(sizeof kNetExtras / sizeof kNetExtras[0]))
 
