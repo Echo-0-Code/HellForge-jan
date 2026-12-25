@@ -366,6 +366,7 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A walker's feet lift straight up after a sprint.** They were carried along close over the ground, which looked like dragging.
 - **A walker's planted feet stay put on rocks.** A foot slid as the body leaned or rose over it, and one that had stepped round a
   rock was dragged up to 1 m when the turn flipped. Now each stays on its spot, and a leg about to be dragged lifts at once.
 - **Mods can add more one-way shield walls.** The game's table for them (the SH-51's wall) had room for one mod wall; every
