@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51592047922"
-          TAG: "test-7f3f8b9"
-          TARGET: "7f3f8b9f99c5dcdfa97412e044c2fd5cf597fea6"
-          TITLE: "Test build 7f3f8b9, Rime and weapon package fix (run 51592047922)"
+          RUN_ID: "51692225247"
+          TAG: "test-e41723b"
+          TARGET: "e41723b51842906de5af0b23c663f851ac6eb532"
+          TITLE: "Test build e41723b, SDK 112: walker hull over rocks, arc turret parts, more shield walls (run 51692225247)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
