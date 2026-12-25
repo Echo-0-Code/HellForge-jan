@@ -8,6 +8,7 @@
 #define LG_HASTE 1.8f  /* times its gait's pace it steps at most, to lift a foot that falls behind (LgEarly) */
 #define LG_URGENT 3.6f /* times its gait's pace a leg would need: about to be dragged, so it needn't wait for the others (LgEarly) */
 #define LG_EASE_OFF 0.3f   /* of its gait's pace: how much slower a leg goes that stepped early, until it is back in its gait's time (LgEarly) */
+#define LG_LET_GO 0.1f /* of its swing: a foot that lifts lets go of its spot over this, or its body carries it along low over the ground */
 #define LG_DODGE 3.0f  /* strides a second a swinging foot's way moves aside for what stands on its spot (movers_legs_way.c) */
 
 static int LgGrounded(const HfLegsDef* d) { return d->ground_up > 0 || d->ground_down > 0; }
@@ -111,6 +112,11 @@ static void LgStep(LgUnit* s, const HfLegsDef* d, const float gone[3], float k, 
         const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;
         float u, e[2];
         if (!LgSwings(s, d, i, &u)) { LgPlant(d, base, gone, s->step[i]); memcpy(s->off[i], s->step[i], sizeof s->off[i]); continue; }
+        if (u < LG_LET_GO)
+        {
+            const float held = 1 - u / LG_LET_GO, by[3] = {gone[0] * held, gone[1] * held, gone[2] * held};
+            LgPlant(d, base, by, s->off[i]);
+        }
         LgSweep(s->way, d, base, e);
         for (int c = 0; c < 2; c++)
         {

@@ -173,7 +173,7 @@ static float LgBobOf(const HfLegsDef* d, uint32_t kind) { return kind ? d->gait2
 static float LgReduty(float lp, float from, float to) { return lp < from ? lp / from * to : to + (lp - from) / (1.0f - from) * (1.0f - to); }
 
 /* Gait2 above from_speed (0.2 m/s either way). A leg goes on from where it is in its step, so no foot jumps, and comes into the
- * other gait's phase by the shorter way, as fast as its steps allow: a small walker in a few tenths of a second, a big one in a step. */
+ * other gait's phase by the shorter way, as fast as its steps allow: a small walker in a few tenths of a second, a big one in a step or two. */
 static void LgPhases(LgUnit* s, const HfLegsDef* d, float dt)
 {
     const uint32_t was = s->kind;
@@ -190,15 +190,18 @@ static void LgPhases(LgUnit* s, const HfLegsDef* d, float dt)
     {
         const float want = LgPhaseOf(d, s->kind, i);
         if (!s->phased) { s->legOff[i] = want; continue; }
+        float lp = s->phase + s->legOff[i] + s->early[i];
+        lp -= floorf(lp);
         if (was != s->kind)
         {
-            float lp = s->phase + s->legOff[i] + s->early[i];
-            lp -= floorf(lp);
-            s->legOff[i] += LgReduty(lp, LgDutyOf(d, was), duty) - lp;
+            const float to = LgReduty(lp, LgDutyOf(d, was), duty);
+            s->legOff[i] += to - lp;
+            lp = to;
         }
         float g = want - s->legOff[i];
         g -= floorf(g + 0.5f);
-        s->legOff[i] += fminf(fmaxf(g, -most), most);
+        /* only a planted leg waits: one that has just lifted would hang low over the ground, and its body carry it along */
+        s->legOff[i] += fminf(fmaxf(g, lp < duty ? -most : 0), most);
         s->legOff[i] -= floorf(s->legOff[i]);
     }
     s->phased = 1;

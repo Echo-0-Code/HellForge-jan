@@ -825,6 +825,48 @@ static void MoversLongFlipFixture(void)
     assert(worst < 0.3f && most <= 3);
 }
 
+/* It walks, runs in its other gait and walks again, slowing down wherever its legs are in their steps: a foot that lifts goes up from
+ * its spot. Carried along before it is 0.25 m up, it looks dragged (the Argo after its sprint, run 523b: 0.44 m). */
+static void MoversLiftFixture(void)
+{
+    static const float phase[8] = {0.125f, 0.125f, 0.625f, 0.625f, 0.625f, 0.625f, 0.125f, 0.125f}; /* an eighth from its walk's: half a cycle off, a leg waits until it is dragged */
+    HfLegsDef d = LongWalker();
+    int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
+    static WallWalk k;
+    float worst = 0, stood = 0;
+    d.gait2 = (HfLegsGait){.from_speed = 2.4f, .duty = 0.5f, .lift = 3};
+    memcpy(d.gait2.phase, phase, sizeof phase);
+    g_lgRay = WallRay;
+    for (int run = 0; run < 12; run++)
+    {
+        const float dt = 1.0f / 30, slows = 18 + 0.45f * (float)run;
+        float spot[8][3], speed = 0;
+        int stands[8] = {0};
+        WallStart(&k, 0);
+        for (float t = -5; t < slows + 12; t += dt)
+        {
+            speed = MvToward(speed, t < 0 ? 0 : t < 8 || t > slows ? 2.0f : 4.6f, dt);
+            k.speed = speed;
+            WallStep(&k, &d, (const float[3]){speed, 0, 0}, dt);
+            for (uint32_t i = 0; i < 8; i++)
+            {
+                float foot[3], w[3], u;
+                LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                const int swings = LgSwings(&k.s, &d, i, &u);
+                if (!swings && !stands[i]) { stands[i] = 1; memcpy(spot[i], w, sizeof spot[i]); }
+                if (!stands[i]) continue;
+                const float off = hypotf(w[0] - spot[i][0], w[1] - spot[i][1]);
+                if (!swings) stood = fmaxf(stood, off);
+                else if (w[2] - spot[i][2] < 0.25f) worst = fmaxf(worst, off);
+                else stands[i] = 0;
+            }
+        }
+    }
+    g_lgRay = ray;
+    printf("lift: a foot less than 0.25 m up was carried %.2f m at most, a standing one slid %.2f m\n", (double)worst, (double)stood);
+    assert(worst < 0.25f && stood < 0.15f);
+}
+
 /* A long walker on hills no steeper than 20 degrees, its feet up to 70 m apart: ground just past a foot's reach is no cliff. It
  * walks on, comes down and leans for it (the Babel, run 435c: it stopped for good and a foot hung 5 m up). On a crest its front and
  * rear feet lie up to 9.6 m under the middle ones, more than the 8 m its legs take: there a foot may hang a little. */
@@ -2121,6 +2163,7 @@ static void MoversFixture(void)
     MoversPinFixture();
     MoversHillFixture();
     MoversLongFlipFixture();
+    MoversLiftFixture();
     MoversCrushFixture();
     MoversFlipFixture();
     MoversFieldFixture();

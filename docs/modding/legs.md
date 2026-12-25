@@ -43,7 +43,7 @@ An `HfLegsDef` of the SDK 68 size still works. The fields after `brace_widen` ad
 | `HF_LEGS_STANCES`, `stance[]` | Standing foot points, for a model that rests folded |
 | `HF_LEGS_CARRIES` (SDK 93) | The walker's fixed guns and damage zones go down with the body as it braces. Without it they stay where they are |
 | `HF_LEGS_FOLDS`, `fold[]` | Folded foot points. A new unit starts folded, as in a hellpod; `legs_pose(entity, HF_LEGS_WALK, s)` unfolds it and `HF_LEGS_FOLD` folds it again |
-| `gait2` | A second gait above `from_speed` (0.2 m/s either way), with its own `duty`, `lift`, `bob` and leg phases. A foot goes on from where it is in its step, and its leg comes into the new phase by stepping up to 1.8 times as fast or a fifth as fast |
+| `gait2` | A second gait above `from_speed` (0.2 m/s either way), with its own `duty`, `lift`, `bob` and leg phases. A foot goes on from where it is in its step, and its leg comes into the new phase by stepping up to 1.8 times as fast, or by standing longer. Keep each leg's two phases an eighth of a cycle apart at most: half a cycle apart, its foot is dragged at each change |
 | `rise`, `rise_z` | A joint (a deploy clip's) whose height over `rise_z` lifts the body and legs, as it rises out of a pod |
 
 Give every point in the body joint's frame. Rest axes are the joints' local ones, as `joint_pose` `HF_POSE_LOCAL` gives
@@ -64,7 +64,7 @@ Without these fields every foot steps to one flat height, level with the unit's 
 - The points must be in the unit's root frame.
 - Feet pass Helldivers, enemies and other vehicles. A prop is ground or a wall like any rock, also one that can be destroyed,
   such as a tree or a container. Every machine casts the rays for its own copy, so nothing is sent.
-- A planted foot stays on its spot while the body moves and turns over it, and stands there when the walker stops. Slower
+- A planted foot stays on its spot while the body moves and turns over it, and stands there when the walker stops. It lifts straight up from there: in the first tenth of its swing it lets go of its spot. Slower
   than `speed` the steps get shorter, down to a quarter of `stride`; slower still they come less often.
 
 ### Walls and tall rocks
