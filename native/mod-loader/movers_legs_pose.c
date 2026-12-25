@@ -9,6 +9,7 @@
 #define LG_SDK101_END offsetof(HfLegsDef, body_sink) /* an SDK 101 mod's */
 #define LG_SDK102_END offsetof(HfLegsDef, break_lie) /* an SDK 102 mod's */
 #define LG_SDK103_END offsetof(HfLegsDef, crush) /* an SDK 103 mod's */
+#define LG_SDK106_END offsetof(HfLegsDef, belly_wide) /* an SDK 106 mod's */
 #define LG_STRUCK 16 /* things a walker's feet struck last (movers_legs_crush.c) */
 #define LG_LOST_S 0.5f /* seconds a lost leg takes to rise, and to come back */
 
@@ -47,10 +48,15 @@ typedef struct LgUnit
     float step[HF_LEGS_MAX][2], off[HF_LEGS_MAX][2]; /* grounded: each foot from its standing point (root frame), and as it lifted off */
     float dodge[HF_LEGS_MAX][2], dodgeTo[HF_LEGS_MAX][2]; /* its step's shift off what stands there (root frame): now, and as it comes down */
     float aim[HF_LEGS_MAX][2];             /* the place in the world a swinging foot was last seen to come down on */
-    uint32_t picking, aimed;               /* a bit for each foot whose swing began, and that has its aim */
+    float pin[HF_LEGS_MAX][2];             /* the place in the world a planted foot stands on (LgPin) */
+    uint32_t picking, aimed, pinned;       /* a bit for each foot whose swing began, that has its aim, that has its pin */
     int bar, barSign[3], barTold;          /* LgBar: 1 no foothold ahead, 2 none in the turn; for the way it looked */
     uint32_t barLeg, boxed;                /* boxed: the ways found barred, from boxAt (LgBoxed) */
     float barAge, boxAt[3];
+    int barHull;                           /* it is the hull that finds no way ahead, over what stands at barAt (LgBellyBars) */
+    float barAt[3], belly, bellyAge;       /* belly: world height the root needs at least for its keel to clear the ground (LgBelly) */
+    float bellyIn, bellyNear, bellyAt[3];  /* m the highest ground under the hull stands over its keel; the same with its way, and where */
+    int bellyIs, bellyTold;                /* for the log: 1 it rises for that, 2 its keel is in it (LgBellyLog) */
     float aside[2], asideTo[2];            /* m/s ahead and to its right it steps aside to turn on (LgAside): now, and wanted */
     uint32_t inLeg, inUnit, inTold;        /* the leg + 1 whose standing foot is inside something, and that unit (LgFeet) */
     float inOver, inAt[2];                 /* m that rises over its sole, and where */
@@ -210,6 +216,41 @@ static void LgCycle(LgUnit* s, const HfLegsDef* d, float turn, float k, float dt
     s->phase += dir * (step > 0.15f ? fmaxf(step, 0.6f) : 0.0f) * LgDutyOf(d, s->kind) * dt / d->stride;
 }
 
+static void LgWorld(const HfLegsDef* d, const float* root, const float p[3], float out[3]);
+
+#define LG_SLIP 1.0f /* m its body moved a planted foot off its spot in one update: it was put elsewhere */
+
+/* The step that puts a foot (x, y: m its spot lies from it, world) back on its spot; 0 when that is no step of this leg. */
+static int LgPinned(const HfLegsDef* d, const float* root, float x, float y, float step[2])
+{
+    const int fwd = (d->flags & HF_LEGS_X_FORWARD) != 0;
+    const float det = root[0] * root[5] - root[1] * root[4];
+    if (hypotf(x, y) >= LG_SLIP || det <= 0.5f) return 0;
+    const float right = (x * root[5] - y * root[4]) / det, ahead = (y * root[0] - x * root[1]) / det;
+    const float to[2] = {step[0] + (fwd ? ahead : right), step[1] + (fwd ? -right : ahead)};
+    if (hypotf(to[0], to[1]) > LG_DRAG * d->stride) return 0;
+    memcpy(step, to, sizeof to);
+    return 1;
+}
+
+/* LgPlant counts the body's way over level ground. A body that leans or rises moves its feet too, metres above or below its plane
+ * the more: each planted foot is brought back to its spot in the world. One dragged along (LG_DRAG) has a new spot. */
+static void LgPin(LgUnit* s, const HfLegsDef* d, const float* root)
+{
+    for (uint32_t i = 0; i < d->leg_count; i++)
+    {
+        const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;
+        const uint32_t bit = 1u << i, was = s->pinned & bit;
+        float at[3], u;
+        s->pinned &= ~bit;
+        if (LgSwings(s, d, i, &u) || s->lost[i] > 0) continue;
+        LgWorld(d, root, (const float[3]){base[0] + s->step[i][0], base[1] + s->step[i][1], base[2] + s->ground[i]}, at);
+        s->pinned |= bit;
+        if (was && LgPinned(d, root, s->pin[i][0] - at[0], s->pin[i][1] - at[1], s->step[i])) memcpy(s->off[i], s->step[i], sizeof s->off[i]);
+        else memcpy(s->pin[i], at, sizeof s->pin[i]);
+    }
+}
+
 /* Forward speed and turn rate from the root's motion (its world pose, 16 floats) since the last update; the gait follows. */
 static void LgGait(LgUnit* s, const HfLegsDef* d, const float* root, float dt)
 {
@@ -227,7 +268,7 @@ static void LgGait(LgUnit* s, const HfLegsDef* d, const float* root, float dt)
     const float k = 1.0f - expf(-dt * 4.0f);
     s->speed += (fwd - s->speed) * k;
     LgPhases(s, d, dt);
-    if (LgGrounded(d)) LgStep(s, d, (const float[3]){fwd * dt, side * dt, turn * dt}, k, dt);
+    if (LgGrounded(d)) { LgStep(s, d, (const float[3]){fwd * dt, side * dt, turn * dt}, k, dt); LgPin(s, d, root); }
     else LgCycle(s, d, turn, k, dt);
     s->phase -= floorf(s->phase);
     const float by = s->braceRate > 0 ? dt / s->braceRate : 1.0f;
@@ -589,9 +630,18 @@ static const char* LgRefusal103(const HfLegsDef* d)
 
 static const char* LgRefusal106(const HfLegsDef* d)
 {
-    if (d->size < sizeof *d) return NULL;
+    if (d->size < LG_SDK106_END) return NULL;
     if (d->crush > 255 || !AiIn(d->crush_reach, 0, 5)) return "crush 0 .. 255, crush_reach 0 .. 5 m";
     return d->crush && !LgGrounded(d) ? "crush needs ground_up or ground_down" : NULL;
+}
+
+static const char* LgRefusal112(const HfLegsDef* d)
+{
+    if (d->size < sizeof *d || d->belly_over == 0) return NULL;
+    if (!AiIn(d->belly_over, 0, 10) || !AiIn(d->belly_z, 0, 50)) return "belly_over 0 .. 10 m, belly_z 0 .. 50 m";
+    if (!(d->belly_wide > 0) || !AiIn(d->belly_wide, 0, 50)) return "belly_wide over 0, to 50 m";
+    if (!AiIn(d->belly_rear, -100, 100) || !AiIn(d->belly_front, -100, 100) || d->belly_rear >= d->belly_front) return "belly_rear before belly_front, -100 .. 100 m";
+    return d->body_sink > 0 ? NULL : "belly_over needs body_sink";
 }
 
 /* The first of those that refuses it. */
@@ -600,7 +650,8 @@ static const char* LgRefusalLater(const HfLegsDef* d)
     const char* why = LgRefusal99(d);
     if (why == NULL) why = LgRefusal102(d);
     if (why == NULL) why = LgRefusal103(d);
-    return why ? why : LgRefusal106(d);
+    if (why == NULL) why = LgRefusal106(d);
+    return why ? why : LgRefusal112(d);
 }
 
 /* Why a def is refused, or NULL. An SDK 68 def (its smaller size) is whole up to brace_widen, an SDK 83 one up to rise_z. */

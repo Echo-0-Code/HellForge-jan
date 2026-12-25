@@ -79,15 +79,19 @@ static void LgFeel(MvUnit* m, float dt)
     if ((s->listAge -= dt) <= 0 && (m->physics || m->remote)) { MvListMobile(m); s->listAge = MV_SOLID_S; }
     const uint32_t was = s->inLeg;
     s->inLeg = 0;
-    LgFeet(m, s, &g->def, root);
+    LgFeet(m, s, &g->def, root, dt);
     const uint32_t leg = s->inLeg, in = s->inUnit, force = g->def.crush;
     const int told = leg && !was && s->inTold++ < 8;
     const float over = s->inOver, at[2] = {s->inAt[0], s->inAt[1]};
     const LgLook look = {m, &g->def, root};
     LgCrushFeet(&look, s, dt);
+    const int belly = LgBellyTells(s, &g->def);
+    const float in_hull = s->bellyNear, by[3] = {s->bellyAt[0], s->bellyAt[1], s->bellyAt[2]};
     ReleaseSRWLockExclusive(&g_lgLock);
     if (told) ApiLog(g->mod, "legs: unit %u, leg %u stands at %.1f %.1f in something %.1f m over its ground (unit %u; 0: the level's own)", m->entity, leg - 1,
         (double)at[0], (double)at[1], (double)over, in);
+    if (belly) ApiLog(g->mod, "legs: unit %u at %.1f %.1f %.1f %s at %.1f %.1f %.1f (%.1f m over its keel)", m->entity, (double)root[12], (double)root[13], (double)root[14],
+        belly == 2 ? "has its hull on what stands" : "rises for what stands under its hull", (double)by[0], (double)by[1], (double)by[2], (double)in_hull);
     if (g_lgBlowCount) LgBlows(m, g->mod, force);
 }
 
@@ -327,7 +331,7 @@ static void LgPosePiecesAll(HfMod* mod, void* user)
 static void LgMake(HfMod* mod, const HfLegsDef* in, LgDef* g)
 {
     memset(g, 0, sizeof *g);
-    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK103_END ? LG_SDK103_END : in->size >= LG_SDK102_END ? LG_SDK102_END : in->size >= LG_SDK101_END ? LG_SDK101_END : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
+    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK106_END ? LG_SDK106_END : in->size >= LG_SDK103_END ? LG_SDK103_END : in->size >= LG_SDK102_END ? LG_SDK102_END : in->size >= LG_SDK101_END ? LG_SDK101_END : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
     g->mod = mod;
     g->body = LgNode(in->body);
     g->rise = in->size >= LG_SDK83_END ? LgNode(in->rise) : 0;

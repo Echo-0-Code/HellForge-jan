@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A walker lifts its hull over rocks between its legs (SDK 112).** A mod can say where the underside of a walker's hull is. The
+  body then rises over what the hull would meet, and stops before what it can't clear
+  ([legs](docs/modding/legs.md#a-low-hull-over-high-ground-sdk-112)).
 - **Long vehicles turn on uneven ground (SDK 110).** A mover on legs or wheels can push its turn with its grip on a long lever
   (`walk.turn_lever`), so it no longer sits fast in dips ([movers](docs/modding/movers.md)).
 - **Upstream HellForge up to 21 December.** This version has upstream's `dev` branch up to #675. Upstream's SDK 22 and 23
@@ -360,6 +363,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A walker's planted feet stay put on rocks.** A foot slid as the body leaned or rose over it, and one that had stepped round a
+  rock was dragged up to 1 m when the turn flipped. Now each stays on its spot, and a leg about to be dragged lifts at once.
 - **Mod weapons that load when picked have their base's sounds again.** The package of the gun a weapon copies was never
   loaded with it, so its shot was silent unless someone carried that gun (`set_weapon_package`).
 - **Long vehicles no longer slow down in a turn over rocks.** A mover with `walk.turn_lever` turned at a fraction of its rate

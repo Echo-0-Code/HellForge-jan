@@ -445,6 +445,13 @@ typedef struct HfLegsDef
     uint32_t crush;        /* the feet's demolition force, 0 .. 255 (0: off; the game's: an Exosuit 30, a Charger 41, a Factory
                             * Strider 50). Needs ground_up or ground_down */
     float crush_reach;     /* m, half a foot's width, 0 .. 5 (0: 0.5) */
+    /* SDK 112: a low hull. A body that rides on its feet (body_sink) also rises over ground and rocks under its hull that no foot
+     * stands on, as far as ground_down lets its legs reach, and stops before what it can't clear. The hull's underside is a box
+     * in the unit's root frame. */
+    float belly_wide;      /* m, half the hull's width, 0 .. 50 */
+    float belly_rear, belly_front; /* m ahead of the root its underside begins and ends, -100 .. 100 */
+    float belly_z;         /* m its underside is over the root when it stands on level ground, 0 .. 50 */
+    float belly_over;      /* m of room it keeps under it, 0 .. 10 (0: off) */
 } HfLegsDef;
 
 /* legs_disable's `disabled` */

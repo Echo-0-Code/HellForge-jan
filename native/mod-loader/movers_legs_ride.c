@@ -6,9 +6,24 @@
 #define LG_RIDE 3.0f       /* 1/s: a 1 m rock under one foot of four lifts the body 0.25 m in about a second */
 #define LG_RIDE_FALL 6.0f  /* m/s2 it goes down at most: under gravity, so the legs always carry some of it */
 
+/* The most its keel makes it rise from here (m): a quarter of its feet may lose the ground, or a hull held on a rock would hold it
+ * for good with every foot down. */
+static float LgRideMost(const HfLegsDef* d, const float* root, const float p[HF_LEGS_MAX][3], uint32_t n)
+{
+    float low[HF_LEGS_MAX];
+    for (uint32_t i = 0; i < n; i++)
+    {
+        const float over = p[i][2] - root[14] + (root[8] * (p[i][0] - root[12]) + root[9] * (p[i][1] - root[13])) / fmaxf(root[10], 0.5f);
+        uint32_t k = i;
+        for (; k > 0 && low[k - 1] > over; k--) low[k] = low[k - 1];
+        low[k] = over;
+    }
+    return low[n / 4] + LG_REACH * d->ground_down;
+}
+
 /* How far the body is under where it should ride (m): its standing height over the mean ground under its n feet at p, and so much
- * higher or lower that the highest and the lowest of them reach their ground. */
-static float LgRideOff(const HfLegsDef* d, const float* root, const float p[HF_LEGS_MAX][3], uint32_t n)
+ * higher or lower that the highest and the lowest of them reach their ground. need: what its keel needs at least (LgBelly). */
+static float LgRideOff(const HfLegsDef* d, const float* root, const float p[HF_LEGS_MAX][3], uint32_t n, float need)
 {
     float mean = 0, high = -INFINITY, low = INFINITY;
     const float up = LG_REACH * d->ground_up, down = LG_REACH * d->ground_down;
@@ -21,8 +36,8 @@ static float LgRideOff(const HfLegsDef* d, const float* root, const float p[HF_L
     }
     /* `off` in low + down .. high - up keeps both within reach; with no such place it is halfway */
     const float least = high - up, most = low + down;
-    if (least > most) return 0.5f * (least + most);
-    return fminf(fmaxf(mean, least), most);
+    const float off = least > most ? 0.5f * (least + most) : fminf(fmaxf(mean, least), most);
+    return need > off ? fmaxf(off, fminf(need, LgRideMost(d, root, p, n))) : off;
 }
 
 /* HfLegsDef.body_sink: the push up (m/s2, its weight in it) that brings a body moving at v to where it rides (LgRideOff), a
@@ -32,7 +47,8 @@ static int LgRidePush(const LgUnit* s, const HfLegsDef* d, const float* root, co
 {
     float slope[2], p[HF_LEGS_MAX][3];
     if (!LgSlope(s, d, root, slope)) return 0;
-    const float miss = LgRideOff(d, root, p, LgSpots(s, d, root, p)) + d->body_over, rate = slope[0] * v[0] + slope[1] * v[1];
+    const float need = d->belly_over > 0 && s->bellyAge > 0 ? s->belly - root[14] - d->body_over : -INFINITY;
+    const float miss = LgRideOff(d, root, p, LgSpots(s, d, root, p), need) + d->body_over, rate = slope[0] * v[0] + slope[1] * v[1];
     *push = MV_G + fminf(fmaxf(LG_RIDE * LG_RIDE * miss + 2 * LG_RIDE * (rate - v[2]), -LG_RIDE_FALL), MV_G);
     return 1;
 }

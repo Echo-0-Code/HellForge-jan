@@ -625,7 +625,7 @@ static void MoversRideFixture(void)
 /* The ground of MoversWallFixture: 1 a building 7 m high from y = 8 on, 2 a boulder 3.5 m high in the left feet's way, 3 rocks 1.5 m
  * high, 4 a slope of 25 degrees from y = 4 on, 5 a wall 12 m high and 0.4 m thin, 6 a drop of 8 m at y = 8, 7 a building beside
  * it, 8 walls all round it, 9 a slope of 15 degrees, 10 a building ahead and a boulder inside its right front foot, 11 WallField's rocks,
- * 12 hills 90 m long and 9 m high with a swell across them. */
+ * 12 hills 90 m long and 9 m high with a swell across them, 13 a rock 4.5 m high between its feet, 14 the same one 7 m high. */
 static int g_wallKind;
 static float g_wallRock[40][4], g_wallTilt; /* where, radius, height */
 static float WallGround(float x, float y)
@@ -648,6 +648,7 @@ static float WallGround(float x, float y)
         return top + g_wallTilt * x;
     }
     case 12: return 4.5f * sinf(0.0698f * y) + 2.0f * sinf(0.11f * x + 0.05f * y);
+    case 13: case 14: return hypotf(x, y - 12) < 2 ? g_wallKind == 13 ? 4.5f : 7.0f : 0;
     case 10: return y > 2 ? 7.0f : hypotf(x - 4.8f, y + 2.6f) < 1.6f ? 3.5f : 0;
     default: return 0;
     }
@@ -687,7 +688,7 @@ static void WallStep(WallWalk* k, const HfLegsDef* d, const float go[3], float d
     LgAside(&(LgLook){&unit, d, k->root}, &k->s, go[0] != 0 || go[1] != 0, k->bar & 1 ? 3 : 0.5f, dt, want);
     if (k->bar & 2) want[2] = 0;
     k->speed = want[0]; k->side = want[1];
-    LgFeet(&unit, &k->s, d, k->root);
+    LgFeet(&unit, &k->s, d, k->root, dt);
     LgGait(&k->s, d, k->root, dt);
     LgTread(&k->s, d, k->root, dt);
     const int known = LgRidePush(&k->s, d, k->root, k->v, &push);
@@ -1005,6 +1006,81 @@ static void MoversCrushFixture(void)
     old.crush = 256; assert(LgRefusal106(&old) != NULL);
     old.crush = 50; old.ground_up = old.ground_down = 0; assert(LgRefusal106(&old) != NULL);
     g_lgSee = see; g_lgYields = yields; g_lgSmash = smash;
+}
+
+/* SDK 112: a hull 3 m over the ground meets a rock between its feet that none of them stands on. With belly_over it rises over
+ * it in time, and stops before one its legs can't lift it over. */
+static void MoversBellyFixture(void)
+{
+    static const struct { int kind; float over, from, to; int meets; } kGo[] = {{13, 0, 20, 99, 1}, {13, 0.5f, 20, 99, 0}, {14, 0.5f, -5, 6, 0}, {0, 0.5f, 20, 99, 0}};
+    int (*const ray)(const MvUnit*, const float[3], const float[3], float*) = g_lgRay;
+    HfLegsDef d = WallWalker();
+    g_lgRay = WallRay;
+    d.belly_wide = 4; d.belly_rear = -5; d.belly_front = 5; d.belly_z = 3;
+    for (size_t c = 0; c < sizeof kGo / sizeof *kGo; c++)
+        for (int fps = 30; fps <= 60; fps += 30)
+        {
+            static WallWalk k;
+            const float dt = 1.0f / (float)fps;
+            float deep = -INFINITY, high = -INFINITY;
+            int told = 0;
+            d.belly_over = kGo[c].over;
+            assert(LgRefusal112(&d) == NULL);
+            WallStart(&k, kGo[c].kind);
+            for (float t = 0; t < 25; t += dt)
+            {
+                WallStep(&k, &d, (const float[3]){t > 3 ? 2.5f : 0, 0, 0}, dt);
+                told |= 1 << LgBellyTells(&k.s, &d);
+                for (int i = 0; t > 3 && i < 99; i++)
+                {
+                    float w[3];
+                    LgWorld(&d, k.root, (const float[3]){-4 + (float)(i % 9), -5 + (float)(i / 9), 3}, w);
+                    deep = fmaxf(deep, WallGround(w[0], w[1]) - w[2]);
+                }
+                high = fmaxf(high, k.root[14]);
+            }
+            printf("belly: ground %d, belly_over %.1f at %d fps: %.2f m into its keel, body %.2f m up at most, stands at %.1f m%s\n", kGo[c].kind,
+                (double)kGo[c].over, fps, (double)deep, (double)high, (double)k.root[13], k.bar ? k.s.barHull ? ", stopped by its hull" : ", stopped" : "");
+            assert((deep > 0) == kGo[c].meets && k.root[13] > kGo[c].from && k.root[13] < kGo[c].to);
+            assert((kGo[c].kind == 14) == (k.bar == 1 && k.s.barHull));
+            assert(((told & 2) != 0) == (kGo[c].kind && kGo[c].over > 0) && !(told & 4));
+            if (kGo[c].kind == 0) assert(high < 0.1f); /* level ground doesn't lift it */
+        }
+    g_lgRay = ray;
+    HfLegsDef old = d;
+    old.size = LG_SDK106_END;
+    LgDef made;
+    LgMake(&g_mvMod, &old, &made);
+    assert(made.def.belly_over == 0 && made.def.ground_up == 2 && LgRefusal112(&old) == NULL);
+    d.belly_front = -6; assert(LgRefusal112(&d) != NULL);
+    d.belly_front = 5; d.body_sink = 0; assert(LgRefusal112(&d) != NULL);
+    d.body_sink = 2; d.belly_over = NAN; assert(LgRefusal112(&d) != NULL);
+}
+
+/* A body that leans and rises over its planted feet leaves each on its spot in the world (LgPin). */
+static void MoversPinFixture(void)
+{
+    HfLegsDef d = WallWalker();
+    LgUnit s = {0};
+    float root[16] = {0}, was[4][3], most = 0;
+    root[0] = root[5] = root[10] = root[15] = 1;
+    for (int i = 0; i < 4; i++) s.ground[i] = i < 2 ? 2.0f : -2.0f; /* metres over and under its plane */
+    for (int f = 0; f < 120; f++)
+    {
+        const float a = 8 * MV_DEG * sinf((float)f * 0.05f);
+        root[5] = cosf(a); root[6] = sinf(a); root[9] = -sinf(a); root[10] = cosf(a);
+        LgGait(&s, &d, root, 1.0f / 60);
+        for (uint32_t i = 0; i < 4; i++)
+        {
+            float w[3], u;
+            if (LgSwings(&s, &d, i, &u)) { assert(i == 2); continue; } /* where the gait stopped */
+            LgWorld(&d, root, (const float[3]){d.legs[i].foot[0] + s.step[i][0], d.legs[i].foot[1] + s.step[i][1], s.ground[i]}, w);
+            if (f) most = fmaxf(most, hypotf(w[0] - was[i][0], w[1] - was[i][1]));
+            else memcpy(was[i], w, sizeof w);
+        }
+    }
+    printf("pin: its feet moved %.3f m as it leaned 8 degrees\n", (double)most);
+    assert(most < 0.01f);
 }
 
 /* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgEarly). On ground of 15
@@ -2013,6 +2089,8 @@ static void MoversFixture(void)
     MoversRideFixture();
     MoversSolidFixture();
     MoversWallFixture();
+    MoversBellyFixture();
+    MoversPinFixture();
     MoversHillFixture();
     MoversLongFlipFixture();
     MoversCrushFixture();

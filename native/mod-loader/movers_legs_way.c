@@ -27,6 +27,8 @@ static int LgRay(const LgLook* k, const float from[3], const float to[3], float*
 /* The most a leg steps up: the body rises with its feet, so a little over ground_up. */
 static float LgStepUp(const HfLegsDef* d) { return fmaxf(1.25f * d->ground_up, 0.3f); }
 
+#include "movers_legs_belly.c" /* SDK 112: a low hull over high ground (LgBelly, LgBellyBars) */
+
 /* The ground's world height at a foot's place p (root frame): 1 found, -1 it is higher than a step, 0 none within reach (*z: the
  * ground deeper down, -INFINITY without). The ray starts at the hip's height, so it meets the roof of a low building too. A step
  * counts from its level place, or from the ground at `from` it stands on, up to ground_up higher and ground_down lower: on a slope
@@ -160,9 +162,10 @@ static void LgInside(const LgLook* k, LgUnit* s, uint32_t i, const float foot[3]
 static int LgNoGround(int found, float under, int known) { return (!found && !isfinite(under)) || (found < 0 && !known); }
 
 /* LgFeel's look at the ground under each foot of a walker whose root stands at `root`, and where a swinging one comes down. */
-static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* root)
+static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* root, float dt)
 {
     const LgLook k = {m, d, root};
+    LgBelly(&k, s, dt);
     for (uint32_t i = 0; i < d->leg_count; i++)
     {
         float foot[3], there[3], under, land, u;
@@ -249,6 +252,8 @@ static int LgBarred(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float 
     const float more = brake > 0 ? going * going / (2 * (LG_STOP - 1) * brake) : 0;
     s->barAge = LG_ROOM_S; memcpy(s->barSign, sign, sizeof sign);
     s->bar = (sign[0] || sign[1]) && !LgRoomAhead(&look, s, way, more, &s->barLeg) ? 1 : 0;
+    s->barHull = !s->bar && (sign[0] || sign[1]) && LgBellyBars(&look, s, (const float[3]){go[0] * fmaxf(full, 1), go[1] * fmaxf(full, 1), 0});
+    if (s->barHull) s->bar = 1;
     if (sign[2] && !LgRoomAhead(&look, s, turn, 0, &s->barLeg)) s->bar |= 2;
     if (LgBoxed(s, w, sign, s->bar)) s->bar = 0;
     return s->bar;
@@ -294,7 +299,8 @@ static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt)
     AcquireSRWLockExclusive(&g_lgLock);
     LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
     const int was = s->bar, bar = LgBarred(m, s, &g->def, w, go, brake, dt), told = bar && !was && s->barTold++ < 8;
-    const uint32_t leg = s->barLeg;
+    const uint32_t leg = s->barLeg, hull = s->barHull;
+    const float at[3] = {s->barAt[0], s->barAt[1], s->barAt[2]};
     float way[2] = {m->speed, m->side};
     if (bar & 1)
     {
@@ -305,7 +311,9 @@ static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt)
     LgAside(&look, s, fabsf(m->throttle) > 0.02f || fabsf(m->strafe) > 0.02f, bar & 1 ? LG_STOP * brake : c->acceleration, dt, way);
     ReleaseSRWLockExclusive(&g_lgLock);
     m->speed = way[0]; m->side = way[1];
-    if (told) ApiLog(def->mod, "legs: unit %u stops at %.1f %.1f %.1f: no foothold ahead for leg %u (a wall, a drop or a step over %.1f m)", m->entity,
+    if (told && hull) ApiLog(def->mod, "legs: unit %u stops at %.1f %.1f %.1f: its hull can't rise over what stands at %.1f %.1f %.1f", m->entity,
+        (double)w[12], (double)w[13], (double)w[14], (double)at[0], (double)at[1], (double)at[2]);
+    else if (told) ApiLog(def->mod, "legs: unit %u stops at %.1f %.1f %.1f: no foothold ahead for leg %u (a wall, a drop or a step over %.1f m)", m->entity,
         (double)w[12], (double)w[13], (double)w[14], leg, (double)LgStepUp(&g->def));
     if (bar & 2) m->turning = 0;
     return bar != 0;

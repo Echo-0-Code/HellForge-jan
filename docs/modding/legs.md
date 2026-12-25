@@ -123,6 +123,24 @@ leans.
 
 The body rises and falls gently: a 1 m rock under one of four feet lifts it 0.25 m in about a second.
 
+### A low hull over high ground (SDK 112)
+
+The body follows the ground under its feet only. A rise or a rock between the legs can still reach a low hull, and holds it.
+With these fields the body rises over what its hull would meet, up to 3 seconds ahead on its way.
+
+| Field | What it does |
+|---|---|
+| `belly_wide` | Metres, up to 50. Half the width of the hull's underside |
+| `belly_rear`, `belly_front` | Metres ahead of the root, -100 to 100. Where the underside begins and ends |
+| `belly_z` | Metres, 0 to 50. How high the underside is over the root when the walker stands on level ground |
+| `belly_over` | Metres, 0 to 10. The room it keeps under the hull. 0: off. Needs `body_sink` |
+
+- Give it the box of the solid shape in the physics file.
+- It rises as far as `ground_down` lets the legs reach. Up to a quarter of the feet may lose the ground for it.
+- What stands higher than that on its way stops the walker, as a wall does. The log says where: "its hull can't rise over what
+  stands at".
+- The log also says when the body rises for something, and when the hull is on it all the same.
+
 ## A leg that breaks off (SDK 103)
 
 `legs_disable(entity, leg, HF_LEG_OFF_KNEE)` breaks the tibia off, and the femur stays as a stump. With `HF_LEG_OFF_HIP`
