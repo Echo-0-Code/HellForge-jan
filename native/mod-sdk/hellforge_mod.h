@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 112
+#define HF_MOD_SDK_VERSION 113
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -82,7 +82,7 @@ typedef void (*HfTickCallback)(HfMod* mod, float dt, void* user);
 
 /* A part of an entity (SDK 17, HfEntity.parts): a component's name ("#52": its number) and the entity whose record it takes. */
 typedef struct HfEntityPart { const char* component; uint64_t from; } HfEntityPart;
-/* SDK 112, HfEntityPart.from: the entity does without this component of its base ({"BeamWeaponComponentData", HF_PART_NONE}).
+/* SDK 113, HfEntityPart.from: the entity does without this component of its base ({"BeamWeaponComponentData", HF_PART_NONE}).
  * One the game sends to other players (docs/modding/enemies.md) can only go when a game entity has the set left over. */
 #define HF_PART_NONE 0xFFFFFFFFFFFFFFFFull
 
