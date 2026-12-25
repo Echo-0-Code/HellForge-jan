@@ -826,7 +826,8 @@ static void MoversLongFlipFixture(void)
 }
 
 /* It walks, runs in its other gait and walks again, slowing down wherever its legs are in their steps: a foot that lifts goes up from
- * its spot. Carried along before it is 0.25 m up, it looks dragged (the Argo after its sprint, run 523b: 0.44 m). */
+ * its spot. Carried along before it is 0.25 m up, it looks dragged. On hills its body sinks as four feet lift, and
+ * must not take them down with it (the Argo after its sprint, runs 523b and 527c: 0.46 m). */
 static void MoversLiftFixture(void)
 {
     static const float phase[8] = {0.125f, 0.125f, 0.625f, 0.625f, 0.625f, 0.625f, 0.125f, 0.125f}; /* an eighth from its walk's: half a cycle off, a leg waits until it is dragged */
@@ -837,12 +838,12 @@ static void MoversLiftFixture(void)
     d.gait2 = (HfLegsGait){.from_speed = 2.4f, .duty = 0.5f, .lift = 3};
     memcpy(d.gait2.phase, phase, sizeof phase);
     g_lgRay = WallRay;
-    for (int run = 0; run < 12; run++)
+    for (int run = 0; run < 24; run++)
     {
-        const float dt = 1.0f / 30, slows = 18 + 0.45f * (float)run;
+        const float dt = 1.0f / 30, slows = 18 + 0.45f * (float)(run % 12);
         float spot[8][3], speed = 0;
         int stands[8] = {0};
-        WallStart(&k, 0);
+        WallStart(&k, run < 12 ? 0 : 12);
         for (float t = -5; t < slows + 12; t += dt)
         {
             speed = MvToward(speed, t < 0 ? 0 : t < 8 || t > slows ? 2.0f : 4.6f, dt);
@@ -857,14 +858,14 @@ static void MoversLiftFixture(void)
                 if (!stands[i]) continue;
                 const float off = hypotf(w[0] - spot[i][0], w[1] - spot[i][1]);
                 if (!swings) stood = fmaxf(stood, off);
-                else if (w[2] - spot[i][2] < 0.25f) worst = fmaxf(worst, off);
+                else if (fmaxf(w[2] - spot[i][2], w[2] - WallGround(w[0], w[1])) < 0.25f) worst = fmaxf(worst, off);
                 else stands[i] = 0;
             }
         }
     }
     g_lgRay = ray;
     printf("lift: a foot less than 0.25 m up was carried %.2f m at most, a standing one slid %.2f m\n", (double)worst, (double)stood);
-    assert(worst < 0.25f && stood < 0.15f);
+    assert(worst < 0.15f && stood < 0.15f);
 }
 
 /* A long walker on hills no steeper than 20 degrees, its feet up to 70 m apart: ground just past a foot's reach is no cliff. It
@@ -1210,7 +1211,7 @@ static void WallField(unsigned* seed)
 /* The Jericho driven about at random among rocks: no planted foot is dragged, or it ends up inside a tall one (runs 381, 381c). */
 static void MoversFieldFixture(void)
 {
-    static const int field[] = {21, 30, 39, 46, 52}; /* where feet were dragged into one before LgEarly */
+    static const int field[] = {21, 35, 39, 46, 55}; /* where feet are dragged into one without LgEarly. A foot still comes down in a rock in about 1 of 20 such fields */
     const HfLegsDef d = WallWalker();
     int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
     static WallWalk k;

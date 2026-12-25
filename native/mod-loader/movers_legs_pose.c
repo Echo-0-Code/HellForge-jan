@@ -43,7 +43,9 @@ typedef struct LgUnit
     float lost[HF_LEGS_MAX];               /* 0 walking .. 1 held up as a lost leg (disabled), moving there */
     float ahead[HF_LEGS_MAX], under[HF_LEGS_MAX], land[HF_LEGS_MAX]; /* SDK 101: world height of the ground under each foot and where it steps to */
     float miss[HF_LEGS_MAX];               /* seconds since a ray last found it (LG_MISS_S and over: no ground known) */
-    float ground[HF_LEGS_MAX], from[HF_LEGS_MAX]; /* m each foot stands over its level point, and stood as it lifted off */
+    float ground[HF_LEGS_MAX];             /* m each foot stands over its level point */
+    float from[HF_LEGS_MAX];               /* world height each foot stood at as it lifted off */
+    float let[HF_LEGS_MAX];                /* how far its swing was as a lifting foot let go of its spot, 0 before (LgHeld) */
     float way[3];                          /* grounded: the body's speed ahead, to its right (m/s) and turn rate (rad/s, + left), smoothed */
     float step[HF_LEGS_MAX][2], off[HF_LEGS_MAX][2]; /* grounded: each foot from its standing point (root frame), and as it lifted off */
     float dodge[HF_LEGS_MAX][2], dodgeTo[HF_LEGS_MAX][2]; /* its step's shift off what stands there (root frame): now, and as it comes down */
@@ -302,7 +304,7 @@ static void LgFoot(const LgUnit* s, const HfLegsDef* d, uint32_t i, float foot[3
     {
         const float u = (lp - duty) / (1.0f - duty);
         dy = -0.5f * d->stride * cosf(MV_PI * u);
-        dz = LgLiftOf(d, s->kind) * powf(fmaxf(0.0f, sinf(MV_PI * u)), 1.2f);
+        dz = LgArc(d, s->kind, u);
     }
     const float out[2] = {base[0] - d->body_at[0], base[1] - d->body_at[1]}, ol = sqrtf(out[0] * out[0] + out[1] * out[1]);
     const float widen = ol > 1e-3f ? s->brace * d->brace_widen / ol : 0;
@@ -351,11 +353,13 @@ static float LgWants(const LgUnit* s, const HfLegsDef* d, uint32_t i, const floa
     if (!LgSwings(s, d, i, &u)) return under;
     LgLanding(s, d, i, foot, there);
     const float land = LgOver(d, root, there, base, s->land[i]);
-    const float arc = LgLiftOf(d, s->kind) * powf(fmaxf(0.0f, sinf(MV_PI * u)), 1.2f);
-    const float path = s->from[i] + (land - s->from[i]) * u * u * (3 - 2 * u);
+    const float arc = LgArc(d, s->kind, u);
+    /* from its spot in the world: the body often sinks as feet lift, and would take them down with it */
+    const float from = LgOver(d, root, foot, base, s->from[i]);
+    const float path = from + (land - from) * u * u * (3 - 2 * u);
     /* up first: by then it is as high as the highest ground still before it (LgAhead) */
     const float high = fmaxf(land, LgOver(d, root, foot, base, s->ahead[i])), up = fminf(u / LG_RISEN, 1);
-    const float over = high > s->from[i] ? s->from[i] + (high - s->from[i]) * up * up * (3 - 2 * up) : path;
+    const float over = high > from ? from + (high - from) * up * up * (3 - 2 * up) : path;
     return under + (fmaxf(fmaxf(path, over), under - 0.5f * arc) - under) * s->gait;
 }
 
@@ -367,9 +371,14 @@ static void LgTread(LgUnit* s, const HfLegsDef* d, const float* root, float dt)
         float u;
         s->miss[i] += dt;
         const int known = s->rayed && s->miss[i] < LG_MISS_S;
-        const float want = known ? LgWants(s, d, i, root, ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2]) : 0;
+        const float base = ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2];
+        const float want = known ? LgWants(s, d, i, root, base) : 0;
         s->ground[i] += (want - s->ground[i]) * (1.0f - expf(-dt * 15.0f));
-        if (!LgSwings(s, d, i, &u)) s->from[i] = s->ground[i];
+        if (LgSwings(s, d, i, &u)) continue;
+        float foot[3], at[3];
+        LgFoot(s, d, i, foot);
+        LgWorld(d, root, (const float[3]){foot[0], foot[1], base + s->ground[i]}, at);
+        s->from[i] = at[2];
     }
 }
 

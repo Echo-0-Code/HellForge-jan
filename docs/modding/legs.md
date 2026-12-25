@@ -64,7 +64,7 @@ Without these fields every foot steps to one flat height, level with the unit's 
 - The points must be in the unit's root frame.
 - Feet pass Helldivers, enemies and other vehicles. A prop is ground or a wall like any rock, also one that can be destroyed,
   such as a tree or a container. Every machine casts the rays for its own copy, so nothing is sent.
-- A planted foot stays on its spot while the body moves and turns over it, and stands there when the walker stops. It lifts straight up from there: in the first tenth of its swing it lets go of its spot. Slower
+- A planted foot stays on its spot while the body moves and turns over it, and stands there when the walker stops. It lifts straight up from there and lets go of its spot once it is 0.3 m clear of it, or half its lift. A body that sinks meanwhile doesn't take it down. Slower
   than `speed` the steps get shorter, down to a quarter of `stride`; slower still they come less often.
 
 ### Walls and tall rocks
