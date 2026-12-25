@@ -12,7 +12,6 @@ static const uint8_t kNetCallHead[6] = {0x8B, 0x55, 0x28, 0x48, 0x8D, 0x8B};
 static const uint8_t kNetCallMid[7] = {0x4C, 0x8D, 0x4D, 0x20, 0x4C, 0x8B, 0xC7};
 static const uint8_t kNetCaseEnd[5] = {0x48, 0x8B, 0x5C, 0x24, 0x40};
 static const uint8_t kNetWorldLoad[3] = {0x48, 0x8B, 0x1D};
-static const uint8_t kNetHealthApplier[12] = {0x48, 0x89, 0x5C, 0x24, 0x20, 0x41, 0x56, 0x41, 0x57, 0x3B, 0x15, 0x51};
 
 typedef struct NetCall { uint32_t manager, applier; } NetCall;
 
@@ -39,14 +38,14 @@ static int NetCaseCalls(uintptr_t game, uint32_t rva, NetCall* calls)
 /* Whether the extra's manager is where its call says in the apply switch's world, and its applier the reviewed code. */
 static int NetExtraLive(uintptr_t game, const NetExtra* e)
 {
-    uint8_t load[7], code[sizeof kNetHealthApplier];
+    uint8_t load[7], code[NET_APPLIER_PIN];
     int32_t rel;
     uintptr_t world = 0, manager = 0;
     if (SafeRead(game + NET_APPLY_WORLD_LOAD, load, sizeof load) || memcmp(load, kNetWorldLoad, 3) != 0) return 0;
     memcpy(&rel, load + 3, 4);
     if (SafeRead((uintptr_t)((int64_t)(game + NET_APPLY_WORLD_LOAD + 7) + rel), &world, 8) || world == 0 ||
         SafeRead(game + e->managerGlobal, &manager, 8) || manager != world + e->manager) return 0;
-    return e->component == 224 && !SafeRead(game + e->applier, code, sizeof code) && memcmp(code, kNetHealthApplier, sizeof code) == 0;
+    return !SafeRead(game + e->applier, code, sizeof code) && memcmp(code, e->pin, sizeof code) == 0;
 }
 
 /* One call of a case at `at`. */

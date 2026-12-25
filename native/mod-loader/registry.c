@@ -704,6 +704,7 @@ static const char* PartRefused(const char* name, uint32_t c, uint64_t from)
 {
     if (c == UINT32_MAX) return "HellForge does not know that component; see docs/sdk-reference.md";
     if (c >= REG_COMPONENT_SLOTS) return "not a component an entity can list";
+    if (from == HF_PART_NONE && c == REG_UNIT) return "an entity cannot do without its unit";
     return from == 0 && name[0] != '#' ? "it names no entity to take the record from" : NULL;
 }
 

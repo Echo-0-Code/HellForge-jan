@@ -82,6 +82,9 @@ typedef void (*HfTickCallback)(HfMod* mod, float dt, void* user);
 
 /* A part of an entity (SDK 17, HfEntity.parts): a component's name ("#52": its number) and the entity whose record it takes. */
 typedef struct HfEntityPart { const char* component; uint64_t from; } HfEntityPart;
+/* SDK 112, HfEntityPart.from: the entity does without this component of its base ({"BeamWeaponComponentData", HF_PART_NONE}).
+ * One the game sends to other players (docs/modding/enemies.md) can only go when a game entity has the set left over. */
+#define HF_PART_NONE 0xFFFFFFFFFFFFFFFFull
 
 /* A new arsenal weapon (SDK 2, add_weapon): a copy of an existing one with a model, a name and, optionally, stats of
  * its own. Zero-initialize it and set `size`, so fields added later read as unset:

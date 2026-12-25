@@ -171,6 +171,8 @@ static const HfEntityDef brute = {.size = sizeof brute, .name = "brute", .parts 
 
 - With no `base`, the entity has the parts and no other component. With a `base`, a part replaces the base's record
   of that component, or adds a component the base lacks.
+- With a `base`, `HF_PART_NONE` as a part's `from` leaves that component of the base out (SDK 112):
+  `{"BeamWeaponComponentData", HF_PART_NONE}`. Every entity needs `UnitComponentData`, so that one stays.
 - A part's record is shared with the entity it comes from. The block's changes, or `own_all`, give yours a record
   of its own, which you then edit freely.
 - A part may come from an entity your mod registered earlier.
@@ -182,8 +184,9 @@ static const HfEntityDef brute = {.size = sizeof brute, .name = "brute", .parts 
 - The game sends some components' state to other players. Those components of your entity, taken together, must be
   the ones some entity of the game has: yours takes that entity's network type. Components that are not sent, such as
   `BehaviorComponentData`, are free.
-- With a `base`, yours may instead add `HealthComponentData` to the base's sent components (SDK 78). It then gets a
-  network type of its own: the base's fields and Health's, so other players see its health and can damage it.
+- With a `base`, yours may instead add `HealthComponentData` (SDK 78) or `ArcWeaponComponentData` (SDK 112) to the base's
+  sent components. It then gets a network type of its own: the base's fields and the added component's, so other players
+  see its health and can damage it, or see its arcs.
 - When neither fits, yours is not added, and your mod's log says why.
 - HellForge refuses a list the game would crash on: a component whose record the entity named lacks, or one of the
   four components that read `UnitComponentData`, `HealthComponentData` or `VehicleMotionComponentData` without them.

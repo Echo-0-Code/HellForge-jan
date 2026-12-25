@@ -3132,6 +3132,17 @@ static void OwnAllFixture(void)
     uint64_t swapped = ApiAddEntity(&g_mods[0], &made);
     made.name = "fixture/nothing"; made.parts = NULL; made.base = 0;
     assert(swapped != 0 && ApiAddEntity(&g_mods[0], &made) == 0 && g_weaponCount == 4); /* neither a base nor parts */
+    /* the base's components but one left out (HF_PART_NONE): one the game does not send (284), then one it does (321),
+     * after which the second type's set is what is left; never the unit */
+    static const HfEntityPart quiet[] = {{"BehaviorComponentData", HF_PART_NONE}, {NULL, 0}};
+    static const HfEntityPart unfired[] = {{"ProjectileWeaponComponentData", HF_PART_NONE}, {NULL, 0}};
+    static const HfEntityPart bare[] = {{"#88", HF_PART_NONE}, {NULL, 0}};
+    made.base = base; made.name = "fixture/quiet"; made.parts = quiet;
+    assert(ApiAddEntity(&g_mods[0], &made) != 0);
+    made.name = "fixture/unfired"; made.parts = unfired;
+    assert(ApiAddEntity(&g_mods[0], &made) != 0);
+    made.name = "fixture/bare"; made.parts = bare;
+    assert(ApiAddEntity(&g_mods[0], &made) == 0 && g_weaponCount == 6);
     RegisterWeapons();
     assert(g_weapons[0].state == 1 && FindRow(map, REG_MAP_SLOTS, 32, hmg) != NULL);
     {
@@ -3149,6 +3160,13 @@ static void OwnAllFixture(void)
         row = FindRow(map, REG_MAP_SLOTS, 32, swapped);
         assert(sw->state == 1 && row != NULL && sw->copies == base && sw->baseShortId == 77);
         memcpy(&madeCount, row + 16, 8); assert(madeCount == 5);
+        const Weapon *q = &g_weapons[4], *u = &g_weapons[5];
+        row = FindRow(map, REG_MAP_SLOTS, 32, q->entity);
+        assert(q->state == 1 && row != NULL && q->copies == base);
+        memcpy(&madeCount, row + 16, 8); assert(madeCount == 4);
+        assert(FindRow(StatePointer(state, REG_TABLES + 8 * 284), 2008, 16, q->entity) == NULL);
+        assert(FindRow(StatePointer(state, REG_TABLES + 8 * 321), 542, 16, q->entity) != NULL);
+        assert(u->state == 1 && u->copies == other && FindRow(StatePointer(state, REG_TABLES + 8 * 321), 542, 16, u->entity) == NULL);
         memcpy(&record, FindRow(StatePointer(state, REG_TABLES + 8 * 70), 18, 16, swapped) + 8, 4); assert(record == 0);
         memcpy(&record, FindRow(StatePointer(state, REG_TABLES + 8 * 321), 542, 16, swapped) + 8, 4); assert(record == 3);
     }

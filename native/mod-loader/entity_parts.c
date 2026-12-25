@@ -63,7 +63,8 @@ static const uint16_t* ListUnpaired(const uint16_t* list, uint32_t count)
     return NULL;
 }
 
-/* Its list: the base's components and the parts', each once, ascending as the game's own lists are. 0 with no memory. */
+/* Its list: the base's components and the parts', each once, without those a part leaves out (HF_PART_NONE), ascending
+ * as the game's own lists are. 0 with no memory. */
 static uint32_t ComposeList(Weapon* w, const uint8_t* baseRow)
 {
     uint8_t listed[REG_COMPONENT_SLOTS] = {0};
@@ -71,7 +72,7 @@ static uint32_t ComposeList(Weapon* w, const uint8_t* baseRow)
     uint64_t baseCount = 0;
     if (baseRow != NULL) { memcpy(&components, baseRow + 8, 8); memcpy(&baseCount, baseRow + 16, 8); }
     for (uint64_t k = 0; k < baseCount; k++) if (components[k] < REG_COMPONENT_SLOTS) listed[components[k]] = 1;
-    for (int i = 0; i < w->partCount; i++) listed[w->parts[i].component] = 1;
+    for (int i = 0; i < w->partCount; i++) listed[w->parts[i].component] = w->parts[i].from != HF_PART_NONE;
     uint32_t count = 0;
     if (w->list == NULL) w->list = calloc(REG_COMPONENT_SLOTS, sizeof w->list[0]);
     for (uint32_t c = 0; w->list != NULL && c < REG_COMPONENT_SLOTS; c++) if (listed[c]) w->list[count++] = (uint16_t)c;
