@@ -825,6 +825,22 @@ static void MoversLongFlipFixture(void)
     assert(worst < 0.3f && most <= 3);
 }
 
+/* A foot that has just come down waits for its gait's phase as the walker brakes: it stays down. Back at the end of its swing, its
+ * foot jumped by up to 2.9 m (the Argo stopping after its sprint, run 527c). */
+static void MoversWaitFixture(void)
+{
+    const HfLegsDef d = LongWalker();
+    LgUnit s = {.phased = 1, .speed = 1, .phase = 0.7f};
+    for (int i = 0; i < 8; i++) s.legOff[i] = LgPhaseOf(&d, 0, (uint32_t)i);
+    s.legOff[0] = 0.305f;
+    for (int f = 0; f < 120; f++)
+    {
+        float u;
+        LgPhases(&s, &d, 1.0f / 60);
+        assert(!LgSwings(&s, &d, 0, &u));
+    }
+}
+
 /* It walks, runs in its other gait and walks again, slowing down wherever its legs are in their steps: a foot that lifts goes up from
  * its spot. Carried along before it is 0.25 m up, it looks dragged. On hills its body sinks as four feet lift, and
  * must not take them down with it (the Argo after its sprint, runs 523b and 527c: 0.46 m). */
@@ -2164,6 +2180,7 @@ static void MoversFixture(void)
     MoversPinFixture();
     MoversHillFixture();
     MoversLongFlipFixture();
+    MoversWaitFixture();
     MoversLiftFixture();
     MoversCrushFixture();
     MoversFlipFixture();

@@ -202,8 +202,10 @@ static void LgPhases(LgUnit* s, const HfLegsDef* d, float dt)
         }
         float g = want - s->legOff[i];
         g -= floorf(g + 0.5f);
-        /* only a planted leg waits: one that has just lifted would hang low over the ground, and its body carry it along */
-        s->legOff[i] += fminf(fmaxf(g, lp < duty ? -most : 0), most);
+        /* only a planted leg waits: one that has just lifted would hang low over the ground, and its body carry it along. It waits no
+         * longer than it has stood, or it is back at its swing's end and its foot jumps to where that would land now */
+        const float wait = lp < duty ? fminf(most, fmaxf(lp - 1e-3f, 0)) : 0;
+        s->legOff[i] += fminf(fmaxf(g, -wait), most);
         s->legOff[i] -= floorf(s->legOff[i]);
     }
     s->phased = 1;
