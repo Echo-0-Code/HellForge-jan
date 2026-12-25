@@ -114,12 +114,13 @@ static float LgHeld(LgUnit* s, const HfLegsDef* d, uint32_t i, float u)
     return s->let[i] > 0 ? fmaxf(1 - (u - s->let[i]) / LG_LET_GO, 0) : 1;
 }
 
-/* 1 while a foot is in the air. */
-static int LgAloft(const LgUnit* s, const HfLegsDef* d)
+/* From a stand the first foot rises at once: as `raise` grew from nothing, a step went ahead before it went up. */
+static void LgSetOff(LgUnit* s, const HfLegsDef* d)
 {
     float u;
-    for (uint32_t i = 0; i < d->leg_count; i++) if (LgSwings(s, d, i, &u)) return 1;
-    return 0;
+    if (s->raise >= LG_LOW) return;
+    for (uint32_t i = 0; i < d->leg_count; i++) if (LgSwings(s, d, i, &u)) return;
+    s->raise = LG_LOW;
 }
 
 /* A walker that stops lets the feet it has in the air down where they are, part way through their swing. Each stands from then on: as
@@ -146,8 +147,7 @@ static void LgStep(LgUnit* s, const HfLegsDef* d, const float gone[3], float k, 
     const float step = fmaxf(hypotf(s->way[0], s->way[1]), fabsf(s->way[2]) * d->turn_reach);
     s->gait += ((step > 0.15f ? fminf(step / d->speed, 1.0f) : 0.0f) - s->gait) * k;
     s->raise += ((step > 0.15f ? fmaxf(fminf(step / d->speed, 1.0f), LG_LOW) : 0.0f) - s->raise) * k;
-    /* from a stand the first foot rises at once: as it grew from nothing, a step went ahead before it went up */
-    if (step > 0.15f && s->raise < LG_LOW && !LgAloft(s, d)) s->raise = LG_LOW;
+    if (step > 0.15f) LgSetOff(s, d);
     if (step <= 0.15f) LgSettle(s, d);
     else LgEarly(s, d, step * LgDutyOf(d, s->kind) * dt / (d->stride * fmaxf(s->gait, LG_SHORT)));
     for (uint32_t i = 0; i < d->leg_count; i++)
