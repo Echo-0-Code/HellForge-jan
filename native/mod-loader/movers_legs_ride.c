@@ -6,19 +6,18 @@
 #define LG_RIDE 3.0f       /* 1/s: a 1 m rock under one foot of four lifts the body 0.25 m in about a second */
 #define LG_RIDE_FALL 6.0f  /* m/s2 it goes down at most: under gravity, so the legs always carry some of it */
 
-/* The most its keel makes it rise from here (m): a quarter of its feet may lose the ground, or a hull held on a rock would hold it
- * for good with every foot down. */
+/* The most its keel makes it rise from here (m): until its lowest foot is at the end of its reach. Up to SDK 112's first build a
+ * quarter of its feet could lose the ground for it, and hung up to 2 m over it (Argo, runs 510 and 511b); now a foot looks for
+ * higher ground instead (LgDeep). */
 static float LgRideMost(const HfLegsDef* d, const float* root, const float p[HF_LEGS_MAX][3], uint32_t n)
 {
-    float low[HF_LEGS_MAX];
+    float low = INFINITY;
     for (uint32_t i = 0; i < n; i++)
     {
         const float over = p[i][2] - root[14] + (root[8] * (p[i][0] - root[12]) + root[9] * (p[i][1] - root[13])) / fmaxf(root[10], 0.5f);
-        uint32_t k = i;
-        for (; k > 0 && low[k - 1] > over; k--) low[k] = low[k - 1];
-        low[k] = over;
+        low = fminf(low, over);
     }
-    return low[n / 4] + LG_REACH * d->ground_down;
+    return low + LG_BELLY_REACH * d->ground_down;
 }
 
 /* How far the body is under where it should ride (m): its standing height over the mean ground under its n feet at p, and so much

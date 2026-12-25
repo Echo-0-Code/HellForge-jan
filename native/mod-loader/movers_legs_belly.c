@@ -6,6 +6,8 @@
 #define LG_BELLY_S 3.0f  /* s ahead of the hull it looks: LG_RIDE brings the body most of the way up in that time */
 #define LG_BELLY_STEP 4.0f /* m between two rays at most, up to LG_BELLY_RAYS a side: a rock narrower than that may slip through */
 #define LG_BELLY_RAYS 24
+#define LG_BELLY_REACH 0.98f /* of ground_down: how deep its feet may stand under a body that rises for its keel */
+#define LG_BELLY_IN 1.5f  /* m over the keel, under the hull: ground can't be deeper in a solid hull, what is higher is its crew */
 
 typedef struct LgBox { float lo[2], hi[2]; } LgBox; /* m right and ahead of the root */
 
@@ -34,12 +36,12 @@ static void LgBellyAt(const LgLook* k, float right, float ahead, LgHigh* h)
     const int fwd = (d->flags & HF_LEGS_X_FORWARD) != 0;
     const float deep = d->belly_over + d->ground_up + d->ground_down; /* under a body that rose for it, it still counts */
     const float p[3] = {fwd ? ahead : right, fwd ? -right : ahead, d->belly_z};
+    const int past = fabsf(right) > d->belly_wide + 0.01f || ahead < d->belly_rear - 0.01f || ahead > d->belly_front + 0.01f;
     float keel[3], z;
     LgWorld(d, k->root, p, keel);
-    const float top[3] = {keel[0], keel[1], keel[2] + LgStepUp(d) + d->ground_down}, low[3] = {keel[0], keel[1], keel[2] - deep};
+    const float top[3] = {keel[0], keel[1], keel[2] + (past ? LgStepUp(d) + d->ground_down : LG_BELLY_IN)}, low[3] = {keel[0], keel[1], keel[2] - deep};
     if (!LgRay(k, top, low, &z)) return;
     const float over = (z - keel[2]) / fmaxf(k->root[10], 0.5f);
-    const int past = fabsf(right) > d->belly_wide + 0.01f || ahead < d->belly_rear - 0.01f || ahead > d->belly_front + 0.01f;
     if (over <= h->over[past]) return;
     h->over[past] = over;
     h->at[past][0] = keel[0]; h->at[past][1] = keel[1]; h->at[past][2] = z;

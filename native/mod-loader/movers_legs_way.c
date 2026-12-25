@@ -108,8 +108,16 @@ static void LgHome(const LgLook* k, LgUnit* s, uint32_t i, const float there[3])
     s->dodgeTo[i][0] += fwd ? ahead : right; s->dodgeTo[i][1] += fwd ? -right : ahead;
 }
 
+/* Ground at world height z is too deep for foot i while the hull stands as high as its keel needs (LgBelly): it would hang there. */
+static int LgDeep(const LgLook* k, const LgUnit* s, uint32_t i, float z)
+{
+    const HfLegsDef* d = k->d;
+    if (!(d->belly_over > 0) || !isfinite(s->belly)) return 0;
+    return z < s->belly + ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2] * k->root[10] - LG_BELLY_REACH * d->ground_down;
+}
+
 /* Where a swinging foot comes down: on its step's spot if that holds it, else the nearest beside it or short of it that does,
- * else back at its standing point. */
+ * else back at its standing point. A spot too deep for it (LgDeep) is taken only with no higher one near. */
 static void LgPick(const LgLook* k, LgUnit* s, uint32_t i)
 {
     const HfLegsDef* d = k->d;
@@ -122,17 +130,19 @@ static void LgPick(const LgLook* k, LgUnit* s, uint32_t i)
     if (s->miss[i] >= LG_MISS_S) return;
     LgFoot(s, d, i, foot); LgLanding(s, d, i, foot, there);
     if (u > LG_PICKED) { LgHome(k, s, i, there); return; }
-    if (LgHolds(k, i, foot, s->under[i], there, &z) == 1) return;
+    const int holds = LgHolds(k, i, foot, s->under[i], there, &z) == 1;
+    if (holds && !LgDeep(k, s, i, z)) return;
     LgStepWay(d, s->way, base, way);
     const float straight[2] = {there[0] - s->dodgeTo[i][0], there[1] - s->dodgeTo[i][1]};
     for (size_t t = 0; t < sizeof kTry / sizeof *kTry; t++)
     {
         const float a = kTry[t][0] * d->stride, c = kTry[t][1] * d->stride, by[2] = {way[0] * a - way[1] * c, way[1] * a + way[0] * c};
         const float p[3] = {straight[0] + by[0], straight[1] + by[1], there[2]};
-        if (LgHolds(k, i, foot, s->under[i], p, &z) != 1) continue;
+        if (LgHolds(k, i, foot, s->under[i], p, &z) != 1 || (holds && LgDeep(k, s, i, z))) continue;
         s->dodgeTo[i][0] = by[0]; s->dodgeTo[i][1] = by[1];
         return;
     }
+    if (holds) return; /* it is as deep all round */
     s->dodgeTo[i][0] = base[0] - straight[0]; s->dodgeTo[i][1] = base[1] - straight[1];
 }
 
