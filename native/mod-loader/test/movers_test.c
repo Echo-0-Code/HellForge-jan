@@ -884,6 +884,42 @@ static void MoversLiftFixture(void)
     assert(worst < 0.15f && stood < 0.15f);
 }
 
+/* It stops with some feet part way through their swing and sets off again, faster: each foot rises from where it rested. Still in its
+ * swing, one was carried along low over the ground until it had risen (the Argo sprinting off after a turn, run 528: 0.57 m). */
+static void MoversSetOffFixture(void)
+{
+    const HfLegsDef d = LongWalker();
+    int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
+    static WallWalk k;
+    float worst = 0;
+    g_lgRay = WallRay;
+    for (int run = 0; run < 24; run++)
+    {
+        const float dt = 1.0f / 30, stops = 8 + 0.4f * (float)(run % 12), off = stops + 6;
+        float spot[8][3], speed = 0;
+        int rests[8];
+        WallStart(&k, run < 12 ? 0 : 12);
+        for (int i = 0; i < 8; i++) rests[i] = 1;
+        for (float t = -5; t < off + 4; t += dt)
+        {
+            speed = MvToward(speed, t < 0 || (t > stops && t < off) ? 0 : 2.0f, dt);
+            k.speed = speed;
+            WallStep(&k, &d, (const float[3]){speed, 0, 0}, dt);
+            for (uint32_t i = 0; i < 8; i++)
+            {
+                float foot[3], w[3];
+                LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                if (t < off) { memcpy(spot[i], w, sizeof spot[i]); continue; }
+                if (w[2] - spot[i][2] >= 0.25f) rests[i] = 0;
+                if (rests[i]) worst = fmaxf(worst, hypotf(w[0] - spot[i][0], w[1] - spot[i][1]));
+            }
+        }
+    }
+    g_lgRay = ray;
+    printf("set off: a foot less than 0.25 m up was carried %.2f m at most\n", (double)worst);
+    assert(worst < 0.25f);
+}
+
 /* A long walker on hills no steeper than 20 degrees, its feet up to 70 m apart: ground just past a foot's reach is no cliff. It
  * walks on, comes down and leans for it (the Babel, run 435c: it stopped for good and a foot hung 5 m up). On a crest its front and
  * rear feet lie up to 9.6 m under the middle ones, more than the 8 m its legs take: there a foot may hang a little. */
@@ -2182,6 +2218,7 @@ static void MoversFixture(void)
     MoversLongFlipFixture();
     MoversWaitFixture();
     MoversLiftFixture();
+    MoversSetOffFixture();
     MoversCrushFixture();
     MoversFlipFixture();
     MoversFieldFixture();

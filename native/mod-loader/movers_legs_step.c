@@ -12,6 +12,7 @@
 #define LG_LET_GO 0.1f /* of its swing: a foot that is clear of its spot lets go of it over this, or its body carries it along low over the ground */
 #define LG_CLEAR 0.3f  /* m over its spot a foot is clear of it, or half its lift where that is less (LgHeld) */
 #define LG_HOLD 0.3f   /* of its swing: it lets go by then however low it is, to get to its next spot */
+#define LG_SET_DOWN 0.03f /* m over the ground a foot of a walker that has stopped is down (LgSettle) */
 #define LG_DODGE 3.0f  /* strides a second a swinging foot's way moves aside for what stands on its spot (movers_legs_way.c) */
 
 static int LgGrounded(const HfLegsDef* d) { return d->ground_up > 0 || d->ground_down > 0; }
@@ -113,6 +114,30 @@ static float LgHeld(LgUnit* s, const HfLegsDef* d, uint32_t i, float u)
     return s->let[i] > 0 ? fmaxf(1 - (u - s->let[i]) / LG_LET_GO, 0) : 1;
 }
 
+/* 1 while a foot is in the air. */
+static int LgAloft(const LgUnit* s, const HfLegsDef* d)
+{
+    float u;
+    for (uint32_t i = 0; i < d->leg_count; i++) if (LgSwings(s, d, i, &u)) return 1;
+    return 0;
+}
+
+/* A walker that stops lets the feet it has in the air down where they are, part way through their swing. Each stands from then on: as
+ * at the end of its stance, or at the start of the next one past the middle of its swing. Left in its swing it had let go of its spot
+ * already, and as the walker set off again its body carried it along until it had risen. */
+static void LgSettle(LgUnit* s, const HfLegsDef* d)
+{
+    const float duty = LgDutyOf(d, s->kind);
+    for (uint32_t i = 0; i < d->leg_count; i++)
+    {
+        float u;
+        if (!LgSwings(s, d, i, &u) || LgArc(d, s->kind, u) * s->raise > LG_SET_DOWN) continue;
+        const float lp = duty + u * (1 - duty);
+        s->legOff[i] += (u < 0.5f ? duty - 0.01f : 1 + 1e-3f) - lp;
+        s->legOff[i] -= floorf(s->legOff[i]);
+    }
+}
+
 /* The cycle moved on, and each foot with it. It steps at the rate that suits the length of its steps now, and stands as it
  * stopped. The cycle always runs forward: where a foot steps to follows the body's way. */
 static void LgStep(LgUnit* s, const HfLegsDef* d, const float gone[3], float k, float dt)
@@ -121,7 +146,10 @@ static void LgStep(LgUnit* s, const HfLegsDef* d, const float gone[3], float k, 
     const float step = fmaxf(hypotf(s->way[0], s->way[1]), fabsf(s->way[2]) * d->turn_reach);
     s->gait += ((step > 0.15f ? fminf(step / d->speed, 1.0f) : 0.0f) - s->gait) * k;
     s->raise += ((step > 0.15f ? fmaxf(fminf(step / d->speed, 1.0f), LG_LOW) : 0.0f) - s->raise) * k;
-    if (step > 0.15f) LgEarly(s, d, step * LgDutyOf(d, s->kind) * dt / (d->stride * fmaxf(s->gait, LG_SHORT)));
+    /* from a stand the first foot rises at once: as it grew from nothing, a step went ahead before it went up */
+    if (step > 0.15f && s->raise < LG_LOW && !LgAloft(s, d)) s->raise = LG_LOW;
+    if (step <= 0.15f) LgSettle(s, d);
+    else LgEarly(s, d, step * LgDutyOf(d, s->kind) * dt / (d->stride * fmaxf(s->gait, LG_SHORT)));
     for (uint32_t i = 0; i < d->leg_count; i++)
     {
         const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;

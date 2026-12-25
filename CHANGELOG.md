@@ -366,6 +366,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A walker's feet no longer slide as it sets off.** When it had stopped with a foot part way through a step, that foot was carried
+  along on the ground as it walked on. Now the foot stands where it came to rest and lifts from there.
 - **A walker's feet lift straight up after a sprint.** They were carried along close over the ground, which looked like dragging. On uneven
   ground its sinking body also took them down again as they lifted.
 - **A walker's planted feet stay put on rocks.** A foot slid as the body leaned or rose over it, and one that had stepped round a
