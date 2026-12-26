@@ -296,7 +296,7 @@ static void LgSceneDetour(void* world, float dt, float xmm2)
 
 /* Before on_pose's stages (joint_poses.c JpPose): the same poses again, in case a clip set its own after update_scene's start.
  * A mod's on_pose callback may then correct a leg. Never in the render step after those: the frame would hold two poses of the
- * leg, and either can be drawn (the Argo's legs, run 574b). */
+ * leg, and either can be drawn. */
 static void LgFrame(void)
 {
     AcquireSRWLockExclusive(&g_lgLock);
