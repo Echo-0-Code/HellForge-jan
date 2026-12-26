@@ -33,6 +33,7 @@ typedef struct LgDef
     int gone;            /* its mod was taken out */
     struct LgDef* next;  /* a new version's, waiting (live_slots.c) */
 } LgDef;
+#define LG_PEAKS 16
 typedef struct LgUnit
 {
     uint32_t entity, unit, disabled, kind; /* kind: 0 the first gait, 1 gait2 */
@@ -58,6 +59,11 @@ typedef struct LgUnit
     int barHull;                           /* it is the hull that finds no way ahead, over what stands at barAt (LgBellyBars) */
     float barAt[3], belly, bellyAge;       /* belly: world height the root needs at least for its keel to clear the ground (LgBelly) */
     float bellyIn, bellyNear, bellyAt[3];  /* m the highest ground under the hull stands over its keel; the same with its way, and where */
+    float peak[LG_PEAKS][3], peakAge[LG_PEAKS]; /* what stands as high as its keel, world, and s it stays known (LgPeakNote) */
+    float waited; int barWait;             /* s it has waited for its body to rise over what is ahead; it does now (LgBellyBars) */
+    float hullAge;                         /* s to its hull's next look for what it breaks (LgCrushHull) */
+    float heldAt[2], heldFor, heldWent, heldWant; /* LgStuck's */
+    int heldTold, roundTold;               /* for the log, as the two below */
     int bellyIs, bellyTold;                /* for the log: 1 it rises for that, 2 its keel is in it (LgBellyLog) */
     int round;                             /* the side it goes round what bars its hull by: 1 right, -1 left, 0 none yet (LgRoundWay) */
     float aside[2], asideTo[2];            /* m/s ahead and to its right it steps aside to turn on (LgAside): now, and wanted */

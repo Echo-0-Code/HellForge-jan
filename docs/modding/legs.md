@@ -141,6 +141,9 @@ With these fields the body rises over what its hull would meet, up to 3 seconds 
 - It rises as far as `ground_down` lets the legs reach. No foot loses the ground for it: over deep ground a foot steps to a higher spot near its own, or the walker stops.
 - What stands higher than that on its way stops the walker, as a wall does. The log says where: "its hull can't rise over what
   stands at". While its driver keeps it going, it then steps sideways, the shorter way first, until it is past.
+- It slows down before a thing its body has yet to rise for.
+- A hull that comes no further, with nothing in sight, is held by something the rays missed. The walker goes round that too.
+- With `crush`, the hull breaks what the feet would, 1 m before it meets it.
 - The log also says when the body rises for something, and when the hull is on it all the same.
 
 ## A leg that breaks off (SDK 103)

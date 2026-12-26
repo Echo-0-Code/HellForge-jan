@@ -650,6 +650,7 @@ static float WallGround(float x, float y)
     case 12: return 4.5f * sinf(0.0698f * y) + 2.0f * sinf(0.11f * x + 0.05f * y);
     case 13: case 14: return hypotf(x, y - 12) < 2 ? g_wallKind == 13 ? 4.5f : 7.0f : 0;
     case 15: return hypotf(x, y - 12) < 2 ? 4.5f : x < -5 && y > 5 && y < 16 ? -2.0f : 0; /* 13's rock beside a dip one foot steps in */
+    case 17: return hypotf(x - 1.3f, y - 11.7f) < 0.5f ? 7.0f : 0; /* a spire between two of the rays under a hull */
     case 16: return y < 4 || fabsf(fabsf(x) - 7.3f) > 2 ? 0 : cosf((fabsf(x) - 7.3f) * 0.785f) * (x < 0 ? 2.4f : -3.8f);
     case 10: return y > 2 ? 7.0f : hypotf(x - 4.8f, y + 2.6f) < 1.6f ? 3.5f : 0;
     default: return 0;
@@ -1105,6 +1106,84 @@ static void MoversCrushFixture(void)
     g_lgSee = see; g_lgYields = yields; g_lgSmash = smash;
 }
 
+/* A pole and a crate between a walker's feet, on nobody's way but its hull's: the hull breaks both as its feet would, and strikes nothing with too little
+ * force, nor on a machine that does not move it. */
+static int g_poleGone[2];
+static int PoleSee(const uint32_t past[4], const float from[3], const float to[3], LgHit* hit)
+{
+    static const struct { float at[2], half, high; } kPole[2] = {{{1, 8}, 0.2f, 9}, {{-3, 16}, 0.6f, 4}};
+    for (int k = 1; k <= 2000; k++)
+    {
+        const float t = (float)k / 2000, p[3] = {from[0] + (to[0] - from[0]) * t, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t};
+        uint32_t unit = 0;
+        for (uint32_t i = 0; i < 2; i++)
+            if (!g_poleGone[i] && fabsf(p[0] - kPole[i].at[0]) < kPole[i].half && fabsf(p[1] - kPole[i].at[1]) < kPole[i].half && p[2] < kPole[i].high) unit = 100 + i;
+        for (int i = 0; i < 4; i++) if (unit == past[i]) unit = 0;
+        if (!unit && p[2] > 0) continue;
+        *hit = (LgHit){unit, 0, {p[0], p[1], p[2]}};
+        return 1;
+    }
+    return 0;
+}
+static int PoleYields(uint32_t force, const LgHit* hit) { return hit->unit >= 100 && force >= 50 && !g_poleGone[hit->unit - 100]; }
+static void PoleSmash(uint32_t force, const LgHit* hit, const float way[3])
+{
+    assert(PoleYields(force, hit) && fabsf(LgLen(way) - 1) < 0.01f && way[1] > 0.9f); /* ahead of it, not once it is in it */
+    g_poleGone[hit->unit - 100] = 1;
+}
+static void MoversHullCrushFixture(void)
+{
+    int (*see)(const uint32_t*, const float*, const float*, LgHit*) = g_lgSee;
+    int (*yields)(uint32_t, const LgHit*) = g_lgYields;
+    void (*smash)(uint32_t, const LgHit*, const float*) = g_lgSmash;
+    static WallWalk k;
+    static MvUnit unit;
+    g_lgSee = PoleSee; g_lgYields = PoleYields; g_lgSmash = PoleSmash;
+    for (int c = 0; c < 4; c++)
+    {
+        HfLegsDef d = WallWalker();
+        d.crush = c == 1 ? 30 : 50; d.crush_reach = 1; d.belly_wide = 4; d.belly_rear = -5; d.belly_front = 5; d.belly_z = 3; d.belly_over = c == 3 ? 0 : 0.5f;
+        memset(g_poleGone, 0, sizeof g_poleGone);
+        unit.remote = c == 2;
+        WallStart(&k, 0);
+        float into = -INFINITY;
+        for (float t = 0; t < 20; t += 1 / 60.0f)
+        {
+            WallStep(&k, &d, (const float[3]){2.5f, 0, 0}, 1 / 60.0f);
+            const LgLook look = {&unit, &d, k.root};
+            LgCrushFeet(&look, &k.s, 1 / 60.0f); LgCrushHull(&look, &k.s, 1 / 60.0f);
+            LgBlows(&unit, &g_mvMod, d.crush);
+            if (!g_poleGone[0]) into = k.root[13] + 5 - 7.8f;
+        }
+        printf("hull crush: force %u%s%s: %d and %d broken, the pole %.2f m past its bow\n", d.crush, unit.remote ? " elsewhere" : "", c == 3 ? ", no belly" : "", g_poleGone[0], g_poleGone[1], (double)into);
+        assert(g_poleGone[0] == (c == 0) && g_poleGone[1] == (c == 0) && (c || into < 0));
+    }
+    unit.remote = 0;
+    g_lgSee = see; g_lgYields = yields; g_lgSmash = smash;
+}
+
+/* A rock higher than the hip, with a ledge in it: a ray from the hip's height starts inside, finds the ledge and takes it for ground. */
+static int LedgeRay(const MvUnit* m, const float from[3], const float to[3], float* z)
+{
+    (void)m;
+    *z = from[2] > 15.2f ? 15.2f : 7.0f;
+    return to[2] < *z;
+}
+static void MoversLedgeFixture(void)
+{
+    int (*const ray)(const MvUnit*, const float[3], const float[3], float*) = g_lgRay;
+    HfLegsDef d = WallWalker();
+    const float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    const LgLook k = {NULL, &d, root};
+    float z;
+    d.ground_up = 7; d.ground_down = 6.5f; d.legs[0].hip[2] = 13.4f;
+    g_lgRay = LedgeRay;
+    assert(LgFind(&k, 0, d.legs[0].foot, 0, &z) == 1 && z == 7); /* a leg no higher than its hip doesn't know better */
+    d.legs[0].knee[2] = 22.4f;
+    assert(LgFind(&k, 0, d.legs[0].foot, 0, &z) == -1 && z == 15.2f);
+    g_lgRay = ray;
+}
+
 /* SDK 112: a hull 3 m over the ground meets a rock between its feet that none of them stands on. With belly_over it rises over
  * it in time, and goes round one its legs can't lift it over. */
 static const float* g_bellyRoot; /* WallRay's ground, with a Helldiver who climbs to a seat 5 m over this walker's keel */
@@ -1133,7 +1212,7 @@ static float BellyHang(const LgUnit* s, const HfLegsDef* d, const float* root, f
 static void MoversBellyFixture(void)
 {
     static const struct { int kind; float over, from, to; int meets, crew; } kGo[] = {{13, 0, 20, 99, 1, 0}, {13, 0.5f, 20, 99, 0, 0}, {14, 0.5f, 20, 99, 0, 0},
-        {0, 0.5f, 20, 99, 0, 0}, {15, 0.5f, -5, 99, 0, 0}, {0, 0.5f, 20, 99, 0, 1}};
+        {0, 0.5f, 20, 99, 0, 0}, {15, 0.5f, -5, 99, 0, 0}, {0, 0.5f, 20, 99, 0, 1}, {17, 0.5f, 20, 99, 0, 0}};
     int (*const ray)(const MvUnit*, const float[3], const float[3], float*) = g_lgRay;
     HfLegsDef d = WallWalker();
     g_lgRay = BellyRay;
@@ -1165,11 +1244,26 @@ static void MoversBellyFixture(void)
             printf("belly: ground %d, belly_over %.1f at %d fps%s: a foot %.2f m off its ground, %.2f m into its keel, body %.2f m up at most, stands at %.1f m%s\n", kGo[c].kind,
                 (double)kGo[c].over, fps, kGo[c].crew ? " with crew" : "", (double)hang, (double)deep, (double)high, (double)k.root[13], k.bar ? k.s.barHull ? ", stopped by its hull" : ", stopped" : "");
             assert((deep > 0) == kGo[c].meets && k.root[13] > kGo[c].from && k.root[13] < kGo[c].to);
-            assert(!k.bar && (kGo[c].kind == 14) == (fabsf(k.root[12]) > 3)); /* round what is too high, straight on over the rest */
+            assert(!k.bar && (kGo[c].kind == 14 || kGo[c].kind == 17) == (fabsf(k.root[12]) > 3)); /* round what is too high, straight on over the rest */
             assert(((told & 2) != 0) == (kGo[c].kind && kGo[c].over > 0) && !(told & 4));
             assert(hang < 0.35f); /* no foot loses the ground for the hull's sake */
             if (kGo[c].kind == 0) assert(high < 0.1f); /* level ground doesn't lift it */
         }
+    static WallWalk held; /* a thing no ray meets holds its hull: it takes it for one it must go round; a walker that does get on doesn't */
+    const LgLook look = {NULL, &d, held.root};
+    d.belly_over = 0.5f;
+    for (int moves = 1; moves >= 0; moves--)
+    {
+        int found = 0;
+        WallStart(&held, 0);
+        for (int f = 0; f < 60; f++)
+        {
+            WallStep(&held, &d, (const float[3]){0, 0, 0}, 1 / 60.0f);
+            if (moves) held.root[13] += 2.0f / 60;
+            found += LgStuck(&look, &held.s, 2.0f, 1 / 60.0f);
+        }
+        assert(moves ? !found : found && LgBellyBars(&look, &held.s, (const float[3]){2.5f, 0, 0}, 0) == 2);
+    }
     g_lgRay = ray;
     g_bellyRoot = NULL;
     HfLegsDef old = d;
@@ -2265,6 +2359,8 @@ static void MoversFixture(void)
     MoversRideFixture();
     MoversSolidFixture();
     MoversWallFixture();
+    MoversHullCrushFixture();
+    MoversLedgeFixture();
     MoversBellyFixture();
     MoversApartFixture();
     MoversPinFixture();
