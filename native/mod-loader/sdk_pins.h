@@ -45,6 +45,9 @@ static const SdkPin kSdkPins[] = {
     {"UnitResourceGraph", "helldivers2.exe", 0x1FB5F0u, "8B 41 34 48 03 C1 C3"},
     {"UnitGraphArrays", "helldivers2.exe", 0x1FB600u, "8B 02 4C 8D 42 10 8B D0 89 01 44 8B C8 48 C1 E2 06 4C 89 41 08 4A 8D 04 02 48 03 D0 48 89 41 10 48 89 51 18 4A 8D 04 8A 48 89 41 20"},
     {"SceneHandOver", "helldivers2.exe", 0x1B20E0u, "48 8B C4 48 89 50 10 55 53 57 48 8D 68 C8 48 81 EC 20 01 00 00 48 89 70 E0 48 8D 55 A8 4C 89 60 D8 0F 57 C0 4C 89 70 C8 45 33 E4 4C 8B F1"},
+    {"SceneHandOverUnits", "helldivers2.exe", 0x1B2165u, "41 8B 86 B0 04 23 00 41 03 86 90 04 23 00"},
+    {"SceneTableSize", "helldivers2.exe", 0x1B6200u, "48 89 5C 24 10 48 89 6C 24 18 56 48 83 EC 20 8B 41 04 48 8B D9 8B F2 3B D0 76 28"},
+    {"SceneTableEntry", "helldivers2.exe", 0x1B6250u, "8B 03 48 8D 0C 40 48 8B 43 08 48 8D 14 C8 48 8B 43 10 48 89 42 10 48 89 2A 89 6A 08 FF 03"},
     {"FirstPersonBlock", "game.dll", 0x82652Au, "48 69 C0 B8 01 00 00 49 8D BA 70 6A 54 00"},
     {"FirstPersonStore", "game.dll", 0x82656Cu, "44 88 77 70"},
     {"HelmetPieces", "game.dll", 0x877C86u, "49 8D 95 4C 6B 54 00"},
@@ -124,37 +127,40 @@ static const SdkPin kSdkPins[] = {
 #define SDK_PIN_UnitResourceGraph 40
 #define SDK_PIN_UnitGraphArrays 41
 #define SDK_PIN_SceneHandOver 42
-#define SDK_PIN_FirstPersonBlock 43
-#define SDK_PIN_FirstPersonStore 44
-#define SDK_PIN_HelmetPieces 45
-#define SDK_PIN_LogSinkSet 46
-#define SDK_PIN_LogSinkCall 47
-#define SDK_PIN_WebErrorSet 48
-#define SDK_PIN_WebErrorCall 49
-#define SDK_PIN_TipsNext 50
-#define SDK_PIN_TipsPick 51
-#define SDK_PIN_WeaponEquip 52
-#define SDK_PIN_VisibilityGet 53
-#define SDK_PIN_PathAgentCreate 54
-#define SDK_PIN_PathAgentAsk 55
-#define SDK_PIN_PathAgentRoute 56
-#define SDK_PIN_PathAgentPosition 57
-#define SDK_PIN_PathAgentDestroy 58
-#define SDK_PIN_MenuSetTabLabels 59
-#define SDK_PIN_MenuSelectCategory 60
-#define SDK_PIN_MenuSetContentHidden 61
-#define SDK_PIN_MenuRowReset 62
-#define SDK_PIN_MenuRowRelease 63
-#define SDK_PIN_MenuRowInit 64
-#define SDK_PIN_MenuSetVisible 65
-#define SDK_PIN_MenuSetStringArg 66
-#define SDK_PIN_MenuClearArgs 67
-#define SDK_PIN_MenuSetChoice 68
-#define SDK_PIN_MenuSetSlider 69
-#define SDK_PIN_MenuFinishSimple 70
-#define SDK_PIN_MenuFinishAccess 71
-#define SDK_PIN_MenuScrollThumb 72
-#define SDK_PIN_MenuScrollExtent 73
-#define SDK_PIN_MenuScrollReset 74
-#define SDK_PIN_MenuOptionsVisual 75
-#define SDK_PIN_MenuHideDescription 76
+#define SDK_PIN_SceneHandOverUnits 43
+#define SDK_PIN_SceneTableSize 44
+#define SDK_PIN_SceneTableEntry 45
+#define SDK_PIN_FirstPersonBlock 46
+#define SDK_PIN_FirstPersonStore 47
+#define SDK_PIN_HelmetPieces 48
+#define SDK_PIN_LogSinkSet 49
+#define SDK_PIN_LogSinkCall 50
+#define SDK_PIN_WebErrorSet 51
+#define SDK_PIN_WebErrorCall 52
+#define SDK_PIN_TipsNext 53
+#define SDK_PIN_TipsPick 54
+#define SDK_PIN_WeaponEquip 55
+#define SDK_PIN_VisibilityGet 56
+#define SDK_PIN_PathAgentCreate 57
+#define SDK_PIN_PathAgentAsk 58
+#define SDK_PIN_PathAgentRoute 59
+#define SDK_PIN_PathAgentPosition 60
+#define SDK_PIN_PathAgentDestroy 61
+#define SDK_PIN_MenuSetTabLabels 62
+#define SDK_PIN_MenuSelectCategory 63
+#define SDK_PIN_MenuSetContentHidden 64
+#define SDK_PIN_MenuRowReset 65
+#define SDK_PIN_MenuRowRelease 66
+#define SDK_PIN_MenuRowInit 67
+#define SDK_PIN_MenuSetVisible 68
+#define SDK_PIN_MenuSetStringArg 69
+#define SDK_PIN_MenuClearArgs 70
+#define SDK_PIN_MenuSetChoice 71
+#define SDK_PIN_MenuSetSlider 72
+#define SDK_PIN_MenuFinishSimple 73
+#define SDK_PIN_MenuFinishAccess 74
+#define SDK_PIN_MenuScrollThumb 75
+#define SDK_PIN_MenuScrollExtent 76
+#define SDK_PIN_MenuScrollReset 77
+#define SDK_PIN_MenuOptionsVisual 78
+#define SDK_PIN_MenuHideDescription 79

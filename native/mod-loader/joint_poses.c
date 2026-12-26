@@ -20,6 +20,10 @@
 #define JP_UNIT_PARENT 0x1D0u /* World.link_unit (0x1AF240) hangs a unit on another: its parent, first child, next sibling */
 #define JP_UNIT_CHILD 0x1D8u
 #define JP_UNIT_NEXT 0x1E0u
+#define JP_AWAKE 0x230490u     /* of the world: how many units are awake, their pointers at +8 */
+#define JP_UNIT_GRAPH (0xE8u / 8) /* a unit's virtual function: its scene graph, with the node count at +0x10 */
+#define JP_GRAPH_NODES 0x10u
+#define JP_ALLOCATE (0x30u / 8) /* an allocator's virtual function */
 
 static const ActPin kJpPins[] = {
     {1, JP_HAS_NODE, "40534883ec208bdae823f3e9ff488bc84c8b0041ff90e800000033c9448b4010"},
@@ -35,6 +39,11 @@ typedef const float* (*JpPoseFn)(uint32_t unit, int32_t node);
 
 typedef struct JpCallback { HfMod* mod; HfRenderCallback callback; void* user; uint32_t stage; } JpCallback;
 typedef void (*JpHandOverFn)(void* world, void* context);
+typedef struct JpTableEntry { uint32_t* bits; uint32_t count; void* allocator; } JpTableEntry;
+typedef struct JpTable { uint32_t count, capacity; JpTableEntry* entries; void* allocator; } JpTable; /* the hand-over's context starts with it */
+typedef void (*JpTableSizeFn)(JpTable* table, uint32_t count);
+typedef uintptr_t (*JpGraphFn)(uintptr_t unit);
+typedef void* (*JpAllocateFn)(void* allocator, uint32_t* out[2], uint64_t size, uint64_t align);
 typedef struct JpQueued { uint32_t unit, node; HfJointPose pose; } JpQueued;
 static JpCallback g_jpCallbacks[JP_CALLBACKS];
 static volatile LONG g_jpCallbackCount, g_jpWanted, g_jpDropped;
@@ -51,6 +60,7 @@ static uintptr_t g_jpExe;       /* the native fixture's helldivers2.exe image (e
 static DWORD g_jpRenderThread;  /* set while the callbacks run, so pose_joint applies at once there */
 static uint32_t g_jpStage;      /* the stage they are of */
 static JpHandOverFn g_jpHandOver;
+static JpTableSizeFn g_jpTableSize; /* set when the table's code is the reviewed one */
 static volatile LONG g_jpHandOverWanted;
 static int g_jpHandOverState;   /* 0 not hooked, 1 hooked, -1 the engine's code is not the reviewed one (logged) */
 static int g_jpPosed;           /* this frame's on_pose stages have run */
@@ -186,6 +196,30 @@ static void JpPose(void)
     WnFrame();
 }
 
+/* The scene update lists each awake unit's changed nodes in a table early on, and the hand-over reads the entry at a unit's place
+ * in the world's list of awake units. A unit that on_pose wakes (one posed for the first time) is behind the table's end by then:
+ * the engine would read whatever lies there. So the table gets an entry for it here, with every node marked changed. */
+static void JpCoverWoken(uintptr_t world, JpTable* table)
+{
+    if (!g_jpTableSize || !table) return;
+    const uint32_t count = *(const uint32_t*)(world + JP_AWAKE);
+    uint32_t i = table->count;
+    if (i >= count) return;
+    g_jpTableSize(table, count);
+    for (; i < count; i++)
+    {
+        const uintptr_t unit = (*(const uintptr_t**)(world + JP_AWAKE + 8))[i];
+        const uintptr_t graph = (*(const JpGraphFn**)unit)[JP_UNIT_GRAPH](unit);
+        const uint32_t words = (*(const uint32_t*)(graph + JP_GRAPH_NODES) + 32) / 32; /* node n is bit n + 1 */
+        JpTableEntry* entry = &table->entries[i];
+        uint32_t* bits[2];
+        (*(const JpAllocateFn**)entry->allocator)[JP_ALLOCATE](entry->allocator, bits, words * sizeof *bits[0], 8);
+        memset(bits[0], 0xFF, words * sizeof *bits[0]);
+        entry->bits = bits[0];
+        entry->count = words * 32;
+    }
+}
+
 /* In the scene update, before the engine hands the frame's poses over. Mods' own hooks of the same function run first. */
 static void JpHandOverDetour(void* world, void* context)
 {
@@ -195,6 +229,7 @@ static void JpHandOverDetour(void* world, void* context)
         JpRun(HF_POSE_STAGE_DONE);
         g_jpPosed = 1;
     }
+    JpCoverWoken((uintptr_t)world, context);
     g_jpHandOver(world, context);
 }
 
@@ -248,6 +283,9 @@ static void JpHandOverInstall(void)
     if (g_jpHandOverState != 0 || !g_jpHandOverWanted || g_jpState <= 0) return;
     const int pin = SDK_PIN_SceneHandOver;
     const uintptr_t at = PinMapped(pin) ? ApiModuleBase(kSdkPins[pin].module, NULL) + kSdkPins[pin].rva : 0;
+    if (PinMapped(SDK_PIN_SceneHandOverUnits) && PinMapped(SDK_PIN_SceneTableSize) && PinMapped(SDK_PIN_SceneTableEntry))
+        g_jpTableSize = (JpTableSizeFn)(ApiModuleBase(kSdkPins[SDK_PIN_SceneTableSize].module, NULL) + kSdkPins[SDK_PIN_SceneTableSize].rva);
+    else Note("joint poses: a unit first posed in on_pose is not covered: the engine's table of changed nodes is not the reviewed one");
     g_jpHandOverState = at && !LoaderHook("pose hand-over", at, (void*)JpHandOverDetour, (void**)&g_jpHandOver) ? 1 : -1;
     Note(g_jpHandOverState > 0 ? "joint poses: on_pose and worn parts run before the frame's poses go to the renderer"
         : "joint poses: the engine's hand-over is not the reviewed code; on_pose and worn parts run in the render step, up to a frame late in the picture");

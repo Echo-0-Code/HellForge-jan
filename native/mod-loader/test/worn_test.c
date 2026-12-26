@@ -303,6 +303,62 @@ static void HandOverCheck(void)
     assert(WtNear(at, want, 16));
 }
 
+/* Units that on_pose woke stand behind the end of the frame's table of changed nodes: the hand-over finds an entry for each, with
+ * every node marked, and those the engine made as they were. The crash of 26 Dec 2026 read past the table (exe+0x1A4F08). */
+typedef struct WtAwake { const void* const* functions; uint32_t graph[5]; } WtAwake;
+static WtAwake g_wtAwake[4];
+static uint32_t g_wtSized, g_wtBits[16], g_wtBitsUsed;
+static uintptr_t WtGraph(uintptr_t unit) { return (uintptr_t)((WtAwake*)unit)->graph; }
+static void* WtAllocate(void* allocator, uint32_t* out[2], uint64_t size, uint64_t align)
+{
+    (void)allocator;
+    assert(align == 8 && g_wtBitsUsed + size / 4 <= 16);
+    out[0] = g_wtBits + g_wtBitsUsed; g_wtBitsUsed += (uint32_t)(size / 4);
+    return out;
+}
+static void WtTableSize(JpTable* table, uint32_t count) /* as 0x1B6200 when it grows */
+{
+    g_wtSized++;
+    assert(count <= table->capacity);
+    for (; table->count < count; table->count++) table->entries[table->count] = (JpTableEntry){NULL, 0, table->allocator};
+}
+static void WtReadTable(void* world, void* context)
+{
+    const JpTable* table = context;
+    const uint32_t awake = *(uint32_t*)((uint8_t*)world + JP_AWAKE);
+    for (uint32_t i = 0; i < awake; i++)
+    {
+        const uint32_t nodes = g_wtAwake[i].graph[JP_GRAPH_NODES / 4];
+        assert(i < table->count && table->entries[i].count > nodes && table->entries[i].count % 32 == 0);
+        for (uint32_t n = 1; n <= nodes; n++) assert((table->entries[i].bits[n / 32] >> (n % 32) & 1) == (i >= 2));
+    }
+    g_wtHanded = awake;
+}
+
+static void WokenCheck(void)
+{
+    static const void* unitFunctions[JP_UNIT_GRAPH + 1]; static const void* allocatorFunctions[JP_ALLOCATE + 1];
+    static uint32_t none[2];
+    const uint32_t nodes[4] = {3, 40, 31, 32};
+    unitFunctions[JP_UNIT_GRAPH] = (const void*)WtGraph; allocatorFunctions[JP_ALLOCATE] = (const void*)WtAllocate;
+    const void* const* allocator = allocatorFunctions;
+    uint8_t* world = calloc(1, JP_AWAKE + 16);
+    uintptr_t units[4];
+    for (int i = 0; i < 4; i++) { g_wtAwake[i].functions = unitFunctions; g_wtAwake[i].graph[JP_GRAPH_NODES / 4] = nodes[i]; units[i] = (uintptr_t)&g_wtAwake[i]; }
+    const uintptr_t list = (uintptr_t)units;
+    memcpy(world + JP_AWAKE + 8, &list, 8);
+    JpTableEntry entries[4] = {{none, 32, &allocator}, {none, 64, &allocator}, {(uint32_t*)8, 0x7F000000, NULL}, {(uint32_t*)8, 0x7F000000, NULL}};
+    JpTable table = {2, 4, entries, &allocator};
+    const JpHandOverFn handOver = g_jpHandOver;
+    g_jpHandOver = WtReadTable; g_jpTableSize = WtTableSize; g_wtSized = g_wtBitsUsed = 0;
+    world[JP_AWAKE] = 2; g_wtHanded = 0; JpHandOverDetour(world, &table); assert(g_wtHanded == 2 && !g_wtSized && table.count == 2);
+    world[JP_AWAKE] = 4; g_wtHanded = 0; JpHandOverDetour(world, &table); assert(g_wtHanded == 4 && g_wtSized == 1 && g_wtBitsUsed == 3);
+    assert(entries[0].bits == none && entries[1].count == 64);
+    world[JP_AWAKE] = 1; JpHandOverDetour(world, &table); assert(g_wtHanded == 1 && g_wtSized == 1 && table.count == 4); /* one went to sleep */
+    g_jpHandOver = handOver; g_jpTableSize = NULL;
+    free(world);
+}
+
 /* on_pose: what each callback found, in the order they ran. */
 static struct { uint32_t stage, body, pack, posed, updated; } g_wtSeen[8];
 static uint32_t g_wtSeenCount;
@@ -539,6 +595,7 @@ static void WornPartsFixture(void)
     WornOffCheck(2, 3, 1);
     HangingUnitsCheck();
     HandOverCheck();
+    WokenCheck();
     StagesCheck(mod);
     LegsPosedOnceCheck(mod);
     LegCorrectedCheck(mod);
@@ -552,5 +609,5 @@ static void WornPartsFixture(void)
     VirtualFree(image, 0, MEM_RELEASE); VirtualFree(game, 0, MEM_RELEASE); VirtualFree(exe, 0, MEM_RELEASE);
     puts("PASS worn parts: each part keeps its place on its bone in every pose and is the model's own at rest; off the wearer they go to "
         "the model's pose or are folded; a missing bone and a part on a part fold them once; units hanging on a posed one are updated "
-        "after it, once each; the parts are placed before the frame's poses are handed over; on_pose's stages run in order, each on the poses the one before left, and its last only reads; the wearers, a dead one included, and a player's state read from the game's records; refusals");
+        "after it, once each; the parts are placed before the frame's poses are handed over; a unit woken in on_pose has its place in the engine's table; on_pose's stages run in order, each on the poses the one before left, and its last only reads; the wearers, a dead one included, and a player's state read from the game's records; refusals");
 }

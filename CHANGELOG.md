@@ -370,6 +370,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **The game no longer dies while a Helldiver drops in when a mod's unit joins at that moment.** A unit that a mod posed for the first
+  time in `on_pose` was missing from the engine's table of the frame's changes, and the engine read past its end. HellForge now
+  adds it.
 - **Walker legs no longer flicker or part from their pistons.** HellForge set a walker's legs once more after the mod had corrected
   them, so a frame held two poses of the leg and either was drawn ([legs](docs/modding/legs.md)).
 - **The game no longer dies seconds after some starts.** Windows could map `game.dll` across a 4 GB boundary, which its copy
