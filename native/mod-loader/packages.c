@@ -13,7 +13,7 @@
  * map has no overflow path (a full one writes to address 0), so nothing is requested with it 3/4 full, and HellForge
  * holds at most 256 packages. Residency is read from the engine's package list (helldivers2.exe; its has_loaded and
  * package lookup functions checked): known with every part in state 4; else loading, queued or absent. A package not
- * resident 90 s after its request has failed. Only catalogue and mods' own packages are requested.
+ * resident 90 s after its request has failed. Only packages known to exist are requested (known_packages.c).
  *
  * Co-op (docs/multiplayer.md "Assets in co-op"): every player keeps their own edits, and what a friend's edit puts in
  * the game (a vehicle's swapped weapon, a pod's pickup) is created on every machine, so each machine needs its package.
@@ -58,10 +58,6 @@ typedef struct HeldPackage
     char why[160];
 } HeldPackage;
 static HeldPackage g_held[PKG_MAX_HELD];
-/* The mods' own packages from the plan; ref.name points at name. */
-typedef struct ModPackage { RefPackage ref; char name[96]; int session; } ModPackage;
-static ModPackage g_modPackages[PKG_MOD_KNOWN];
-static int g_modPackageCount;
 static int g_modPackagesWanted;         /* the session ones were asked for (ModPackagesTick) */
 static int g_heldCount;
 static SRWLOCK g_packagesLock = SRWLOCK_INIT;
@@ -152,102 +148,7 @@ static int PackageResident(uint64_t id)
     return PKG_WAITING;
 }
 
-/* Whether a vanilla entity's LoadoutPackage record (the package the game loads for that weapon or item, at +8) names
- * `package`: such a package is real game data, so load_package takes it as it takes the catalogue's (a melee secondary's
- * model, say, which the catalogue's stratagem packages leave out). The loaded table, read in one go. */
-static int LoadoutPackageNamed(uint64_t package)
-{
-    uintptr_t region = g_region;
-    Component loaded;
-    const Component* c = &loaded;
-    if (package == 0 || region == 0 || !LoadedComponentNamed("LoadoutPackageComponentData", &loaded) || c->stride < 16 || c->records == 0 || c->records > 65536 ||
-        c->recordOffset != c->indices * 16) return 0;
-    uint8_t head[32];
-    uint32_t index, extent;
-    if (SafeRead(region + c->offset - 4, head, 32)) return 0;
-    memcpy(&index, head, 4);
-    memcpy(&extent, head + 20, 4);
-    if (index != c->index || memcmp(head + 4, c->header, 28) != 0 || (uint64_t)c->recordOffset + (uint64_t)c->records * c->stride > extent) return 0;
-    const size_t size = (size_t)c->records * c->stride;
-    uint8_t* records = (uint8_t*)malloc(size);
-    int named = 0;
-    if (records != NULL && !SafeRead(region + c->offset + 28 + c->recordOffset, records, size))
-        for (uint32_t i = 0; i < c->records && !named; i++)
-        {
-            uint64_t id;
-            memcpy(&id, records + (size_t)i * c->stride + 8, 8);
-            named = id == package;
-        }
-    free(records);
-    return named;
-}
-
-/* A package load_package takes: the catalogue's, a mod's own or patched one, or one a vanilla entity's LoadoutPackage
- * record names (real game data: a melee secondary's model package, which the catalogue leaves out). */
-static const RefPackage* CataloguePackage(uint64_t id)
-{
-    for (size_t i = 0; i < sizeof kRefPackages / sizeof kRefPackages[0]; i++) if (kRefPackages[i].id == id) return &kRefPackages[i];
-    for (int i = 0; i < g_modPackageCount; i++) if (g_modPackages[i].ref.id == id) return &g_modPackages[i].ref;
-    static RefPackage loadout[PKG_MAX_HELD];
-    static volatile LONG loadoutCount;
-    static SRWLOCK loadoutLock = SRWLOCK_INIT;
-    const RefPackage* found = NULL;
-    AcquireSRWLockExclusive(&loadoutLock);
-    for (LONG i = 0; i < loadoutCount && found == NULL; i++) if (loadout[i].id == id) found = &loadout[i];
-    if (found == NULL && loadoutCount < PKG_MAX_HELD && LoadoutPackageNamed(id))
-    {
-        loadout[loadoutCount].id = id;
-        loadout[loadoutCount].name = "a game entity's loadout package";
-        found = &loadout[loadoutCount++];
-    }
-    ReleaseSRWLockExclusive(&loadoutLock);
-    return found;
-}
-
-/* Room for one more plan package; a full table is logged once, as its packages are then unknown to load_package. */
-static int ModPackageRoom(const char* mod, uint64_t id)
-{
-    static int told;
-    if (g_modPackageCount < PKG_MOD_KNOWN) return 1;
-    if (!told++) Note("ERROR: the plan names more than %d mod and patched packages; %016llx (%s) and any after it are left out, and load_package refuses them", PKG_MOD_KNOWN, (unsigned long long)id, mod);
-    return 0;
-}
-
-/* archive <mod id> <id hex>: a game package the mod's data spec patches. It is real (the patch was built from it) and
- * the mod's code may need it resident, so load_package takes it as it takes the catalogue's; never asked for itself. */
-static int ArchivePlanLine(char** f, int n)
-{
-    char* end = NULL;
-    uint64_t id = n == 3 && strlen(f[2]) == 16 ? strtoull(f[2], &end, 16) : 0;
-    if (id == 0 || end == NULL || *end || CataloguePackage(id) != NULL || !ModPackageRoom(f[1], id)) return 1;
-    ModPackage* p = &g_modPackages[g_modPackageCount++];
-    snprintf(p->name, sizeof p->name, "a game package %s patches", f[1]);
-    p->ref.id = id;
-    p->ref.name = p->name;
-    p->session = 0;
-    return 1;
-}
-
-/* package <mod id> <id hex> <session|request>: a mod's own package. 1 when it is a package line; a malformed one is
- * skipped, as the other modules' plan lines are. */
-static int BankPlanLine(char** f, int n); /* sound_banks.c */
-static int PackagePlanLine(char** f, int n)
-{
-    if (n >= 1 && !strcmp(f[0], "archive")) return ArchivePlanLine(f, n);
-    if (n >= 1 && !strcmp(f[0], "bank")) return BankPlanLine(f, n);
-    if (n < 1 || strcmp(f[0], "package")) return 0;
-    char* end = NULL;
-    uint64_t id = n == 4 && strlen(f[2]) == 16 ? strtoull(f[2], &end, 16) : 0;
-    int session = n == 4 && !strcmp(f[3], "session");
-    if (id == 0 || end == NULL || *end || (!session && strcmp(f[3], "request"))) return 1;
-    if (CataloguePackage(id) != NULL || !ModPackageRoom(f[1], id)) return 1; /* known already, or no room */
-    ModPackage* p = &g_modPackages[g_modPackageCount++];
-    snprintf(p->name, sizeof p->name, "%s's package", f[1]);
-    p->ref.id = id;
-    p->ref.name = p->name;
-    p->session = session;
-    return 1;
-}
+#include "known_packages.c" /* CataloguePackage: the packages load_package takes, and the plan's lines for them */
 
 static int PackageWant(uint64_t id, const char** name, const char** why);
 
@@ -324,7 +225,7 @@ static int PackageHeldState(HeldPackage* held, uint64_t id, int* changed)
  * *added (may be NULL): 1 when this call asked for it first. */
 static int PackageWantAs(uint64_t id, int own, const char** name, const char** why, int* added)
 {
-    static const char* const notInCatalogue = "it is not a package HellForge's catalogue names, one of the mods' own, one their data specs patch or one a game entity's LoadoutPackage record names";
+    static const char* const notInCatalogue = "no catalogue, mod, game item, armor kit or stratagem names such a package";
     const RefPackage* known = CataloguePackage(id);
     *name = known != NULL ? known->name : "?";
     if (added != NULL) *added = 0;
@@ -523,22 +424,17 @@ static int ApiOnGameThread(HfMod* mod, HfTickCallback callback, void* user)
     return 1;
 }
 
-/* Whether a package can't be judged yet: neither the catalogue's nor a mod's, and the entity data, whose LoadoutPackage
- * records may name it, not loaded. */
-static int PackageUnjudged(uint64_t package)
-{
-    return g_region == 0 && g_regionSize != 0 && LastComponentNamed("LoadoutPackageComponentData") != NULL &&
-        CataloguePackage(package) == NULL;
-}
-
-/* SDK 6: a catalogue package, or a mod's own (SDK 17), loaded and held for the session. One that can't be judged
- * yet is still loading: the mod asks again, and gets the answer once the entity data is there. */
+/* SDK 6: a package that KnownPackage or the game's data proves real, or the one an entity's record names, loaded and
+ * held for the session. An id that can't be judged yet is still loading: the mod asks again. */
 static int ApiLoadPackage(HfMod* mod, uint64_t package)
 {
     if (PackageUnjudged(package)) return HF_PACKAGE_LOADING;
+    const uint64_t named = KnownPackage(package) == NULL ? EntityPackage(package) : 0;
     const char *name, *why;
-    int state = PackageWant(package, &name, &why);
-    if (state == PKG_FAILED) ApiLog(mod, "load_package(%016llx, %s): %s", (unsigned long long)package, name, why);
+    int state = PackageWant(named != 0 ? named : package, &name, &why);
+    if (state == PKG_FAILED && named != 0)
+        ApiLog(mod, "load_package(entity %016llx): its package %016llx, %s: %s", (unsigned long long)package, (unsigned long long)named, name, why);
+    else if (state == PKG_FAILED) ApiLog(mod, "load_package(%016llx, %s): %s", (unsigned long long)package, name, why);
     return state == PKG_RESIDENT ? HF_PACKAGE_RESIDENT : state == PKG_WAITING ? HF_PACKAGE_LOADING : 0;
 }
 
