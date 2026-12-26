@@ -54,6 +54,15 @@ gave the exe, and crashes in unmapped code, which shows as a fault in no module:
 As `game.dll` unloads, the loader clears both (`native/mod-loader/game_unload.c`), and the exe skips one that is 0. The
 log says `game.dll unloads: HellForge cleared its log sink` and the same for `its web error callback`.
 
+## `game.dll` across a 4 GB boundary
+
+Windows picks where `game.dll` is mapped. When the image lies across a 4 GB boundary, such as `0x7FFB00000000`, its
+copy protection leaves the pointers inside it unmoved. The game then dies seconds after the start, in
+`ntdll.dll`, reading `0x182113AD8`.
+
+Before the game loads it, `native/steam-cloud/game_room.c` holds 64 KB below each boundary, so Windows maps it elsewhere.
+The memory is let go once `game.dll` is mapped. `near game.dll: the image at ...` in `modloader.log` gives its place.
+
 ## Contact points of very large vehicles
 
 `game.dll+0x6F795A` crashes when a unit makes more than 64 contact points in one tick, as a 155 m Leviathan hull does
