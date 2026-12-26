@@ -17,6 +17,9 @@ static int (*g_lgRay)(const MvUnit* m, const float from[3], const float to[3], f
 /* Who looks for a foothold: the unit whose legs d stand at `root`. */
 typedef struct LgLook { const MvUnit* m; const HfLegsDef* d; const float* root; } LgLook;
 
+/* m over the root a leg reaches at rest: a ray that starts lower, inside a tall rock, misses it and finds what lies under it. */
+static float LgTall(const HfLegsDef* d, uint32_t i) { return fmaxf(d->legs[i].hip[2], d->legs[i].knee[2]); }
+
 #include "movers_legs_crush.c" /* SDK 106: feet that go through what they break (LgThrough, LgCrushFeet) */
 
 /* What a foot's way meets: the first solid thing, past what its walker crushes. */
@@ -31,7 +34,7 @@ static float LgStepUp(const HfLegsDef* d) { return fmaxf(1.25f * d->ground_up, 0
 #include "movers_legs_belly.c" /* SDK 112: a low hull over high ground (LgBelly, LgBellyBars) */
 
 /* The ground's world height at a foot's place p (root frame): 1 found, -1 it is higher than a step, 0 none within reach (*z: the
- * ground deeper down, -INFINITY without). The ray starts at the hip's height, so it meets the roof of a low building too. A step
+ * ground deeper down, -INFINITY without). The ray starts at LgTall, so it meets the roof of a low building too. A step
  * counts from its level place, or from the ground at `from` it stands on, up to ground_up higher and ground_down lower: on a slope
  * the body leans less than the ground, and it comes down after its feet. */
 static int LgFind(const LgLook* k, uint32_t i, const float p[3], float from, float* z)
@@ -41,7 +44,7 @@ static int LgFind(const LgLook* k, uint32_t i, const float p[3], float from, flo
     const float level[3] = {p[0], p[1], base};
     float at[3];
     LgWorld(d, k->root, level, at);
-    const float up = fmaxf(d->legs[i].hip[2] - base, d->ground_up + 0.5f);
+    const float up = fmaxf(LgTall(d, i) - base, d->ground_up + 0.5f);
     const float top[3] = {at[0], at[1], at[2] + up}, low[3] = {at[0], at[1], at[2] - 2 * d->ground_down - 1.0f};
     if (!LgRay(k, top, low, z)) { *z = -INFINITY; return 0; }
     if (*z < fminf(at[2], fmaxf(from, at[2] - d->ground_down)) - d->ground_down - 1.0f) return 0;
@@ -284,6 +287,17 @@ static int LgBoxed(LgUnit* s, const float w[16], const int sign[3], int bar)
     return (s->boxed & 0x400) != 0;
 }
 
+/* Whether its hull bars its way (LgBellyBars): for good, s->barHull, or until its body has risen, s->barWait, LG_BELLY_WAIT at most. */
+static int LgHullBars(const LgLook* k, LgUnit* s, const float way[3], float more)
+{
+    const int hull = LgBellyBars(k, s, way, more);
+    if (hull == 0) s->waited = 0;
+    if (hull == 1) s->waited += LG_ROOM_S;
+    s->barHull = hull == 2 || s->waited > LG_BELLY_WAIT;
+    s->barWait = hull && !s->barHull;
+    return hull != 0;
+}
+
 /* The ways a walker at root w has no foothold on, looked for every LG_ROOM_S and whenever its way changes: 1 where it goes
  * (ahead, right: m/s), 2 where it turns (rad/s). brake: m/s2. */
 static int LgBarred(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float w[16], const float go[3], float brake, float dt)
@@ -297,8 +311,8 @@ static int LgBarred(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float 
     const float more = brake > 0 ? going * going / (2 * (LG_STOP - 1) * brake) : 0;
     s->barAge = LG_ROOM_S; memcpy(s->barSign, sign, sizeof sign);
     s->bar = (sign[0] || sign[1]) && !LgRoomAhead(&look, s, way, more, &s->barLeg) ? 1 : 0;
-    s->barHull = !s->bar && (sign[0] || sign[1]) && LgBellyBars(&look, s, (const float[3]){go[0] * fmaxf(full, 1), go[1] * fmaxf(full, 1), 0});
-    if (s->barHull) s->bar = 1;
+    if (!s->bar && (sign[0] || sign[1])) s->bar = LgHullBars(&look, s, (const float[3]){go[0] * fmaxf(full, 1), go[1] * fmaxf(full, 1), 0}, more);
+    else s->barHull = s->barWait = 0;
     if (sign[2] && !LgRoomAhead(&look, s, turn, 0, &s->barLeg)) s->bar |= 2;
     if (LgBoxed(s, w, sign, s->bar)) s->bar = 0;
     return s->bar;
@@ -333,7 +347,7 @@ static void LgRoundWay(const LgLook* k, LgUnit* s, float out[2])
     for (int t = 0; t < 2 && !out[1]; t++)
     {
         const float way[3] = {0, (float)(t ? -first : first) * pace, 0};
-        if (LgRoomAhead(k, s, way, 0, &leg) && !LgBellyBars(k, s, way)) { out[1] = way[1]; s->round = t ? -first : first; }
+        if (LgRoomAhead(k, s, way, 0, &leg) && LgBellyBars(k, s, way, 0) != 2) { out[1] = way[1]; s->round = t ? -first : first; }
     }
     memcpy(s->barAt, at, sizeof s->barAt); /* LgBellyBars moved it */
 }
@@ -360,6 +374,29 @@ static void LgAside(const LgLook* k, LgUnit* s, int asked, float rate, float dt,
     else if (s->round) go[1] += s->aside[1]; /* past it: ahead again as its sideways speed runs out */
 }
 
+/* What LgBar has to tell, up to LG_TOLD times each for a walker: that it starts to stop (by its hull or a leg), that something held it, and the side it goes round. */
+#define LG_TOLD 8
+typedef struct LgNews { int stops, hull, held, round; uint32_t leg; float at[3]; } LgNews;
+
+static LgNews LgNewsOf(LgUnit* s, int was, int held, int round)
+{
+    LgNews n = {0, s->barHull, held && s->heldTold++ < LG_TOLD, 0, s->barLeg, {s->barAt[0], s->barAt[1], s->barAt[2]}};
+    if (s->bar && !s->barWait && !was) n.stops = s->barTold++ < LG_TOLD;
+    if (s->round && !round && s->roundTold++ < LG_TOLD) n.round = s->round;
+    return n;
+}
+
+static void LgTell(HfMod* mod, const HfLegsDef* d, uint32_t entity, const float w[16], const LgNews* n)
+{
+    char at[64];
+    if (!n->held && !n->stops && !n->round) return;
+    snprintf(at, sizeof at, "%.1f %.1f %.1f", (double)w[12], (double)w[13], (double)w[14]);
+    if (n->held) ApiLog(mod, "legs: unit %u at %s: something no ray found holds its hull; it goes round it", entity, at);
+    if (n->stops && n->hull) ApiLog(mod, "legs: unit %u stops at %s: its hull can't rise over what stands at %.1f %.1f %.1f", entity, at, (double)n->at[0], (double)n->at[1], (double)n->at[2]);
+    else if (n->stops) ApiLog(mod, "legs: unit %u stops at %s: no foothold ahead for leg %u (a wall, a drop or a step over %.1f m)", entity, at, n->leg, (double)LgStepUp(d));
+    if (n->round) ApiLog(mod, "legs: unit %u at %s steps to the %s, round what stands there", entity, at, n->round > 0 ? "right" : "left");
+}
+
 /* MvBodyTick: a walker whose feet find no foothold ahead stops, and turns no further into it, but steps aside to turn on. The way
  * back stays open. 1 while it is stopped. */
 static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt)
@@ -370,23 +407,20 @@ static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt)
     const float brake = c->brake > 0 ? c->brake : c->acceleration, go[3] = {m->speed, m->side, m->turning};
     AcquireSRWLockExclusive(&g_lgLock);
     LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
-    const int was = s->bar, bar = LgBarred(m, s, &g->def, w, go, brake, dt), told = bar && !was && s->barTold++ < 8;
-    const uint32_t leg = s->barLeg, hull = s->barHull;
-    const float at[3] = {s->barAt[0], s->barAt[1], s->barAt[2]};
+    const LgLook look = {m, &g->def, w};
+    const int was = s->bar && !s->barWait, round = s->round, held = LgStuck(&look, s, m->speed, dt), bar = LgBarred(m, s, &g->def, w, go, brake, dt);
     float way[2] = {m->speed, m->side};
     if (bar & 1)
     {
         const float less = (LG_STOP * brake + c->acceleration) * dt; /* it sped up by its acceleration just before */
         for (int k = 0; k < 2; k++) way[k] = MvToward(way[k], 0, less);
     }
-    const LgLook look = {m, &g->def, w};
     LgAside(&look, s, fabsf(m->throttle) > 0.02f || fabsf(m->strafe) > 0.02f, bar & 1 ? LG_STOP * brake : c->acceleration, dt, way);
+    const LgNews news = LgNewsOf(s, was, held, round);
+    const int stopped = bar && !s->barWait;
     ReleaseSRWLockExclusive(&g_lgLock);
     m->speed = way[0]; m->side = way[1];
-    if (told && hull) ApiLog(def->mod, "legs: unit %u stops at %.1f %.1f %.1f: its hull can't rise over what stands at %.1f %.1f %.1f", m->entity,
-        (double)w[12], (double)w[13], (double)w[14], (double)at[0], (double)at[1], (double)at[2]);
-    else if (told) ApiLog(def->mod, "legs: unit %u stops at %.1f %.1f %.1f: no foothold ahead for leg %u (a wall, a drop or a step over %.1f m)", m->entity,
-        (double)w[12], (double)w[13], (double)w[14], leg, (double)LgStepUp(&g->def));
+    LgTell(def->mod, &g->def, m->entity, w, &news);
     if (bar & 2) m->turning = 0;
-    return bar != 0;
+    return stopped;
 }

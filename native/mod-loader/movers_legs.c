@@ -85,6 +85,7 @@ static void LgFeel(MvUnit* m, float dt)
     const float over = s->inOver, at[2] = {s->inAt[0], s->inAt[1]};
     const LgLook look = {m, &g->def, root};
     LgCrushFeet(&look, s, dt);
+    LgCrushHull(&look, s, dt);
     const int belly = LgBellyTells(s, &g->def);
     const float in_hull = s->bellyNear, by[3] = {s->bellyAt[0], s->bellyAt[1], s->bellyAt[2]};
     ReleaseSRWLockExclusive(&g_lgLock);

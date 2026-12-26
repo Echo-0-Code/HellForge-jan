@@ -114,6 +114,7 @@ static int LgThrough(const MvUnit* m, uint32_t force, const float from[3], const
     return 0;
 }
 
+#define LG_HULL ~0u /* LgBlow.leg: not a foot, the hull (LgCrushHull) */
 /* The blows of one walker's update, struck once its lock is free (LgBlows). Game thread. */
 typedef struct LgBlow { LgHit hit; float way[3]; uint32_t leg; int told; } LgBlow;
 static LgBlow g_lgBlows[16];
@@ -143,8 +144,10 @@ static void LgBlows(const MvUnit* m, HfMod* mod, uint32_t force)
         if (!g_lgYields(force, &b->hit)) continue;
         const uint64_t what = name && !b->hit.prop && g_mvFromHandle && g_mvFromHandle(b->hit.unit) ? name(b->hit.unit) : 0;
         g_lgSmash(force, &b->hit, b->way);
-        if (b->told) ApiLog(mod, "legs: unit %u crushes %s %u (%016llX) at %.1f %.1f %.1f with leg %u", m->entity, b->hit.prop ? "prop" : "unit", b->hit.unit,
-            (unsigned long long)what, (double)b->hit.at[0], (double)b->hit.at[1], (double)b->hit.at[2], b->leg);
+        char with[24] = "its hull";
+        if (b->leg != LG_HULL) snprintf(with, sizeof with, "leg %u", b->leg);
+        if (b->told) ApiLog(mod, "legs: unit %u crushes %s %u (%016llX) at %.1f %.1f %.1f with %s", m->entity, b->hit.prop ? "prop" : "unit", b->hit.unit,
+            (unsigned long long)what, (double)b->hit.at[0], (double)b->hit.at[1], (double)b->hit.at[2], with);
     }
     g_lgBlowCount = 0;
 }
@@ -167,7 +170,7 @@ static void LgCrushFoot(const LgLook* k, LgUnit* s, uint32_t i, const float foot
         const float to[3] = {from[0] + way[0] * on, from[1] + way[1] * on, w[2] + LG_CRUSH_KNEE};
         LgThrough(k->m, d->crush, from, to, &z, &met);
     }
-    const float x = w[0] + spot[0] * reach, y = w[1] + spot[1] * reach, up = fmaxf(d->legs[i].hip[2] - foot[2], 1.0f);
+    const float x = w[0] + spot[0] * reach, y = w[1] + spot[1] * reach, up = fmaxf(LgTall(d, i) - foot[2], 1.0f);
     const float top[3] = {x, y, w[2] + up}, low[3] = {x, y, w[2] - LG_CRUSH_SOLE};
     LgThrough(k->m, d->crush, top, low, &z, &met);
     memcpy(s->toe[i], w, sizeof w); s->toed |= 1u << i;
