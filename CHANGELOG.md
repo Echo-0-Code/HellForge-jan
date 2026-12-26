@@ -12,9 +12,12 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
-- **Mods can edit the game's own models.** A data mod can move a piece of a unit onto another joint so code can turn it
-  (`rig`), leave pieces or triangles out (`cut`, `keep`, `erase`), and give a piece a visibility tile of its own (`tiles`)
-  ([data mods](docs/modding/data.md#edit)).
+- **A friend who joins your game is paid too.** After a mission in your lobby they get the XP, requisition slips, medals and
+  samples it paid, and their weapons earn XP. What a lost connection held back arrives when you next play together.
+  Both players need this version ([co-op](docs/multiplayer-in-game.md#mission-rewards-in-co-op)).
+- **Mods can edit the game's own models.** A data mod can move a piece of a unit onto another joint, so code can turn it
+  (`rig`). It can leave pieces or triangles out (`cut`, `keep`, `erase`), and give a piece a visibility tile of its own
+  (`tiles`) ([data mods](docs/modding/data.md#edit)).
 - **A walker's mod corrects its legs without flicker (SDK 114).** `on_leg` hands a mod each leg before it is posed, so the game
   gets one pose of it a frame ([legs](docs/modding/legs.md#a-leg-corrected-by-the-mod-sdk-114)).
 - **A clip can start from a pose of its own (SDK 113).** In an `animations` file, a key at time 0 sets a joint's start for that

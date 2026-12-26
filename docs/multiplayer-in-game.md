@@ -2,7 +2,7 @@
 
 <!-- diataxis: explanation -->
 
-This page is for contributors working on what co-op players share in game: stats, the assets a change needs, pickups,
+This page is for contributors working on what co-op players share in game: stats, assets, pickups, mission rewards,
 each player's projectile swaps and edited rounds, deployables, the mod channel, and mod content.
 
 Players see the stats choice in [multiplayer.md](multiplayer.md). The backends, the Steam link and joins are in
@@ -120,6 +120,33 @@ profiles too and survives a reload:
 - It works out the amount from the pile itself (`MissionService.Rewards`) and pays a pile once.
   `ProfileStore.ApplyPickup` saves the receipt with the item (`progression.paidPiles`, "mission/pile", the last 256).
   So a relayed copy, a retried request or a restart adds nothing.
+
+## Mission rewards in co-op
+
+Only the host's game reports a finished mission (`POST /Operation/Mission/end`), so a joiner's backend never sees it.
+The host's backend works out the reward (`MissionService`) and pays each joiner in its lobby who is a
+Steam friend:
+
+| Paid to a joiner | Amount |
+|---|---|
+| XP, requisition slips, medals | What the mission is worth by the host's reward rules, before a full wallet cuts it. Includes the operation bonus |
+| Samples | What the squad brought back |
+| Weapon progress | The mission's XP, for each weapon the host's report lists for that player |
+
+`MissionRewardShare` (`src/HellForge.LocalBackend/Multiplayer/MissionRewardShare.cs`) delivers it:
+
+- Both backends tell each other their profile's co-op id when they meet (`coop.profile.v1`). It is a random id
+  (`CoopProfileIdentity`), and a reward goes only to the profile that played.
+- The host saves its own pay and the joiners' deliveries in one write (`MissionRewardOutbox`). It sends a delivery again
+  until the joiner confirms it, for up to 30 days, also after a restart.
+- `mission.paid.v1` carries the mission and its amounts, `mission.paid.v2` also the player's weapons. The joiner confirms
+  with `mission.received.v2`.
+- A joiner takes a reward only from a Steam friend whose lobby it is in, so a missed one arrives when they next play
+  together. It keeps a receipt for 60 days, and a repeat adds nothing.
+- Weapon XP for a mod weapon the joiner's backend doesn't know yet waits in the profile (`DeferredMastery`).
+
+A mission without a valid id pays the host alone, because a joiner could not tell a repeat from a new mission. Both
+players need a HellForge with these frames.
 
 ## Shots in co-op
 

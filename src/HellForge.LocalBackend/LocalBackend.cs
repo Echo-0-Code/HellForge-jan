@@ -52,6 +52,7 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     public PlanetOverrides? Planets { get; init; }
     // Pickups paid here go to the other players' backends, and theirs come in, through multiplayer (PickupShare).
     public PickupRelay? Pickups { get; init; }
+    public MissionRewardRelay? Settlements { get; init; }
     // The lobby browser's API (null: the routes answer that there is none); its multiplayer services are attached later.
     public Multiplayer.BrowseApi? Browse { get; init; }
 }
@@ -174,7 +175,7 @@ public static partial class LocalBackend
                 LoadedTitle = authority != null
                     ? (faction, definition, difficulty) => authority.LoadedTitle(faction, definition, difficulty, settings.VerifiedGameBuild) : null
             } : null;
-        var missions = new MissionService(profile, settings.Pickups)
+        var missions = new MissionService(profile, settings.Pickups, settings.Settlements)
         {
             Registered = settings.RegisteredItems, LocalAccount = settings.LocalAccount, Reports = hellforgeWar,
             StatusDirectory = settings.Mode == LoginMode.LocalSession ? receiptDirectory : null,
