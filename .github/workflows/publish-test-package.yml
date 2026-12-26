@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52009296947"
-          TAG: "test-e54bdd9"
-          TARGET: "e54bdd904916aaa213ade966e75e3251f4eb607a"
-          TITLE: "Test build e54bdd9, open upstream PRs merged, F8 fixes, mission pages, Megapack safeguards, SDK 115 (run 52009296947)"
+          RUN_ID: "52024592629"
+          TAG: "test-1458b70"
+          TARGET: "1458b705c92cde8150e1344f6ab2c387059651e4"
+          TITLE: "Test build 1458b70, SDK 115: load any game package, menu tab fix (run 52024592629)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
