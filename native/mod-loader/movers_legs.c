@@ -40,7 +40,7 @@ static void LgCorrect(LgUnit* s, const LgDef* g, uint32_t i)
     if (g->def.on_leg == NULL || s->cut[i] || s->count < 2 || s->node[s->count - 2] != g->femur[i] || s->node[s->count - 1] != g->tibia[i]) return;
     memcpy(p, &s->pose[s->count - 2], sizeof p);
     g->def.on_leg(g->mod, s->unit, i, &p[0], &p[1], g->def.on_leg_user);
-    for (uint32_t k = 0; k < sizeof p / sizeof(float); k++) if (!isfinite(((const float*)p)[k])) return;
+    for (uint32_t k = 0; k < sizeof p / (sizeof(float)); k++) if (!isfinite(((const float*)p)[k])) return;
     memcpy(&s->pose[s->count - 2], p, sizeof p);
 }
 
