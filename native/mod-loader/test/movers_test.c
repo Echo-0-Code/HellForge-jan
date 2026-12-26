@@ -409,7 +409,7 @@ static void MoversTreadFixture(void)
             for (uint32_t i = 0; i < 4; i++)
             {
                 float foot[3], w[3], u;
-                LgFoot(&s, &d, i, foot); LgWorld(&d, root, foot, w);
+                LgSole(&s, &d, i, foot); LgWorld(&d, root, foot, w);
                 const float over = w[2] - TreadGround(kind, w[0], w[1]);
                 if (f > 60) { jump = fmaxf(jump, fabsf(foot[2] - was[i])); deep = fminf(deep, over); }
                 if (f > 60 && !LgSwings(&s, &d, i, &u) && s.phase + s.legOff[i] - floorf(s.phase + s.legOff[i]) > 0.1f) off = fmaxf(off, fabsf(over));
@@ -491,7 +491,7 @@ static void MoversSlipFixture(void)
             for (uint32_t i = 0; f > 180 && i < 4; i++)
             {
                 float foot[3], w[3], u, there[3];
-                LgFoot(&s, &d, i, foot); LgWorld(&d, root, foot, w);
+                LgSole(&s, &d, i, foot); LgWorld(&d, root, foot, w);
                 if (LgSwings(&s, &d, i, &u))
                 {
                     if (u > 0.5f && down[i] >= 0) { LgLanding(&s, &d, i, foot, there); LgWorld(&d, root, there, aim[i]); down[i] = -1; }
@@ -650,6 +650,8 @@ static float WallGround(float x, float y)
     case 12: return 4.5f * sinf(0.0698f * y) + 2.0f * sinf(0.11f * x + 0.05f * y);
     case 13: case 14: return hypotf(x, y - 12) < 2 ? g_wallKind == 13 ? 4.5f : 7.0f : 0;
     case 15: return hypotf(x, y - 12) < 2 ? 4.5f : x < -5 && y > 5 && y < 16 ? -2.0f : 0; /* 13's rock beside a dip one foot steps in */
+    case 18: return y > 4 ? (y - 4) * 0.268f : 0;
+    case 19: return y > 4 ? (4 - y) * 0.268f : 0;
     case 17: return hypotf(x - 1.3f, y - 11.7f) < 0.5f ? 7.0f : 0; /* a spire between two of the rays under a hull */
     case 16: return y < 4 || fabsf(fabsf(x) - 7.3f) > 2 ? 0 : cosf((fabsf(x) - 7.3f) * 0.785f) * (x < 0 ? 2.4f : -3.8f);
     case 10: return y > 2 ? 7.0f : hypotf(x - 4.8f, y + 2.6f) < 1.6f ? 3.5f : 0;
@@ -742,7 +744,7 @@ static void WallGo(WallWalk* k, const HfLegsDef* d, float ahead, float turn, flo
         for (uint32_t i = 0; i < 4; i++)
         {
             float foot[3], w[3], u;
-            LgFoot(&k->s, d, i, foot); LgWorld(d, k->root, foot, w);
+            LgSole(&k->s, d, i, foot); LgWorld(d, k->root, foot, w);
             const int swings = LgSwings(&k->s, d, i, &u);
             in[swings] = fmaxf(in[swings], WallGround(w[0], w[1]) - w[2]);
         }
@@ -814,7 +816,7 @@ static void MoversLongFlipFixture(void)
             for (uint32_t i = 0; i < 8; i++)
             {
                 float foot[3], w[3], u;
-                LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                LgSole(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
                 if (LgSwings(&k.s, &d, i, &u)) { stood[i] = 0; up++; continue; }
                 if (!stood[i]++) memcpy(spot[i], w, sizeof spot[i]);
                 worst = fmaxf(worst, hypotf(w[0] - spot[i][0], w[1] - spot[i][1]));
@@ -870,7 +872,7 @@ static void MoversLiftFixture(void)
             for (uint32_t i = 0; i < 8; i++)
             {
                 float foot[3], w[3], u;
-                LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                LgSole(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
                 const int swings = LgSwings(&k.s, &d, i, &u);
                 if (!swings && !stands[i]) { stands[i] = 1; memcpy(spot[i], w, sizeof spot[i]); }
                 if (!stands[i]) continue;
@@ -910,7 +912,7 @@ static void MoversSetOffFixture(void)
             for (uint32_t i = 0; i < 8; i++)
             {
                 float foot[3], w[3];
-                LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                LgSole(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
                 if (t < off) { memcpy(spot[i], w, sizeof spot[i]); continue; }
                 if (w[2] - spot[i][2] >= 0.25f) rests[i] = 0;
                 if (rests[i]) worst = fmaxf(worst, hypotf(w[0] - spot[i][0], w[1] - spot[i][1]));
@@ -947,7 +949,7 @@ static void MoversHillFixture(void)
             {
                 float foot[3], w[3], u;
                 if (LgSwings(&k.s, &d, i, &u)) continue;
-                LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                LgSole(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
                 off = fmaxf(off, fabsf(w[2] - WallGround(w[0], w[1])));
             }
         }
@@ -1082,7 +1084,7 @@ static void MoversCrushFixture(void)
                 for (uint32_t i = 0; i < 4; i++)
                 {
                     float foot[3], w[3], high;
-                    LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                    LgSole(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
                     const uint32_t in = CrushThing(w[0], w[1], &high);
                     if (in == 100 && w[2] < high - 0.3f) g_crushDeep = fmaxf(g_crushDeep, w[1] - 8);
                     if (in == 200 && w[2] < high) g_crushLate = fmaxf(g_crushLate, w[1] - 34);
@@ -1203,7 +1205,7 @@ static float BellyHang(const LgUnit* s, const HfLegsDef* d, const float* root, f
         float foot[3], w[3], u;
         if (LgSwings(s, d, i, &u)) { stood[i] = 0; continue; }
         if ((stood[i] += dt) < rest) continue;
-        LgFoot(s, d, i, foot); LgWorld(d, root, foot, w);
+        LgSole(s, d, i, foot); LgWorld(d, root, foot, w);
         most = fmaxf(most, w[2] - WallGround(w[0], w[1]));
     }
     return most;
@@ -1316,13 +1318,44 @@ static void MoversPinFixture(void)
         {
             float w[3], u;
             if (LgSwings(&s, &d, i, &u)) { assert(i == 2); continue; } /* where the gait stopped */
-            LgWorld(&d, root, (const float[3]){d.legs[i].foot[0] + s.step[i][0], d.legs[i].foot[1] + s.step[i][1], s.ground[i]}, w);
+            float sole[3];
+            LgTilt(&s, &d, root); LgSole(&s, &d, i, sole); LgWorld(&d, root, sole, w); /* where the leg draws it */
             if (f) most = fmaxf(most, hypotf(w[0] - was[i][0], w[1] - was[i][1]));
             else memcpy(was[i], w, sizeof w);
         }
     }
     printf("pin: its feet moved %.3f m as it leaned 8 degrees\n", (double)most);
     assert(most < 0.01f);
+}
+
+/* A low, long hull on 15 degrees, up and down: level it would run its bow into the slope, or its feet would not reach. It leans and walks on. */
+static void MoversSlopeFixture(void)
+{
+    int (*ray)(const MvUnit*, const float*, const float*, float*) = g_lgRay;
+    static WallWalk k;
+    HfLegsDef d = WallWalker();
+    g_lgRay = WallRay;
+    d.belly_wide = 4; d.belly_rear = -14; d.belly_front = 14; d.belly_z = 3; d.belly_over = 0.5f;
+    for (int down = 0; down < 2; down++)
+    {
+        float off = 0, stood[HF_LEGS_MAX] = {0};
+        WallStart(&k, 18 + down);
+        for (float t = 0; t < 40; t += 1 / 60.0f)
+        {
+            WallStep(&k, &d, (const float[3]){t > 3 ? 2.5f : 0, 0, 0}, 1 / 60.0f);
+            for (uint32_t i = 0; t > 5 && i < 4; i++)
+            {
+                float sole[3], w[3], u;
+                if (LgSwings(&k.s, &d, i, &u)) { stood[i] = 0; continue; }
+                if ((stood[i] += 1 / 60.0f) < 0.5f) continue;
+                LgSole(&k.s, &d, i, sole); LgWorld(&d, k.root, sole, w);
+                off = fmaxf(off, fabsf(w[2] - WallGround(w[0], w[1])));
+            }
+        }
+        printf("slope: %s 15 degrees: walked to %.1f m, %.1f m aside, leaned %.1f degrees, a drawn foot %.2f m off its ground\n", down ? "down" : "up", (double)k.root[13], (double)k.root[0 + 12], k.lean, (double)off);
+        assert(k.root[13] > 40 && fabsf(k.root[12]) < 1 && off < 0.2f);
+    }
+    g_lgRay = ray;
 }
 
 /* The Jericho in full walk, its turn flipped, and set off back after a stop: no planted foot is dragged (LgEarly). On ground of 15
@@ -1347,7 +1380,7 @@ static void MoversFlipFixture(void)
                 for (uint32_t i = 0; i < 4; i++)
                 {
                     float foot[3], w[3], u;
-                    LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                    LgSole(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
                     if (LgSwings(&k.s, &d, i, &u)) { stood[i] = 0; continue; }
                     if (!stood[i]++) memcpy(spot[i], w, sizeof spot[i]);
                     worst = fmaxf(worst, hypotf(w[0] - spot[i][0], w[1] - spot[i][1]));
@@ -1409,7 +1442,7 @@ static void MoversFieldFixture(void)
                 {
                     float foot[3], w[3], u;
                     if (LgSwings(&k.s, &d, i, &u)) { stood[i] = 0; continue; }
-                    LgFoot(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
+                    LgSole(&k.s, &d, i, foot); LgWorld(&d, k.root, foot, w);
                     if (!stood[i]) memcpy(spot[i], w, sizeof spot[i]);
                     stood[i] = 1;
                     slid = fmaxf(slid, hypotf(w[0] - spot[i][0], w[1] - spot[i][1]));
@@ -2361,6 +2394,7 @@ static void MoversFixture(void)
     MoversWallFixture();
     MoversHullCrushFixture();
     MoversLedgeFixture();
+    MoversSlopeFixture();
     MoversBellyFixture();
     MoversApartFixture();
     MoversPinFixture();
