@@ -220,6 +220,9 @@ struct RowView { bool has = false; double value = 0; Source source = GAME; bool 
 RowView ViewOf(const Row* row, bool withPending = true);
 uint32_t ExplosionDamage(uint32_t type);
 void StartMissionTimers();
+void MissionTick(ULONGLONG now); /* app_missions.cpp: the countdown, four times a second */
+void BuildCategoryList();
+std::wstring IconFile(const std::string& folder, const std::string& resource); /* app_mod_icons.cpp */
 std::wstring MissionReceiptDirectory();
 std::string ReadMissionReceipt(const std::wstring& folder, const wchar_t* name);
 void InstallOperationStatus(uintptr_t game, size_t size);

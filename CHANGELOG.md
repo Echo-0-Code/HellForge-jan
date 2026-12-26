@@ -358,11 +358,13 @@ On `dev`, since 0.5.0-beta.
   The launcher now deletes GameGuard's files from your game copy (an early version copied them), from a Steam download of the game
   setup kept, and from Steam's own HELLDIVERS 2 when that runs Easy Anti-Cheat. A Steam game of another build keeps
   them. The launcher's log lists what it removed (#593). This fork cleans only its own copy; Steam's folders are never touched.
+- **The bundled Megapack has the changes of its 0.2.8 (#595).** It checks game objects and menu pages again before it
+  edits them, and its keyboard-only overflow bindings open with F13, since other mods use upstream's F4. Lua menus for
+  it are a separate, optional download that comes with the launcher.
 - **The bundled Vanilla Plus is now CowboyBingus's Vanilla Plus Megapack.** It is 25 small mods in one, each switched
   on or off on the MODS tab of the escape menu, and it comes on. Vanilla Plus's three fixes are three of them. An update
   moves the old Vanilla Plus, and any Megapack copy you added yourself, to `mods-retired`. Your Megapack settings stay.
-  The bundled 0.2.8 changes double-check game objects and menu pages before editing them. The keyboard-only overflow
-  opens with F13 by default, since other mods here use F4 (upstream #595). Lua menu support is a separate optional download included with the launcher. Its mods:
+  Its mods:
   - Fixes: Better Stratagem Bounce, Hellpod Steering Unlocked, Reinforcement Beacons Fixed, Consistent Vaulting,
     Shallow Water Diving, Flame Damage Fixed, Enemy Collision Synchronized.
   - Weapons and gear: Arc Thrower Revamped, Sentry Aim Retention, Laser Sentry Cooldown, Sticky Grenade Handles,

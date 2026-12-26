@@ -103,9 +103,9 @@ struct Category
     std::string title, key, prefix;
     bool flat = false, plain = false;
     std::vector<Part> parts;
-    std::string providerSection = {};
     std::string note{};
     int pageLevel = 0;
+    std::string providerSection = {};
     int Count() const;
 };
 

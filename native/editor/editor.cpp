@@ -1209,8 +1209,7 @@ static void HookD3D11(HfMod* mod, void* present, void* present1, void* resize)
 static void Start(HfMod* mod, HfEvent event, void* user)
 {
     InterlockedExchange(&g_started, 1);
-    editorapp::AddMissionPages();
-    editorapp::AddModContent(); /* every mod has registered its content by now (its explosions maybe not: ProjectilesReady); before the first frame */
+    editorapp::AddStartContent(); /* every mod has registered its content by now (its explosions maybe not: ProjectilesReady); before the first frame */
     /* game.dll runs by now (its code is unpacked once it starts): the menu sounds can be checked */
     g_api->log(mod, "editor: menu sounds %s", sounds::Init(g_api, mod) ? "on (the game's UI sound function checked)" : "off");
     void *present, *present1, *resize, *execute;
@@ -1253,7 +1252,6 @@ extern "C" HF_MOD_EXPORT int hellforge_mod_init(const HfApi* hf, HfMod* mod)
     /* SDK 16: a live change of the session's mods brings content of its own */
     if (hf->version >= 16 && hf->on(mod, HF_EVENT_MODS_CHANGED, ModsChanged, NULL)) hf->log(mod, "editor: live mod changes are not followed");
     if (hf->on(mod, HF_EVENT_PROJECTILES_READY, ProjectilesReady, NULL)) hf->log(mod, "editor: mods' explosions may be missing from the pickers");
-    editorapp::RegisterSavedSwapReadiness();
     /* Once the game runs and has its device: entity data loads after the renderer is up. */
     return hf->on(mod, HF_EVENT_ENTITIES_READY, Start, NULL);
 }
