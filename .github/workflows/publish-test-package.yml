@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51934442336"
-          TAG: "test-25e1aef"
-          TARGET: "25e1aef3f8ac7fe1e1f3aa74792518276db26ae6"
-          TITLE: "Test build 25e1aef, hard hull materials no longer crash the game (run 51934442336)"
+          RUN_ID: "51942206512"
+          TAG: "test-3012b01"
+          TARGET: "3012b01dc5fdef63456d653d1e00d62207da9010"
+          TITLE: "Test build 3012b01, Walker leg pose and Argo rock stops fix on 25e1aef (run 51942206512)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
