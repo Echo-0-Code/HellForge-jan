@@ -1389,6 +1389,33 @@ static void MoversChassisFixture(void)
     g_hvActors = actors; g_hvResolves = resolves; g_hvUnit = owner; g_hvRecord = record;
 }
 
+static int g_testHard, g_testMaterials;
+static int TestBodyHard(uint32_t actor) { (void)actor; return g_testHard; }
+static void TestSetMaterial(uint64_t actor, uint32_t material) { (void)actor; (void)material; g_testMaterials++; }
+
+/* A hull whose file says hard never takes the game's soft material. One that began soft takes every change, also after
+ * a hard one the game gave it for a while (the FRV off its wheels). */
+static void MoversHullFixture(void)
+{
+    int (*const read)(uint32_t) = g_huBodyHard;
+    const HuSetMaterialFn next = g_huNext;
+    g_huBodyHard = TestBodyHard; g_huNext = TestSetMaterial;
+    g_testHard = 1;
+    HuSetMaterialDetour(0xA0000001u, 0xC93E2789u);
+    g_testHard = 0;
+    HuSetMaterialDetour(0xA0000001u, 0xE252AA51u);
+    assert(g_testMaterials == 0);
+    HuSetMaterialDetour(0xA0000002u, 0x12345678u);
+    g_testHard = 1;
+    HuSetMaterialDetour(0xA0000002u, 0xC93E2789u);
+    assert(g_testMaterials == 2);
+    for (uint32_t k = 0; k < HU_KNOWN; k++) HuSetMaterialDetour(0xB0000000u + k, 0xC93E2789u);
+    g_testHard = 0;
+    HuSetMaterialDetour(0xA0000001u, 0xC93E2789u); /* pushed out by 256 others: read afresh */
+    assert(g_testMaterials == 3);
+    g_huBodyHard = read; g_huNext = next; g_huCount = 0;
+}
+
 /* A helicopter lying on its gear is left as it lies up to tilt_limit, and past it asked back to that tilt, no further. */
 static void MoversRestFixture(void)
 {
@@ -2231,6 +2258,7 @@ static void MoversFixture(void)
     MoversWheelBrakeFixture();
     MoversLandedFixture();
     MoversChassisFixture();
+    MoversHullFixture();
     MoversAimHoldFixture();
     MoversTreadFixture();
     MoversSlipFixture();
