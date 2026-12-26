@@ -148,6 +148,7 @@ static uint32_t JpUpdateTree(uintptr_t world, uint32_t unit)
 }
 
 static void WnFrame(void); /* worn_parts.c */
+static void LgFrame(void); /* movers_legs.c */
 
 /* The callbacks of one stage, with pose_joint applying at once. */
 static void JpRun(uint32_t stage)
@@ -177,9 +178,10 @@ static uint32_t JpSettle(void)
     return count;
 }
 
-/* on_pose's stages that pose, each on the poses the one before left; the parts of worn items follow the last. */
+/* add_legs' joints, then on_pose's stages that pose, each on the poses the one before left; the parts of worn items follow the last. */
 static void JpPose(void)
 {
+    LgFrame();
     for (uint32_t stage = HF_POSE_STAGE_VEHICLES; stage <= HF_POSE_STAGE_WORN; stage++) { JpRun(stage); JpSettle(); }
     WnFrame();
 }

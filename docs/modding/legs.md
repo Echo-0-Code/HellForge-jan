@@ -10,7 +10,9 @@ A walker's legs, posed by HellForge from its mover's movement ([movers](movers.m
 with an `HfLegsDef` for the same entity resource (its `entity` is the resource's low 32 bits).
 
 - Each leg is a femur and a tibia joint, both children of the `body` joint and unrotated in it. Borrowed bones, such as
-  an FRV's doors, work: HellForge poses them after the clips have run, then again at render.
+  an FRV's doors, work: HellForge poses them after the clips have run, then again before `on_pose`.
+- To correct a leg yourself, such as for a flat foot or a ram, pose its joints in `on_pose` at `HF_POSE_STAGE_VEHICLES`.
+  `joint_pose` gives HellForge's pose of this frame there, and yours is what is drawn.
 - Give each leg's rest `hip`, `knee` and `foot` points and its joints' rest axes, in the model frame (x right, y
   forward, z up). A two-bone solve bends each knee to the side its rest knee is on.
 - `phase` sets when a leg's stance starts. Legs with one phase step together: 0 and 0.5 make tripods, and 0, 0.25,

@@ -2,7 +2,7 @@
  * movement: each foot sweeps back in stance and swings forward lifted, a two-bone solve places the knee, and the body
  * bobs on each footfall. Every machine poses its own copy from the root's motion, so nothing is sent.
  * The joints are usually borrowed bones (an FRV's doors) that the unit's clips also set every frame. So the poses are
- * written after update_animations, at the start of update_scene (helldivers2.exe 0x1B0B10), and again at render.
+ * written after update_animations, at the start of update_scene (helldivers2.exe 0x1B0B10), and again before on_pose.
  * The maths are in movers_legs_pose.c. Included by movers.c after movers_view.c. */
 
 #include "movers_legs_pose.c" /* SDK 68/83: LgDef, LgUnit, the gait and the leg solve */
@@ -11,7 +11,7 @@ typedef void (*LgSceneFn)(void* world, float dt, float xmm2);
 
 static LgDef g_lgDefs[MV_DEFS];
 static volatile LONG g_lgBroken; /* a leg broke off since the start */
-static volatile LONG g_lgDefCount, g_lgHooked; /* hooked: 0 not yet, 1 scene and render, -1 render only */
+static volatile LONG g_lgDefCount, g_lgHooked; /* hooked: 0 not yet, 1 yes, -1 refused */
 static LgUnit g_lgUnits[MV_UNITS];
 static SRWLOCK g_lgLock = SRWLOCK_INIT;
 #define LG_PUSH 3.0f /* m, legs_push at most each way */
@@ -268,7 +268,7 @@ static void LgSceneUnit(int i, float dt)
 {
     const MvUnit* m = &g_mvUnits[i];
     const LgDef* g = m->unit ? LgDefOfUnit(m) : NULL;
-    if (g == NULL) g_lgUnits[i].count = 0; /* nothing for LgRender to pose again */
+    if (g == NULL) g_lgUnits[i].count = 0; /* nothing for LgFrame to pose again */
     if (g == NULL || JpNodeOf(m->unit, 0) < 0) return;
     LgUnit* s = LgUnitAt(i, m, g);
     LgPose(s, g, dt);
@@ -281,7 +281,7 @@ static void LgSceneUnit(int i, float dt)
 }
 
 /* In update_scene, main world, after the clips: every legged unit's gait moves on and its poses are set. Try: a movers
- * update holding the lock on this thread must not wait on itself; the render step poses that frame. */
+ * update holding the lock on this thread must not wait on itself; LgFrame poses that frame. */
 static void LgSceneDetour(void* world, float dt, float xmm2)
 {
     if (g_lgDefCount && g_tcamWorld && world == (void*)g_tcamWorld() && dt > 0 && TryAcquireSRWLockShared(&g_mvLock))
@@ -294,21 +294,26 @@ static void LgSceneDetour(void* world, float dt, float xmm2)
     g_lgScene(world, dt, xmm2);
 }
 
-/* Render step: the same poses again, in case a clip set its own after update_scene. */
-static void LgRender(HfMod* mod, void* user)
+/* Before on_pose's stages (joint_poses.c JpPose): the same poses again, in case a clip set its own after update_scene's start.
+ * A mod's on_pose callback may then correct a leg. Never in the render step after those: the frame would hold two poses of the
+ * leg, and either can be drawn (the Argo's legs, run 574b). */
+static void LgFrame(void)
 {
-    (void)mod; (void)user;
-    if (InterlockedCompareExchange(&g_lgHooked, -1, 0) == 0)
-    {
-        const uintptr_t scene = FnMapped(SDK_FN_WorldUpdateScene);
-        const int ok = scene != 0 && !LoaderHook("legs", scene, (void*)LgSceneDetour, (void**)&g_lgScene);
-        InterlockedExchange(&g_lgHooked, ok ? 1 : -1);
-        Note(ok ? "movers: legs posed after the animation update and again at render" : "movers: legs: update_scene is not the reviewed code; legs posed at render only");
-    }
     AcquireSRWLockExclusive(&g_lgLock);
     for (int i = 0; i < MV_UNITS; i++)
         for (int k = 0; g_lgUnits[i].unit && k < g_lgUnits[i].count; k++) JpApply(g_lgUnits[i].unit, g_lgUnits[i].node[k], &g_lgUnits[i].pose[k]);
     ReleaseSRWLockExclusive(&g_lgLock);
+}
+
+/* Render step: update_scene hooked, once. */
+static void LgRender(HfMod* mod, void* user)
+{
+    (void)mod; (void)user;
+    if (InterlockedCompareExchange(&g_lgHooked, -1, 0) != 0) return;
+    const uintptr_t scene = FnMapped(SDK_FN_WorldUpdateScene);
+    const int ok = scene != 0 && !LoaderHook("legs", scene, (void*)LgSceneDetour, (void**)&g_lgScene);
+    InterlockedExchange(&g_lgHooked, ok ? 1 : -1);
+    Note(ok ? "movers: legs posed after the animation update and again before the frame's poses go to the renderer" : "movers: legs: update_scene is not the reviewed code; legs stay still");
 }
 
 /* on_pose, once the frame's root poses are final: what came off stands still on the ground however its walker moves. */
@@ -407,7 +412,7 @@ static int ApiAddLegs(HfMod* mod, const HfLegsDef* in)
     }
     if (why) { ApiLog(mod, "add_legs: refused: %s", why); return 1; }
     InterlockedExchange(&g_jpWanted, 1);
-    static int posed; /* one render step serves every entity's legs */
+    static int posed; /* one callback serves every entity's legs */
     if (!posed && !(posed = ApiOnRender(&g_mvMod, LgRender, NULL))) { ApiLog(mod, "add_legs: joint poses are off (modloader.log says why): legs stay still"); return 1; }
     static int pieces;
     if (!pieces && !(pieces = ApiOnPose(&g_mvMod, HF_POSE_STAGE_VEHICLES, LgPosePiecesAll, NULL))) ApiLog(mod, "add_legs: parts that break off may tremble as the walker moves (on_pose is off)");

@@ -368,6 +368,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Walker legs no longer flicker or part from their pistons.** HellForge set a walker's legs once more after the mod had corrected
+  them, so a frame held two poses of the leg and either was drawn ([legs](docs/modding/legs.md)).
 - **The game no longer dies seconds after some starts.** Windows could map `game.dll` across a 4 GB boundary, which its copy
   protection can't handle. HellForge now keeps it off them ([crash guards](docs/crash-guards.md)).
 - **A walker's feet no longer slide as it sets off.** When it had stopped with a foot part way through a step, that foot was carried

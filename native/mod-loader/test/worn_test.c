@@ -359,6 +359,50 @@ static void StagesCheck(HfMod* mod)
     g_jpHandOver = NULL; g_jpStep = NULL; g_jpHandOverWanted = wanted;
 }
 
+/* add_legs and a mod's on_pose on one leg: the callback finds HellForge's pose of this frame, whoever was added first, and its own
+ * stands to the frame's end. A pose put back in the render step reaches the renderer beside it, and the leg flickers. */
+static float g_wtFound;
+static void WtOnLeg(HfMod* mod, void* user)
+{
+    const HfJointPose* now = (const HfJointPose*)g_wt[WT_BODY].set[WT_CHEST];
+    HfJointPose pose = *now;
+    (void)user;
+    g_wtFound = pose.position[2];
+    pose.position[2] = 5;
+    assert(ApiPoseJoint(mod, WtHandle(WT_BODY), HF_BONE_CHEST, &pose));
+}
+
+static void LegsPosedOnceCheck(HfMod* mod)
+{
+    const HfJointPose legs = {.axes = {1, 0, 0, 0, 1, 0, 0, 0, 1}, .position = {0, 0, 3}, .scale = {1, 1, 1}};
+    const HfJointPose* now = (const HfJointPose*)g_wt[WT_BODY].set[WT_CHEST];
+    const LONG wanted = g_jpHandOverWanted, hooked = g_lgHooked;
+    const LgUnit was = g_lgUnits[0];
+    WtUnits(); g_wnWearerCount = 0;
+    g_jpHandOver = WtHandOver; g_jpStep = WtStep; g_jpPosed = 0; g_lgHooked = 1;
+    g_lgUnits[0].unit = WtHandle(WT_BODY); g_lgUnits[0].count = 0;
+    LgKeep(&g_lgUnits[0], HF_BONE_CHEST, &legs);
+    assert(ApiOnPose(mod, HF_POSE_STAGE_VEHICLES, WtOnLeg, NULL) && ApiOnRender(mod, LgRender, NULL));
+
+    WtSet(WtHandle(WT_BODY), WT_CHEST, (const float*)&legs); /* update_scene's start, in the first frame; a clip's pose or a pause after that */
+    for (int frame = 0; frame < 2; frame++)
+    {
+        WtNewFrame(); g_wtFound = 0;
+        JpHandOverDetour((void*)1, NULL);
+        assert(g_wtFound == 3 && now->position[2] == 5 && g_wt[WT_BODY].updated);
+        WtNewFrame();
+        JpStepDetour(NULL);
+        assert(now->position[2] == 5 && !g_wt[WT_BODY].updated);
+    }
+    WtNewFrame(); g_wtFound = 0; /* no hand-over this frame: both in the render step, in the same order */
+    JpStepDetour(NULL);
+    assert(g_wtFound == 3 && now->position[2] == 5 && g_wt[WT_BODY].updated);
+
+    JpForget(mod);
+    g_lgUnits[0] = was; g_lgHooked = hooked;
+    g_jpHandOver = NULL; g_jpStep = NULL; g_jpHandOverWanted = wanted;
+}
+
 /* A stand-in game: Helldiver 7 on this machine, in first person and down, wears pack 9; body 5, off the player list, wears one too. */
 static void WornScanCheck(uint8_t* game, uint8_t* exe)
 {
@@ -437,6 +481,7 @@ static void WornPartsFixture(void)
     HangingUnitsCheck();
     HandOverCheck();
     StagesCheck(mod);
+    LegsPosedOnceCheck(mod);
     WornScanCheck(game, exe);
     WornDefsCheck(&g_mods[1]);
     WnForget(mod);

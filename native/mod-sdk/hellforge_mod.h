@@ -1858,7 +1858,7 @@ typedef struct HfApi
      * SDK 67 also adds HfMoverHover.nose_follow and HF_MOUSE_STEER_KEYS (hellforge_move.h). */
     int (*fixed_gun_set_rounds)(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds);
     /* ---- SDK 68: legs (HfLegsDef in hellforge_move.h; docs/modding/movers.md; check hf->size) ----------------------- */
-    /* add_legs: a mover's leg joints walk with it, posed after the animation update and again at render, on every
+    /* add_legs: a mover's leg joints walk with it, posed after the animation update and again before on_pose, on every
      * machine from its own copy's movement. Main thread, after add_mover. 0 added, 1 refused (logged). */
     int (*add_legs)(HfMod* mod, const HfLegsDef* def);
     /* legs_pose: HF_LEGS_WALK or HF_LEGS_BRACE, blended over blend_s (0 .. 30), for one spawned unit (entity: its
