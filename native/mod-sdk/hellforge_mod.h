@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 114
+#define HF_MOD_SDK_VERSION 115
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -275,7 +275,7 @@ typedef struct HfExplosion
 } HfExplosion;
 
 #include "hellforge_customization.h" /* HfAttachment (SDK 17), HfPattern (SDK 18) and HfBooster (SDK 84; upstream SDK 21) */
-#include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI */
+#include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI; SDK 115: the currency a shop takes */
 #include "hellforge_world.h"         /* SDK 21, 27, 30: effects, enemies, sight, projectiles, poses; HfBeam, HfArc, HfOption */
 #include "hellforge_status.h"        /* SDK 29: status effects of a mod's own */
 
@@ -2021,6 +2021,16 @@ typedef struct HfApi
      * weapon and for the Armory's previews. Call it once, from hellforge_mod_init. 0 done, 1 refused (logged): the unit's
      * package must then be loaded another way (load_package). */
     int (*set_weapon_package)(HfMod* mod, uint32_t weapon, uint64_t package);
+
+    /* ---- SDK 115: the player's currency (hellforge_currency.h, docs/modding/currency.md; check hf->size) ------------- */
+    /* spend_currency takes amount (1 to HF_SPEND_MAX) of a currency (HF_CURRENCY_...) from this machine's player, outside
+     * missions: the session's backend takes it from the saved profile, then the game's copy, so the HUD and terminal show
+     * it at once; the callback gets HF_SPEND_SPENT or HF_SPEND_TOO_LITTLE. grant_currency adds it the same way
+     * (HF_SPEND_GRANTED). reason names it in the logs. Each returns its request (1 and up), or 0 refused (logged). */
+    HfCurrencyChange spend_currency, grant_currency;
+    /* The player's balance of a currency as the game holds it: 0 with *amount set, 1 not known yet (before the game has
+     * loaded the inventory, or not a currency of HF_CURRENCY_...). */
+    int (*currency_balance)(HfMod* mod, uint32_t currency, int64_t* amount);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

@@ -72,6 +72,7 @@ static void NavRoutesTick(void); /* nav_routes.c: a route's agent never outlives
 static void EventSourcesTick(void); /* EVENT SOURCES */
 static void ActionsTick(void);      /* actions.c */
 static void PaidGuardTick(void);    /* paid_guard_step.c */
+static void CurrencyTick(void);     /* currency.c */
 
 /* The game thread's update (TickDetour): the queue, then the polled sources. */
 static void EventsTick(void)
@@ -96,6 +97,7 @@ static void EventsTick(void)
     NavRoutesTick();
     ActionsTick();
     PaidGuardTick();
+    CurrencyTick();
 }
 
 /* SDK 7: a listener for one kind of event. */

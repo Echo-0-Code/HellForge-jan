@@ -17,5 +17,6 @@ static void ApiInit(void)
         ApiMoverSpeed, ApiMoverNozzles, ApiMoverHoverThrust, ApiMoverNose, ApiFixedGunSpread, ApiAddMoverCrash,
         ApiMoverEject, ApiEjectState, ApiMoverBorder, ApiBorderState, ApiMoverSeatArc, ApiSeatArcState, ApiGetPing, ApiAddFlyIn, SL_API, DR_API, WN_API, JP_API,
         ApiProviderRegister, ApiProviderGroup, ApiProviderField, ApiProviderSubmit, ApiProviderPoll, ApiProviderReport, ApiProviderEnumChoice,
-        ApiLegsPush, DK_API, ApiSetStratagemPackages, ApiSetWeaponPackage};
+        ApiLegsPush, DK_API, ApiSetStratagemPackages, ApiSetWeaponPackage,
+        ApiSpendCurrency, ApiGrantCurrency, ApiCurrencyBalance};
 }

@@ -787,6 +787,10 @@ On `dev`, since 0.5.0-beta.
   used. `InputState` says whether the player last used a mouse or a gamepad. Two functions set a ball's stratagem and
   tell whether a ball holds a row of a player's list. They are for calling, not hooking
   ([SDK reference](docs/sdk-reference.md#globals)) (#637).
+- **A mod's own shop can charge the player, or pay a reward (SDK 115).** `spend_currency` and `grant_currency` take or
+  add medals, requisition, samples or Forge Credits on the ship: the session's backend changes the saved profile, then
+  the game shows the new balance at once. `currency_balance` reads what the player has. Super Credits are never
+  among them ([spending and granting the player's currency](docs/modding/currency.md), #526, #527).
 
 ### For launcher developers
 
