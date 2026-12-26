@@ -80,17 +80,24 @@ static int HvReady(void)
     return g_hvState > 0;
 }
 
-/* The hknp body flags of an actor's body, or -1. */
-static int64_t HvBodyFlags(uint32_t actor)
+/* An actor's hknp body, or NULL. */
+static const uint8_t* HvBodyAt(uint32_t actor)
 {
     const uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
     const uint8_t* rec = g_hvRecord(actor);
     uintptr_t world, vtable, fn;
-    uint32_t id, flags;
+    uint32_t id;
     if (rec == NULL || SafeRead((uintptr_t)rec + 0x14, &id, 4) || !EvpPtr(exe + HV_EXE_WORLDS + 0xB0u * (actor >> 30), &world) ||
         !EvpPtr(world, &vtable) || !EvpPtr(vtable + 0x70, &fn) || fn < exe)
-        return -1;
-    const uint8_t* body = ((HvBodyFn)fn)((void*)world, id);
+        return NULL;
+    return ((HvBodyFn)fn)((void*)world, id);
+}
+
+/* The hknp body flags of an actor's body, or -1. */
+static int64_t HvBodyFlags(uint32_t actor)
+{
+    const uint8_t* body = HvBodyAt(actor);
+    uint32_t flags;
     return body == NULL || SafeRead((uintptr_t)body + 0x44, &flags, 4) ? -1 : (int64_t)flags;
 }
 
@@ -118,6 +125,7 @@ static uint32_t HvBodyOf(uint32_t unit)
 
 static uint32_t HvChassis(const MvUnit* m) { return HvBodyOf(m->unit); }
 
+#include "movers_hull.c" /* a hull keeps its file's contact material (HvBodyAt, HvReady) */
 #include "movers_deck.c" /* SDK 107: decks of moving vehicles, a surface like the ground (HvBodyOf, HvPush) */
 
 #define HV_PASS_SLOTS 8
@@ -737,6 +745,7 @@ static void HvSeats(uintptr_t manager, float dt)
 
 static void HvMotionDetour(void* manager, float dt)
 {
+    HuStart();
     if (manager != NULL && TryAcquireSRWLockExclusive(&g_mvLock))
     {
         HvSeats((uintptr_t)manager, dt > 0 && dt < 0.25f ? dt : 1.0f / 60);

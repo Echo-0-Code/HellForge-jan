@@ -36,6 +36,16 @@ bindings do. Each slot and the first bytes of its function are checked before th
   moves as the carrier turns.
 - The game steps its physics after this update, by the same time. So a pose is one update ahead of the last speeds.
 
+## Hull materials
+
+- The game changes a vehicle's hull body's physics material through helldivers2.exe+0x796650 (actor, name hash):
+  - VehicleMotionUpdate (0x7152F0): another one off the wheels, `vehicle_car` back on them.
+  - The tanks' update (0x7051E0): `vehicle_tank_drop` as one is delivered, `vehicle_tank` afterwards.
+- Only the body changes (+0x6A). The hull's shapes keep the material of the `.physics` file.
+- Havok gives a new contact room for soft-contact data by the shapes' material flags. Its solver asks by the body's.
+  A hard shape on a soft body therefore reads address 0 at helldivers2.exe+0xE598E9.
+- `movers_hull.c` hooks the change: a hull whose file has a material without soft contacts keeps it.
+
 ## Where a call-in starts
 
 - game.dll+0x6A8F00 puts a call-in's origin 800 m above its spot, and up to 200 m to one side. The spawn adds nothing.
