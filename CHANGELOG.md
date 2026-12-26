@@ -757,6 +757,9 @@ On `dev`, since 0.5.0-beta.
 - **A unit edit renames material slots.** A unit `edit` with `slots` renames a game unit's material slots, so a support
   weapon whose body has a slot of its own, such as the Stalwart, takes the game's paints on `m_weapon`
   ([data](docs/modding/data.md#edit)) (#598).
+- **`load_package` loads any weapon, sentry, vehicle, backpack or pickup of the game.** Mods can now load the
+  melee secondaries, for example. They can pass the item's entity instead of looking up its package. Packages of armor,
+  helmets, capes and vanilla stratagems work too, as do game packages a mod's data patches (#578).
 - **`load_package` takes the FRVs' call-in packages.** A mod that copies the M-102 Gunner, M-103 Supply or M-104
   Incinerator FRV can load its base's package, which holds the vehicle's models and animations. Without it the copy
   showed a purple "?" and crashed as it landed. Package ids read by Yui Astin (#555).
