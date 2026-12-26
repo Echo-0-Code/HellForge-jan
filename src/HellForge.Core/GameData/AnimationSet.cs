@@ -138,15 +138,25 @@ public static class AnimationSet
         Fields(c, at, "length", "keys", "events");
         var length = (float)Number(Get(c, "length", at), double.Epsilon, 1048, $"{at}: length is the clip's seconds, more than 0.");
         var keys = new List<AnimationClip.Key>();
+        var start = rest.ToList();
         if (c.TryGetProperty("keys", out var keysSpec))
         {
             if (keysSpec.ValueKind != JsonValueKind.Object) throw new InvalidDataException($"{at}.keys gives keys per joint.");
             foreach (var joint in keysSpec.EnumerateObject())
                 keys.AddRange(JointKeys(joint, $"{at}.keys", index, length));
         }
+        foreach (var key in keys.Where(k => k.Ms == 0)) start[key.Bone] = Started(start[key.Bone], key);
         var triggers = c.TryGetProperty("events", out var events) ? Triggers(events, $"{at}.events", length) : [];
-        return new(length, rest, keys, triggers);
+        return new(length, start, keys.Where(k => k.Ms > 0).ToList(), triggers);
     }
+
+    // A key at time 0 is the clip's own start pose of that channel, in place of the rest pose.
+    static AnimationClip.Pose Started(AnimationClip.Pose pose, AnimationClip.Key key) => key.Channel switch
+    {
+        AnimationClip.Channel.Position => pose with { Position = key.Vector! },
+        AnimationClip.Channel.Rotation => pose with { Rotation = key.Rotation },
+        _ => pose with { Scale = key.Vector! },
+    };
 
     static IEnumerable<AnimationClip.Key> JointKeys(JsonProperty joint, string at, Dictionary<string, int> index, float length)
     {
@@ -161,7 +171,7 @@ public static class AnimationSet
         return keys;
     }
 
-    // One channel's keys: [time, values...] after 0 (the key at 0 is the rest pose), held to the clip's end.
+    // One channel's keys: [time, values...], held to the clip's end. Without a key at 0 the rest pose is there.
     static List<AnimationClip.Key> Curve(JsonElement list, string at, AnimationClip.Channel channel, int bone, float length)
     {
         if (list.ValueKind != JsonValueKind.Array || list.GetArrayLength() == 0) throw new InvalidDataException($"{at}: a list of [time, values...].");
@@ -172,13 +182,13 @@ public static class AnimationSet
         {
             var v = KeyValues(k, size, at);
             var ms = (int)Math.Round(v[0] * 1000);
-            if (ms <= 0 || ms > lastMs) throw new InvalidDataException($"{at}: a key at {v[0]} s is not after 0 and within the clip's {length} s (the rest pose is the key at 0).");
+            if (ms < 0 || ms > lastMs) throw new InvalidDataException($"{at}: a key at {v[0]} s is outside the clip's {length} s.");
             if (curve.Count > 0 && ms <= curve[^1].Ms) throw new InvalidDataException($"{at}: keys are in time order, at least 1 ms apart.");
             curve.Add(channel == AnimationClip.Channel.Rotation
                 ? new(channel, bone, ms, null, AnimationClip.QuantizeRotation(v[1..]))
                 : new(channel, bone, ms, AnimationClip.Quantize(v[1..]), 0));
         }
-        if (curve[^1].Ms < lastMs) curve.Add(curve[^1] with { Ms = lastMs });
+        if (curve[^1].Ms < lastMs && curve[^1].Ms > 0) curve.Add(curve[^1] with { Ms = lastMs });
         return curve;
     }
 

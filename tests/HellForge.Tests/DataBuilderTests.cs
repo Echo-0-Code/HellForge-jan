@@ -786,9 +786,9 @@ static class DataBuilderTests
             }
             Refused("\"bones\": [\"bolt\", \"attach_mag\"]", "\"bones\": [\"bolt\", \"attach_mag\", \"stock\"]", "stock, which is not a joint of the unit");
             Refused("\"bones\": [\"bolt\", \"attach_mag\"]", "\"bones\": [\"bolt\", \"bolt\"]", "each joint once");
-            Refused("[[0.5, 0, 0, -0.2]", "[[0, 0, 0, -0.2]", "the rest pose is the key at 0");
+            Refused("[[0.5, 0, 0, -0.2]", "[[-0.5, 0, 0, -0.2]", "outside the clip");
             Refused("[1.5, 0, 0, 0]]", "[0.4, 0, 0, 0]]", "time order");
-            Refused("[1.5, 0, 0, 0]]", "[2.5, 0, 0, 0]]", "within the clip");
+            Refused("[1.5, 0, 0, 0]]", "[2.5, 0, 0, 0]]", "outside the clip");
             Refused("[1.5, 0, 0, 0]]", "[1.5, 0, 0]]", "each key is [time, 3 values]");
             Refused("\"bolt\": {\"position\"", "\"stock\": {\"position\"", "keys names stock, which is not in bones");
             Refused("\"clip\": \"reload\"", "\"clip\": \"inspect\"", "clip inspect is not in clips");
@@ -799,6 +799,12 @@ static class DataBuilderTests
             Refused("[1.5, \"mag_in\"]", "[2.5, \"mag_in\"]", "outside the clip");
             Refused("\"length\": 1}", "\"length\": 0}", "length is the clip's seconds");
             Refused("[\"reload\", 0.1]", "[\"reload\", 11]", "the blend is 0 to 10 seconds");
+            // A key at 0 is that clip's own start pose, and alone it holds; the other clips keep the rest pose.
+            var started = AnimationSet.Build(json.Replace("[[0.5, 0, 0, -0.2]", "[[0, 0, 0, -0.1], [0.5, 0, 0, -0.2]").Replace("\"length\": 1}", "\"length\": 1, \"keys\": {\"bolt\": {\"position\": [[0, 0, 0.5, 0]]}}}"), "content/mod/gun/gun", joints);
+            var (idle, moved) = (AnimationClip.Read(started.Clips[0].Data), AnimationClip.Read(started.Clips[1].Data));
+            check(moved.Rest[3].Position.SequenceEqual(AnimationClip.Quantize([0, 0, -0.1])) && moved.Rest[2].Position.SequenceEqual(reload.Rest[2].Position) &&
+                moved.Keys.Where(k => k.Bone == 3).Select(k => k.Ms).SequenceEqual([500, 1500, 2000]), "A key at 0 does not set the clip's own start pose.");
+            check(idle.Rest[2].Position.SequenceEqual(AnimationClip.Quantize([0, 0.5, 0])) && idle.Keys.Count == 0, "A single key at 0 does not hold for the whole clip.");
             try { AnimationSet.Build(json.Replace("\"attach_mag\"]", "\"attach_mag\"], \"rest\": {\"stock\": {}}"), "content/mod/gun/gun", joints); throw new Exception("Accepted a rest for a bone not listed."); }
             catch (InvalidDataException error) { check(error.Message.Contains("rest names stock"), "Refused for another reason: " + error.Message); }
 

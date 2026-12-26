@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A clip can start from a pose of its own (SDK 113).** In an `animations` file, a key at time 0 sets a joint's start for that
+  clip, so walking and flying clips loop without a jump ([animations](docs/modding/animations.md#clips)).
 - **A walker lifts its hull over rocks between its legs (SDK 112).** A mod can say where the underside of a walker's hull is. The
   body then rises over what the hull would meet, and stops before what it can't clear
   ([legs](docs/modding/legs.md#a-low-hull-over-high-ground-sdk-112)).

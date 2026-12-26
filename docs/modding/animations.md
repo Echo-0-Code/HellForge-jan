@@ -73,7 +73,7 @@ Any field this page does not list is refused, and every refusal names the field,
 `bones` lists the unit's joints that move. Each must be a joint of the copied unit, named as the game names it. HellForge
 adds the two root entries every weapon has (`StingrayEntityRoot`, `FbxAxisSystem_ConvertNode`) in front.
 
-A joint's rest pose is its pose at time 0 in every clip. By default it is the unit's own joint transform, so most files
+A joint's rest pose is its pose at time 0 in every clip, unless the clip has a key at 0. By default it is the unit's own joint transform, so most files
 leave `rest` out. `rest` sets it by name: `{"bolt": {"position": [x, y, z], "rotation": [x, y, z, w], "scale": [x, y,
 z]}}`, each part optional (0, no rotation, 1).
 
@@ -89,8 +89,9 @@ A position or scale key is `[seconds, x, y, z]`, and a rotation key is `[seconds
 the joint's local transform, in its parent's space and in metres, not offsets from the rest pose. They stay within
 +-10.
 
-Keys come after 0 (time 0 is the rest pose), in time order, at least 1 ms apart, and within `length`. A channel's last key
-holds to the end of the clip. A joint or channel without keys stays at rest. `idle` above has no keys at all: the gun
+Keys are in time order, at least 1 ms apart, and within `length`. A key at 0 is the clip's own start pose (SDK 113). Without
+one the channel starts at the rest pose, so a looping clip jumps there each time round. A channel's last key holds to the
+end of the clip, and a single key at 0 holds that pose for the whole clip. A joint or channel without keys stays at rest. `idle` above has no keys at all: the gun
 holds its rest pose.
 
 ## layers and states
