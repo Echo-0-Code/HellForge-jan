@@ -650,6 +650,7 @@ static float WallGround(float x, float y)
     case 12: return 4.5f * sinf(0.0698f * y) + 2.0f * sinf(0.11f * x + 0.05f * y);
     case 13: case 14: return hypotf(x, y - 12) < 2 ? g_wallKind == 13 ? 4.5f : 7.0f : 0;
     case 15: return hypotf(x, y - 12) < 2 ? 4.5f : x < -5 && y > 5 && y < 16 ? -2.0f : 0; /* 13's rock beside a dip one foot steps in */
+    case 16: return y < 4 || fabsf(fabsf(x) - 7.3f) > 2 ? 0 : cosf((fabsf(x) - 7.3f) * 0.785f) * (x < 0 ? 2.4f : -3.8f);
     case 10: return y > 2 ? 7.0f : hypotf(x - 4.8f, y + 2.6f) < 1.6f ? 3.5f : 0;
     default: return 0;
     }
@@ -1105,7 +1106,7 @@ static void MoversCrushFixture(void)
 }
 
 /* SDK 112: a hull 3 m over the ground meets a rock between its feet that none of them stands on. With belly_over it rises over
- * it in time, and stops before one its legs can't lift it over. */
+ * it in time, and goes round one its legs can't lift it over. */
 static const float* g_bellyRoot; /* WallRay's ground, with a Helldiver who climbs to a seat 5 m over this walker's keel */
 static int BellyRay(const MvUnit* m, const float from[3], const float to[3], float* z)
 {
@@ -1114,14 +1115,15 @@ static int BellyRay(const MvUnit* m, const float from[3], const float to[3], flo
     return WallRay(m, from, to, z);
 }
 
-/* How far a foot that stands is off its ground, the farthest. */
-static float BellyHang(const LgUnit* s, const HfLegsDef* d, const float* root)
+/* How far a foot is off its ground that stood for `rest` seconds and more (stood: since when each does), the farthest. */
+static float BellyHang(const LgUnit* s, const HfLegsDef* d, const float* root, float rest, float stood[HF_LEGS_MAX], float dt)
 {
     float most = 0;
     for (uint32_t i = 0; i < d->leg_count; i++)
     {
         float foot[3], w[3], u;
-        if (LgSwings(s, d, i, &u)) continue;
+        if (LgSwings(s, d, i, &u)) { stood[i] = 0; continue; }
+        if ((stood[i] += dt) < rest) continue;
         LgFoot(s, d, i, foot); LgWorld(d, root, foot, w);
         most = fmaxf(most, w[2] - WallGround(w[0], w[1]));
     }
@@ -1130,7 +1132,7 @@ static float BellyHang(const LgUnit* s, const HfLegsDef* d, const float* root)
 
 static void MoversBellyFixture(void)
 {
-    static const struct { int kind; float over, from, to; int meets, crew; } kGo[] = {{13, 0, 20, 99, 1, 0}, {13, 0.5f, 20, 99, 0, 0}, {14, 0.5f, -5, 6, 0, 0},
+    static const struct { int kind; float over, from, to; int meets, crew; } kGo[] = {{13, 0, 20, 99, 1, 0}, {13, 0.5f, 20, 99, 0, 0}, {14, 0.5f, 20, 99, 0, 0},
         {0, 0.5f, 20, 99, 0, 0}, {15, 0.5f, -5, 99, 0, 0}, {0, 0.5f, 20, 99, 0, 1}};
     int (*const ray)(const MvUnit*, const float[3], const float[3], float*) = g_lgRay;
     HfLegsDef d = WallWalker();
@@ -1141,13 +1143,13 @@ static void MoversBellyFixture(void)
         {
             static WallWalk k;
             const float dt = 1.0f / (float)fps;
-            float deep = -INFINITY, high = -INFINITY, hang = 0;
+            float deep = -INFINITY, high = -INFINITY, hang = 0, stood[HF_LEGS_MAX] = {0};
             int told = 0;
             d.belly_over = kGo[c].over;
             assert(LgRefusal112(&d) == NULL);
             WallStart(&k, kGo[c].kind);
             g_bellyRoot = kGo[c].crew ? k.root : NULL;
-            for (float t = 0; t < 25; t += dt)
+            for (float t = 0; t < 40; t += dt)
             {
                 WallStep(&k, &d, (const float[3]){t > 3 ? 2.5f : 0, 0, 0}, dt);
                 told |= 1 << LgBellyTells(&k.s, &d);
@@ -1158,12 +1160,12 @@ static void MoversBellyFixture(void)
                     deep = fmaxf(deep, WallGround(w[0], w[1]) - w[2]);
                 }
                 high = fmaxf(high, k.root[14]);
-                if (t > 3) hang = fmaxf(hang, BellyHang(&k.s, &d, k.root));
+                if (t > 3) hang = fmaxf(hang, BellyHang(&k.s, &d, k.root, 0, stood, dt));
             }
             printf("belly: ground %d, belly_over %.1f at %d fps%s: a foot %.2f m off its ground, %.2f m into its keel, body %.2f m up at most, stands at %.1f m%s\n", kGo[c].kind,
                 (double)kGo[c].over, fps, kGo[c].crew ? " with crew" : "", (double)hang, (double)deep, (double)high, (double)k.root[13], k.bar ? k.s.barHull ? ", stopped by its hull" : ", stopped" : "");
             assert((deep > 0) == kGo[c].meets && k.root[13] > kGo[c].from && k.root[13] < kGo[c].to);
-            assert((kGo[c].kind == 14) == (k.bar == 1 && k.s.barHull));
+            assert(!k.bar && (kGo[c].kind == 14) == (fabsf(k.root[12]) > 3)); /* round what is too high, straight on over the rest */
             assert(((told & 2) != 0) == (kGo[c].kind && kGo[c].over > 0) && !(told & 4));
             assert(hang < 0.35f); /* no foot loses the ground for the hull's sake */
             if (kGo[c].kind == 0) assert(high < 0.1f); /* level ground doesn't lift it */
@@ -1178,6 +1180,29 @@ static void MoversBellyFixture(void)
     d.belly_front = -6; assert(LgRefusal112(&d) != NULL);
     d.belly_front = 5; d.body_sink = 0; assert(LgRefusal112(&d) != NULL);
     d.body_sink = 2; d.belly_over = NAN; assert(LgRefusal112(&d) != NULL);
+}
+
+/* A bank on one side and a ditch on the other, farther apart in height than its legs reach up and down together: with a foot on
+ * each, both hung off the ground. It puts them where all reach (LgApart). */
+static void MoversApartFixture(void)
+{
+    int (*const ray)(const MvUnit*, const float[3], const float[3], float*) = g_lgRay;
+    const HfLegsDef d = WallWalker();
+    g_lgRay = WallRay;
+    for (int fps = 30; fps <= 60; fps += 30)
+    {
+        static WallWalk k;
+        float hang = 0, stood[HF_LEGS_MAX] = {0};
+        WallStart(&k, 16);
+        for (int f = 0; f < 40 * fps; f++)
+        {
+            WallStep(&k, &d, (const float[3]){f > 3 * fps ? 2.5f : 0, 0, 0}, 1.0f / (float)fps);
+            if (f > 3 * fps) hang = fmaxf(hang, BellyHang(&k.s, &d, k.root, 0.5f, stood, 1.0f / (float)fps));
+        }
+        printf("apart: at %d fps a foot %.2f m off its ground at most, stands at %.1f m\n", fps, (double)hang, (double)k.root[13]);
+        assert(hang < 0.1f && k.root[13] > 40);
+    }
+    g_lgRay = ray;
 }
 
 /* A body that leans and rises over its planted feet leaves each on its spot in the world (LgPin). */
@@ -2213,6 +2238,7 @@ static void MoversFixture(void)
     MoversSolidFixture();
     MoversWallFixture();
     MoversBellyFixture();
+    MoversApartFixture();
     MoversPinFixture();
     MoversHillFixture();
     MoversLongFlipFixture();

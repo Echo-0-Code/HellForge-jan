@@ -59,6 +59,7 @@ typedef struct LgUnit
     float barAt[3], belly, bellyAge;       /* belly: world height the root needs at least for its keel to clear the ground (LgBelly) */
     float bellyIn, bellyNear, bellyAt[3];  /* m the highest ground under the hull stands over its keel; the same with its way, and where */
     int bellyIs, bellyTold;                /* for the log: 1 it rises for that, 2 its keel is in it (LgBellyLog) */
+    int round;                             /* the side it goes round what bars its hull by: 1 right, -1 left, 0 none yet (LgRoundWay) */
     float aside[2], asideTo[2];            /* m/s ahead and to its right it steps aside to turn on (LgAside): now, and wanted */
     uint32_t inLeg, inUnit, inTold;        /* the leg + 1 whose standing foot is inside something, and that unit (LgFeet) */
     float inOver, inAt[2];                 /* m that rises over its sole, and where */

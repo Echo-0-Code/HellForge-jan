@@ -9,6 +9,7 @@
 #define LG_STOP 3.0f     /* times its brake it stops with there */
 #define LG_AWAY 2.0f     /* m from where it was barred: a new place (LgBoxed) */
 #define LG_OUT 15.0f     /* m a boxed in one may push through from there */
+#define LG_BETTER 0.3f   /* m less out of a foot's reach another spot must be, or it would change its mind on its way (LgPick) */
 #define LG_PICKED 0.85f  /* of the swing: from here on a foot comes down where it is going */
 
 static int (*g_lgRay)(const MvUnit* m, const float from[3], const float to[3], float* z) = MvRay; /* the fixtures put a made-up ground here */
@@ -108,41 +109,75 @@ static void LgHome(const LgLook* k, LgUnit* s, uint32_t i, const float there[3])
     s->dodgeTo[i][0] += fwd ? ahead : right; s->dodgeTo[i][1] += fwd ? -right : ahead;
 }
 
-/* Ground at world height z is too deep for foot i while the hull stands as high as its keel needs (LgBelly): it would hang there. */
-static int LgDeep(const LgLook* k, const LgUnit* s, uint32_t i, float z)
+/* How far ground at world height z, at root-frame place p, is over foot i's level there, straight up, m. */
+static float LgOverLevel(const LgLook* k, uint32_t i, const float p[3], float z)
 {
     const HfLegsDef* d = k->d;
-    if (!(d->belly_over > 0) || !isfinite(s->belly)) return 0;
-    return z < s->belly + ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2] * k->root[10] - LG_BELLY_REACH * d->ground_down;
+    float at[3];
+    LgWorld(d, k->root, (const float[3]){p[0], p[1], ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2]}, at);
+    return z - at[2];
 }
 
-/* Where a swinging foot comes down: on its step's spot if that holds it, else the nearest beside it or short of it that does,
- * else back at its standing point. A spot too deep for it (LgDeep) is taken only with no higher one near. */
+/* How far ground at world height z, at root-frame place p, is out of foot i's reach (m, 0 within it) while the other feet stand, or come
+ * down, where they do: its body can't be low enough for the lowest of them and high enough for the highest (LgRideOff), and both would
+ * hang. Nor may it be too deep for it while the hull stands as high as its keel needs (LgBelly). */
+static float LgApart(const LgLook* k, const LgUnit* s, uint32_t i, const float p[3], float z)
+{
+    const HfLegsDef* d = k->d;
+    const float over = LgOverLevel(k, i, p, z), most = LG_REACH * (d->ground_up + d->ground_down);
+    float miss = 0, u;
+    for (uint32_t j = 0; j < d->leg_count; j++)
+    {
+        float foot[3], there[3];
+        if (j == i || s->miss[j] >= LG_MISS_S || ((s->disabled >> j) & 1)) continue;
+        const int swings = LgSwings(s, d, j, &u);
+        LgFoot(s, d, j, foot); LgLanding(s, d, j, foot, there);
+        miss = fmaxf(miss, fabsf(over - LgOverLevel(k, j, there, swings ? s->land[j] : s->under[j])) - most);
+    }
+    if (d->belly_over > 0 && isfinite(s->belly))
+        miss = fmaxf(miss, s->belly + ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2] * k->root[10] - LG_BELLY_REACH * d->ground_down - z);
+    return miss;
+}
+
+/* The nearest spot beside a step's `straight` one, or short of it, that holds foot i, which stands or swings at `foot`: 1, with how far it
+ * lies off in dodgeTo. Of spots out of its reach (LgApart) the one least so, if it beats `miss`, the straight one's. */
+static int LgBeside(const LgLook* k, LgUnit* s, uint32_t i, const float foot[3], const float straight[3], float miss)
+{
+    static const float kTry[][2] = {{0, 0.25f}, {0, -0.25f}, {0, 0.5f}, {0, -0.5f}, {-0.35f, 0.5f}, {-0.35f, -0.5f}, {-0.35f, 0.25f}, {-0.35f, -0.25f},
+                                    {-0.7f, 0.5f}, {-0.7f, -0.5f}, {-0.35f, 0}, {-0.7f, 0}}; /* ahead, across; strides */
+    const HfLegsDef* d = k->d;
+    float way[2], z;
+    int found = 0;
+    LgStepWay(d, s->way, (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot, way);
+    for (size_t t = 0; t < sizeof kTry / sizeof *kTry && miss > 0; t++)
+    {
+        const float a = kTry[t][0] * d->stride, c = kTry[t][1] * d->stride, by[2] = {way[0] * a - way[1] * c, way[1] * a + way[0] * c};
+        const float p[3] = {straight[0] + by[0], straight[1] + by[1], straight[2]};
+        if (LgHolds(k, i, foot, s->under[i], p, &z) != 1) continue;
+        const float apart = LgApart(k, s, i, p, z);
+        if (apart > 0 && apart > miss - LG_BETTER) continue;
+        miss = apart; found = 1;
+        s->dodgeTo[i][0] = by[0]; s->dodgeTo[i][1] = by[1];
+    }
+    return found;
+}
+
+/* Where a swinging foot comes down: on its step's spot if that holds it and is in its reach, else near it (LgBeside), else back at its
+ * standing point. */
 static void LgPick(const LgLook* k, LgUnit* s, uint32_t i)
 {
     const HfLegsDef* d = k->d;
-    static const float kTry[][2] = {{0, 0.25f}, {0, -0.25f}, {0, 0.5f}, {0, -0.5f}, {-0.35f, 0.5f}, {-0.35f, -0.5f}, {-0.35f, 0.25f}, {-0.35f, -0.25f},
-                                    {-0.7f, 0.5f}, {-0.7f, -0.5f}, {-0.35f, 0}, {-0.7f, 0}}; /* ahead, across; strides */
     const float* base = (d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot;
-    float foot[3], there[3], way[2], u, z;
+    float foot[3], there[3], u, z;
     if (!LgSwings(s, d, i, &u)) { s->picking &= ~(1u << i); return; }
     if (!((s->picking >> i) & 1)) { s->picking |= 1u << i; s->aimed &= ~(1u << i); s->dodgeTo[i][0] = s->dodgeTo[i][1] = 0; } /* a new step: straight on, if it can */
     if (s->miss[i] >= LG_MISS_S) return;
     LgFoot(s, d, i, foot); LgLanding(s, d, i, foot, there);
     if (u > LG_PICKED) { LgHome(k, s, i, there); return; }
     const int holds = LgHolds(k, i, foot, s->under[i], there, &z) == 1;
-    if (holds && !LgDeep(k, s, i, z)) return;
-    LgStepWay(d, s->way, base, way);
-    const float straight[2] = {there[0] - s->dodgeTo[i][0], there[1] - s->dodgeTo[i][1]};
-    for (size_t t = 0; t < sizeof kTry / sizeof *kTry; t++)
-    {
-        const float a = kTry[t][0] * d->stride, c = kTry[t][1] * d->stride, by[2] = {way[0] * a - way[1] * c, way[1] * a + way[0] * c};
-        const float p[3] = {straight[0] + by[0], straight[1] + by[1], there[2]};
-        if (LgHolds(k, i, foot, s->under[i], p, &z) != 1 || (holds && LgDeep(k, s, i, z))) continue;
-        s->dodgeTo[i][0] = by[0]; s->dodgeTo[i][1] = by[1];
-        return;
-    }
-    if (holds) return; /* it is as deep all round */
+    const float miss = holds ? LgApart(k, s, i, there, z) : INFINITY;
+    const float straight[3] = {there[0] - s->dodgeTo[i][0], there[1] - s->dodgeTo[i][1], there[2]};
+    if (miss <= 0 || LgBeside(k, s, i, foot, straight, miss) || holds) return;
     s->dodgeTo[i][0] = base[0] - straight[0]; s->dodgeTo[i][1] = base[1] - straight[1];
 }
 
@@ -286,16 +321,43 @@ static void LgAsideWay(const LgLook* k, LgUnit* s, float out[2])
     out[0] = out[1] = 0;
 }
 
-/* A walker barred from its turn (bar 2) steps aside until it can turn on, and slows down as it does. asked: its driver has it go
- * somewhere. go: its speed ahead and to its right, m/s, changed by `rate` m/s2. */
+/* The way out[2] round what its hull can't rise over (barAt): sideways, the shorter way past it first, and on to that side until the way
+ * ahead is free or that side is barred as well; 0 with no room on either. */
+static void LgRoundWay(const LgLook* k, LgUnit* s, float out[2])
+{
+    const float at[3] = {s->barAt[0], s->barAt[1], s->barAt[2]}, *w = k->root, pace = LG_ASIDE * k->d->speed;
+    const float right = (at[0] - w[12]) * w[0] + (at[1] - w[13]) * w[1];
+    const int first = s->round ? s->round : right > 0 ? -1 : 1;
+    uint32_t leg;
+    out[0] = out[1] = 0;
+    for (int t = 0; t < 2 && !out[1]; t++)
+    {
+        const float way[3] = {0, (float)(t ? -first : first) * pace, 0};
+        if (LgRoomAhead(k, s, way, 0, &leg) && !LgBellyBars(k, s, way)) { out[1] = way[1]; s->round = t ? -first : first; }
+    }
+    memcpy(s->barAt, at, sizeof s->barAt); /* LgBellyBars moved it */
+}
+
+/* Whether it goes round what bars its hull: its driver has it go on, and it has stopped or is on its way round. */
+static int LgRounds(LgUnit* s, int asked, float now, float speed)
+{
+    if (!asked) s->round = 0;
+    return asked && (s->bar & 1) && (s->barHull || s->round) && (now > 0 || speed < 0.1f);
+}
+
+/* A walker barred from its turn (bar 2) steps aside until it can turn on, and slows down as it does. One whose hull is barred goes
+ * round what bars it (LgRoundWay) while its driver has it go on. asked: its driver has it go somewhere. go: its speed ahead and to
+ * its right, m/s, changed by `rate` m/s2. */
 static void LgAside(const LgLook* k, LgUnit* s, int asked, float rate, float dt, float go[2])
 {
-    const float now = hypotf(s->aside[0], s->aside[1]);
-    const int starts = (!asked || (s->bar & 1)) && hypotf(go[0], go[1]) < 0.1f, yields = (s->bar & 2) && (now > 0 || starts);
-    if (!yields) s->asideTo[0] = s->asideTo[1] = 0;
-    else if (s->barAge == LG_ROOM_S) LgAsideWay(k, s, s->asideTo); /* LgBarred just looked */
+    const float now = hypotf(s->aside[0], s->aside[1]), speed = hypotf(go[0], go[1]);
+    const int starts = (!asked || (s->bar & 1)) && speed < 0.1f, yields = (s->bar & 2) && (now > 0 || starts);
+    const int rounds = LgRounds(s, asked, now, speed) && !yields;
+    if (!yields && !rounds) s->asideTo[0] = s->asideTo[1] = 0;
+    else if (s->barAge == LG_ROOM_S) (rounds ? LgRoundWay : LgAsideWay)(k, s, s->asideTo); /* LgBarred just looked */
     for (int q = 0; q < 2; q++) s->aside[q] = MvToward(s->aside[q], s->asideTo[q], rate * dt);
-    if (yields || (!asked && now > 0)) memcpy(go, s->aside, 8);
+    if (yields || rounds || (!asked && now > 0)) memcpy(go, s->aside, 8);
+    else if (s->round) go[1] += s->aside[1]; /* past it: ahead again as its sideways speed runs out */
 }
 
 /* MvBodyTick: a walker whose feet find no foothold ahead stops, and turns no further into it, but steps aside to turn on. The way

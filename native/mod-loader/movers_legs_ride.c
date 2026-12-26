@@ -8,7 +8,7 @@
 
 /* The most its keel makes it rise from here (m): until its lowest foot is at the end of its reach. Up to SDK 112's first build a
  * quarter of its feet could lose the ground for it, and hung up to 2 m over it (Argo, runs 510 and 511b); now a foot looks for
- * higher ground instead (LgDeep). */
+ * higher ground instead (LgApart). */
 static float LgRideMost(const HfLegsDef* d, const float* root, const float p[HF_LEGS_MAX][3], uint32_t n)
 {
     float low = INFINITY;
