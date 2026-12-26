@@ -720,6 +720,7 @@ On `dev`, since 0.5.0-beta.
   game build 25480438, so `function` and `hook_function` answered "not a mapped function" for the rest, `UnitWorldPose`,
   `UnitNode` and `LightSetEnabled` among them. It now has room for 1,024, and a mappings update that outgrows that fails
   the build, for mapped globals too (#597, #604).
+- **More exosuits.** Mods can register more than six additional exosuit variants between them.
 - **Copied projectiles can have display titles (#617).** Set `HfProjectile.title` to label your copy for tools without
   changing its identity or what fires it.
 - **Mod-owned editor settings (#617).** Authors can offer typed local settings and named choices on an existing Browse
