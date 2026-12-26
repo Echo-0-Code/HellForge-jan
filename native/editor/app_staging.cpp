@@ -7,6 +7,7 @@
 #include <algorithm>
 #include "app_internal.h"
 #include "item_presets.h"
+#include "mission_pages.h"
 
 namespace editorapp
 {
@@ -227,7 +228,7 @@ static void ApplyRow(const Row* row, double value, BatchMode mode)
         return;
     }
     LiveState& live = Live(row, true);
-    if ((row->Live() || row->Stat()) && live.read && Same(row, value, live.base)) { ResetRow(row, mode); return; }
+    if ((row->Live() || row->Stat() || row->applies == "mission") && live.read && Same(row, value, live.base)) { ResetRow(row, mode); return; }
     const auto key = g_catalog.CopiedSourceSaveKey(*row, value);
     if (key.empty()) { SetError(row, "No loaded declaration has this ID."); return; }
     const bool requireLive = NeedsAcceptance(row, mode);
@@ -824,13 +825,21 @@ bool Valid(const Row* row, double v, double* out, std::string* error)
     return true;
 }
 
+static void CommitEmptyEdit()
+{
+    if (g_edit.fresh) return;
+    const auto& category = g_edit.row->category;
+    if (category == missionpages::MISSION || category == missionpages::OBJECTIVE || category == missionpages::OPERATION)
+        StageReset(g_edit.row);
+}
+
 void CommitEdit()
 {
     if (!g_edit.on) return;
     g_edit.on = false;
     double v;
     std::string error;
-    if (g_edit.buffer.empty()) return;
+    if (g_edit.buffer.empty()) { CommitEmptyEdit(); return; }
     if (!Parse(g_edit.row, g_edit.buffer, &v, &error)) { Toast(error, ERROR_); return; }
     if (g_edit.provider)
     {
