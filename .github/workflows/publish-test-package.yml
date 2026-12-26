@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "51926897492"
-          TAG: "test-f1e750c"
-          TARGET: "f1e750cfc702f3ca2121515af23d8f2569ad877e"
-          TITLE: "Test build f1e750c, Argo feet among rocks, game start crash fix (SDK 113) (run 51926897492)"
+          RUN_ID: "51934442336"
+          TAG: "test-25e1aef"
+          TARGET: "25e1aef3f8ac7fe1e1f3aa74792518276db26ae6"
+          TITLE: "Test build 25e1aef, hard hull materials no longer crash the game (run 51934442336)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
