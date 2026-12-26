@@ -188,7 +188,7 @@ static void LgCrushFeet(const LgLook* k, LgUnit* s, float dt)
     {
         float foot[3];
         if (((s->disabled >> i) & 1) || s->fold > 0) { s->toed &= ~(1u << i); continue; }
-        LgFoot(s, k->d, i, foot);
+        LgSole(s, k->d, i, foot);
         LgCrushFoot(k, s, i, foot);
     }
 }

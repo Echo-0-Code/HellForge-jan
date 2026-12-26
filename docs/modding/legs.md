@@ -120,6 +120,8 @@ Set these for a walker that crosses rocks and is stopped by walls:
    it. Taller things between the feet still stop it, and it can't fall through the ground.
 6. Shapes that only rounds hit, on the belly and the legs, so shots still count there.
 
+With `level`, a walker that is stopped on a slope, or whose hull nears it, leans with the slope up to its full angle and walks on.
+
 On a slope the body rides higher or lower than the mean ground, so the uphill feet fold and the downhill ones stretch before it
 leans.
 

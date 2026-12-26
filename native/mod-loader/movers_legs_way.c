@@ -10,6 +10,8 @@
 #define LG_AWAY 2.0f     /* m from where it was barred: a new place (LgBoxed) */
 #define LG_OUT 15.0f     /* m a boxed in one may push through from there */
 #define LG_BETTER 0.3f   /* m less out of a foot's reach another spot must be, or it would change its mind on its way (LgPick) */
+#define LG_LEAN_ON 0.7f   /* 1/s, how fast it leans further with a slope it can't get on along (LgLeanOn), and comes level again */
+#define LG_LEAN_OFF 0.05f
 #define LG_PICKED 0.85f  /* of the swing: from here on a foot comes down where it is going */
 
 static int (*g_lgRay)(const MvUnit* m, const float from[3], const float to[3], float* z) = MvRay; /* the fixtures put a made-up ground here */
@@ -287,6 +289,28 @@ static int LgBoxed(LgUnit* s, const float w[16], const int sign[3], int bar)
     return (s->boxed & 0x400) != 0;
 }
 
+/* Its keel nears something up the slope, so leaning with that takes it clear. */
+static int LgMeetsUp(const LgLook* k, const LgUnit* s)
+{
+    const float *at = s->barHull ? s->barAt : s->bellyAt, *w = k->root;
+    if (!(k->d->belly_over > 0) || (!s->barHull && s->bellyNear <= -k->d->belly_over)) return 0;
+    return s->slope[0] * (at[0] - w[12]) + s->slope[1] * (at[1] - w[13]) > 0;
+}
+
+/* Every look: a level body on a slope runs its front into it, or its front feet out of their reach. One that is barred, or nears something with
+ * its keel, leans with the slope, and waits while it still gains by that. */
+static void LgLeanOn(const LgLook* k, LgUnit* s)
+{
+    const int barred = s->bar && !s->barHull && !s->barWait;
+    if (!s->barSign[0] && !s->barSign[1] && !s->barSign[2]) return;
+    const float steep = hypotf(s->slope[0], s->slope[1]);
+    if (!(k->d->body_sink > 0) || !(k->d->level > 0) || steep <= tanf(k->d->level * MV_DEG)) { s->leanMore = 0; return; }
+    const int meets = LgMeetsUp(k, s);
+    const int more = (barred || meets) && s->leanMore < 1;
+    s->leanMore = MvToward(s->leanMore, barred || meets ? 1.0f : 0, LG_ROOM_S * (barred || meets ? LG_LEAN_ON : LG_LEAN_OFF));
+    if (more && s->bar) { s->barHull = 0; s->barWait = 1; s->waited = 0; }
+}
+
 /* Whether its hull bars its way (LgBellyBars): for good, s->barHull, or until its body has risen, s->barWait, LG_BELLY_WAIT at most. */
 static int LgHullBars(const LgLook* k, LgUnit* s, const float way[3], float more)
 {
@@ -314,6 +338,7 @@ static int LgBarred(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float 
     if (!s->bar && (sign[0] || sign[1])) s->bar = LgHullBars(&look, s, (const float[3]){go[0] * fmaxf(full, 1), go[1] * fmaxf(full, 1), 0}, more);
     else s->barHull = s->barWait = 0;
     if (sign[2] && !LgRoomAhead(&look, s, turn, 0, &s->barLeg)) s->bar |= 2;
+    LgLeanOn(&look, s);
     if (LgBoxed(s, w, sign, s->bar)) s->bar = 0;
     return s->bar;
 }
@@ -375,7 +400,7 @@ static void LgAside(const LgLook* k, LgUnit* s, int asked, float rate, float dt,
 }
 
 /* What LgBar has to tell, up to LG_TOLD times each for a walker: that it starts to stop (by its hull or a leg), that something held it, and the side it goes round. */
-#define LG_TOLD 8
+#define LG_TOLD 30
 typedef struct LgNews { int stops, hull, held, round; uint32_t leg; float at[3]; } LgNews;
 
 static LgNews LgNewsOf(LgUnit* s, int was, int held, int round)

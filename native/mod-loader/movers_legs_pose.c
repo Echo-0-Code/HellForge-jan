@@ -72,6 +72,8 @@ typedef struct LgUnit
     float listAge;                         /* since the moving units round it were listed for its feet's rays */
     float lean[2];                         /* level: the gradient the body leans with now */
     float leanSum[2];                      /* level: the held turn, 1/s2 about world x and y */
+    float tilt[2];                         /* how far along the root frame's x and y straight up in the world leads, per metre along its up (LgSole) */
+    float slope[2], leanMore;               /* its ground's gradient, and the share of it its way needs it to lean with, 0 .. 1 (LgLeanOn) */
     float leanMost;                        /* and the most of it */
     uint8_t cut[HF_LEGS_MAX];              /* SDK 103: HF_LEG_OFF_KNEE or HF_LEG_OFF_HIP once it broke off */
     LgPiece piece[HF_LEGS_MAX];            /* and what came off */
@@ -247,8 +249,7 @@ static int LgPinned(const HfLegsDef* d, const float* root, float x, float y, flo
     return 1;
 }
 
-/* LgPlant counts the body's way over level ground. A body that leans or rises moves its feet too, metres above or below its plane
- * the more: each planted foot is brought back to its spot in the world. One dragged along (LG_DRAG) has a new spot. */
+/* LgPlant counts the body's way over level ground. A body that leans or rises moves its feet too: each planted foot is brought back to its spot in the world. One dragged along (LG_DRAG) has a new spot. */
 static void LgPin(LgUnit* s, const HfLegsDef* d, const float* root)
 {
     for (uint32_t i = 0; i < d->leg_count; i++)
@@ -258,7 +259,7 @@ static void LgPin(LgUnit* s, const HfLegsDef* d, const float* root)
         float at[3], u;
         s->pinned &= ~bit;
         if (LgSwings(s, d, i, &u) || s->lost[i] > 0) continue;
-        LgWorld(d, root, (const float[3]){base[0] + s->step[i][0], base[1] + s->step[i][1], base[2] + s->ground[i]}, at);
+        LgWorld(d, root, (const float[3]){base[0] + s->step[i][0], base[1] + s->step[i][1], base[2]}, at); /* its sole is straight over or under that */
         s->pinned |= bit;
         if (was && LgPinned(d, root, s->pin[i][0] - at[0], s->pin[i][1] - at[1], s->step[i])) memcpy(s->off[i], s->step[i], sizeof s->off[i]);
         else memcpy(s->pin[i], at, sizeof s->pin[i]);
@@ -340,13 +341,29 @@ static void LgWorld(const HfLegsDef* d, const float* root, const float p[3], flo
     for (int k = 0; k < 3; k++) out[k] = root[12 + k] + right * root[k] + ahead * root[4 + k] + p[2] * root[8 + k];
 }
 
+static void LgTilt(LgUnit* s, const HfLegsDef* d, const float* root)
+{
+    const int fwd = (d->flags & HF_LEGS_X_FORWARD) != 0;
+    const float up = fmaxf(root[10], 0.5f);
+    s->tilt[0] = (fwd ? root[6] : root[2]) / up; s->tilt[1] = (fwd ? -root[2] : root[6]) / up;
+}
+
+/* LgFoot, where the leg puts it. Its ground is looked for straight over or under its level place, so in a body that leans the foot goes
+ * straight up or down in the world, not along the body: 7 m up at 10 degrees that is 1.2 m aside, on other ground. */
+static void LgSole(const LgUnit* s, const HfLegsDef* d, uint32_t i, float foot[3])
+{
+    LgFoot(s, d, i, foot);
+    const float up = (foot[2] - ((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[2]) * (1 - s->fold) * (1 - s->lost[i]);
+    if (LgGrounded(d)) for (int k = 0; k < 2; k++) foot[k] += s->tilt[k] * up;
+}
+
 /* How far over its level standing height a foot at p (root frame) is on ground at world height z, within its reach. */
 static float LgOver(const HfLegsDef* d, const float* root, const float p[3], float base, float z)
 {
     float at[3];
     const float level[3] = {p[0], p[1], base};
     LgWorld(d, root, level, at);
-    const float over = (z - at[2]) / fmaxf(root[10], 0.5f);
+    const float over = (z - at[2]) * root[10]; /* straight up (LgSole) */
     return fminf(fmaxf(over, -d->ground_down), d->ground_up);
 }
 
@@ -375,6 +392,7 @@ static float LgWants(const LgUnit* s, const HfLegsDef* d, uint32_t i, const floa
 /* Each foot's height moved on. Lost ground (a drop, a cliff) brings it back level. */
 static void LgTread(LgUnit* s, const HfLegsDef* d, const float* root, float dt)
 {
+    LgTilt(s, d, root);
     for (uint32_t i = 0; LgGrounded(d) && i < d->leg_count; i++)
     {
         float u;
@@ -386,8 +404,8 @@ static void LgTread(LgUnit* s, const HfLegsDef* d, const float* root, float dt)
         if (LgSwings(s, d, i, &u)) continue;
         float foot[3], at[3];
         LgFoot(s, d, i, foot);
-        LgWorld(d, root, (const float[3]){foot[0], foot[1], base + s->ground[i]}, at);
-        s->from[i] = at[2];
+        LgWorld(d, root, (const float[3]){foot[0], foot[1], base}, at);
+        s->from[i] = at[2] + s->ground[i] / fmaxf(root[10], 0.5f);
     }
 }
 
@@ -458,12 +476,14 @@ static float LgReachShare(const LgUnit* s, const HfLegsDef* d, const float* root
     return share;
 }
 
-/* HfLegsDef.level: the gradient the body leans with on ground of this slope: what is over `level`, and no more than its feet need. */
+/* HfLegsDef.level: the gradient the body leans with on ground of this slope: what is over `level`, and no more than
+ * its feet, or what lies ahead (LgLeanOn), need. */
 static void LgLean(LgUnit* s, const HfLegsDef* d, const float* root, const float slope[2], float dt)
 {
     const float steep = sqrtf(slope[0] * slope[0] + slope[1] * slope[1]), free = tanf(d->level * MV_DEG);
     float share = steep > free ? 1.0f - free / steep : 0;
-    if (share > 0 && d->body_sink > 0) share = fminf(share, LgReachShare(s, d, root, slope));
+    if (share > 0 && d->body_sink > 0) share = fminf(share, fmaxf(LgReachShare(s, d, root, slope), share * s->leanMore));
+    s->slope[0] = slope[0]; s->slope[1] = slope[1];
     for (int k = 0; k < 2; k++) s->lean[k] += (slope[k] * share - s->lean[k]) * (1.0f - expf(-dt / LG_LEAN_S));
 }
 
@@ -519,7 +539,7 @@ static void LgLeg(LgUnit* s, const LgDef* g, uint32_t i, float off)
     const int coxa = (d->flags & HF_LEGS_COXAE) != 0, chain = (d->flags & HF_LEGS_CHAINED) != 0;
     const float bodyAt[3] = {d->body_at[0] + s->push[0], d->body_at[1] + s->push[1], d->body_at[2] + off};
     float foot[3], R[3][3], T[3][3], pivot[3] = {s->push[0], s->push[1], off}, t[3], hip[3], knee0[3], foot0[3], knee[3], bend[3];
-    LgFoot(s, d, i, foot);
+    LgSole(s, d, i, foot);
     LgYaw(0, R);
     if (coxa)
     {
