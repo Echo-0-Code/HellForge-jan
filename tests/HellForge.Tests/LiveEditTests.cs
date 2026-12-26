@@ -90,6 +90,8 @@ static class LiveEditTests
             check(server.Connected && Faults(2), "A handler's error ended the connection or was not reported.");
             lock (faults) check(faults[^1].Contains("handler failed"), "The report does not name the handler's error: " + faults[^1]);
             server.DisposeAsync().AsTask().Wait();
+        });
+
         test("F8 and the stats pipe hand a projectile swap to each other on host changes and leave", () =>
         {
             const string numeric = """{"weapons":{"AR-23 Liberator":{"ammunition.projectile":14}}}""";
