@@ -770,6 +770,7 @@ static HfLegsDef WallWalker(void)
  * building; and walls all round don't hold it for good. */
 /* What a unit's rays pass: the moving units listed, and what it started in, unless it has a physics body: that can't stand in
  * another solid, so a walker's feet don't go through a prop it landed beside (run 381). */
+static int SolidNine(uint32_t unit) { return unit == 9; }
 static void MoversSolidFixture(void)
 {
     MvUnit m = {0};
@@ -780,6 +781,17 @@ static void MoversSolidFixture(void)
     assert(!MvSolid(&m, 5) && !MvSolid(&m, 7) && MvSolid(&m, 9));
     m.physics = 1;
     assert(!MvSolid(&m, 5) && MvSolid(&m, 7) && MvSolid(&m, 9));
+    int (*const moves)(uint32_t) = g_lgMoves; /* a walker's feet pass a unit that slipped past its list */
+    g_lgMoves = SolidNine;
+    assert(MvSolid(&m, 9));
+    m.feet = 1;
+    assert(!MvSolid(&m, 9) && MvSolid(&m, 7));
+    g_lgMoves = moves;
+    LgSeen seen = {0};
+    static const float kAt[3][3] = {{4, 5, 0}, {4.3f, 5, 9}, {4, 5.6f, 0}};
+    assert(!LgSeenPass(&seen, 9, 0, NULL, 1) && !LgSeenPass(&seen, 9, 0, kAt[0], 2) && !LgSeenPass(&seen, 9, 0, kAt[1], 3)); /* a prop, settling */
+    assert(LgSeenPass(&seen, 9, 0, kAt[2], 4) && LgSeenPass(&seen, 9, 0, kAt[2], 5)); /* it walks: passed from now on, also as it stands */
+    assert(!LgSeenPass(&seen, 8, 0, kAt[0], 6) && LgSeenPass(&seen, 8, 1, kAt[0], 7));
     g_mvLevel = level; g_mvFromHandle = handle;
 }
 
@@ -1299,6 +1311,62 @@ static void MoversApartFixture(void)
         assert(hang < 0.1f && k.root[13] > 40);
     }
     g_lgRay = ray;
+}
+
+/* A walker tipped by what stands under its hull: its feet's push doesn't throw it up (LgUpright). One that leans as it is held does as ever. */
+static void MoversTippedFixture(void)
+{
+    int (*const ray)(const MvUnit*, const float[3], const float[3], float*) = g_lgRay;
+    const HfLegsDef d = WallWalker();
+    static WallWalk k;
+    g_lgRay = WallRay;
+    WallStart(&k, 0);
+    k.root[13] = -40;
+    for (int f = 0; f < 240; f++) WallStep(&k, &d, (const float[3]){0, 0, 0}, 1.0f / 60);
+    const float still[3] = {0};
+    float level, tipped, flat[16];
+    assert(LgRidePush(&k.s, &d, k.root, still, &level));
+    LgUpright(&k.s, &d, k.root, flat);
+    assert(memcmp(flat, k.root, sizeof flat) == 0);
+    for (int deg = 15; deg <= 60; deg += 15)
+    {
+        const float c = cosf((float)deg * MV_DEG), n = sinf((float)deg * MV_DEG);
+        memcpy(k.root, (const float[]){c, 0, -n}, 12); memcpy(k.root + 8, (const float[]){n, 0, c}, 12);
+        assert(LgRidePush(&k.s, &d, k.root, still, &tipped));
+        printf("tipped: %d degrees, pushed %.1f m/s2 (%.1f level)\n", deg, (double)tipped, (double)level);
+        assert(tipped < level + 3);
+    }
+    g_lgRay = ray;
+}
+
+/* A spider's thigh (the Anansi's: hip 5.3 m up, knee over and out of it) never folds back over its body, wherever its foot goes; a foot it can
+ * reach otherwise stays where it is, and a leg whose knee rests lower than its hip is left alone. */
+static void MoversUnfoldFixture(void)
+{
+    static const float hip[3] = {5, 0, 5.3f}, knee[3] = {8.2f, 0, 7.7f}, rest[3] = {12.3f, 0, 0}, low[3] = {8.2f, 0, 5};
+    const float la = 4, lb = 8.7f, bend[3] = {0, 0, 1};
+    float worst = 0;
+    for (float x = 2; x < 15; x += 0.25f)
+        for (float y = -4; y <= 4; y += 0.5f)
+            for (float z = -1.75f; z <= 2.8f; z += 0.25f)
+            {
+                float foot[3] = {x, y, z}, at[3], b[3];
+                const float was = hypotf(x - hip[0], y);
+                LgUnfold(hip, knee, rest, la, lb, foot);
+                LgKnee(hip, foot, la, lb, bend, at);
+                LgSub(at, hip, b);
+                const float lean = -(b[0] * (foot[0] - hip[0]) + b[1] * foot[1]) / hypotf(foot[0] - hip[0], foot[1]) / la;
+                worst = fmaxf(worst, lean);
+                assert(foot[2] == z && foot[1] == y && foot[0] >= x && hypotf(foot[0] - hip[0], y) >= was - 1e-4f);
+                float same[3] = {x, y, z};
+                LgUnfold(hip, low, rest, la, lb, same);
+                assert(same[0] == x);
+            }
+    float foot[3] = {12.3f, 0, 0};
+    LgUnfold(hip, knee, rest, la, lb, foot);
+    assert(foot[0] == 12.3f);
+    printf("unfold: a thigh leans %.2f of its length back at most\n", (double)worst);
+    assert(worst < LG_FOLD + 0.02f);
 }
 
 /* A body that leans and rises over its planted feet leaves each on its spot in the world (LgPin). */
@@ -2397,6 +2465,8 @@ static void MoversFixture(void)
     MoversSlopeFixture();
     MoversBellyFixture();
     MoversApartFixture();
+    MoversTippedFixture();
+    MoversUnfoldFixture();
     MoversPinFixture();
     MoversHillFixture();
     MoversLongFlipFixture();

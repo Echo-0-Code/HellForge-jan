@@ -39,15 +39,33 @@ static float LgRideOff(const HfLegsDef* d, const float* root, const float p[HF_L
     return need > off ? fmaxf(off, fminf(need, LgRideMost(d, root, p, n))) : off;
 }
 
+#define LG_ASKEW 0.15f /* rise per metre its body tilts past the lean its feet give it (LgLean) that still counts */
+
+/* A walker's root as its ride height is found from. Tipped by something under its hull, its low feet would be metres in the ground,
+ * and the push that frees them throws it up: so its plane is taken near the lean it is held at. */
+static void LgUpright(const LgUnit* s, const HfLegsDef* d, const float* root, float out[16])
+{
+    float by[2];
+    memcpy(out, root, 16 * sizeof *out);
+    if (!(d->level > 0)) return;
+    for (int k = 0; k < 2; k++) by[k] = -root[8 + k] / fmaxf(root[10], 0.1f) - s->lean[k];
+    const float l = hypotf(by[0], by[1]);
+    if (l <= LG_ASKEW) return;
+    for (int k = 0; k < 2; k++) out[8 + k] = -(s->lean[k] + by[k] * LG_ASKEW / l);
+    out[10] = 1;
+    LgNorm(out + 8);
+}
+
 /* HfLegsDef.body_sink: the push up (m/s2, its weight in it) that brings a body moving at v to where it rides (LgRideOff), a
  * swinging foot counted where it lands. It rises and falls with the slope it walks on, or it would trail it. 0 returned with
  * fewer than three feet on known ground: then only its wheels hold it. */
 static int LgRidePush(const LgUnit* s, const HfLegsDef* d, const float* root, const float v[3], float* push)
 {
-    float slope[2], p[HF_LEGS_MAX][3];
+    float slope[2], p[HF_LEGS_MAX][3], flat[16];
     if (!LgSlope(s, d, root, slope)) return 0;
+    LgUpright(s, d, root, flat);
     const float need = d->belly_over > 0 && s->bellyAge > 0 ? s->belly - root[14] - d->body_over : -INFINITY;
-    const float miss = LgRideOff(d, root, p, LgSpots(s, d, root, p), need) + d->body_over, rate = slope[0] * v[0] + slope[1] * v[1];
+    const float miss = LgRideOff(d, flat, p, LgSpots(s, d, flat, p), need) + d->body_over, rate = slope[0] * v[0] + slope[1] * v[1];
     *push = MV_G + fminf(fmaxf(LG_RIDE * LG_RIDE * miss + 2 * LG_RIDE * (rate - v[2]), -LG_RIDE_FALL), MV_G);
     return 1;
 }

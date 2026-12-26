@@ -53,6 +53,7 @@ typedef struct MvUnit
     double age, inputAge, sinceSolid, sinceTrace;
     uint32_t mobile[32], mobileCount, blockedLogged;
     uint32_t inside[4], insideCount; /* units it started inside (its hellpod): never a wall or ground to it */
+    int feet;                             /* a walker whose feet find the ground (LgFeel): they pass whatever moves (LgMoves) */ 
     uint32_t lastHit; float lastHitZ; /* the last solid unit a ray stopped on (the blocked log names it) */
     float height, waterDepth, grade, climb, pitch, roll, side, strafe, lift, boost, boostLeft, targetHeight;
     uint32_t driven, boosting, wasMoving, wasBlocked, sounded;
@@ -173,6 +174,7 @@ static MvUnit* MvUnitOf(uint32_t entity)
 
 /* A hit unit that is solid: the level's own (rocks, props), or anything that is not a moving unit listed around it.
  * A ray can still hit a unit the game has just removed; UnitLevel reads its record unchecked, so that one is passed. */
+static int (*g_lgMoves)(uint32_t unit); /* movers_legs_seen.c */
 static int MvSolid(const MvUnit* m, uint32_t unit)
 {
     if (g_mvFromHandle && g_mvFromHandle(unit) == NULL) return 0;
@@ -180,7 +182,7 @@ static int MvSolid(const MvUnit* m, uint32_t unit)
     for (uint32_t i = 0; i < m->mobileCount; i++) if (m->mobile[i] == unit) return 0;
     /* one with a physics body can't stand in another solid: what its start rays met is beside it (run 381: a prop) */
     for (uint32_t i = 0; !m->physics && i < m->insideCount; i++) if (m->inside[i] == unit) return 0;
-    return 1;
+    return !(m->feet && g_lgMoves(unit));
 }
 
 #define MV_INSTANCE 0x800000u /* g_wsHitActor: a level prop of the destruction system, named by its instance, which MvSolid would take for a unit */

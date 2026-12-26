@@ -528,6 +528,22 @@ static void LgTurned(const float R[3][3], const float at[3], const float origin[
     for (int k = 0; k < 3; k++) out[k] = pivot[k] + t[k];
 }
 
+#define LG_FOLD 0.17f /* a thigh leans this much of its length back over the body at most, 10 degrees */
+
+/* A foot drawn in and lifted high, as under a body something tips, would fold its thigh back over the body: the foot stays that far
+ * from its hip. Only for legs that rest with the knee out and over the hip; `rest` is where the foot stands then. */
+static void LgUnfold(const float hip[3], const float knee[3], const float rest[3], float la, float lb, float foot[3])
+{
+    const float out[2] = {rest[0] - hip[0], rest[1] - hip[1]}, l = hypotf(out[0], out[1]);
+    if (l < 1e-3f || knee[2] <= hip[2] || (knee[0] - hip[0]) * out[0] + (knee[1] - hip[1]) * out[1] <= 0) return;
+    const float high = hip[2] + la * sqrtf(1 - LG_FOLD * LG_FOLD) - foot[2];
+    const float least = fminf(sqrtf(fmaxf(lb * lb - high * high, 0)) - la * LG_FOLD, l);
+    const float x = foot[0] - hip[0], y = foot[1] - hip[1], on = (x * out[0] + y * out[1]) / l;
+    if (least <= 0 || hypotf(x, y) >= least) return;
+    const float by = sqrtf(on * on + least * least - x * x - y * y) - on;
+    for (int k = 0; k < 2; k++) foot[k] += out[k] / l * by;
+}
+
 /* One leg's joints, solved in the body frame, kept as local poses. The body sits at body_at raised by off and moved by s->push,
  * and takes the hip with it; the foot stays. A coxa yaws
  * about z toward the foot and carries the rest of the leg; the femur and tibia then turn by the shortest turns that take
@@ -555,6 +571,7 @@ static void LgLeg(LgUnit* s, const LgDef* g, uint32_t i, float off)
     LgRotV(R, g->bend[i], bend);
     LgSub(L->knee, L->hip, t); const float la = LgLen(t);
     LgSub(L->foot, L->knee, t); const float lb = LgLen(t);
+    if (LgGrounded(d) && !s->fold) LgUnfold(hip, knee0, foot0, la, lb, foot);
     LgKnee(hip, foot, la, lb, bend, knee);
     if (s->cut[i]) LgSag(hip, d->stump_sag * s->lost[i] * MV_DEG, knee);
     float cRows[9], fRows[9], tRows[9], tmp[9], a[3], b[3];

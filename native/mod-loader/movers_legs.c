@@ -82,6 +82,7 @@ static LgUnit* LgUnitAt(int i, const MvUnit* m, const LgDef* g)
     return s;
 }
 
+#include "movers_legs_seen.c" /* what its feet pass (MvSolid) */
 #include "movers_legs_way.c" /* footholds: LgFind, LgPick, LgBar */
 
 /* SDK 101, in the movers' update (the game thread, where rays may be cast): the ground under each foot of a unit's walker,
@@ -90,7 +91,8 @@ static void LgFeel(MvUnit* m, float dt)
 {
     const LgDef* g = m->unit && g_lgDefCount ? LgDefOfUnit(m) : NULL;
     float root[16];
-    if (g == NULL || !LgGrounded(&g->def) || !ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, root) || !isfinite(root[12])) return;
+    m->feet = g != NULL && LgGrounded(&g->def);
+    if (!m->feet || !ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, root) || !isfinite(root[12])) return;
     AcquireSRWLockExclusive(&g_lgLock);
     LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
     /* its feet pass Helldivers and enemies; MvSolidCheck lists them only for a walker HellForge moves by its root */

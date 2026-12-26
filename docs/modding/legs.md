@@ -64,8 +64,9 @@ Without these fields every foot steps to one flat height, level with the unit's 
 - Feet far apart run out of reach on a gentle slope: 70 m apart with 4 m each way, at 6.5 degrees. Set `level` low there. With
   `body_sink` the body still leans only as far as its feet need.
 - The points must be in the unit's root frame.
-- Feet pass Helldivers, enemies and other vehicles. A prop is ground or a wall like any rock, also one that can be destroyed,
+- Feet pass Helldivers, enemies alive or dead, other vehicles and anything that moves by itself. A prop is ground or a wall like any rock, also one that can be destroyed,
   such as a tree or a container. Every machine casts the rays for its own copy, so nothing is sent.
+- A leg whose knee rests out and over its hip never folds its thigh more than 10 degrees back over the body.
 - A planted foot stays on its spot while the body moves and turns over it, and stands there when the walker stops. It lifts straight up from there and lets go of its spot once it is 0.3 m clear of it, or half its lift. A body that sinks meanwhile doesn't take it down. Slower
   than `speed` the steps get shorter, down to a quarter of `stride`; slower still they come less often.
 
@@ -125,7 +126,8 @@ With `level`, a walker that is stopped on a slope, or whose hull nears it, leans
 On a slope the body rides higher or lower than the mean ground, so the uphill feet fold and the downhill ones stretch before it
 leans.
 
-The body rises and falls gently: a 1 m rock under one of four feet lifts it 0.25 m in about a second.
+The body rises and falls gently: a 1 m rock under one of four feet lifts it 0.25 m in about a second. A body that something under
+its hull tips over is not lifted to free its low feet.
 
 ### A low hull over high ground (SDK 112)
 
