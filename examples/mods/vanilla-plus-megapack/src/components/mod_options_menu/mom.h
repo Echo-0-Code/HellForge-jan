@@ -15,11 +15,12 @@
 #include "../../core/vpm.h"
 #include "native.h"
 #include "hellforge_lua.h"
+#include "external_rows.h"
 
 /* ---- limits (the game's widgets) ------------------------------------------------------------------------------- */
 
 #define MOM_MAX_ROWS 32        /* the shared row array */
-#define MOM_CATEGORIES 9       /* the OPTIONS content's category buttons; the ninth (ACCOUNT) opens another screen */
+#define MOM_STOCK_CATEGORY_BUTTONS 9       /* the OPTIONS content's category buttons; the ninth (ACCOUNT) opens another screen */
 #define MOM_MOD_BUTTONS 8
 #define MOM_PAGE_MODS 7        /* past 8 categories: 7 per page and the page control on the 8th button */
 #define MOM_MAX_CHOICES 16     /* the game's selector limit, so at most 16 pages */
@@ -27,9 +28,9 @@
 #define MOM_MAX_OPTIONS 256    /* the core's registry (VPM_MAX_OPTIONS) */
 #define MOM_MAX_SWITCHES 32    /* the core's components (VPM_MAX_COMPONENTS) */
 #define MOM_MAX_HF 256         /* HellForge's options (its OPTIONS_MAX) */
-#define MOM_MAX_HF_MODS 32     /* HellForge mods with options: more categories */
 #define MOM_HF_KEY (MOM_MAX_OPTIONS + MOM_MAX_SWITCHES) /* HellForge option i's key: MOM_HF_KEY + i */
-#define MOM_MAX_KEYS (MOM_HF_KEY + MOM_MAX_HF)
+#define MOM_EXTERNAL_FIRST (MOM_HF_KEY + MOM_MAX_HF)
+#define MOM_MAX_KEYS (MOM_EXTERNAL_FIRST + MOM_OPTIONS)
 #define MOM_NO_KEY (-1)        /* the page control's row: never an edit */
 
 #define MOM_TEXT_TEMPLATE 0xC67C7FAFu /* '#COUNT': a pure tag template, so a string COUNT argument shows any text */
@@ -94,11 +95,11 @@ int mom_apply_pending(void);
 void mom_drop_pending(void);
 /* Values set from code (vpm_option_set), as the Lua's set(): mom_values_seen takes every option's applied value as the
  * open view shows it; mom_values_set finds the options whose value changed since, replaces their pending edits and marks
- * them in changed[option index] (room for MOM_MAX_KEYS), and returns how many. */
+ * them in changed[key] (room for MOM_MAX_KEYS), and returns how many. */
 void mom_values_seen(void);
 int mom_values_set(uint8_t* changed);
 /* Moves whenever a value of the core's or HellForge's options changes: an open view compares it to redraw. */
-uint32_t mom_values_revision(void);
+uint64_t mom_values_revision(void);
 /* A slider's value snapped to its step and shown decimals: 1, or 0 for NaN and the infinities. */
 int mom_snap(const MomItem* item, double value, double* out);
 
@@ -153,7 +154,7 @@ typedef struct MomView
 {
     uintptr_t screen, content;
     int revision;               /* the model's when listed */
-    uint32_t values;            /* mom_values_revision() when the rows last showed every value set from code */
+    uint64_t values;            /* mom_values_revision() when the rows last showed every value set from code */
     uint32_t saved;             /* the category OPTIONS showed, given back on leaving */
     int64_t described;          /* the entry the description box shows: MOM_DESCRIBED_... or generation * 64 + index */
     uint8_t unapplied;          /* the game's unapplied-changes flag as last written */
@@ -212,6 +213,7 @@ typedef struct MomState
 {
     VpmComponent* self;
     int hasView;
+    int external_ready;
     int menuSeen;               /* the escape menu was open at the last step: its texts were refreshed for this opening */
     float labelWaited;          /* seconds since game.dll's code matched while its menu data does not read as reviewed */
     int labelFrames;
