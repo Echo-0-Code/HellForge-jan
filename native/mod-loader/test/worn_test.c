@@ -403,6 +403,65 @@ static void LegsPosedOnceCheck(HfMod* mod)
     g_jpHandOver = NULL; g_jpStep = NULL; g_jpHandOverWanted = wanted;
 }
 
+/* SDK 114: a mod's on_leg corrects a leg before the engine is given any pose of it, so from update_scene's start to the frame's end
+ * both joints only ever hold its poses. A pose that is no number, and a broken leg, leave HellForge's. */
+static uint32_t g_wtLegCalls;
+static float g_wtLegKnee, g_wtLegTo;
+static void WtLeg(HfMod* mod, uint32_t unit, uint32_t leg, HfJointPose* femur, HfJointPose* tibia, void* user)
+{
+    assert(mod && unit == WtHandle(WT_BODY) && leg == 0 && user == &g_wtLegCalls);
+    g_wtLegCalls++;
+    g_wtLegKnee = tibia->position[2];
+    femur->position[0] = tibia->position[0] = g_wtLegTo;
+}
+
+static void WtSetOnly(uint32_t unit, int32_t node, const float* pose)
+{
+    if (WtOf(unit) == &g_wt[WT_BODY] && (node == WT_ELBOW || node == WT_KNEE)) assert(((const HfJointPose*)pose)->position[0] == g_wtLegTo);
+    WtSet(unit, node, pose);
+}
+
+static void LegCorrectedCheck(HfMod* mod)
+{
+    static LgDef g;
+    static LgUnit s;
+    const HfLegsDef def = {.size = sizeof def, .leg_count = 1, .stride = 5, .speed = 2, .duty = 0.75f, .turn_reach = 8, .on_leg = WtLeg, .on_leg_user = &g_wtLegCalls,
+        .legs = {{.femur = "a", .tibia = "b", .hip = {1, 0, 4}, .knee = {4, 0, 6}, .foot = {6, 0, 0}, .femur_axes = {1, 0, 0, 0, 1, 0, 0, 0, 1}, .tibia_axes = {1, 0, 0, 0, 1, 0, 0, 0, 1}}}};
+    const LgUnit was = g_lgUnits[0];
+    const LONG wanted = g_jpHandOverWanted;
+    LgMake(mod, &def, &g);
+    g.femur[0] = HF_BONE_L_ELBOW; g.tibia[0] = HF_BONE_R_KNEE;
+    memset(&s, 0, sizeof s); s.unit = WtHandle(WT_BODY);
+    g_wtLegCalls = 0; g_wtLegTo = 7;
+    LgLegs(&s, &g, 0);
+    assert(g_wtLegCalls == 1 && s.count == 2 && s.pose[0].position[0] == 7 && s.pose[1].position[0] == 7 && s.pose[1].position[2] == g_wtLegKnee);
+
+    WtUnits(); g_wnWearerCount = 0;
+    g_tcamSetPose = WtSetOnly; g_jpHandOver = WtHandOver; g_jpStep = WtStep; g_jpPosed = 0;
+    g_lgUnits[0] = s;
+    for (int frame = 0; frame < 2; frame++)
+    {
+        WtNewFrame();
+        for (int k = 0; k < s.count; k++) g_tcamSetPose(s.unit, JpNodeOf(s.unit, s.node[k]), (const float*)&s.pose[k]);
+        JpHandOverDetour((void*)1, NULL);
+        JpStepDetour(NULL);
+        assert(((const HfJointPose*)g_wt[WT_BODY].set[WT_KNEE])->position[0] == 7);
+    }
+    g_lgUnits[0] = was; g_tcamSetPose = WtSet;
+    g_jpHandOver = NULL; g_jpStep = NULL; g_jpHandOverWanted = wanted;
+
+    g_wtLegTo = NAN; s.count = 0;
+    LgLegs(&s, &g, 0);
+    assert(g_wtLegCalls == 2 && isfinite(s.pose[0].position[0]) && isfinite(s.pose[1].position[0]));
+    s.cut[0] = HF_LEG_OFF_KNEE; s.count = 0;
+    LgLegs(&s, &g, 0);
+    assert(g_wtLegCalls == 2 && s.count == 1);
+    HfLegsDef old = def;
+    old.size = LG_SDK112_END;
+    LgMake(mod, &old, &g);
+    assert(g.def.on_leg == NULL);
+}
+
 /* A stand-in game: Helldiver 7 on this machine, in first person and down, wears pack 9; body 5, off the player list, wears one too. */
 static void WornScanCheck(uint8_t* game, uint8_t* exe)
 {
@@ -482,6 +541,7 @@ static void WornPartsFixture(void)
     HandOverCheck();
     StagesCheck(mod);
     LegsPosedOnceCheck(mod);
+    LegCorrectedCheck(mod);
     WornScanCheck(game, exe);
     WornDefsCheck(&g_mods[1]);
     WnForget(mod);

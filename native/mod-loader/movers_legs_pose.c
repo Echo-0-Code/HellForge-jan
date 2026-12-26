@@ -10,6 +10,7 @@
 #define LG_SDK102_END offsetof(HfLegsDef, break_lie) /* an SDK 102 mod's */
 #define LG_SDK103_END offsetof(HfLegsDef, crush) /* an SDK 103 mod's */
 #define LG_SDK106_END offsetof(HfLegsDef, belly_wide) /* an SDK 106 mod's */
+#define LG_SDK112_END offsetof(HfLegsDef, on_leg) /* an SDK 112 mod's */
 #define LG_STRUCK 16 /* things a walker's feet struck last (movers_legs_crush.c) */
 #define LG_LOST_S 0.5f /* seconds a lost leg takes to rise, and to come back */
 
@@ -658,7 +659,7 @@ static const char* LgRefusal106(const HfLegsDef* d)
 
 static const char* LgRefusal112(const HfLegsDef* d)
 {
-    if (d->size < sizeof *d || d->belly_over == 0) return NULL;
+    if (d->size < LG_SDK112_END || d->belly_over == 0) return NULL;
     if (!AiIn(d->belly_over, 0, 10) || !AiIn(d->belly_z, 0, 50)) return "belly_over 0 .. 10 m, belly_z 0 .. 50 m";
     if (!(d->belly_wide > 0) || !AiIn(d->belly_wide, 0, 50)) return "belly_wide over 0, to 50 m";
     if (!AiIn(d->belly_rear, -100, 100) || !AiIn(d->belly_front, -100, 100) || d->belly_rear >= d->belly_front) return "belly_rear before belly_front, -100 .. 100 m";

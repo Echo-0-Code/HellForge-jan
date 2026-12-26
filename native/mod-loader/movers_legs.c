@@ -32,6 +32,24 @@ static const LgDef* LgDefOfUnit(const MvUnit* m)
     return g != NULL && !g->gone ? g : NULL;
 }
 
+/* SDK 114: the mod's correction of a whole leg LgLeg has just kept, its femur and tibia the last two. It comes before the engine
+ * is given any pose: the FRV's bones are drawn as the scene update found them on most frames, whatever on_pose sets after it. */
+static void LgCorrect(LgUnit* s, const LgDef* g, uint32_t i)
+{
+    HfJointPose p[2];
+    if (g->def.on_leg == NULL || s->cut[i] || s->count < 2 || s->node[s->count - 2] != g->femur[i] || s->node[s->count - 1] != g->tibia[i]) return;
+    memcpy(p, &s->pose[s->count - 2], sizeof p);
+    g->def.on_leg(g->mod, s->unit, i, &p[0], &p[1], g->def.on_leg_user);
+    for (uint32_t k = 0; k < sizeof p / sizeof(float); k++) if (!isfinite(((const float*)p)[k])) return;
+    memcpy(&s->pose[s->count - 2], p, sizeof p);
+}
+
+/* Every leg's joints, as they are to be drawn. */
+static void LgLegs(LgUnit* s, const LgDef* g, float off)
+{
+    for (uint32_t i = 0; i < g->def.leg_count; i++) { LgLeg(s, g, i, off); LgCorrect(s, g, i); }
+}
+
 /* One unit's poses for this frame (kept in s): the body bobbing, braced low, lifted by its rise joint or pushed, each leg. */
 static void LgPose(LgUnit* s, const LgDef* g, float dt)
 {
@@ -46,7 +64,7 @@ static void LgPose(LgUnit* s, const LgDef* g, float dt)
     if (g->rise && ApiJointPose(&g_mvMod, s->unit, g->rise, HF_POSE_LOCAL, r) && isfinite(r[11]) && fabsf(r[11] - d->rise_z) < 3.0f) rise = r[11] - d->rise_z;
     if (!s->bodyRead) s->bodyRead = ApiJointPose(&g_mvMod, s->unit, g->body, HF_POSE_LOCAL, s->bodyRest);
     if (s->bodyRead) { HfJointPose b; memcpy(&b, s->bodyRest, sizeof b); b.position[0] += s->push[0]; b.position[1] += s->push[1]; b.position[2] += off + rise; LgKeep(s, g->body, &b); }
-    for (uint32_t i = 0; i < d->leg_count; i++) LgLeg(s, g, i, off);
+    LgLegs(s, g, off);
 }
 
 
@@ -296,8 +314,7 @@ static void LgSceneDetour(void* world, float dt, float xmm2)
 }
 
 /* Before on_pose's stages (joint_poses.c JpPose): the same poses again, in case a clip set its own after update_scene's start.
- * A mod's on_pose callback may then correct a leg. Never in the render step after those: the frame would hold two poses of the
- * leg, and either can be drawn. */
+ * Never in the render step after those: a mod's correction in on_pose would be undone. */
 static void LgFrame(void)
 {
     AcquireSRWLockExclusive(&g_lgLock);
@@ -337,7 +354,7 @@ static void LgPosePiecesAll(HfMod* mod, void* user)
 static void LgMake(HfMod* mod, const HfLegsDef* in, LgDef* g)
 {
     memset(g, 0, sizeof *g);
-    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK106_END ? LG_SDK106_END : in->size >= LG_SDK103_END ? LG_SDK103_END : in->size >= LG_SDK102_END ? LG_SDK102_END : in->size >= LG_SDK101_END ? LG_SDK101_END : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
+    memcpy(&g->def, in, in->size >= sizeof *in ? sizeof *in : in->size >= LG_SDK112_END ? LG_SDK112_END : in->size >= LG_SDK106_END ? LG_SDK106_END : in->size >= LG_SDK103_END ? LG_SDK103_END : in->size >= LG_SDK102_END ? LG_SDK102_END : in->size >= LG_SDK101_END ? LG_SDK101_END : in->size >= LG_SDK99_END ? LG_SDK99_END : in->size < LG_SDK83_END ? in->size : LG_SDK83_END);
     g->mod = mod;
     g->body = LgNode(in->body);
     g->rise = in->size >= LG_SDK83_END ? LgNode(in->rise) : 0;

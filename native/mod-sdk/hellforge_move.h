@@ -396,6 +396,11 @@ typedef struct HfLeg
     float tibia_axes[9];
     float phase;           /* 0 .. 1: when in the cycle its stance starts; legs with one phase step together */
 } HfLeg;
+/* SDK 114, HfLegsDef.on_leg: one leg as HellForge is about to pose it, `leg` its place in legs[]. femur and tibia are local poses;
+ * change them to correct the leg. On the game's thread, inside the scene update: only work the poses out and keep what you need
+ * (in on_pose, for rams and feet on other units), and call nothing of HfApi. */
+typedef void (*HfLegCallback)(HfMod* mod, uint32_t unit, uint32_t leg, HfJointPose* femur, HfJointPose* tibia, void* user);
+
 typedef struct HfLegsDef
 {
     uint32_t size;         /* sizeof(HfLegsDef) */
@@ -452,6 +457,10 @@ typedef struct HfLegsDef
     float belly_rear, belly_front; /* m ahead of the root its underside begins and ends, -100 .. 100 */
     float belly_z;         /* m its underside is over the root when it stands on level ground, 0 .. 50 */
     float belly_over;      /* m of room it keeps under it, 0 .. 10 (0: off) */
+    /* SDK 114: a leg corrected before it is posed. A joint of the vehicle's own skeleton that is posed differently in on_pose can
+     * be drawn either way, so it flickers. Called for whole legs, once a frame each. */
+    HfLegCallback on_leg;  /* NULL: the legs stay as HellForge solves them */
+    void* on_leg_user;
 } HfLegsDef;
 
 /* legs_disable's `disabled` */

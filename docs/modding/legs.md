@@ -11,8 +11,8 @@ with an `HfLegsDef` for the same entity resource (its `entity` is the resource's
 
 - Each leg is a femur and a tibia joint, both children of the `body` joint and unrotated in it. Borrowed bones, such as
   an FRV's doors, work: HellForge poses them after the clips have run, then again before `on_pose`.
-- To correct a leg yourself, such as for a flat foot or a ram, pose its joints in `on_pose` at `HF_POSE_STAGE_VEHICLES`.
-  `joint_pose` gives HellForge's pose of this frame there, and yours is what is drawn.
+- To correct a leg yourself, such as for a flat foot, set `on_leg` ([below](#a-leg-corrected-by-the-mod-sdk-114)). Don't pose
+  the femur or tibia in `on_pose`: the game may still draw HellForge's pose, and the leg flickers.
 - Give each leg's rest `hip`, `knee` and `foot` points and its joints' rest axes, in the model frame (x right, y
   forward, z up). A two-bone solve bends each knee to the side its rest knee is on.
 - `phase` sets when a leg's stance starts. Legs with one phase step together: 0 and 0.5 make tripods, and 0, 0.25,
@@ -145,6 +145,25 @@ With these fields the body rises over what its hull would meet, up to 3 seconds 
 - A hull that comes no further, with nothing in sight, is held by something the rays missed. The walker goes round that too.
 - With `crush`, the hull breaks what the feet would, 1 m before it meets it.
 - The log also says when the body rises for something, and when the hull is on it all the same.
+
+## A leg corrected by the mod (SDK 114)
+
+`on_leg` in the `HfLegsDef` is called for each whole leg, once a frame, before the leg is posed. Change the two poses it gets,
+and only yours reach the game.
+
+```c
+static void OnLeg(HfMod* mod, uint32_t unit, uint32_t leg, HfJointPose* femur, HfJointPose* tibia, void* user)
+{
+    Solve(&g_leg[leg], femur, tibia); /* your own maths: a flat foot, a hip that yaws */
+    *femur = g_leg[leg].femur;
+    *tibia = g_leg[leg].tibia;
+}
+```
+
+- The poses are local to the joints' parents, as in `pose_joint`.
+- It runs on the game's thread inside the scene update. Only work the poses out there, and call nothing of `HfApi`.
+- Keep what you solved, and pose rams, hips and feet on a unit of your own with it in `on_pose`.
+- A leg that broke off isn't passed. A pose with a value that isn't finite is left out, and HellForge's own stays.
 
 ## A leg that breaks off (SDK 103)
 

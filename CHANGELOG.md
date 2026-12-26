@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A walker's mod corrects its legs without flicker (SDK 114).** `on_leg` hands a mod each leg before it is posed, so the game
+  gets one pose of it a frame ([legs](docs/modding/legs.md#a-leg-corrected-by-the-mod-sdk-114)).
 - **A clip can start from a pose of its own (SDK 113).** In an `animations` file, a key at time 0 sets a joint's start for that
   clip, so walking and flying clips loop without a jump ([animations](docs/modding/animations.md#clips)).
 - **A walker lifts its hull over rocks between its legs (SDK 112).** A mod can say where the underside of a walker's hull is. The
