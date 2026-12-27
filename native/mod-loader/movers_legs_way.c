@@ -439,11 +439,13 @@ static void LgAside(const LgLook* k, LgUnit* s, int asked, float rate, float dt,
 #define LG_TOLD 30
 typedef struct LgNews { int stops, hull, held, round; uint32_t leg; float at[3]; } LgNews;
 
-static LgNews LgNewsOf(LgUnit* s, int was, int held, int round)
+/* stepped: the sideways speed it was after before this update (asideTo[1]). The side is told each time such a step starts or turns
+ * about, so every stop it steps round has its line, not only the first. */
+static LgNews LgNewsOf(LgUnit* s, int was, int held, float stepped)
 {
     LgNews n = {0, s->barHull, held && s->heldTold++ < LG_TOLD, 0, s->barLeg, {s->barAt[0], s->barAt[1], s->barAt[2]}};
     if (s->bar && !s->barWait && !was) n.stops = s->barTold++ < LG_TOLD;
-    if (s->round && !round && s->roundTold++ < LG_TOLD) n.round = s->round;
+    if (s->round && !(s->bar & 2) && s->asideTo[1] != 0 && s->asideTo[1] * stepped <= 0 && s->roundTold++ < LG_TOLD) n.round = s->round;
     return n;
 }
 
@@ -469,7 +471,8 @@ static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt)
     AcquireSRWLockExclusive(&g_lgLock);
     LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
     const LgLook look = {m, &g->def, w};
-    const int was = s->bar && !s->barWait, round = s->round, held = LgStuck(&look, s, m->speed, dt), bar = LgBarred(m, s, &g->def, w, go, brake, dt);
+    const float stepped = s->asideTo[1];
+    const int was = s->bar && !s->barWait, held = LgStuck(&look, s, m->speed, dt), bar = LgBarred(m, s, &g->def, w, go, brake, dt);
     float way[2] = {m->speed, m->side};
     if (bar & 1)
     {
@@ -477,7 +480,7 @@ static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt)
         for (int k = 0; k < 2; k++) way[k] = MvToward(way[k], 0, less);
     }
     LgAside(&look, s, fabsf(m->throttle) > 0.02f || fabsf(m->strafe) > 0.02f, bar & 1 ? LG_STOP * brake : c->acceleration, dt, way);
-    const LgNews news = LgNewsOf(s, was, held, round);
+    const LgNews news = LgNewsOf(s, was, held, stepped);
     const int stopped = bar && !s->barWait;
     ReleaseSRWLockExclusive(&g_lgLock);
     m->speed = way[0]; m->side = way[1];
