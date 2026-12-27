@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 115
+#define HF_MOD_SDK_VERSION 116
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -2030,6 +2030,13 @@ typedef struct HfApi
     /* The player's balance of a currency as the game holds it: 0 with *amount set, 1 not known yet (before the game has
      * loaded the inventory, or not a currency of HF_CURRENCY_...). */
     int (*currency_balance)(HfMod* mod, uint32_t currency, int64_t* amount);
+
+    /* ---- SDK 116: a walker that falls over (docs/modding/legs.md; check hf->size) ----------------------------------- */
+    /* legs_topple: one spawned unit with legs (entity as legs_pose) falls over toward right, ahead (its own axes; only the
+     * direction counts) about the edge its standing feet make, and stays down; 0, 0 stands it up. A second call while it
+     * falls or lies changes nothing. Only the picture and the hit shapes move, not the physics body: destroy it once it is
+     * down. Every machine (it is not sent). 0 done, 1 refused or no legged unit of entity here. */
+    int (*legs_topple)(HfMod* mod, uint32_t entity, float right, float ahead);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

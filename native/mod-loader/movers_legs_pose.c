@@ -24,6 +24,7 @@ static void LgCross(const float a[3], const float b[3], float o[3])
 static void LgNorm(float a[3]) { const float l = LgLen(a); if (l > 1e-6f) { a[0] /= l; a[1] /= l; a[2] /= l; } }
 
 #include "movers_legs_break.c" /* SDK 103: a leg that breaks off (LgPiece) */
+#include "movers_legs_topple.c" /* SDK 116: a walker that falls over (LgTip) */
 
 typedef struct LgDef
 {
@@ -78,6 +79,7 @@ typedef struct LgUnit
     float leanMost;                        /* and the most of it */
     uint8_t cut[HF_LEGS_MAX];              /* SDK 103: HF_LEG_OFF_KNEE or HF_LEG_OFF_HIP once it broke off */
     LgPiece piece[HF_LEGS_MAX];            /* and what came off */
+    LgTip tip;                             /* SDK 116, legs_topple: how far it has fallen over */
     float toe[HF_LEGS_MAX][3];             /* SDK 106, crush: where each foot was at the last update, world; toed: a bit for each that is known */
     uint32_t toed, crushTurn, struck[LG_STRUCK]; /* the sole's spot looked through next; what was struck last, and how long it is left alone, s */
     float struckAge[LG_STRUCK];

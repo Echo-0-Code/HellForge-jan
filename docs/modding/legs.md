@@ -171,6 +171,15 @@ static void OnLeg(HfMod* mod, uint32_t unit, uint32_t leg, HfJointPose* femur, H
 - Keep what you solved, and pose rams, hips and feet on a unit of your own with it in `on_pose`.
 - A leg that broke off isn't passed. A pose with a value that isn't finite is left out, and HellForge's own stays.
 
+## A walker that falls over (SDK 116)
+
+`legs_topple(entity, right, ahead)` tips the walker toward that direction in its own frame, such as `0, 1` for onto its
+nose once both front legs are gone. It turns about the edge its standing feet make, as fast as its weight would turn it.
+It stops as its hull's lower edge (`belly_*`, else the hips) meets the ground. A hull 7 m up lands in one to two seconds.
+
+Only the picture and the hit shapes move. The physics body stays as it stood, so destroy the walker once it is down. Call
+it on every machine; `0, 0` stands the walker up again.
+
 ## A leg that breaks off (SDK 103)
 
 `legs_disable(entity, leg, HF_LEG_OFF_KNEE)` breaks the tibia off, and the femur stays as a stump. With `HF_LEG_OFF_HIP`

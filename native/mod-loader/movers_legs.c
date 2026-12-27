@@ -63,7 +63,8 @@ static void LgPose(LgUnit* s, const LgDef* g, float dt)
     float rise = 0, r[16];
     if (g->rise && ApiJointPose(&g_mvMod, s->unit, g->rise, HF_POSE_LOCAL, r) && isfinite(r[11]) && fabsf(r[11] - d->rise_z) < 3.0f) rise = r[11] - d->rise_z;
     if (!s->bodyRead) s->bodyRead = ApiJointPose(&g_mvMod, s->unit, g->body, HF_POSE_LOCAL, s->bodyRest);
-    if (s->bodyRead) { HfJointPose b; memcpy(&b, s->bodyRest, sizeof b); b.position[0] += s->push[0]; b.position[1] += s->push[1]; b.position[2] += off + rise; LgKeep(s, g->body, &b); }
+    LgTipStep(&s->tip, dt);
+    if (s->bodyRead) { HfJointPose b; memcpy(&b, s->bodyRest, sizeof b); b.position[0] += s->push[0]; b.position[1] += s->push[1]; b.position[2] += off + rise; LgTipPose(&s->tip, &b); LgKeep(s, g->body, &b); }
     LgLegs(s, g, off);
 }
 
@@ -466,6 +467,31 @@ static int ApiLegsPush(HfMod* mod, uint32_t entity, float right, float ahead)
         LgUnit* s = LgUnitAt(i, m, g);
         s->push[0] = right; s->push[1] = ahead;
         done = 0;
+    }
+    ReleaseSRWLockExclusive(&g_lgLock);
+    ReleaseSRWLockShared(&g_mvLock);
+    return done;
+}
+
+/* SDK 116, legs_topple: a walker falls over toward right, ahead (its own axes) and stays down; 0, 0 stands it up. A walker
+ * already falling or down is left as it is. */
+static int ApiLegsTopple(HfMod* mod, uint32_t entity, float right, float ahead)
+{
+    int done = 1;
+    if (!isfinite(right) || !isfinite(ahead)) { ApiLog(mod, "legs_topple: refused: right and ahead"); return 1; }
+    if (MvInDrive(mod, "legs_topple")) return 1;
+    AcquireSRWLockShared(&g_mvLock);
+    AcquireSRWLockExclusive(&g_lgLock);
+    for (int i = 0; i < MV_UNITS; i++)
+    {
+        const MvUnit* m = &g_mvUnits[i];
+        const LgDef* g = m->entity == entity && m->unit ? LgDefOfUnit(m) : NULL;
+        if (!g) continue;
+        LgUnit* s = LgUnitAt(i, m, g);
+        done = 0;
+        if (s->tip.stop > 0 && (right != 0 || ahead != 0)) continue;
+        LgTipStart(&s->tip, &g->def, s->disabled, right, ahead, s->brace * g->def.brace_drop);
+        if (s->tip.stop > 0) ApiLog(g->mod, "legs: unit %u falls over, %.0f degrees", m->entity, (double)(s->tip.stop / MV_DEG));
     }
     ReleaseSRWLockExclusive(&g_lgLock);
     ReleaseSRWLockShared(&g_mvLock);

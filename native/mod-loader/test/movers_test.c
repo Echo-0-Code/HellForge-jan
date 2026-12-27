@@ -356,6 +356,42 @@ static void MoversLegsFixture(void)
     assert(s.fold == 1 && fabsf(foot[2] - d.fold[0][2]) < 1e-5f); /* folded: the feet at their fold points */
 }
 
+/* SDK 116: front legs gone, a walker tips onto its nose about its rear feet and comes to lie with its hull's edge on the
+ * ground, within two seconds and never faster than it falls; with the right legs gone it rolls that way. */
+static void MoversToppleFixture(void)
+{
+    const HfLegsDef d = {.size = sizeof d, .leg_count = 4, .body_at = {0, 0, 6},
+        .legs = {{.hip = {3, 4, 8}, .foot = {7, 7, 0}}, {.hip = {-3, 4, 8}, .foot = {-7, 7, 0}},
+                 {.hip = {3, -4, 8}, .foot = {7, -7, 0}}, {.hip = {-3, -4, 8}, .foot = {-7, -7, 0}}},
+        .belly_wide = 4, .belly_rear = -6, .belly_front = 6, .belly_z = 7};
+    LgTip t;
+    LgTipStart(&t, &d, 0x3, 0, 1, 0);
+    assert(t.pivot == -7 && t.high == 7 && fabsf(t.stop - atan2f(7, 13)) < 1e-5f);
+    float last = 0, seconds = 0;
+    for (int f = 0; f < 240 && t.angle < t.stop; f++, seconds += 1.0f / 60)
+    {
+        LgTipStep(&t, 1.0f / 60);
+        assert(t.angle >= last && t.angle - last < 0.05f);
+        last = t.angle;
+    }
+    assert(t.angle == t.stop && seconds > 0.5f && seconds < 2);
+    float edge[3] = {0, 6, 7}, foot[3] = {7, -7, 0};
+    LgTipTurn(&t, edge, t.pivot);
+    LgTipTurn(&t, foot, t.pivot);
+    assert(fabsf(edge[2]) < 1e-4f && edge[1] > 6);                                  /* the nose on the ground */
+    assert(fabsf(foot[1] + 7) < 1e-5f && fabsf(foot[2]) < 1e-5f && foot[0] == 7);   /* the standing feet where they were */
+    HfJointPose body = {.axes = {1, 0, 0, 0, 1, 0, 0, 0, 1}, .position = {0, 0, 6}};
+    LgTipPose(&t, &body);
+    assert(body.position[1] > 0 && body.position[2] < 6 && body.axes[5] < 0 && body.axes[7] > 0); /* nose down, top forward */
+    LgTipStart(&t, &d, 0x5, 1, 0, 0);
+    assert(t.pivot == -7 && fabsf(t.stop - atan2f(7, 11)) < 1e-5f);
+    LgTipStart(&t, &d, 0xF, 1, 0, 0);
+    assert(t.pivot == -LG_TIP_ARM && t.stop > 0);
+    LgTipStart(&t, &d, 0, 0, 0, 0);
+    LgTipStep(&t, 1);
+    assert(t.stop == 0 && t.angle == 0);
+}
+
 /* SDK 101: a four-legged crawler over a 1 m rock and up a slope: planted feet stand on the ground, swinging ones clear it
  * and nothing jumps; and its body, on springs that push it along the ground, is held upright up to `level`. */
 static float TreadGround(int kind, float x, float y) { return kind == 0 ? (y > 6 && y < 9 && x > 0 ? 1.0f : 0.0f) : 0.1f * y + 0.02f * x; }
@@ -2493,6 +2529,7 @@ static void MoversFixture(void)
     MoversBodyGradeFixture();
     MoversSkidFixture();
     MoversLegsFixture();
+    MoversToppleFixture();
     MoversGaitSwitchFixture();
     MoversBreakFixture();
     MoversStumpFixture();
