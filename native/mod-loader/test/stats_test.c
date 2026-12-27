@@ -3504,8 +3504,7 @@ static void ManyModsFixture(void)
     g_ticks = ticks; g_listenerCount = listeners; g_listening = listening; g_tickState = tick;
 }
 
-/* Event callbacks have no fixed limit (27 Dec 2026: the packs register one per item, and 53 mods filled a table of 256, so
- * the last mods by id were refused): every one is taken and heard once, in the order registered. */
+/* Event callbacks have no fixed limit, as mods register one per item: every one is taken and heard once, in order. */
 static int g_manyEvents, g_manyEventsOutOfOrder;
 static void ManyEventsHeard(HfMod* mod, HfEvent event, void* user)
 {
