@@ -982,6 +982,10 @@ static void MoversWallFixture(void)
     static WallWalk k;
     int worst = 0;
     g_lgRay = WallRay;
+    LgUnit told = {.round = 1, .bar = 1, .asideTo = {0, 1}}; /* the side is told as a step starts or turns about, not while it goes on */
+    assert(LgNewsOf(&told, 1, 0, 0).round == 1 && LgNewsOf(&told, 1, 0, 1).round == 0 && LgNewsOf(&told, 1, 0, -1).round == 1);
+    told.asideTo[1] = 0;
+    assert(LgNewsOf(&told, 1, 0, 1).round == 0);
     for (int fps = 20; fps <= 140; fps += 60)
     {
         const float dt = 1.0f / (float)fps;
