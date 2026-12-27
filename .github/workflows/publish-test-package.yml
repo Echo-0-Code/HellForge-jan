@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52026845340"
-          TAG: "test-21fa2d3"
-          TARGET: "21fa2d314c08ad8805256c7ce976b744fb935dc1"
-          TITLE: "Test build 21fa2d3, one swap chain at start, data mods edit game models, co-op guest rewards (run 52026845340)"
+          RUN_ID: "52033567950"
+          TAG: "test-42593a3"
+          TARGET: "42593a3da9a53586eb9a0cda068284621ed82f7d"
+          TITLE: "Test build 42593a3, data mod models take tiles for swappable parts (SDK 115) (run 52033567950)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
