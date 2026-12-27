@@ -33,7 +33,7 @@
 
 #define MAX_MODS 192 /* code and stats mods from the plan, then Lua mods (lua_bridge.c) */
 #define MAX_COMPONENTS 128
-#define MAX_CALLBACKS 256
+#define CALLBACKS_HELD 256 /* an event's callbacks delivered without the heap */
 #define MAX_PINS 4
 #define STATUS_MAX 192 /* a mod's status line with its 0 (SDK 16, set_status: mod_status.c) */
 
@@ -119,8 +119,8 @@ static void SetupOrder(int order[MAX_MODS])
             order[j - 1] = t;
         }
 }
-static Callback g_callbacks[MAX_CALLBACKS];
-static int g_callbackCount;
+static Callback* g_callbacks; /* grows with the mods' registrations, no limit: many mods register one per item */
+static int g_callbackCount, g_callbackCapacity;
 static SRWLOCK g_callbacksLock = SRWLOCK_INIT; /* a live change takes a mod's callbacks out (live_code.c) */
 static volatile LONG g_fired[HF_EVENT_ENTITY_DELTA_UNAVAILABLE + 1];
 /* The load events in the order they fired (a mod set up while the game runs hears them in it: live_code.c). */
@@ -570,18 +570,23 @@ static volatile LONG g_exiting;
 
 /* An event to the mods registered for it (only: one mod's, a live set-up's replay), from a copy of the list taken
  * under its lock, so a callback may register more. As the game quits no lock is taken: no other thread is left to
- * change the list, and one that held a lock when it was ended would hold it for ever. */
+ * change the list, and one that held a lock when it was ended would hold it for ever. The heap, whose lock quitting
+ * can't count on either, is used only past CALLBACKS_HELD callbacks of one event. */
 static void DeliverTo(HfEvent event, const HfMod* only)
 {
-    static Callback copy[MAX_CALLBACKS];
+    static Callback held[CALLBACKS_HELD];
     static SRWLOCK copying = SRWLOCK_INIT; /* the copy is one: the watch thread and a live change never deliver at once */
     int locked = !g_exiting;
     if (locked) AcquireSRWLockExclusive(&copying);
-    int n = 0;
+    int n = 0, wanted = 0;
     if (locked) AcquireSRWLockShared(&g_callbacksLock);
-    for (int i = 0; i < g_callbackCount; i++)
-        if (g_callbacks[i].event == event && g_callbacks[i].mod->loaded && (only == NULL || g_callbacks[i].mod == only)) copy[n++] = g_callbacks[i];
+    for (int i = 0; i < g_callbackCount; i++) wanted += g_callbacks[i].event == event;
+    Callback* copy = wanted > CALLBACKS_HELD ? malloc(sizeof *copy * wanted) : held;
+    if (copy != NULL)
+        for (int i = 0; i < g_callbackCount; i++)
+            if (g_callbacks[i].event == event && g_callbacks[i].mod->loaded && (only == NULL || g_callbacks[i].mod == only)) copy[n++] = g_callbacks[i];
     if (locked) ReleaseSRWLockShared(&g_callbacksLock);
+    if (copy == NULL) Note("event %d: out of memory, not delivered", (int)event);
     for (int i = 0; i < n; i++)
     {
         Note("event %d -> %s", (int)event, copy[i].mod->id);
@@ -590,6 +595,7 @@ static void DeliverTo(HfEvent event, const HfMod* only)
         copy[i].function(copy[i].mod, event, copy[i].user);
         g_callingMod = outer;
     }
+    if (copy != held) free(copy);
     if (locked) ReleaseSRWLockExclusive(&copying);
 }
 
@@ -615,10 +621,23 @@ static int ApiOn(HfMod* mod, HfEvent event, HfEventCallback callback, void* user
 {
     if (mod == NULL || callback == NULL || event < HF_EVENT_GAME_LOADED || event > HF_EVENT_ENTITY_DELTA_UNAVAILABLE || ModGone(mod)) return 1;
     AcquireSRWLockExclusive(&g_callbacksLock);
-    int ok = g_callbackCount < MAX_CALLBACKS;
+    if (g_callbackCount == g_callbackCapacity)
+    {
+        int capacity = g_callbackCapacity ? g_callbackCapacity * 2 : CALLBACKS_HELD;
+        Callback* grown = malloc(sizeof *grown * capacity);
+        if (grown != NULL)
+        {
+            Callback* old = g_callbacks;
+            if (g_callbackCount) memcpy(grown, old, sizeof *grown * g_callbackCount);
+            g_callbacks = grown; /* before the old one goes: quitting reads the list without the lock */
+            g_callbackCapacity = capacity;
+            free(old);
+        }
+    }
+    int ok = g_callbackCount < g_callbackCapacity;
     if (ok) g_callbacks[g_callbackCount++] = (Callback){mod, event, callback, user};
     ReleaseSRWLockExclusive(&g_callbacksLock);
-    if (!ok) { ApiLog(mod, "on(%d): refused: %d event callbacks are registered already", (int)event, MAX_CALLBACKS); return 1; }
+    if (!ok) { ApiLog(mod, "on(%d): refused: out of memory", (int)event); return 1; }
     /* an event that fired already calls back at once, but not inside a live set-up: its replay delivers them in order */
     if (event != HF_EVENT_MODS_CHANGED && g_fired[event] && mod != g_liveSetup) callback(mod, event, user);
     return 0;

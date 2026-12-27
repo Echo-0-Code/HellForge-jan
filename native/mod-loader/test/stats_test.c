@@ -3504,6 +3504,31 @@ static void ManyModsFixture(void)
     g_ticks = ticks; g_listenerCount = listeners; g_listening = listening; g_tickState = tick;
 }
 
+/* Event callbacks have no fixed limit (27 Dec 2026: the packs register one per item, and 53 mods filled a table of 256, so
+ * the last mods by id were refused): every one is taken and heard once, in the order registered. */
+static int g_manyEvents, g_manyEventsOutOfOrder;
+static void ManyEventsHeard(HfMod* mod, HfEvent event, void* user)
+{
+    if ((intptr_t)user != g_manyEvents++) g_manyEventsOutOfOrder++;
+}
+
+static void ManyCallbacksFixture(void)
+{
+    static HfMod many; /* its own, so only these are delivered */
+    strcpy(many.id, "many.callbacks");
+    many.loaded = 1;
+    LONG fired = InterlockedExchange(&g_fired[HF_EVENT_GAME_LOADED], 0); /* on() would else call back at once */
+    g_manyEvents = 0; g_manyEventsOutOfOrder = 0;
+    for (int i = 0; i < 1000; i++) assert(!ApiOn(&many, HF_EVENT_GAME_LOADED, ManyEventsHeard, (void*)(intptr_t)i));
+    DeliverTo(HF_EVENT_GAME_LOADED, &many);
+    assert(g_manyEvents == 1000 && g_manyEventsOutOfOrder == 0);
+    CallbacksForget(&many);
+    DeliverTo(HF_EVENT_GAME_LOADED, &many);
+    assert(g_manyEvents == 1000);
+    InterlockedExchange(&g_fired[HF_EVENT_GAME_LOADED], fired);
+    puts("PASS event callbacks: 1000 registered, each heard once in order");
+}
+
 static void EventsFixture(void)
 {
     HfMod* mod = &g_mods[0];
@@ -5560,6 +5585,7 @@ int main(int argc, char** argv)
     MovedFieldsFixture();
     ModWriteFixture();
     ManyModsFixture();
+    ManyCallbacksFixture();
     AbilitiesFixture();
     LooseGuardFixture();
     ReaperFixture();
