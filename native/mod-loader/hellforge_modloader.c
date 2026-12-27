@@ -568,6 +568,19 @@ __declspec(dllexport) int hf_mission_countdown_supported(void)
 /* Set as the game quits (mod_status.c DllMain): its other threads are gone, and a lock one of them held stays held. */
 static volatile LONG g_exiting;
 
+/* A copy of the event's callbacks (only: one mod's), in held or, past CALLBACKS_HELD, on the heap; *n of them, and
+ * NULL when out of memory. Called with g_callbacksLock held, but not as the game quits. */
+static Callback* CallbacksCopy(HfEvent event, const HfMod* only, Callback* held, int* n)
+{
+    int wanted = 0;
+    for (int i = 0; i < g_callbackCount; i++) wanted += g_callbacks[i].event == event;
+    Callback* copy = wanted > CALLBACKS_HELD ? malloc(sizeof *copy * wanted) : held;
+    if (copy == NULL) return NULL;
+    for (int i = 0; i < g_callbackCount; i++)
+        if (g_callbacks[i].event == event && g_callbacks[i].mod->loaded && (only == NULL || g_callbacks[i].mod == only)) copy[(*n)++] = g_callbacks[i];
+    return copy;
+}
+
 /* An event to the mods registered for it (only: one mod's, a live set-up's replay), from a copy of the list taken
  * under its lock, so a callback may register more. As the game quits no lock is taken: no other thread is left to
  * change the list, and one that held a lock when it was ended would hold it for ever. The heap, whose lock quitting
@@ -578,13 +591,9 @@ static void DeliverTo(HfEvent event, const HfMod* only)
     static SRWLOCK copying = SRWLOCK_INIT; /* the copy is one: the watch thread and a live change never deliver at once */
     int locked = !g_exiting;
     if (locked) AcquireSRWLockExclusive(&copying);
-    int n = 0, wanted = 0;
+    int n = 0;
     if (locked) AcquireSRWLockShared(&g_callbacksLock);
-    for (int i = 0; i < g_callbackCount; i++) wanted += g_callbacks[i].event == event;
-    Callback* copy = wanted > CALLBACKS_HELD ? malloc(sizeof *copy * wanted) : held;
-    if (copy != NULL)
-        for (int i = 0; i < g_callbackCount; i++)
-            if (g_callbacks[i].event == event && g_callbacks[i].mod->loaded && (only == NULL || g_callbacks[i].mod == only)) copy[n++] = g_callbacks[i];
+    Callback* copy = CallbacksCopy(event, only, held, &n);
     if (locked) ReleaseSRWLockShared(&g_callbacksLock);
     if (copy == NULL) Note("event %d: out of memory, not delivered", (int)event);
     for (int i = 0; i < n; i++)
