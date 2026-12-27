@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52024592629"
-          TAG: "test-1458b70"
-          TARGET: "1458b705c92cde8150e1344f6ab2c387059651e4"
-          TITLE: "Test build 1458b70, SDK 115: load any game package, menu tab fix (run 52024592629)"
+          RUN_ID: "52026845340"
+          TAG: "test-21fa2d3"
+          TARGET: "21fa2d314c08ad8805256c7ce976b744fb935dc1"
+          TITLE: "Test build 21fa2d3, one swap chain at start, data mods edit game models, co-op guest rewards (run 52026845340)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
