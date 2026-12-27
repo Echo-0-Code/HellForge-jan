@@ -625,7 +625,7 @@ static void MoversRideFixture(void)
 /* The ground of MoversWallFixture: 1 a building 7 m high from y = 8 on, 2 a boulder 3.5 m high in the left feet's way, 3 rocks 1.5 m
  * high, 4 a slope of 25 degrees from y = 4 on, 5 a wall 12 m high and 0.4 m thin, 6 a drop of 8 m at y = 8, 7 a building beside
  * it, 8 walls all round it, 9 a slope of 15 degrees, 10 a building ahead and a boulder inside its right front foot, 11 WallField's rocks,
- * 12 hills 90 m long and 9 m high with a swell across them, 13 a rock 4.5 m high between its feet, 14 the same one 7 m high. */
+ * 12 hills 90 m long and 9 m high with a swell across them, 13 a rock 4.5 m high between its feet, 14 the same one 7 m high, 20 a rock 7 m across in all the right feet's ways. */
 static int g_wallKind;
 static float g_wallRock[40][4], g_wallTilt; /* where, radius, height */
 static float WallGround(float x, float y)
@@ -653,6 +653,7 @@ static float WallGround(float x, float y)
     case 18: return y > 4 ? (y - 4) * 0.268f : 0;
     case 19: return y > 4 ? (4 - y) * 0.268f : 0;
     case 17: return hypotf(x - 1.3f, y - 11.7f) < 0.5f ? 7.0f : 0; /* a spire between two of the rays under a hull */
+    case 20: return hypotf(x - 8.3f, y - 12) < 3.5f ? 3.5f : 0;
     case 16: return y < 4 || fabsf(fabsf(x) - 7.3f) > 2 ? 0 : cosf((fabsf(x) - 7.3f) * 0.785f) * (x < 0 ? 2.4f : -3.8f);
     case 10: return y > 2 ? 7.0f : hypotf(x - 4.8f, y + 2.6f) < 1.6f ? 3.5f : 0;
     default: return 0;
@@ -766,8 +767,8 @@ static HfLegsDef WallWalker(void)
 }
 
 /* What the Jericho does at things higher than its legs step (run 336: it walked onto a roof and leaned 42 degrees): it stops at a
- * building, a wall or a drop, level, and can back off; steps round a boulder; still goes over rocks and up a slope; turns beside a
- * building; and walls all round don't hold it for good. */
+ * building, a wall or a drop, level, and can back off; steps round a boulder, or a rock in one side's way; still goes over rocks and
+ * up a slope; turns beside a building; and walls all round don't hold it for good. */
 /* What a unit's rays pass: the moving units listed, and what it started in, unless it has a physics body: that can't stand in
  * another solid, so a walker's feet don't go through a prop it landed beside (run 381). */
 static int SolidNine(uint32_t unit) { return unit == 9; }
@@ -990,15 +991,20 @@ static void MoversWallFixture(void)
             float in[2] = {0, 0};
             WallStart(&k, kind);
             WallGo(&k, &d, 2.5f, 0, 16, dt, in);
-            const float y = k.root[13];
+            const float y = k.root[13], side = k.root[12];
             const int bar = k.bar;
             WallGo(&k, &d, -1, 0, 10, dt, in);
             printf("walls: %s at %d fps: %s at %.1f m, back to %.1f m; leaned %.1f deg, its feet %.2f m in it, %.2f m swinging\n", name[kind], fps,
                 bar ? "stopped" : "walked on", (double)y, (double)k.root[13], k.lean, (double)in[0], (double)in[1]);
-            worst += stops ? !(bar && y > -4 && y < 0 && k.root[13] < y - 6) : y < 20;
+            worst += stops ? !(bar && y > -4 && y < 0 && fabsf(side) < 0.5f && k.root[13] < y - 6) : y < 20; /* no way past a long one: it stays */
             worst += kind == 4 ? k.lean > 15 : k.lean > 0.5 || in[0] > 0.1f || (kind != 3 && in[1] > 0.1f);
         }
         float in[2] = {0, 0};
+        WallStart(&k, 20); /* one foot's way is shut and there is room beside: it steps round with the way ahead held (run 598b) */
+        WallGo(&k, &d, 2.5f, 0, 30, dt, in);
+        printf("walls: round a rock in one side's way at %d fps: at %.1f %.1f, leaned %.1f deg, its feet %.2f m in it\n", fps, (double)k.root[12], (double)k.root[13], k.lean, (double)in[0]);
+        worst += k.root[13] < 20 || k.root[12] > -0.25f || k.lean > 0.5 || in[0] > 0.1f;
+        in[0] = in[1] = 0;
         WallStart(&k, 7);
         WallGo(&k, &d, 0, 0.14f, 12, dt, in);
         printf("walls: turned %.0f deg beside a building at %d fps, leaned %.1f deg\n", (double)(k.yaw * MV_RAD), fps, k.lean);

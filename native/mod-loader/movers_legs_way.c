@@ -255,8 +255,8 @@ static int LgLane(const LgLook* k, uint32_t i, const float base[3], float zb, co
 }
 
 /* Whether every foot can take its next step on this way (ahead, right, turn: m/s, rad/s) and has LG_ROOM and `more` left. A leg
- * that stands in something already doesn't count, or it would never get out. */
-static int LgRoomAhead(const LgLook* k, const LgUnit* s, const float way[3], float more, uint32_t* leg)
+ * that stands in something already doesn't count, or it would never get out. whole: it does count, for a spot it is not on. */
+static int LgRoomAhead(const LgLook* k, const LgUnit* s, const float way[3], float more, int whole, uint32_t* leg)
 {
     const HfLegsDef* d = k->d;
     for (uint32_t i = 0; i < d->leg_count; i++)
@@ -266,7 +266,13 @@ static int LgRoomAhead(const LgLook* k, const LgUnit* s, const float way[3], flo
         if (s->miss[i] >= LG_MISS_S || ((s->disabled >> i) & 1)) continue;
         const float step = LgStepWay(d, way, base, e);
         LgFoot(s, d, i, foot);
-        if (step < 0.05f * d->stride || LgHolds(k, i, foot, s->under[i], base, &zb) != 1) continue;
+        if (step < 0.05f * d->stride) continue;
+        if (LgHolds(k, i, foot, s->under[i], base, &zb) != 1)
+        {
+            if (!whole) continue;
+            *leg = i;
+            return 0;
+        }
         if (!LgLane(k, i, base, zb, e, step + LG_ROOM + more)) { *leg = i; return 0; }
     }
     return 1;
@@ -322,6 +328,34 @@ static int LgHullBars(const LgLook* k, LgUnit* s, const float way[3], float more
     return hull != 0;
 }
 
+/* Where the leg that bars it stands (barAt), so it goes round to the other side (LgRoundWay). */
+static void LgBarAt(const LgLook* k, LgUnit* s)
+{
+    const HfLegsDef* d = k->d;
+    LgWorld(d, k->root, (d->flags & HF_LEGS_STANCES) ? d->stance[s->barLeg] : d->legs[s->barLeg].foot, s->barAt);
+}
+
+/* Whether there is a way on past what bars a foot, on that side (1 right, -1 left): a spot up to twice its half width over from
+ * which every foot can step ahead (back: barSign). A long wall or a cliff has none, and there it stops and stays. */
+static int LgPasses(const LgLook* k, const LgUnit* s, int side)
+{
+    const HfLegsDef* d = k->d;
+    const int fwd = (d->flags & HF_LEGS_X_FORWARD) != 0;
+    const float way[3] = {(float)s->barSign[0] * d->speed, 0, 0};
+    float half = 0, root[16];
+    uint32_t leg;
+    for (uint32_t i = 0; i < d->leg_count; i++) half = fmaxf(half, fabsf(((d->flags & HF_LEGS_STANCES) ? d->stance[i] : d->legs[i].foot)[fwd]));
+    memcpy(root, k->root, sizeof root);
+    const LgLook there = {k->m, d, root};
+    for (int t = 1; t <= 4; t++)
+    {
+        const float off = (float)(side * t) * 0.5f * half;
+        for (int c = 0; c < 3; c++) root[12 + c] = k->root[12 + c] + (fwd ? -k->root[4 + c] : k->root[c]) * off;
+        if (LgRoomAhead(&there, s, way, 0, 1, &leg)) return 1;
+    }
+    return 0;
+}
+
 /* The ways a walker at root w has no foothold on, looked for every LG_ROOM_S and whenever its way changes: 1 where it goes
  * (ahead, right: m/s), 2 where it turns (rad/s). brake: m/s2. */
 static int LgBarred(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float w[16], const float go[3], float brake, float dt)
@@ -334,10 +368,11 @@ static int LgBarred(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float 
     const float way[3] = {go[0] * full, go[1] * full, 0}, turn[3] = {0, 0, (float)sign[2] * d->speed / fmaxf(d->turn_reach, 0.5f)};
     const float more = brake > 0 ? going * going / (2 * (LG_STOP - 1) * brake) : 0;
     s->barAge = LG_ROOM_S; memcpy(s->barSign, sign, sizeof sign);
-    s->bar = (sign[0] || sign[1]) && !LgRoomAhead(&look, s, way, more, &s->barLeg) ? 1 : 0;
+    s->bar = (sign[0] || sign[1]) && !LgRoomAhead(&look, s, way, more, 0, &s->barLeg) ? 1 : 0;
+    if (s->bar) LgBarAt(&look, s);
     if (!s->bar && (sign[0] || sign[1])) s->bar = LgHullBars(&look, s, (const float[3]){go[0] * fmaxf(full, 1), go[1] * fmaxf(full, 1), 0}, more);
     else s->barHull = s->barWait = 0;
-    if (sign[2] && !LgRoomAhead(&look, s, turn, 0, &s->barLeg)) s->bar |= 2;
+    if (sign[2] && !LgRoomAhead(&look, s, turn, 0, 0, &s->barLeg)) s->bar |= 2;
     LgLeanOn(&look, s);
     if (LgBoxed(s, w, sign, s->bar)) s->bar = 0;
     return s->bar;
@@ -355,13 +390,14 @@ static void LgAsideWay(const LgLook* k, LgUnit* s, float out[2])
     for (size_t t = 0; t < sizeof kTurn / sizeof *kTurn; t++)
     {
         const float way[3] = {(e[1] * kTurn[t][0] + e[0] * kTurn[t][1]) * pace, (e[0] * kTurn[t][0] - e[1] * kTurn[t][1]) * pace, 0};
-        if (LgRoomAhead(k, s, way, 0, &leg)) { memcpy(out, way, 8); return; }
+        if (LgRoomAhead(k, s, way, 0, 0, &leg)) { memcpy(out, way, 8); return; }
     }
     out[0] = out[1] = 0;
 }
 
-/* The way out[2] round what its hull can't rise over (barAt): sideways, the shorter way past it first, and on to that side until the way
- * ahead is free or that side is barred as well; 0 with no room on either. */
+/* The way out[2] round what its hull can't rise over, or a foot can't take (barAt): sideways, the shorter way past it first, and on to
+ * that side until the way ahead is free or that side is barred as well; 0 with no room on either. Round a foot's only where there is
+ * a way past (LgPasses). */
 static void LgRoundWay(const LgLook* k, LgUnit* s, float out[2])
 {
     const float at[3] = {s->barAt[0], s->barAt[1], s->barAt[2]}, *w = k->root, pace = LG_ASIDE * k->d->speed;
@@ -372,19 +408,19 @@ static void LgRoundWay(const LgLook* k, LgUnit* s, float out[2])
     for (int t = 0; t < 2 && !out[1]; t++)
     {
         const float way[3] = {0, (float)(t ? -first : first) * pace, 0};
-        if (LgRoomAhead(k, s, way, 0, &leg) && LgBellyBars(k, s, way, 0) != 2) { out[1] = way[1]; s->round = t ? -first : first; }
+        if ((s->barHull || LgPasses(k, s, (int)(t ? -first : first))) && LgRoomAhead(k, s, way, 0, 0, &leg) && LgBellyBars(k, s, way, 0) != 2) { out[1] = way[1]; s->round = t ? -first : first; }
     }
     memcpy(s->barAt, at, sizeof s->barAt); /* LgBellyBars moved it */
 }
 
-/* Whether it goes round what bars its hull: its driver has it go on, and it has stopped or is on its way round. */
+/* Whether it goes round what bars its hull or a foot: its driver has it go on, and it has stopped or is on its way round. */
 static int LgRounds(LgUnit* s, int asked, float now, float speed)
 {
     if (!asked) s->round = 0;
-    return asked && (s->bar & 1) && (s->barHull || s->round) && (now > 0 || speed < 0.1f);
+    return asked && (s->bar & 1) && (s->barHull || (s->barSign[0] && (s->round || !s->barWait))) && (now > 0 || speed < 0.1f);
 }
 
-/* A walker barred from its turn (bar 2) steps aside until it can turn on, and slows down as it does. One whose hull is barred goes
+/* A walker barred from its turn (bar 2) steps aside until it can turn on, and slows down as it does. One barred ahead or back goes
  * round what bars it (LgRoundWay) while its driver has it go on. asked: its driver has it go somewhere. go: its speed ahead and to
  * its right, m/s, changed by `rate` m/s2. */
 static void LgAside(const LgLook* k, LgUnit* s, int asked, float rate, float dt, float go[2])

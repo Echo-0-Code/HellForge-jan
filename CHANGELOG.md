@@ -383,6 +383,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A walker no longer stands for good beside a low rock.** A rock in the way of the feet on one side stopped it until the
+  driver backed off. It now steps sideways round it while the driver keeps going ([legs](docs/modding/legs.md#walls-and-tall-rocks)).
 - **Fewer crashes in the NVIDIA driver at startup.** The in-game editor made a hidden swap chain while the game was
   already drawing, which could crash `nvwgf2umx.dll` 15 to 20 s after the start. It now uses what the overlay host found.
 - **The game no longer dies while a Helldiver drops in when a mod's unit joins at that moment.** A unit that a mod posed for the first

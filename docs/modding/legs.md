@@ -80,6 +80,8 @@ feet, so a foot reaches a little over `ground_up`.
   at a wall, a building, or a drop deeper than `ground_down` and 1 m under its level or, on a slope, under the ground the foot
   stands on. The log names the place and the leg, and `mover_state`
   reads `HF_MOVER_BLOCKED`. It can still go back or turn away.
+- Where only the feet on one side are shut out, it looks up to twice its half width over. With a way past there, it steps
+  aside at 0.4 of its `speed` while the driver keeps it going. A wall or a cliff without one keeps it.
 - Where one foot has no room for a turn, the walker steps aside at 0.4 of its `speed`, off what stands there, and turns on.
 - A walker that is barred on every side may push through after it has tried them, so it never stays stuck.
 
