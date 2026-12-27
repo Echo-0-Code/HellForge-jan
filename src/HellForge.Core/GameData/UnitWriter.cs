@@ -22,9 +22,12 @@ public static class UnitWriter
     // A mesh drawn at one LOD (Shadow: the shadow caster), placed by its joint.
     public sealed record Mesh(string Name, int Lod, bool Shadow, IReadOnlyList<Part> Parts, int Joint = 0);
     // LodSizes: where each LOD gives way to the next, as the share of the screen the unit covers (1 > a > b > ...).
+    // Tiles: the first UV set's u carries visibility tiles (UnitTiles), so that set is written in full floats: a half float
+    // on tile 16 and up holds a texture coordinate to 1/64 only, and could round a corner onto the next tile.
     // CullMargin: metres every cull box grows by each way, for geometry a ragdoll or clip moves far from its rest pose.
     public sealed record Model(IReadOnlyList<Joint> Joints, IReadOnlyList<Mesh> Meshes, IReadOnlyDictionary<string, ulong> Materials,
-        IReadOnlyList<double> LodSizes, ulong Bones = 0, ulong StateMachine = 0, double CullMargin = 0, IReadOnlyList<Light>? Lights = null);
+        IReadOnlyList<double> LodSizes, ulong Bones = 0, ulong StateMachine = 0, double CullMargin = 0, IReadOnlyList<Light>? Lights = null,
+        bool Tiles = false);
     // A light the unit carries on one of its joints, shining along the joint's +Y (header +0x38's list, 112 bytes a light;
     // fields as Filediver reads them, stingray/unit/unit.go). Name: its thin name hash (Unit.find_light). Color: linear RGB
     // with its strength in it, the M-102 FRV's headlights ~2048 at the brightest; Intensity multiplies it (the FRV's 1).
@@ -46,7 +49,7 @@ public static class UnitWriter
     // with a weighted vertex takes four half weights (format 35) for the one float, which picks the shader's skinning.
     static readonly (uint Type, uint Format, uint Layer)[] RenderItems = [(0, 2, 0), (1, 30, 0), (4, 33, 0), (4, 33, 1), (4, 33, 2), (7, 0, 0), (6, 28, 0)];
     static readonly (uint Type, uint Format, uint Layer)[] ShadowItems = [(0, 2, 0), (1, 30, 0), (4, 33, 0), (7, 0, 0), (6, 28, 0)];
-    const uint Weights4 = 35;
+    const uint Weights4 = 35, FullUv = 1;
 
     public static (byte[] Main, byte[] Gpu) Write(Model model)
     {
@@ -57,7 +60,7 @@ public static class UnitWriter
         var maps = meshes.Select(m => SkeletonMap(m, world)).ToList();
         var gpu = new Writer();
         var layouts = new[] { false, true }.Where(shadow => meshes.Any(m => m.Shadow == shadow))
-            .Select(shadow => VertexLayout(meshes, maps, shadow, gpu)).ToList();
+            .Select(shadow => VertexLayout(meshes, maps, shadow, model.Tiles, gpu)).ToList();
 
         var main = new Writer();
         main.Bytes(new byte[0x80]);
@@ -146,6 +149,14 @@ public static class UnitWriter
             throw new InvalidDataException($"mesh {mesh.Name} has a vertex on a joint the unit lacks, or without 1 to 3 UV sets.");
         if (!part.Vertices.All(Weighted))
             throw new InvalidDataException($"mesh {mesh.Name} has a vertex not on 1 to 4 different joints with positive weights adding up to 1.");
+        if (model.Tiles && Enumerable.Range(0, part.Triangles.Count / 3).Any(t => !OnOneTile(part, 3 * t)))
+            throw new InvalidDataException($"mesh {mesh.Name} has a triangle whose corners are not on one visibility tile (the whole number of the first UV set's u, 0 to 31).");
+    }
+
+    static bool OnOneTile(Part part, int first)
+    {
+        double Tile(int corner) => Math.Floor((float)part.Vertices[part.Triangles[first + corner]].Uvs[0][0]);
+        return Tile(0) is >= 0 and <= 31 && Tile(1) == Tile(0) && Tile(2) == Tile(0);
     }
 
     // 1 to 4 different joints with positive weights adding up to 1.
@@ -181,13 +192,14 @@ public static class UnitWriter
         uint VbOffset, uint VbSize, uint IbOffset, uint IbSize, Dictionary<int, (uint First, uint Count, List<(uint At, uint Count)> Parts)> Ranges);
 
     // One vertex layout for all render meshes (or all shadow meshes), their vertices and indices into the GPU part.
-    static Layout VertexLayout(List<Mesh> meshes, List<Map> maps, bool shadow, Writer gpu)
+    static Layout VertexLayout(List<Mesh> meshes, List<Map> maps, bool shadow, bool tiles, Writer gpu)
     {
         var own = Enumerable.Range(0, meshes.Count).Where(i => meshes[i].Shadow == shadow).ToList();
         var weighted = own.Any(i => meshes[i].Parts.Any(p => p.Vertices.Any(v => v.Influences.Count > 1)));
-        var items = (shadow ? ShadowItems : RenderItems).Select(e => weighted && e.Type == 7 ? (e.Type, Weights4, e.Layer) : e).ToArray();
-        var stride = (uint)(shadow ? 28 : 36) + (weighted ? 4u : 0u);
-        var packed = VertexStream.Pack([.. own.Select(i => Encoded(meshes[i], maps[i], shadow, weighted))], (int)stride);
+        var items = (shadow ? ShadowItems : RenderItems).Select(e => weighted && e.Type == 7 ? (e.Type, Weights4, e.Layer)
+            : tiles && e is (4, _, 0) ? (e.Type, FullUv, e.Layer) : e).ToArray();
+        var stride = (uint)(shadow ? 28 : 36) + (weighted ? 4u : 0u) + (tiles ? 4u : 0u);
+        var packed = VertexStream.Pack([.. own.Select(i => Encoded(meshes[i], maps[i], shadow, weighted, tiles))], (int)stride);
         gpu.Align(16);
         var vb = (uint)gpu.Pos;
         gpu.Bytes(packed.Vertices);
@@ -216,21 +228,21 @@ public static class UnitWriter
     }
 
     // A mesh's vertices as its layout stores them, and each part's indices, relative to the mesh's first vertex.
-    static VertexStream.Mesh Encoded(Mesh mesh, Map map, bool shadow, bool weighted)
+    static VertexStream.Mesh Encoded(Mesh mesh, Map map, bool shadow, bool weighted, bool tiles)
     {
         var vertices = new Writer();
         var lists = new List<uint[]>();
         var first = 0;
         foreach (var (part, remap) in mesh.Parts.Zip(map.Remaps))
         {
-            WriteVertices(vertices, part, remap, map.Joints, shadow, weighted);
+            WriteVertices(vertices, part, remap, map.Joints, shadow, weighted, tiles);
             lists.Add([.. part.Triangles.Select(t => (uint)(first + t))]);
             first += part.Vertices.Count;
         }
         return new(vertices.Bytes(), first, lists);
     }
 
-    static void WriteVertices(Writer gpu, Part part, List<int> remap, List<int> joints, bool shadow, bool weighted)
+    static void WriteVertices(Writer gpu, Part part, List<int> remap, List<int> joints, bool shadow, bool weighted, bool tiles)
     {
         var tangents = UnitMesh.Tangents(new(part.Vertices.Select(v => v.Position).ToList(), part.Vertices.Select(v => v.Normal).ToList(),
             part.Vertices.Select(v => v.Uvs[0]).ToList(), part.Triangles));
@@ -242,7 +254,8 @@ public static class UnitWriter
             for (var k = 0; k < (shadow ? 1 : 3); k++)
             {
                 var uv = x.Uvs[Math.Min(k, x.Uvs.Count - 1)];
-                gpu.Half(uv[0]); gpu.Half(uv[1]);
+                if (tiles && k == 0) { gpu.F32(uv[0]); gpu.F32(uv[1]); }
+                else { gpu.Half(uv[0]); gpu.Half(uv[1]); }
             }
             if (weighted) WriteWeights(gpu, x, remap, joints);
             else

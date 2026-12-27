@@ -1103,6 +1103,33 @@ static class DataBuilderTests
             check(Vertices(one) > 0 && Vertices(two) == Vertices(one), $"Two equal LODs take {Vertices(two)} vertices, one takes {Vertices(one)}.");
         });
 
+        test("A model with tiles keeps its first UV set in full floats, and each triangle on one tile", () =>
+        {
+            double[] none = [0, 0, 0], turn = [0, 0, 0, 1], one = [1, 1, 1];
+            // 20.999 rounds to 21 as a half float: another tile
+            UnitWriter.Model Part(double u, bool tiles)
+            {
+                var head = new Gltf.Primitive("Skin", [[0, 0, 0], [0, 1, 0], [1, 0, 0]], [[0, 0, 1], [0, 0, 1], [0, 0, 1]], [[[20.001, 0], [20.5, 1], [u, 0.25]]], null, null, [0, 1, 2]);
+                Gltf.Node[] nodes = [new("body", -1, none, turn, one, [head], null), new("body_shadow", 0, none, turn, one, [head], null)];
+                return ModelUnit.Build(nodes, new Dictionary<string, ulong> { ["Skin"] = 0x3333 }, null) with { Tiles = tiles };
+            }
+            var (main, gpu) = UnitWriter.Write(Part(20.999, true));
+            var plain = UnitWriter.Write(Part(20.999, false)).Main;
+            uint R(byte[] b, int at) => BitConverter.ToUInt32(b, at);
+            var layouts = (int)R(main, 0x5C);
+            for (var k = 0; k < 2; k++)
+            {
+                var at = layouts + (int)R(main, layouts + 4 + 4 * k);
+                var before = (int)R(plain, 0x5C) + (int)R(plain, (int)R(plain, 0x5C) + 4 + 4 * k);
+                check(R(main, at + 8 + 20 * 2) == 4 && R(main, at + 12 + 20 * 2) == 1 && R(plain, before + 12 + 20 * 2) == 33, "The first UV set is not in full floats, or is without tiles.");
+                check(R(main, at + 356) == R(plain, before + 356) + 4, "The vertex size does not follow.");
+            }
+            var us = Enumerable.Range(0, 3).Select(v => BitConverter.ToSingle(gpu, (int)R(main, layouts + (int)R(main, layouts + 4) + 356) * v + 16)).Order().ToArray();
+            check(Math.Abs(us[2] - 20.999) < 1e-5 && Math.Floor(us[2]) == 20, "A corner left its tile.");
+            reject(() => UnitWriter.Write(Part(21, true)));
+            reject(() => UnitWriter.Write(Part(-0.5, true)));
+        });
+
         test("A skinned glTF mesh bends: vertices weighted on up to four joints, written as half4 weights", () =>
         {
             double[] none = [0, 0, 0], turn = [0, 0, 0, 1], one = [1, 1, 1];
@@ -1200,12 +1227,15 @@ static class DataBuilderTests
             check(DataSpecs.Unchecked(spec) == null, "A model is not content HellForge checks itself.");
             check(spec.Patches[0].Resources[0] is ModelResource { CullMargin: 0 } && Spec(model[..^1] + ",\"cullMargin\":1.5}").Patches[0].Resources[0] is ModelResource { CullMargin: 1.5 },
                 "The model's cullMargin is not read.");
+            check(spec.Patches[0].Resources[0] is ModelResource { Tiles: false } && Spec(model[..^1] + ",\"tiles\":true}").Patches[0].Resources[0] is ModelResource { Tiles: true },
+                "The model's tiles flag is not read.");
             spec = Spec(model);
             foreach (var (bad, why) in new[] { ("""{"model":"../gun.glb","name":"test/mod/gun","materials":{"Body":"0x1"}}""", "a .glb or .gltf file in the mod folder"),
                 ("""{"model":"models/none.glb","name":"test/mod/gun","materials":{"Body":"0x1"}}""", "is missing"),
                 ("""{"model":"models/gun.glb","name":"test/mod/gun","materials":{}}""", "names a material resource"),
                 ("""{"model":"models/gun.glb","name":"test/mod/gun","materials":{"Body":"0x1"},"lods":[0]}""", "share of the screen"),
                 ("""{"model":"models/gun.glb","name":"test/mod/gun","materials":{"Body":"0x1"},"cullMargin":0}""", "cullMargin is the metres"),
+                ("""{"model":"models/gun.glb","name":"test/mod/gun","materials":{"Body":"0x1"},"tiles":1}""", "tiles is true or false"),
                 ("""{"model":"models/gun.glb","name":"test/mod/gun","materials":{"Body":"0x1"},"colour":1}""", "unknown field colour") })
             {
                 try { Spec(bad); throw new Exception("Accepted: " + bad); }

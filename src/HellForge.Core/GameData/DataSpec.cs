@@ -100,9 +100,9 @@ public sealed record AnimationsResource(string Where, string File, string Unit) 
 // A unit of the mod's own from a glTF model (ModelUnit): materials by the model's material names, LOD sizes (null: the
 // weapons' own), and optionally a game unit whose physics it takes under its name (OwnPhysics: a file made from that
 // unit's, or edits on it), one whose animations it plays, one whose ragdoll profile it takes under its name, and metres
-// its cull boxes grow by each way.
+// its cull boxes grow by each way. Tiles: its first UV set's u carries visibility tiles.
 public sealed record ModelResource(string Where, string Name, string File, IReadOnlyDictionary<string, ulong> Materials, IReadOnlyList<double>? LodSizes,
-    ulong? Physics, ulong? AnimationsFrom, ulong? Ragdoll = null, double CullMargin = 0, PhysicsSpec? OwnPhysics = null) : DataResource(Where);
+    ulong? Physics, ulong? AnimationsFrom, ulong? Ragdoll = null, double CullMargin = 0, PhysicsSpec? OwnPhysics = null, bool Tiles = false) : DataResource(Where);
 // A sound bank of the mod's own: its events from WAVs in the mod folder, under a copy of a game bank's mixer.
 public sealed record SoundsResource(string Where, string Name, IReadOnlyList<SoundFile> Sounds, ulong MixerBank, uint Mixer) : DataResource(Where);
 public sealed record SoundFile(string Event, string Wav, double Gain, IReadOnlyList<string>? Stops = null, bool Loop = false,
@@ -414,7 +414,7 @@ public static partial class DataSpecs
 
     static ModelResource ReadModel(JsonElement e, string at, string? folder, ISet<string> inputs)
     {
-        Fields(e, at, "model", "name", "materials", "lods", "physics", "animationsFrom", "ragdoll", "cullMargin");
+        Fields(e, at, "model", "name", "materials", "lods", "physics", "animationsFrom", "ragdoll", "cullMargin", "tiles");
         var file = Text(e, "model", at).Replace('\\', '/');
         if (!InModFolder(file) || !(file.EndsWith(".glb", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".gltf", StringComparison.OrdinalIgnoreCase)))
             throw new InvalidDataException($"{at}: model is a .glb or .gltf file in the mod folder, such as \"models/rifle.glb\".");
@@ -428,7 +428,7 @@ public static partial class DataSpecs
         var (physics, own) = ModelPhysics(e, at, folder, inputs);
         ulong? animations = e.TryGetProperty("animationsFrom", out var a) ? Id(a, $"{at}.animationsFrom") : null;
         ulong? ragdoll = e.TryGetProperty("ragdoll", out var r) ? Id(r, $"{at}.ragdoll") : null;
-        return new ModelResource(at, Name(e, at), file, materials, lods, physics, animations, ragdoll, CullMargin(e, at), own);
+        return new ModelResource(at, Name(e, at), file, materials, lods, physics, animations, ragdoll, CullMargin(e, at), own, Flag(e, "tiles", at));
     }
 
     // A model's "physics": a game unit's id, or {"from": id, "file" or "bytes"} for physics of its own made from that unit's.
@@ -437,6 +437,12 @@ public static partial class DataSpecs
         if (!e.TryGetProperty("physics", out var p)) return (null, null);
         if (p.ValueKind != JsonValueKind.Object) return (Id(p, $"{at}.physics"), null);
         return (Id(Property(p, "from", $"{at}.physics"), $"{at}.physics.from"), PhysicsObject(p, $"{at}.physics", folder, inputs, "from"));
+    }
+
+    static bool Flag(JsonElement e, string name, string at)
+    {
+        if (!e.TryGetProperty(name, out var flag)) return false;
+        return flag.ValueKind is JsonValueKind.True or JsonValueKind.False ? flag.GetBoolean() : throw new InvalidDataException($"{at}: {name} is true or false.");
     }
 
     static double CullMargin(JsonElement e, string at)

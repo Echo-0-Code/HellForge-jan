@@ -34,6 +34,7 @@ No game model is copied. This page lists what HellForge reads from the file and 
 | `animationsFrom` | a game unit whose animations the unit plays |
 | `ragdoll` | a game unit whose ragdoll profile the unit takes under its own name |
 | `cullMargin` | metres every cull box grows by each way (above 0, at most 50); default 0 |
+| `tiles` | `true` when the model has [parts that masks show and hide](#parts-that-masks-show-and-hide); default `false` |
 
 The file is part of the spec, so changing it rebuilds the data and changes the modlist code. HellForge writes the
 whole unit itself, so mod sync treats it as content ([data specs](data.md#data-specs)). A weapon names the unit in its
@@ -134,6 +135,28 @@ that node's joint. It is on from the spawn and moves with the joint, so `pose_jo
 The game's lights carry their strength in lumens. The M-102 FRV's headlights hold about 2,048 in a 30 degree half-angle,
 an LED headlamp's output. The light shines along its node's -Z, which is the joint's +Y in the game.
 
+## Parts that masks show and hide
+
+One model can hold several versions of a part, such as three heads. The entity's `VisibilityMaskComponentData` record
+decides which are drawn. It can also draw one version at random per spawn, the same for every player.
+
+1. Give each version a tile of its own, 1 to 31: add the tile's number to the U of its first UV set. The rest of the
+   model stays on tile 0. Do this in every LOD and shadow mesh.
+2. Set `"tiles": true` on the model.
+3. Give the entity a record of its own, and write the masks into it at `HF_EVENT_ENTITIES_READY` (`component_record`).
+
+| Offset | Content |
+|---|---|
+| +0x000 | 64 masks of 8 bytes: name (`uint32_t`), tile (`uint16_t`), starts hidden (`uint8_t`) |
+| +0x200 | 4 random sets of 32 bytes: set name (`uint32_t`), then up to 7 mask names (`uint32_t`) |
+
+- A set shows one of its masks at the spawn, each with the same chance. Let all of a set's masks start hidden.
+- A mask whose tile is empty in the model stands for no part. A mask listed twice has twice the chance.
+- With `tiles`, the first UV set is stored in full floats, 4 bytes more a vertex. Half floats would blur high tiles.
+- A triangle's corners must lie on one tile, so U stays below the next whole number. HellForge refuses others.
+- The material's shader must read the mask. Those of the game's Terminids and Automatons do.
+- Hit shapes, health and attacks do not follow the mask.
+
 ## Limits
 
 - Each vertex is rigid on one joint or weighted on up to four. A model with weighted vertices is written in the game's
@@ -143,7 +166,7 @@ an LED headlamp's output. The light shines along its node's -Z, which is the joi
   them with `cullMargin`.
 - At most 64 lights. They cast no shadows.
 - The game crashes on a vertex or index buffer over 128 MiB, so HellForge refuses a model that needs one. Render meshes
-  share one vertex buffer and shadow meshes another, 28 to 40 bytes a vertex. Equal vertices are stored once.
+  share one vertex buffer and shadow meshes another, 28 to 40 bytes a vertex (4 more with `tiles`). Equal vertices are stored once.
 - A weapon's attachments (magazine, muzzle, optic) are still its base's units, drawn at your `attach_` joints.
 
 Example: `model-carbine`, an original carbine of boxes with its charging handle on the `bolt` joint.
