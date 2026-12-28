@@ -230,6 +230,38 @@ public static class ModDataBuilder
             resources[copied] = resources[copied] with { Main = main };
         }
 
+        // A model's own clips on a game unit's animations (ModelClips): its bones, state machine and clips under its name.
+        void AddModelClips(Dictionary<ResourceKey, ResourceParts> resources, ModelResource model, ClipsSpec clips, ulong name,
+            UnitWriter.Model unit, IReadOnlyList<Gltf.Animation> animations, HashSet<ResourceKey> added)
+        {
+            var of = model.AnimationsFrom!.Value;
+            var baseMain = Read(new(ResourceTypes.Unit, of), "game").Main;
+            // the ids in the unit's header, not its name: units may share a rig
+            ulong bonesId = BitConverter.ToUInt64(baseMain, 0x08), machineId = BitConverter.ToUInt64(baseMain, 0x20);
+            var bonesKey = new ResourceKey(ResourceTypes.Bones, bonesId);
+            var machineKey = new ResourceKey(ResourceTypes.StateMachine, machineId);
+            if (bonesId == 0 || machineId == 0 || !Fetch(bonesKey, "game") || !Fetch(machineKey, "game"))
+                throw new InvalidDataException($"unit 0x{of:X16} has no animations.");
+            var machine = Read(machineKey, "game").Main;
+            var ids = ModelClips.States(machine).SelectMany(s => s.Clips).Select(c => c.Clip).Distinct().ToList();
+            var sought = ids.Select(c => new ResourceKey(ResourceTypes.Animation, c)).Where(k => !Has(k, "game")).ToList();
+            if (sought.Count > 0)
+                foreach (var (k, at) in game.Find(sought)) found[k] = at;
+            var data = ids.ToDictionary(c => c, c => Read(new(ResourceTypes.Animation, c), "game").Main);
+
+            var parts = resources[new(ResourceTypes.Unit, name)];
+            var main = parts.Main.ToArray();
+            var built = ModelClips.Build(model.Name, clips, unit, main, new(baseMain, Read(bonesKey, "game").Main, machine, data), animations);
+            void Add(ResourceKey key, byte[] bytes)
+            {
+                AddResource(resources, model.Where, key, new(bytes, [], []));
+                added.Add(key);
+            }
+            foreach (var (id, bytes) in built.Clips) Add(new(ResourceTypes.Animation, id), bytes);
+            Add(new(ResourceTypes.Bones, name), built.Bones);
+            Add(new(ResourceTypes.StateMachine, name), built.Machine);
+        }
+
         void AddTexture(Dictionary<ResourceKey, ResourceParts> resources, TextureResource texture, HashSet<ResourceKey> added)
         {
             var key = new ResourceKey(ResourceTypes.Texture, Hash(texture.Name));
@@ -259,8 +291,14 @@ public static class ModDataBuilder
         void AddModel(Dictionary<ResourceKey, ResourceParts> resources, ModelResource model, HashSet<ResourceKey> added)
         {
             var key = new ResourceKey(ResourceTypes.Unit, Hash(model.Name));
-            AddResource(resources, model.Where, key, BuildModel(model, modFolder, model.AnimationsFrom is { } of ? (Read(new(ResourceTypes.Unit, of), "game").Main, Read(new(ResourceTypes.Hash("bones"), of), "game").Main) : null));
+            // with its own clips the unit's bones and state machine are its own, written below; else it plays the game unit's
+            var animated = model.AnimationsFrom is { } of && model.Clips == null ? (Read(new(ResourceTypes.Unit, of), "game").Main, Read(new(ResourceTypes.Hash("bones"), of), "game").Main) : ((byte[], byte[])?)null;
+            var (written, unit, animations) = BuildModel(model, modFolder, animated);
+            AddResource(resources, model.Where, key, written);
             added.Add(key);
+            if (model.Clips is { } clips)
+                try { AddModelClips(resources, model, clips, key.Name, unit, animations, added); }
+                catch (InvalidDataException error) { throw new InvalidDataException($"{model.Where}.clips: {error.Message}"); }
             if (model.Ragdoll is { } ragdollOf)
             {
                 var ownRagdoll = new ResourceKey(ResourceTypes.RagdollProfile, key.Name);
@@ -476,30 +514,43 @@ public static class ModDataBuilder
         if (model.Ragdoll is { } ragdoll) yield return new(ResourceTypes.RagdollProfile, ragdoll);
         if (model.AnimationsFrom is not { } of) yield break;
         yield return new(ResourceTypes.Unit, of);
+        if (model.Clips != null) yield break;   // its unit's header names what else is read
         yield return new(ResourceTypes.Hash("bones"), of);
         yield return new(ResourceTypes.Hash("state_machine"), of);
     }
 
     // A model's unit; a mistake in the file is reported with the resource and the file.
-    static ResourceParts BuildModel(ModelResource model, string modFolder, (byte[] Unit, byte[] Bones)? animated)
+    static (ResourceParts Parts, UnitWriter.Model Unit, IReadOnlyList<Gltf.Animation> Animations) BuildModel(ModelResource model, string modFolder, (byte[] Unit, byte[] Bones)? animated)
     {
         try
         {
             var dir = Path.GetDirectoryName(model.File) ?? "";
-            var nodes = Gltf.Read(File.ReadAllBytes(Path.Combine(modFolder, model.File)), uri =>
-                DataSpecs.InModFolder(Path.Combine(dir, uri).Replace('\\', '/')) ? File.ReadAllBytes(Path.Combine(modFolder, dir, uri)) : throw new InvalidDataException($"buffer {uri} is outside the mod folder."));
+            var file = File.ReadAllBytes(Path.Combine(modFolder, model.File));
+            byte[] Buffer(string uri) => DataSpecs.InModFolder(Path.Combine(dir, uri).Replace('\\', '/'))
+                ? File.ReadAllBytes(Path.Combine(modFolder, dir, uri)) : throw new InvalidDataException($"buffer {uri} is outside the mod folder.");
+            var nodes = Gltf.Read(file, Buffer);
             // a game unit's animations: its bones and state machine are named after it (every unit's header points at its own)
-            var animations = model.AnimationsFrom ?? 0;
+            var animations = model.Clips != null ? Hash(model.Name) : model.AnimationsFrom ?? 0;
             var unit = ModelUnit.Build(nodes, model.Materials, model.LodSizes, animations, animations) with { CullMargin = model.CullMargin, Tiles = model.Tiles };
             if (animated is { } a) ModelUnit.CheckAnimations(unit, a.Unit, a.Bones);
             var (main, gpu) = UnitWriter.Write(unit);
-            return new(main, gpu, []);
+            var clips = model.Clips == null ? [] : model.Clips.File is not { } other ? Gltf.ReadAnimations(file, Buffer)
+                : ReadClips(modFolder, other);
+            return (new(main, gpu, []), unit, clips);
         }
         catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException or FormatException
             or ArgumentOutOfRangeException or IndexOutOfRangeException or IOException)
         {
             throw new InvalidDataException($"{model.Where} ({model.File}): {error.Message}");
         }
+    }
+
+    // The animations of a glTF file of the mod's, its buffers beside it.
+    static List<Gltf.Animation> ReadClips(string modFolder, string file)
+    {
+        var dir = Path.GetDirectoryName(file) ?? "";
+        return Gltf.ReadAnimations(File.ReadAllBytes(Path.Combine(modFolder, file)), uri =>
+            DataSpecs.InModFolder(Path.Combine(dir, uri).Replace('\\', '/')) ? File.ReadAllBytes(Path.Combine(modFolder, dir, uri)) : throw new InvalidDataException($"buffer {uri} is outside the mod folder."));
     }
 
     static void AddResource(Dictionary<ResourceKey, ResourceParts> resources, string where, ResourceKey key, ResourceParts parts)

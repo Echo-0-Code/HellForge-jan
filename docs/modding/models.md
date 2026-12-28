@@ -14,6 +14,7 @@ No game model is copied. This page lists what HellForge reads from the file and 
 - [Meshes, LODs and shadows](#meshes-lods-and-shadows)
 - [Materials](#materials)
 - [Physics and animations](#physics-and-animations)
+- [Your own clips on a game unit's animations](#your-own-clips-on-a-game-units-animations)
 - [Lights (SDK 72)](#lights-sdk-72)
 - [Limits](#limits)
 
@@ -32,6 +33,7 @@ No game model is copied. This page lists what HellForge reads from the file and 
 | `lods` | the share of the screen at which each LOD starts, such as `[1, 0.5, 0.25]`; default the weapons' own |
 | `physics` | a game unit whose physics (collision) the unit takes under its own name |
 | `animationsFrom` | a game unit whose animations the unit plays |
+| `clips` | [your own animations](#your-own-clips-on-a-game-units-animations) in that unit's states |
 | `ragdoll` | a game unit whose ragdoll profile the unit takes under its own name |
 | `cullMargin` | metres every cull box grows by each way (above 0, at most 50); default 0 |
 | `tiles` | `true` when the model has [parts that masks show and hide](#parts-that-masks-show-and-hide); default `false` |
@@ -109,7 +111,7 @@ physics as for a [vehicle](vehicles.md#physics-of-its-own). A `file` must have b
 `animationsFrom` makes the unit play a game unit's animations, its bones and state machine. Their clips hold each joint's
 whole local transform, not an offset from rest. So every joint those animations move must be a joint of your model,
 with the same name and the same rest transform, or the build is refused with the joint named. Joints they do not move
-can be anything.
+can be anything. [`clips`](#your-own-clips-on-a-game-units-animations) lifts this rule.
 
 `ragdoll` gives the unit a game unit's ragdoll profile, the physics bodies a chain or hose hangs from. The bodies
 follow joints by name, so the model needs the same joints, at the same rest poses. A backpack's feed belt
@@ -118,6 +120,37 @@ follow joints by name, so the model needs the same joints, at the same rest pose
 
 A belt is culled by its rest pose's box, at the pack. Stretched to a weapon, it vanishes once the pack is out of view.
 Give it a `"cullMargin"` of its reach, such as `1.5`.
+
+## Your own clips on a game unit's animations
+
+With `clips`, the unit keeps the game unit's state machine and plays your animations in it. The game's AI drives it as
+it drives the game unit. Your joints need not rest where that unit's do, and you can add joints of your own.
+
+```json
+"animationsFrom": "0x64090088502435DD",
+"clips": {
+  "file": "models/bug_animations.glb",
+  "replace": { "0x7BA67CA99D5653F6": "fly", "0xB3A93440FF62836E": { "clip": "bite", "seconds": 0.8 } },
+  "add": { "bug_roar": { "clip": "roar" }, "bug_idle": { "clip": "preen", "loop": true, "blend": 0.3 } }
+}
+```
+
+| Field | Value |
+|---|---|
+| `file` | the `.glb` or `.gltf` with the animations; default the model |
+| `replace` | game clip ids, each with the name of the animation to play instead |
+| `add` | events of your own, each with the animation that event plays |
+| `seconds` | how long a replaced clip lasts; default the animation's own length |
+| `loop`, `blend` | whether an added clip repeats (default `false`), and the seconds it blends in (default 0.2) |
+
+- One animation can replace several clips. A replaced clip keeps the game clip's events, spread over its new length.
+  Clips that add onto another clip cannot be replaced.
+- The other clips keep the game's motion, with joint positions moved to where your joints rest.
+- Play an added clip by sending the entity its event with `TriggerAnimationEvent`. One that does not loop ends by itself,
+  and the event `clips_off` ends any of them.
+- Your joints that an animation moves and the game unit lacks become bones, weighted in blends as the joint they hang on.
+- A clip holds positions up to 10 m from a joint's parent. A joint further out keeps the game unit's place.
+- Animations use linear or step keys; cubic splines are refused.
 
 ## Lights (SDK 72)
 

@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A mod's model can bring its own animations to a game unit** (`clips`,
+  [models](docs/modding/models.md#your-own-clips-on-a-game-units-animations)).
 - **A vehicle falling from orbit can come down slowly for the last stretch** (`approach_height`,
   [orbital drops](docs/modding/orbital-drop.md)).
 - **Mods can add a boss mission** whose objective is one enemy of theirs (`add_boss_mission`, SDK 117,

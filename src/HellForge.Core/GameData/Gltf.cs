@@ -27,6 +27,18 @@ public static class Gltf
         return g.Nodes();
     }
 
+    // One channel of an animation: a node's "translation", "rotation" or "scale" at times in seconds.
+    public sealed record Track(string Node, string Path, double[] Times, double[][] Values, bool Step);
+    public sealed record Animation(string Name, double Length, IReadOnlyList<Track> Tracks);
+
+    // The file's named animations, their nodes by name. Linear and step samplers; morph weights are left out.
+    public static List<Animation> ReadAnimations(byte[] file, Func<string, byte[]> external)
+    {
+        var (json, bin) = Split(file);
+        using var doc = JsonDocument.Parse(json);
+        return new Reader(doc.RootElement, bin, external).Animations();
+    }
+
     // The files a .gltf's buffers name (not inline data), as written in it.
     public static List<string> ExternalFiles(byte[] file)
     {
@@ -81,6 +93,38 @@ public static class Gltf
             foreach (var r in roots) Visit(r, -1);
             var position = order.Select((o, k) => (o.Index, k)).ToDictionary(x => x.Index, x => x.k);
             return order.Select(o => ReadNode(nodes[o.Index], o.Index, o.Parent, position)).ToList();
+        }
+
+        public List<Animation> Animations()
+        {
+            var list = new List<Animation>();
+            foreach (var a in Array(root, "animations"))
+            {
+                var name = Named(a, $"animation{list.Count}");
+                if (list.Any(x => x.Name == name)) throw new InvalidDataException($"the model has two animations named {name}.");
+                var samplers = Array(a, "samplers");
+                var tracks = Array(a, "channels").Select(c => ReadTrack(c, samplers, name)).OfType<Track>().ToList();
+                list.Add(new(name, tracks.Count == 0 ? 0 : tracks.Max(t => t.Times[^1]), tracks));
+            }
+            return list;
+        }
+
+        static string Named(JsonElement e, string otherwise) => e.TryGetProperty("name", out var n) && n.GetString() is { Length: > 0 } text ? text : otherwise;
+
+        // A channel as a track; null for morph weights and a channel without a node.
+        Track? ReadTrack(JsonElement channel, IReadOnlyList<JsonElement> samplers, string animation)
+        {
+            var target = channel.GetProperty("target");
+            var path = target.GetProperty("path").GetString()!;
+            if (path == "weights" || !target.TryGetProperty("node", out var node)) return null;
+            var size = path switch { "translation" or "scale" => 3, "rotation" => 4, _ => throw new InvalidDataException($"animation {animation}: path {path} is not glTF's.") };
+            var sampler = samplers[channel.GetProperty("sampler").GetInt32()];
+            var mode = sampler.TryGetProperty("interpolation", out var i) ? i.GetString() : "LINEAR";
+            if (mode is not ("LINEAR" or "STEP")) throw new InvalidDataException($"animation {animation}: {mode} samplers are not read; export linear keys.");
+            var times = Accessor(sampler.GetProperty("input").GetInt32(), 1).Select(v => v[0]).ToArray();
+            var values = Accessor(sampler.GetProperty("output").GetInt32(), size);
+            if (times.Length == 0 || times.Length != values.Length) throw new InvalidDataException($"animation {animation}: a sampler's times and values differ in number.");
+            return new(Named(Array(root, "nodes")[node.GetInt32()], $"node{node.GetInt32()}"), path, times, values, mode == "STEP");
         }
 
         Node ReadNode(JsonElement n, int index, int parent, Dictionary<int, int> position)

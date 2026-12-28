@@ -762,6 +762,7 @@ ModTests.Register(Test, Check, Reject, root);
 StatsTests.Register(Test, Check, Reject, root);
 DataBuilderTests.Register(Test, Check, Reject, root);
 UnitJointsTests.Register(Test, Check, Reject);
+ModelClipsTests.Register(Test, Check, Reject, root);
 SoundBankTests.Register(Test, Check, Reject, root);
 ShaderTests.Register(Test, Check, Reject, root);
 WarbondLocksTests.Register(Test, Check, Reject, root);
