@@ -61,13 +61,15 @@ static class ModelClipsTests
             var after = AnimationStateMachine.Read(built.Machine);
             check(after.Layers.Count == 2 && after.Layers[0].States.Select(s => s.Clips[0]).SequenceEqual([Id("000000000000000a"), Id("000000000000000b")]),
                 "The states do not play the unit's own clips.");
-            check(after.Masks.Single().SequenceEqual([1f, 1f, 0.5f, 0.25f, 0.25f]), "The new bone does not weigh as the joint it hangs on.");
+            check(after.Masks[0].SequenceEqual([1f, 1f, 0.5f, 0.25f, 0.25f]), "The new bone does not weigh as the joint it hangs on.");
             var (empty, roar) = (after.Layers[1].States[0], after.Layers[1].States[1]);
             check(empty.Type == 1 && roar.Clips.Single() == Id("call") && !roar.Loop && roar.EmitEnd == AnimationBones.Thin("roar_end") &&
                 roar.Events.Any(e => e.Event == AnimationBones.Thin(ModelClips.Off) && roar.Links[e.Link].Target == 0) &&
                 empty.Events.Any(e => e.Event == AnimationBones.Thin("roar") && empty.Links[e.Link].Target == 1), "The added clip is not played by its event and left again.");
             var die = after.Layers[1].States[2];
             check(!die.Loop && die.Events.All(e => die.Links[e.Link].Target != 0 || e.Event == AnimationBones.Thin(ModelClips.Off)), "A held clip leaves at its end.");
+            check(after.Masks.Count == 2 && after.Masks[1].SequenceEqual([0f, 1f, 1f, 1f, 1f]) && roar.BlendMask == 1 && die.BlendMask == -1,
+                "A clip that leaves the root alone does not leave it to the layers under it, or a held one does.");
             check(after.Events.SequenceEqual(after.Events.Order()) && after.Events.Contains(AnimationBones.Thin("roar")), "The machine's events are not all listed, sorted.");
 
             ClipsSpec? Parsed(string fields) => DataSpecs.FromJson($$"""
@@ -91,7 +93,57 @@ static class ModelClipsTests
             reject(() => ModelClips.Build("test/mod/bug", spec with { Replace = new Dictionary<ulong, ClipUse> { [0xB] = new("gallop") } }, unit, main, game, animations));
             reject(() => ModelClips.Build("test/mod/bug", spec with { Replace = new Dictionary<ulong, ClipUse> { [0xC] = new("gallop") } }, unit, main, game, animations));
             reject(() => ModelClips.Build("test/mod/bug", spec with { Replace = new Dictionary<ulong, ClipUse> { [0xA] = new("trot") } }, unit, main, game, animations));
+
+            var root = new Gltf.Animation("stand", 2, [new("StingrayEntityRoot", "translation", [0, 2], [[0, 0, 0], [0, 0, 0]], false)]);
+            var far = walk with { Rest = [walk.Rest[0] with { Position = [], Far = [0, 12, 0] }, .. walk.Rest.Skip(1)] };
+            var held = ModelClips.Build("test/mod/bug", new ClipsSpec(new Dictionary<ulong, ClipUse> { [0xA] = new("stand") }, []), unit, main,
+                game with { Clips = new Dictionary<ulong, byte[]> { [0xA] = AnimationClip.Write(far), [0xB] = clips[0xB] } }, [root]);
+            check(AnimationClip.Read(held.Clips[Id("000000000000000a")]).Keys.Any(k => k.Bone == 0 && k.Ms == 0), "A root held still away from a float rest pose has no key.");
+
+            var march = new Gltf.Animation("march", 2, [new("StingrayEntityRoot", "translation", [0, 2], [[0, 0, 0], [0, 0, -3]], false)]);
+            var marching = ModelClips.Build("test/mod/bug", spec with { Add = [new("march", "march", true, 0.2f)] }, unit, main, game, [.. animations, march]);
+            var walking = AnimationStateMachine.Read(marching.Machine);
+            check(walking.Masks.Count == 1 && walking.Layers[1].States[1].BlendMask == -1, "A clip that moves the root does not keep it.");
         });
+        test("Animation clips: float positions and value tracks read, write back and move", () =>
+        {
+            var file = FarClip();
+            var clip = AnimationClip.Read(file);
+            check(AnimationClip.Metres(clip.Rest[0]).SequenceEqual([0.0, 12, 0]) && clip.Rest[1].Far == null, "The float rest pose does not read.");
+            check(clip.Keys.Select(k => (k.Bone, k.Far?[1], k.Ms)).SequenceEqual([(0, null, 500), (0, 13f, 750)]), "A bone's float and quantized keys do not read as one curve.");
+            check(clip.Tracks!.Single() == new AnimationClip.Track(0x1122334455667788, 0.25f) && clip.TrackKeys!.Single() is { Track: 0, Seconds: 0.5f, Value: 1 },
+                "The value track does not read.");
+            check(AnimationClip.Write(clip).SequenceEqual(file), "The clip does not write back as it was.");
+
+            var moved = AnimationClip.Read(AnimationClip.Write(AnimationClip.Shift(clip, new Dictionary<int, double[]> { [0] = [0, 1, 0] })));
+            check(AnimationClip.Metres(moved.Rest[0])[1] == 13 && moved.Keys[1].Far![1] == 14, "A float position does not move.");
+            reject(() => AnimationClip.Shift(clip, new Dictionary<int, double[]> { [1] = [0, 11, 0] }));
+        });
+    }
+
+    // Two bones over one second as the game writes them: bone 0 rests and at last stands past 10 m, a value track beside.
+    static byte[] FarClip()
+    {
+        var o = new MemoryStream();
+        var w = new BinaryWriter(o);
+        void Floats(params float[] v) { foreach (var x in v) w.Write(x); }
+        void Words(params ushort[] v) { foreach (var x in v) w.Write(x); }
+        var still = AnimationClip.QuantizeRotation([0, 0, 0, 1]);
+        var (zero, one) = (AnimationClip.Quantize(0), AnimationClip.Quantize(1));
+        w.Write(0u); w.Write(2u); w.Write(1f); w.Write(0u); w.Write(1u); w.Write(0u); w.Write(0x1122334455667788UL);
+        Words(1, 0x3E); // six channel bits, bone 0's position floats
+        Floats(0, 12, 0); w.Write(still); Words(one, one, one);
+        Words(zero, zero, zero); w.Write(still); Words(one, one, one);
+        w.Write(0.25f);
+        Words(7, 0, 0); Floats(0.5f, 1);
+        Words(2 << 14, 500, zero, zero, zero);
+        Words(2); w.Write(AnimationBones.Thin("step")); w.Write(0.5f); // after the key, not where its time alone puts it
+        Words(4, 0, 0); Floats(0.75f, 0, 13, 0);
+        Words(3); w.Write((uint)o.Length);
+        var body = o.ToArray();
+        byte[] file = [.. body, .. body];
+        BitConverter.GetBytes(file.Length).CopyTo(file, 12);
+        return file;
     }
 
     static ulong Hash(string name) => EngineHash.Murmur64A(Encoding.UTF8.GetBytes(name));

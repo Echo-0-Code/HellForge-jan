@@ -5,8 +5,8 @@ namespace HellForge.Core.GameData;
 
 // The engine's animation resources for a unit's moving parts: the bones resource (which joints its clips animate), clips
 // (quantized keys in the engine's streamed order) and the state machine (layers of states played on events). Checked by
-// re-emitting the supported build's weapon bones, state machines and clips byte for byte. What weapons never use (float
-// keys, beats, hash tracks, vector blocks, extra header lists) is refused, never guessed.
+// re-emitting the supported build's weapon bones, state machines and clips byte for byte. What HellForge does not read
+// (beats, vector blocks, extra header lists, float rotations or scales) is refused, never guessed.
 public static class AnimationBones
 {
     // The six LOD thresholds every weapon's and the Helldiver's bones resource has.
@@ -86,13 +86,21 @@ public static class AnimationClip
 {
     public enum Channel { Scale = 1, Position = 2, Rotation = 3 }
 
-    // A bone's quantized transform: position and scale as 3 x u16, rotation as a smallest-three u32.
-    public sealed record Pose(ushort[] Position, uint Rotation, ushort[] Scale);
+    // A bone's quantized transform: position and scale as 3 x u16, rotation as a smallest-three u32. A position the
+    // clip keeps as floats (a root that travels past 10 m, a far look target) is Far, and Position is empty.
+    public sealed record Pose(ushort[] Position, uint Rotation, ushort[] Scale, float[]? Far = null);
     // One key of one bone's channel at a time in whole milliseconds: Vector for position and scale, Rotation for rotation.
-    public sealed record Key(Channel Channel, int Bone, int Ms, ushort[]? Vector, uint Rotation);
+    // A position key past the quantized range is Far at Seconds. Place: where the read file's stream had it, from 1.
+    public sealed record Key(Channel Channel, int Bone, int Ms, ushort[]? Vector, uint Rotation, float[]? Far = null, float Seconds = 0, int Place = 0);
     // A named event the clip sends at a time in seconds (the engine's thin hash of its name).
-    public sealed record Trigger(float Time, uint Hash);
-    public sealed record Clip(float Length, IReadOnlyList<Pose> Rest, IReadOnlyList<Key> Keys, IReadOnlyList<Trigger> Triggers);
+    public sealed record Trigger(float Time, uint Hash, int Place = 0);
+    // A named value the clip animates beside its bones: its name (as the file holds it), its value at 0 and its keys.
+    public sealed record Track(ulong Name, float Start);
+    public sealed record TrackKey(int Track, float Seconds, float Value, int Place = 0);
+    public sealed record Clip(float Length, IReadOnlyList<Pose> Rest, IReadOnlyList<Key> Keys, IReadOnlyList<Trigger> Triggers,
+        IReadOnlyList<Track>? Tracks = null, IReadOnlyList<TrackKey>? TrackKeys = null);
+
+    public static double[] Metres(Pose pose) => pose.Far is { } f ? [f[0], f[1], f[2]] : [.. pose.Position.Select(Dequantize)];
 
     // Positions and scales: (u - 32767) * 10 / 32767, so +-10 (metres, or a scale factor), truncated like the engine's
     // own clips (a scale of 1 is 36043).
@@ -135,8 +143,11 @@ public static class AnimationClip
         // whole quantization steps, so a key that does not move keeps its exact value
         ushort[] Moved(ushort[] v, double[] d) =>
             [.. v.Select((u, k) => u + (int)Math.Round(d[k] * 3276.7) is var x && x is >= 0 and <= 65534 ? (ushort)x : throw new InvalidDataException("a moved joint lands more than 10 m from its parent, past what a clip holds."))];
-        var rest = clip.Rest.Select((p, b) => shifts.TryGetValue(b, out var d) ? p with { Position = Moved(p.Position, d) } : p).ToList();
-        var keys = clip.Keys.Select(k => k.Channel == Channel.Position && shifts.TryGetValue(k.Bone, out var d) ? k with { Vector = Moved(k.Vector!, d) } : k).ToList();
+        static float[] Far(float[] v, double[] d) => [(float)(v[0] + d[0]), (float)(v[1] + d[1]), (float)(v[2] + d[2])];
+        var rest = clip.Rest.Select((p, b) => !shifts.TryGetValue(b, out var d) ? p
+            : p.Far is { } f ? p with { Far = Far(f, d) } : p with { Position = Moved(p.Position, d) }).ToList();
+        var keys = clip.Keys.Select(k => k.Channel != Channel.Position || !shifts.TryGetValue(k.Bone, out var d) ? k
+            : k.Far is { } f ? k with { Far = Far(f, d) } : k with { Vector = Moved(k.Vector!, d) }).ToList();
         return clip with { Rest = rest, Keys = keys };
     }
 
@@ -156,21 +167,27 @@ public static class AnimationClip
         var n = clip.Rest.Count;
         if (n is 0 or > 1023) throw new InvalidDataException("a clip animates 1 to 1023 bones.");
         if (!float.IsFinite(clip.Length) || clip.Length < 0 || clip.Length > 1048) throw new InvalidDataException("a clip lasts 0 to 1048 seconds.");
+        var tracks = clip.Tracks ?? [];
         var o = new MemoryStream();
         var w = new BinaryWriter(o);
-        w.Write(0u); w.Write((uint)n); w.Write(clip.Length); w.Write(0u); w.Write(0u); w.Write(0u);
+        w.Write(0u); w.Write((uint)n); w.Write(clip.Length); w.Write(0u); w.Write((uint)tracks.Count); w.Write(0u);
+        foreach (var t in tracks) w.Write(t.Name);
         w.Write((ushort)1);
+        // a set bit is a quantized channel; only a position can be floats
         var bits = new byte[((3 * n + 7) / 8 + 1) / 2 * 2];
-        for (var i = 0; i < 3 * n; i++) bits[i / 8] |= (byte)(1 << (i % 8)); // every channel quantized
+        for (var i = 0; i < 3 * n; i++)
+            if (i % 3 != 0 || clip.Rest[i / 3].Far == null) bits[i / 8] |= (byte)(1 << (i % 8));
         w.Write(bits);
         foreach (var pose in clip.Rest)
         {
-            WriteVector(w, pose.Position);
+            if (pose.Far is { } far) WriteFloats(w, far);
+            else WriteVector(w, pose.Position);
             w.Write(pose.Rotation);
             WriteVector(w, pose.Scale);
         }
-        foreach (var (_, write) in Stream(clip)) write(w);
-        w.Write((ushort)3);
+        foreach (var t in tracks) w.Write(t.Start);
+        foreach (var write in Stream(clip)) write(w);
+        w.Write(EndWord);
         w.Write((uint)o.Length);
         return o.ToArray();
     }
@@ -181,37 +198,73 @@ public static class AnimationClip
         foreach (var x in v) w.Write(x);
     }
 
+    static void WriteFloats(BinaryWriter w, float[] v)
+    {
+        if (v.Length != 3 || !v.All(float.IsFinite)) throw new InvalidDataException("a position or scale has 3 values.");
+        foreach (var x in v) w.Write(x);
+    }
+
     // The key stream in the engine's order: each bone channel is a curve whose rest pose is key 0; its key n goes out
     // when key n-2 is due (keys 1 and 2 first), sorted by that time, ties scale, rotation, position, then bone, then n.
-    // A trigger goes out at its own time, ahead of keys due within 1 ms of it.
-    static List<((double Due, int Tie, int Bone, int N) Order, Action<BinaryWriter> Write)> Stream(Clip clip)
+    // A trigger goes out at its own time, ahead of keys due within 1 ms of it. A read clip whose entries are all still
+    // there keeps the file's order: the game ordered it by times finer than the milliseconds it holds.
+    static IEnumerable<Action<BinaryWriter>> Stream(Clip clip)
     {
-        var entries = new List<((double, int, int, int), Action<BinaryWriter>)>();
+        var entries = new List<((double, int, int, int) Order, int Place, Action<BinaryWriter> Write)>();
         foreach (var curve in clip.Keys.GroupBy(k => (k.Channel, k.Bone)))
             entries.AddRange(CurveEntries(clip, curve.ToList()));
+        foreach (var curve in (clip.TrackKeys ?? []).GroupBy(k => k.Track))
+            entries.AddRange(TrackEntries(clip, curve.ToList()));
         foreach (var t in clip.Triggers)
         {
             if (!float.IsFinite(t.Time) || t.Time < 0 || t.Time > 1048) throw new InvalidDataException($"a trigger at {t.Time} s is outside what a clip can hold.");
-            entries.Add(((t.Time * 1000.0 - 1.0, -1, -1, 0), w => { w.Write((ushort)2); w.Write(t.Hash); w.Write(t.Time); }));
+            entries.Add(((t.Time * 1000.0 - 1.0, -1, -1, 0), t.Place, w => { w.Write(TriggerWord); w.Write(t.Hash); w.Write(t.Time); }));
         }
-        return entries.OrderBy(e => e.Item1).ToList();
+        var placed = entries.All(e => e.Place > 0);
+        return (placed ? entries.OrderBy(e => e.Place) : entries.OrderBy(e => e.Order)).Select(e => e.Write);
     }
 
-    static IEnumerable<((double, int, int, int), Action<BinaryWriter>)> CurveEntries(Clip clip, List<Key> keys)
+    static IEnumerable<((double, int, int, int), int, Action<BinaryWriter>)> CurveEntries(Clip clip, List<Key> keys)
     {
         var (channel, bone) = (keys[0].Channel, keys[0].Bone);
         CheckCurve(clip, keys);
-        int Time(int n) => n < 1 ? 0 : keys[n - 1].Ms; // key 0 is the rest pose at 0
+        double Time(int n) => n < 1 ? 0 : At(keys[n - 1]); // key 0 is the rest pose at 0
         var tie = channel switch { Channel.Scale => 0, Channel.Rotation => 1, _ => 2 };
         for (var n = 1; n <= keys.Count; n++)
         {
             var key = keys[n - 1];
-            yield return ((n >= 2 ? Time(n - 2) : 0, tie, bone, n), w =>
+            yield return ((n >= 2 ? Time(n - 2) : 0, tie, bone, n), key.Place, w =>
             {
+                if (key.Far is { } far)
+                {
+                    w.Write(FloatKey); w.Write((ushort)key.Bone); w.Write((ushort)0); w.Write(key.Seconds);
+                    WriteFloats(w, far);
+                    return;
+                }
                 w.Write((ushort)(((int)key.Channel << 14) | (key.Bone << 4) | (key.Ms >> 16)));
                 w.Write((ushort)(key.Ms & 0xFFFF));
                 if (key.Channel == Channel.Rotation) w.Write(key.Rotation);
                 else WriteVector(w, key.Vector);
+            });
+        }
+    }
+
+    // A key's time in milliseconds: whole ones for a quantized key.
+    static double At(Key key) => key.Far == null ? key.Ms : key.Seconds * 1000.0;
+
+    static IEnumerable<((double, int, int, int), int, Action<BinaryWriter>)> TrackEntries(Clip clip, List<TrackKey> keys)
+    {
+        var track = keys[0].Track;
+        if (track < 0 || track >= (clip.Tracks?.Count ?? 0)) throw new InvalidDataException($"a key animates track {track}, which the clip does not have.");
+        for (var i = 0; i < keys.Count; i++)
+            if (!float.IsFinite(keys[i].Seconds) || keys[i].Seconds < 0 || !float.IsFinite(keys[i].Value) || i > 0 && keys[i].Seconds <= keys[i - 1].Seconds)
+                throw new InvalidDataException($"track {track}'s keys are not in time order.");
+        for (var n = 1; n <= keys.Count; n++)
+        {
+            var key = keys[n - 1];
+            yield return ((n >= 3 ? keys[n - 3].Seconds * 1000.0 : 0, -1, track, n), key.Place, w =>
+            {
+                w.Write(TrackWord); w.Write((ushort)key.Track); w.Write((ushort)0); w.Write(key.Seconds); w.Write(key.Value);
             });
         }
     }
@@ -224,8 +277,9 @@ public static class AnimationClip
         var lastMs = (int)(clip.Length * 1000);
         for (var i = 0; i < keys.Count; i++)
         {
-            if (keys[i].Ms < 0 || keys[i].Ms > lastMs) throw new InvalidDataException($"a key at {keys[i].Ms} ms is outside the clip's {lastMs} ms.");
-            if (i > 0 && keys[i].Ms <= keys[i - 1].Ms) throw new InvalidDataException($"bone {bone}'s {channel} keys are not in time order.");
+            if (keys[i].Far != null && channel != Channel.Position) throw new InvalidDataException("only a position has float keys.");
+            if (!(At(keys[i]) >= 0 && At(keys[i]) < lastMs + 1)) throw new InvalidDataException($"a key at {At(keys[i])} ms is outside the clip's {lastMs} ms.");
+            if (i > 0 && At(keys[i]) <= At(keys[i - 1])) throw new InvalidDataException($"bone {bone}'s {channel} keys are not in time order.");
         }
     }
 
@@ -242,54 +296,88 @@ public static class AnimationClip
     {
         var n = (int)AnimationBones.U32(d, 4);
         var length = AnimationBones.F32(d, 8);
-        var o = ReadHeader(d, n);
+        var (tracks, far, o) = ReadHeader(d, n);
         var rest = new List<Pose>();
-        for (var i = 0; i < n; i++, o += 16) rest.Add(new(Vec(d, o), AnimationBones.U32(d, o + 6), Vec(d, o + 10)));
-        var (keys, triggers, end) = ReadStream(d, o);
+        for (var i = 0; i < n; i++)
+        {
+            var p = far[i] ? 12 : 6;
+            rest.Add(new(far[i] ? [] : Vec(d, o), AnimationBones.U32(d, o + p), Vec(d, o + p + 4), far[i] ? Floats(d, o) : null));
+            o += p + 10;
+        }
+        var named = tracks.Select((t, i) => new Track(t, AnimationBones.F32(d, o + 4 * i))).ToList();
+        o += 4 * named.Count;
+        var (keys, trackKeys, triggers, end) = ReadStream(d, o);
         if (AnimationBones.U32(d, end) != end) throw new InvalidDataException("the clip's end is not where it says.");
         // curves in time order (the stream interleaves them)
-        var ordered = keys.GroupBy(k => (k.Channel, k.Bone)).SelectMany(g => g.OrderBy(k => k.Ms)).ToList();
-        return (new Clip(length, rest, ordered, triggers), end + 4);
+        var ordered = keys.GroupBy(k => (k.Channel, k.Bone)).SelectMany(g => g.OrderBy(At)).ToList();
+        var values = trackKeys.GroupBy(k => k.Track).SelectMany(g => g.OrderBy(k => k.Seconds)).ToList();
+        return (new Clip(length, rest, ordered, triggers, named, values), end + 4);
     }
 
-    // Checks what HellForge reads (no hash tracks, beats or float channels); returns where the rest poses start.
-    static int ReadHeader(byte[] d, int n)
+    const ushort TriggerWord = 2, EndWord = 3, FloatKey = 4, TrackWord = 7;
+
+    // Checks what HellForge reads (no beats; floats for positions alone); returns the tracks' names, which bones keep
+    // their position as floats, and where the rest poses start.
+    static (List<ulong> Tracks, bool[] Far, int Poses) ReadHeader(byte[] d, int n)
     {
         if (AnimationBones.U32(d, 0) != 0 || n is 0 or > 1023) throw new InvalidDataException("not an animation clip.");
-        if (AnimationBones.U32(d, 16) != 0 || AnimationBones.U32(d, 20) != 0) throw new InvalidDataException("the clip has hash tracks or beats; HellForge does not read them.");
-        if (AnimationBones.U16(d, 24) != 1) throw new InvalidDataException("the clip's header is not one HellForge knows.");
-        var bits = 26;
+        var count = AnimationBones.U32(d, 16);
+        if (AnimationBones.U32(d, 20) != 0) throw new InvalidDataException("the clip has beats; HellForge does not read them.");
+        if (count > 1024 || 24 + 8 * (int)count + 2 > d.Length) throw new InvalidDataException("not an animation clip.");
+        var tracks = Enumerable.Range(0, (int)count).Select(i => BinaryPrimitives.ReadUInt64LittleEndian(d.AsSpan(24 + 8 * i))).ToList();
+        var at = 24 + 8 * tracks.Count;
+        if (AnimationBones.U16(d, at) != 1) throw new InvalidDataException("the clip's header is not one HellForge knows.");
+        var bits = at + 2;
         if (bits + (3 * n + 7) / 8 > d.Length) throw new InvalidDataException("the clip ends early.");
+        var far = new bool[n];
         for (var i = 0; i < 3 * n; i++)
-            if ((d[bits + i / 8] >> (i % 8) & 1) == 0) throw new InvalidDataException("the clip has float channels; HellForge does not read them.");
-        return bits + ((3 * n + 7) / 8 + 1) / 2 * 2;
+            if ((d[bits + i / 8] >> (i % 8) & 1) == 0)
+                far[i / 3] = i % 3 == 0 ? true : throw new InvalidDataException("the clip has float rotations or scales; HellForge does not read them.");
+        return (tracks, far, bits + ((3 * n + 7) / 8 + 1) / 2 * 2);
     }
 
-    static (List<Key> Keys, List<Trigger> Triggers, int End) ReadStream(byte[] d, int o)
+    static (List<Key> Keys, List<TrackKey> TrackKeys, List<Trigger> Triggers, int End) ReadStream(byte[] d, int o)
     {
         var keys = new List<Key>();
+        var trackKeys = new List<TrackKey>();
         var triggers = new List<Trigger>();
-        while (o + 2 <= d.Length)
+        for (var place = 1; o + 2 <= d.Length; place++)
         {
             var h = AnimationBones.U16(d, o);
             o += 2;
             var type = h >> 14;
-            if (h == 3) return (keys, triggers, o);
+            if (h == EndWord) return (keys, trackKeys, triggers, o);
+            if (h == TriggerWord)
+            {
+                triggers.Add(new(AnimationBones.F32(d, o + 4), AnimationBones.U32(d, o), place));
+                o += 8;
+                continue;
+            }
             if (type == 0)
             {
-                if (h != 2) throw new InvalidDataException("the clip has float keys; HellForge does not read them.");
-                triggers.Add(new(AnimationBones.F32(d, o + 4), AnimationBones.U32(d, o)));
-                o += 8;
+                o = ReadFloatWord(d, o, h, place, keys, trackKeys);
                 continue;
             }
             var ms = ((h & 0xF) << 16) | AnimationBones.U16(d, o);
             var bone = (h >> 4) & 0x3FF;
             o += 2;
-            if (type == 3) { keys.Add(new(Channel.Rotation, bone, ms, null, AnimationBones.U32(d, o))); o += 4; }
-            else { keys.Add(new((Channel)type, bone, ms, Vec(d, o), 0)); o += 6; }
+            if (type == 3) { keys.Add(new(Channel.Rotation, bone, ms, null, AnimationBones.U32(d, o), Place: place)); o += 4; }
+            else { keys.Add(new((Channel)type, bone, ms, Vec(d, o), 0, Place: place)); o += 6; }
         }
         throw new InvalidDataException("the clip's keys are not ended.");
     }
+
+    // A float position key or a value track's key, after its word: target, 0, seconds, then the values. Returns the next word.
+    static int ReadFloatWord(byte[] d, int o, ushort word, int place, List<Key> keys, List<TrackKey> trackKeys)
+    {
+        if (word is not (FloatKey or TrackWord) || AnimationBones.U16(d, o + 2) != 0) throw new InvalidDataException("the clip has a key HellForge does not read.");
+        var (target, seconds) = (AnimationBones.U16(d, o), AnimationBones.F32(d, o + 4));
+        if (word == FloatKey) keys.Add(new(Channel.Position, target, (int)(seconds * 1000), null, 0, Floats(d, o + 8), seconds, place));
+        else trackKeys.Add(new(target, seconds, AnimationBones.F32(d, o + 8), place));
+        return o + (word == FloatKey ? 20 : 12);
+    }
+
+    static float[] Floats(byte[] d, int o) => [AnimationBones.F32(d, o), AnimationBones.F32(d, o + 4), AnimationBones.F32(d, o + 8)];
 
     static ushort[] Vec(byte[] d, int o)
     {

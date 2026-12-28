@@ -150,6 +150,8 @@ it drives the game unit. Your joints need not rest where that unit's do, and you
 - The other clips keep the game's motion, with joint positions moved to where your joints rest.
 - Play an added clip by sending the entity its event with `TriggerAnimationEvent`. One that does not loop or hold ends by
   itself, and the event `clips_off` ends any of them.
+- An added clip with no keys on `StingrayEntityRoot` leaves the root to the clips under it. One with such keys, or one
+  that holds, sets it.
 - Your joints that an animation moves and the game unit lacks become bones, weighted in blends as the joint they hang on.
 - A clip holds positions up to 10 m from a joint's parent. A joint further out keeps the game unit's place.
 - Animations use linear or step keys; cubic splines are refused.

@@ -6,14 +6,17 @@ namespace HellForge.Core.GameData;
 // bytes stay; what grows goes at the end of the file, and the header and the layer table point at it.
 public static partial class ModelClips
 {
-    // A new bone weighs in each mask as the joint of the game unit that it hangs on.
-    static byte[] GrowMasks(byte[] d, Rig rig)
+    // A new bone weighs in each mask as the joint of the game unit that it hangs on. rootless: one mask more, of every bone
+    // but the root; added is its index, or -1 for none.
+    static byte[] Masks(byte[] d, Rig rig, bool rootless, out int added)
     {
-        if (Int(d, 0x1C) <= 0) return d;
+        var count = Math.Max(0, Int(d, 0x1C));
+        added = rootless ? count : -1;
+        if (!rootless && (count == 0 || rig.Added == 0)) return d;
         var gameBones = rig.Names.Count - rig.Added;
         var from = Enumerable.Range(gameBones, rig.Added).Select(rig.Above).ToList();
         var mo = Int(d, 0x20);
-        var masks = Enumerable.Range(0, Int(d, mo)).Select(k =>
+        var masks = Enumerable.Range(0, count == 0 ? 0 : Int(d, mo)).Select(k =>
         {
             var at = mo + Int(d, mo + 4 + 4 * k);
             var w = Enumerable.Range(0, Int(d, at)).Select(q => BinaryPrimitives.ReadSingleLittleEndian(d.AsSpan(at + 4 + 4 * q))).ToList();
@@ -21,6 +24,7 @@ public static partial class ModelClips
             w.AddRange(from.Select(b => b < 0 ? 1f : w[b]));
             return w;
         }).ToList();
+        if (rootless) masks.Add([.. rig.Names.Select(n => n == ModelUnit.Root ? 0f : 1f)]);
 
         var o = new Appended(d);
         var start = o.Pad(8);
@@ -33,15 +37,16 @@ public static partial class ModelClips
             o.U32((uint)masks[k].Count);
             foreach (var w in masks[k]) o.U32(BitConverter.SingleToUInt32Bits(w));
         }
+        o.At(0x1C, (uint)masks.Count);
         o.At(0x20, (uint)start);
         return o.ToArray();
     }
 
     // One more layer on top: empty until an added clip's event, back to empty at the clip's end (unless it loops or holds) or on "clips_off".
-    static byte[] AddLayer(byte[] game, List<(ExtraClip Spec, ulong Clip)> extra)
+    static byte[] AddLayer(byte[] game, List<(ExtraClip Spec, ulong Clip, bool KeepsRoot)> extra, int rootless)
     {
         var d = Room(game);
-        var (layer, events) = Layer(extra);
+        var (layer, events) = Layer(extra, rootless);
         var o = new Appended(d);
         var lo = Int(d, 8);
         var count = Int(d, lo);
@@ -61,7 +66,7 @@ public static partial class ModelClips
     }
 
     // The layer as HellForge writes a weapon's, copied out of a machine of its own (a layer's offsets are all its own).
-    static (byte[] Layer, List<uint> Events) Layer(List<(ExtraClip Spec, ulong Clip)> extra)
+    static (byte[] Layer, List<uint> Events) Layer(List<(ExtraClip Spec, ulong Clip, bool KeepsRoot)> extra, int rootless)
     {
         var links = extra.Select((e, i) => new AnimationStateMachine.Link(i + 1, e.Spec.Blend)).Prepend(new(0, 0.2f)).ToList();
         var on = extra.Select((e, i) => (Event(e.Spec.Event), i + 1)).Append((Event(Off), 0)).ToList();
@@ -69,14 +74,16 @@ public static partial class ModelClips
         {
             new(Hash("clips_empty"), 1, [], [], true, false, on, links, [], 0, 0, AnimationStateMachine.Speed(1), [], []),
         };
-        foreach (var (spec, clip) in extra)
+        foreach (var (spec, clip, keepsRoot) in extra)
         {
             var returns = !spec.Loop && !spec.Hold;
             var end = returns ? Event(spec.Event + "_end") : AnimationSet.Unheard;
-            states.Add(new(Hash(spec.Event), 0, [clip], [1f], spec.Loop, false, returns ? [.. on, (end, 0)] : on, links, [], end, 0, AnimationStateMachine.Speed(1), [], []));
+            states.Add(new(Hash(spec.Event), 0, [clip], [1f], spec.Loop, false, returns ? [.. on, (end, 0)] : on, links, [], end, 0, AnimationStateMachine.Speed(1), [], [],
+                keepsRoot ? -1 : rootless));
         }
         var events = states.SelectMany(s => s.Events).Select(e => e.Event).Append(AnimationSet.Unheard).Distinct().Order().ToList();
-        var one = AnimationStateMachine.Write(new(1, [new(0, states)], events, [], []));
+        // the masks are the game machine's: stand-ins here, for the index a state names
+        var one = AnimationStateMachine.Write(new(1, [new(0, states)], events, [], [.. Enumerable.Repeat(Array.Empty<float>(), rootless + 1)]));
         return (one[(0x50 + Int(one, 0x54))..Int(one, 0x10)], events);
     }
 

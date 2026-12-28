@@ -57,7 +57,11 @@ public static partial class ModelClips
         public AnimationClip.Clip Replaced(AnimationClip.Clip was, Gltf.Animation a, double? seconds)
         {
             var stretch = was.Length > 0 ? (float)(seconds ?? a.Length) / was.Length : 1;
-            return Own(a, seconds, was.Rest, [.. was.Triggers.Select(t => t with { Time = t.Time * stretch })]);
+            return Own(a, seconds, was.Rest, [.. was.Triggers.Select(t => t with { Time = t.Time * stretch })]) with
+            {
+                Tracks = was.Tracks,
+                TrackKeys = was.TrackKeys?.Select(k => k with { Seconds = k.Seconds * stretch }).ToList(),
+            };
         }
 
         public AnimationClip.Clip Own(Gltf.Animation a, double? seconds, IReadOnlyList<AnimationClip.Pose> rest, IReadOnlyList<AnimationClip.Trigger> triggers)
@@ -116,8 +120,8 @@ public static partial class ModelClips
 
     static double[] AtRest(AnimationClip.Pose rest, AnimationClip.Channel channel)
     {
-        if (channel != AnimationClip.Channel.Rotation) return [.. (channel == AnimationClip.Channel.Position ? rest.Position : rest.Scale).Select(AnimationClip.Dequantize)];
-        return AnimationClip.DequantizeRotation(rest.Rotation);
+        if (channel == AnimationClip.Channel.Position) return AnimationClip.Metres(rest);
+        return channel == AnimationClip.Channel.Scale ? [.. rest.Scale.Select(AnimationClip.Dequantize)] : AnimationClip.DequantizeRotation(rest.Rotation);
     }
 
     static bool Near(double[] a, double[] b, double tolerance) =>

@@ -3,15 +3,14 @@ using System.Numerics;
 
 namespace HellForge.Core.GameData;
 
-// A model's own clips on a game unit's animations (a data spec's "clips" beside "animationsFrom"; docs/modding/models.md).
-// The unit gets the game unit's bones and state machine under its own name, so the game's AI drives it as before:
+// A model's own clips on a game unit's animations (a data spec's "clips"; docs/modding/models.md). The unit gets the
+// game unit's bones and state machine under its own name, so the game's AI drives it:
 //   - a replaced clip plays the model's own animation, with the game clip's events spread over its length
-//   - every other clip keeps the game's keys, its joint positions moved by how far the model's rest pose is from the
-//     unit's (longer limbs stay long); clips that add onto another keep theirs
+//   - every other clip keeps the game's keys, joints moved by the models' rest poses; one that adds onto another keeps its own
 //   - the model's joints that the unit has none of, and that an animation moves, are appended to the bones
-//   - each added clip is a state of one more layer on top, played by its event and left at its end or by "clips_off"
-// The state machine's bytes are kept as the game has them but for the clip ids: it holds blends and variables that
-// AnimationStateMachine does not read. What grows (blend masks, the event list, the added layer) goes at the end.
+//   - each added clip is a state of one more layer on top, played by its event and left at its end or by "clips_off";
+//     one that does not hold and has no root keys masks the root off, so the walk under it keeps moving the unit
+// The state machine stays the game's bytes but for clip ids and additions at the end.
 // Hold: stay on the last frame at the clip's end instead of going back, such as a death.
 public sealed record ExtraClip(string Event, string Clip, bool Loop, float Blend, bool Hold = false);
 // Seconds: how long the clip lasts in the game, its keys stretched to that; null for the animation's own length.
@@ -74,15 +73,17 @@ public static partial class ModelClips
 
         var machine = (byte[])game.Machine.Clone();
         foreach (var (at, clip) in states.SelectMany(s => s.Clips)) BinaryPrimitives.WriteUInt64LittleEndian(machine.AsSpan(at), renamed[clip]);
-        var extra = new List<(ExtraClip Spec, ulong Clip)>();
+        var extra = new List<(ExtraClip Spec, ulong Clip, bool KeepsRoot)>();
+        var root = rig.Names.IndexOf(ModelUnit.Root);
         foreach (var add in spec.Add)
         {
             var to = Hash(AnimationSet.ClipName(name, add.Clip));
-            made[to] = AnimationClip.Write(rig.Own(byName[add.Clip], null, [], []));
-            extra.Add((add, to));
+            var clip = rig.Own(byName[add.Clip], null, [], []);
+            made[to] = AnimationClip.Write(clip);
+            extra.Add((add, to, add.Hold || clip.Keys.Any(k => k.Bone == root)));
         }
-        if (rig.Added > 0) machine = GrowMasks(machine, rig);
-        if (extra.Count > 0) machine = AddLayer(machine, extra);
+        machine = Masks(machine, rig, root >= 0 && extra.Any(e => !e.KeepsRoot), out var rootless);
+        if (extra.Count > 0) machine = AddLayer(machine, extra, rootless);
 
         // every bone at every distance: a long wing that froze far off would show
         var counts = rig.Added > 0 ? bones.LodCounts.Select(_ => (uint)rig.Names.Count).ToList() : bones.LodCounts;
