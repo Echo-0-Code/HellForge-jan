@@ -459,9 +459,8 @@ public static partial class DataSpecs
         var replace = new Dictionary<ulong, ClipUse>();
         foreach (var p in Object(r, where))
         {
-            using var id = JsonDocument.Parse(JsonSerializer.Serialize(p.Name));
             var here = $"{where}.{p.Name}";
-            if (!replace.TryAdd(Id(id.RootElement, here), UsedClip(p.Value, here))) throw new InvalidDataException($"{where} names {p.Name} twice.");
+            if (!replace.TryAdd(Id(p.Name, here), UsedClip(p.Value, here))) throw new InvalidDataException($"{where} names {p.Name} twice.");
         }
         return replace;
     }
@@ -868,9 +867,10 @@ public static partial class DataSpecs
             : throw new InvalidDataException($"{at}: {text} is not a row or column number.");
 
     // A resource or reference: 0x<hash> or its name.
-    static ulong Id(JsonElement e, string at)
+    static ulong Id(JsonElement e, string at) => Id(e.ValueKind == JsonValueKind.String ? e.GetString()! : "", at);
+
+    static ulong Id(string text, string at)
     {
-        var text = e.ValueKind == JsonValueKind.String ? e.GetString()! : "";
         if (Hash64().IsMatch(text)) return ulong.Parse(text[2..], NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
         if (text.Length == 0 || text.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"{at}: a resource is 0x<up to 16 hex digits> or its name.");
