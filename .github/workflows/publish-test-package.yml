@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52374970388"
-          TAG: "test-fcedb34"
-          TARGET: "fcedb346d501dce2fd72878dd9fff6998310e4ca"
-          TITLE: "Test build fcedb34, Model clips on a game unit, for the lesser bosses (SDK 117) (run 52374970388)"
+          RUN_ID: "52388467637"
+          TAG: "test-870e1a4"
+          TARGET: "870e1a4a42cc24a167faf83d88df81002cfb6648"
+          TITLE: "Test build 870e1a4, Model clips read all game clips (lesser bosses) (run 52388467637)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
