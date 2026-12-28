@@ -483,6 +483,19 @@ static void DrSpawned(MvUnit* m, uint64_t resource, int authority)
 
 /* ---- the API ---- */
 
+/* The slow last stretch, and whether the braking before it fits inside the fall. */
+static const char* DrBrakingRefusal(HfOrbitalDropDef* d)
+{
+    float end = DrPad(d); /* how high up the hard braking is over */
+    if (d->approach_height != 0)
+    {
+        MvOr(&d->approach_speed, 5);
+        if (!AiIn(d->approach_height, 5, 100) || !AiIn(d->approach_speed, d->land_speed, d->speed)) return "approach_height 0 or 5 .. 100, approach_speed land_speed .. speed";
+        end = d->approach_height;
+    }
+    return d->speed * d->speed / (2 * d->brake) + end > d->from_height ? "it can't stop from speed with brake inside from_height" : NULL;
+}
+
 /* *d from the mod's values with the defaults; c: the mover it is for, NULL when it isn't this mod's. */
 static const char* DrRefusal(const HfOrbitalDropDef* in, const MvConf* c, HfOrbitalDropDef* d)
 {
@@ -497,14 +510,7 @@ static const char* DrRefusal(const HfOrbitalDropDef* in, const MvConf* c, HfOrbi
     if (!AiIn(d->from_height, 100, 1500) || !AiIn(d->speed, 20, 95) || !AiIn(d->brake, 5, 60)) return "from_height 100 .. 1500, speed 20 .. 95, brake 5 .. 60";
     if (!AiIn(d->land_speed, 0.5f, 8) || !AiIn(d->stand, -2, 20)) return "land_speed 0.5 .. 8, stand -2 .. 20";
     if (!AiIn(d->radius, 2, 30) || !AiIn(d->uneven, 0.2f, 10) || !AiIn(d->search, 1, 100)) return "radius 2 .. 30, uneven 0.2 .. 10, search 1 .. 100";
-    if (d->approach_height != 0)
-    {
-        MvOr(&d->approach_speed, 5);
-        if (!AiIn(d->approach_height, 5, 100) || !AiIn(d->approach_speed, d->land_speed, d->speed)) return "approach_height 0 or 5 .. 100, approach_speed land_speed .. speed";
-    }
-    if (d->speed * d->speed / (2 * d->brake) + (d->approach_height > 0 ? d->approach_height : DrPad(d)) > d->from_height)
-        return "it can't stop from speed with brake inside from_height";
-    return NULL;
+    return DrBrakingRefusal(d);
 }
 
 /* 0 done, 1 refused (logged). A second one for the entity replaces the first. */
