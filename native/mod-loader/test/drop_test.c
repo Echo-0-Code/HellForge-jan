@@ -119,6 +119,29 @@ static void DropFallFixture(void)
     assert(DrBurn(&d, 700) == 0 && DrBurn(&d, 100) == 1 && DrBurn(&d, 1) > 0.2f && DrBurn(&d, 1) < 0.5f);
 }
 
+/* A slow last stretch: braked to approach_speed by approach_height, then eased to land_speed, at any frame rate. */
+static void DropApproachFixture(void)
+{
+    const MvConf c = {.mode = HF_MOVE_WALK, .hover.mass = 237000};
+    HfOrbitalDropDef in = {.size = sizeof in, .entity = 1, .radius = 10.5f, .land_speed = 1.5f, .approach_height = 20, .approach_speed = 5}, d, plain;
+    assert(DrRefusal(&in, &c, &d) == NULL && d.approach_height == 20 && d.approach_speed == 5);
+    assert(fabsf(DrPace(&d, 20) - 5) < 0.01f && fabsf(DrPace(&d, 20.001f) - 5) < 0.01f && fabsf(DrPace(&d, 0) - 1.5f) < 0.01f && DrPace(&d, 700) == 90);
+    assert(DrBurn(&d, 100) == 1 && DrBurn(&d, 12) > 0.35f && DrBurn(&d, 12) < 0.4f && DrBurn(&d, 1) < DrBurn(&d, 12));
+    for (float rate = 15; rate < 200; rate += 37)
+        for (float kg = 0.8f; kg < 1.3f; kg += 0.2f)
+            for (float rise = 0; rise < 3.1f; rise += 1.5f)
+            {
+                const DropEnd e = DropRun(&d, rate, kg, rise);
+                assert(e.down && e.hit < d.land_speed + 1.5f && e.leap < 5 && (rate < 20 || (e.time > 14 && e.time < 22)));
+            }
+    /* an older def ends before the two new fields: they are not read */
+    in.size = offsetof(HfOrbitalDropDef, approach_height); in.approach_height = 1000; in.land_speed = 0;
+    assert(DrRefusal(&in, &c, &plain) == NULL && plain.approach_height == 0 && plain.land_speed == 3);
+    in.size = sizeof in; assert(DrRefusal(&in, &c, &d) != NULL); /* 1000 m is no last stretch */
+    in.approach_height = 20; in.approach_speed = 0.6f; assert(DrRefusal(&in, &c, &d) != NULL); /* under land_speed */
+    in.approach_speed = 0; assert(DrRefusal(&in, &c, &d) == NULL && d.approach_speed == 5);
+}
+
 /* Its first updates bring it to its speed in steps the game doesn't take for an impact, at any frame rate. */
 static void DropStartFixture(void)
 {
@@ -204,6 +227,7 @@ static void DropFixture(void)
     DropPlaceFixture();
     DropVehiclesFixture();
     DropFallFixture();
+    DropApproachFixture();
     DropStartFixture();
     DropLandedFixture();
     DropRefusalFixture();

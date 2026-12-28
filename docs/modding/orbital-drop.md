@@ -21,8 +21,14 @@ its physics body. A helicopter flies in with [`add_fly_in`](jets.md#flying-in). 
 | `uneven` | Metres of height difference allowed in there, 0.2 to 10 | a quarter of `radius` |
 | `search` | Metres from the beacon's spot it may land, 1 to 100 | 40 |
 | `explosion` | The explosion as it lands | none |
+| `approach_height` | Metres over the ground from which it comes down slowly, 5 to 100 | 0, no such stretch |
+| `approach_speed` | m/s down at `approach_height`, from there eased evenly to `land_speed` | 5 |
 
 With the defaults it takes about 12 seconds.
+
+For a soft, watchable landing, set `approach_height`: the rockets brake hard down to `approach_speed` there, then ease it
+down to `land_speed` on little more than its weight. 20 m at 5 m/s with `land_speed` 1.5 adds about 5 seconds.
+`HF_DROP_APPROACH` is defined when your SDK has both fields.
 
 ## Where it lands
 

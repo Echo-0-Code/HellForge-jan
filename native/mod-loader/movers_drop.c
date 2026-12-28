@@ -202,10 +202,21 @@ static float DrPlan(const HfOrbitalDropDef* d, float spot[3], const BrMap* map, 
 /* It is down to land_speed this high up: a rise inside its circle meets it no faster. */
 static float DrPad(const HfOrbitalDropDef* d) { return fminf(d->uneven, 3.0f) + 0.5f; }
 
+/* The slow last stretch's even braking, m/s2, from approach_speed at approach_height to land_speed at the pad. */
+static float DrEase(const HfOrbitalDropDef* d)
+{
+    return d->approach_height > 0 ? (d->approach_speed * d->approach_speed - d->land_speed * d->land_speed) / (2 * (d->approach_height - DrPad(d))) : 0.0f;
+}
+
+static int DrEasing(const HfOrbitalDropDef* d, float gap) { return d->approach_height > 0 && gap <= d->approach_height; }
+
 /* m/s down it should have with its feet `gap` over the ground. */
 static float DrPace(const HfOrbitalDropDef* d, float gap)
 {
-    return fminf(d->speed, sqrtf(d->land_speed * d->land_speed + 2 * d->brake * fmaxf(gap - DrPad(d), 0)));
+    if (DrEasing(d, gap)) return sqrtf(d->land_speed * d->land_speed + 2 * DrEase(d) * fmaxf(gap - DrPad(d), 0));
+    const float end = d->approach_height > 0 ? d->approach_speed : d->land_speed;      /* what the hard braking brings it to, */
+    const float at = d->approach_height > 0 ? d->approach_height : DrPad(d);           /* and where */
+    return fminf(d->speed, sqrtf(end * end + 2 * d->brake * fmaxf(gap - at, 0)));
 }
 
 /* m/s down this update adds to a start that has added `given` so far; 0 or less: it is as fast as it should be. */
@@ -214,16 +225,20 @@ static float DrStart(const HfOrbitalDropDef* d, float gap, float given)
     return fminf(DR_START, DrPace(d, gap) - given);
 }
 
-/* Its rockets' share: none while it falls, all while it brakes, its weight at the end. */
+/* Its rockets' share: none while it falls, all while it brakes, its weight and the gentle braking in a slow last stretch,
+ * its weight at the end. */
 static float DrBurn(const HfOrbitalDropDef* d, float gap)
 {
-    return gap <= DrPad(d) ? MV_G / (MV_G + d->brake) : DrPace(d, gap) < d->speed ? 1.0f : 0.0f;
+    if (gap <= DrPad(d)) return MV_G / (MV_G + d->brake);
+    if (DrEasing(d, gap)) return fminf((MV_G + DrEase(d)) / (MV_G + d->brake), 1.0f);
+    return DrPace(d, gap) < d->speed ? 1.0f : 0.0f;
 }
 
 /* The push up it needs, m/s2 with its weight in it. */
 static float DrStep(const HfOrbitalDropDef* d, const DrNow* now, float dt)
 {
-    const float pace = DrPace(d, now->gap), brake = pace < d->speed && now->gap > DrPad(d) ? d->brake : 0;
+    const float pace = DrPace(d, now->gap);
+    const float brake = pace < d->speed && now->gap > DrPad(d) ? DrEasing(d, now->gap) ? DrEase(d) : d->brake : 0;
     return MvClamp(MV_G + brake + fminf(8.0f, 0.5f / dt) * (-pace - now->v), 0, MV_G + 3 * d->brake);
 }
 
@@ -471,17 +486,24 @@ static void DrSpawned(MvUnit* m, uint64_t resource, int authority)
 /* *d from the mod's values with the defaults; c: the mover it is for, NULL when it isn't this mod's. */
 static const char* DrRefusal(const HfOrbitalDropDef* in, const MvConf* c, HfOrbitalDropDef* d)
 {
-    if (in == NULL || in->size < sizeof *in || in->entity == 0) return "no HfOrbitalDropDef, its size or its entity";
+    if (in == NULL || in->size < offsetof(HfOrbitalDropDef, approach_height) || in->entity == 0) return "no HfOrbitalDropDef, its size or its entity";
     if (c == NULL) return "add_mover it first, from this mod";
     if (MvFlier(c->mode) || MvModeOf(c->mode)->vessel) return "not for a helicopter, plane or boat";
     if (c->hover.mass <= 0) return "its add_mover needs body.mass, its physics body's kg";
-    *d = *in;
+    memset(d, 0, sizeof *d);
+    memcpy(d, in, in->size < sizeof *d ? in->size : sizeof *d); /* an older one has no last stretch */
     MvOr(&d->from_height, 800); MvOr(&d->speed, 90); MvOr(&d->brake, 18); MvOr(&d->land_speed, 3);
     MvOr(&d->radius, 8); MvOr(&d->uneven, d->radius * 0.25f); MvOr(&d->search, 40);
     if (!AiIn(d->from_height, 100, 1500) || !AiIn(d->speed, 20, 95) || !AiIn(d->brake, 5, 60)) return "from_height 100 .. 1500, speed 20 .. 95, brake 5 .. 60";
     if (!AiIn(d->land_speed, 0.5f, 8) || !AiIn(d->stand, -2, 20)) return "land_speed 0.5 .. 8, stand -2 .. 20";
     if (!AiIn(d->radius, 2, 30) || !AiIn(d->uneven, 0.2f, 10) || !AiIn(d->search, 1, 100)) return "radius 2 .. 30, uneven 0.2 .. 10, search 1 .. 100";
-    if (d->speed * d->speed / (2 * d->brake) + DrPad(d) > d->from_height) return "it can't stop from speed with brake inside from_height";
+    if (d->approach_height != 0)
+    {
+        MvOr(&d->approach_speed, 5);
+        if (!AiIn(d->approach_height, 5, 100) || !AiIn(d->approach_speed, d->land_speed, d->speed)) return "approach_height 0 or 5 .. 100, approach_speed land_speed .. speed";
+    }
+    if (d->speed * d->speed / (2 * d->brake) + (d->approach_height > 0 ? d->approach_height : DrPad(d)) > d->from_height)
+        return "it can't stop from speed with brake inside from_height";
     return NULL;
 }
 
@@ -490,7 +512,7 @@ static int ApiAddOrbitalDrop(HfMod* mod, const HfOrbitalDropDef* in)
 {
     if (MvInDrive(mod, "add_orbital_drop")) return 1;
     HfOrbitalDropDef d;
-    const LONG slot = in != NULL && in->size >= sizeof *in ? MvSlotOf(in->entity, g_mvDefCount) : -1;
+    const LONG slot = in != NULL && in->size >= offsetof(HfOrbitalDropDef, approach_height) ? MvSlotOf(in->entity, g_mvDefCount) : -1;
     const MvDef* def = slot >= 0 ? MvDefFor(mod, slot) : NULL;
     const char* why = DrRefusal(in, def != NULL && def->mod == mod ? &def->def : NULL, &d);
     if (why == NULL && !FiListens()) why = "call-ins can't be heard (see above)";
@@ -503,6 +525,7 @@ static int ApiAddOrbitalDrop(HfMod* mod, const HfOrbitalDropDef* in)
     ReleaseSRWLockExclusive(&g_mvLock);
     ApiLog(mod, "add_orbital_drop(%016llx): called in without a transport, it falls %.0f m at %.0f m/s and brakes over the last %.0f m", (unsigned long long)d.entity,
         (double)d.from_height, (double)d.speed, (double)(d.speed * d.speed / (2 * d.brake) + DrPad(&d)));
+    if (d.approach_height > 0) ApiLog(mod, "add_orbital_drop(%016llx): the last %.0f m at %.0f m/s at most, easing to %.1f", (unsigned long long)d.entity, (double)d.approach_height, (double)d.approach_speed, (double)d.land_speed);
     return 0;
 }
 

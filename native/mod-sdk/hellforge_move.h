@@ -801,6 +801,9 @@ typedef struct HfOrbitalDropDef
     float radius;         /* metres round its middle that must be level, 2 .. 30; 0 = 8 */
     float uneven;         /* metres of height difference allowed in there, 0.2 .. 10; 0 = a quarter of radius */
     float search;         /* metres from the beacon's spot it may land to find such a place, 1 .. 100; 0 = 40 */
+    /* A slow last stretch (HF_DROP_APPROACH). An HfOrbitalDropDef that ends before these brakes straight to land_speed. */
+    float approach_height; /* metres over the ground from which it comes down slowly, 5 .. 100; 0: no such stretch */
+    float approach_speed;  /* m/s down there, easing evenly to land_speed, land_speed .. speed; 0 = 5 */
 } HfOrbitalDropDef;
 
 /* HfDropState.phase */
