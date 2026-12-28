@@ -51,6 +51,7 @@
 #include "pattern_content_test.c"
 #include "stratagem_codes_test.c"
 #include "difficulty_codes_test.c"
+#include "level_shape_test.c"
 #include "stratagem_rearm_test.c"
 #include "stratagem_packages_test.c"
 #include "weapon_packages_test.c"
@@ -5523,6 +5524,7 @@ int main(int argc, char** argv)
     StratagemCodesFixture();
     GameMapFixture();
     DifficultyCodesFixture();
+    LevelShapeFixture();
     StratagemRearmFixture();
     StratagemPackagesFixture();
     WeaponPackagesFixture();

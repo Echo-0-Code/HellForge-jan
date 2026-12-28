@@ -564,6 +564,7 @@ __declspec(dllexport) int hf_mission_countdown_supported(void)
 #include "explosion_cover.c" /* an explosion's knockback waits for its damage's line of sight */
 #include "render_guards.c" /* the renderer's freed-texture and full-job-pool crashes */
 #include "perf_all.c" /* the performance fixes, after render_guards.c */
+#include "level_shape.c" /* SDK 118: a mod's own ground; after perf_all.c (the dispatcher's pins) */
 
 /* Set as the game quits (mod_status.c DllMain): its other threads are gone, and a lock one of them held stays held. */
 static volatile LONG g_exiting;

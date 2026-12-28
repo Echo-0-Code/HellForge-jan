@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 117
+#define HF_MOD_SDK_VERSION 118
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_DROP_APPROACH 1 /* HfOrbitalDropDef.approach_height exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
@@ -1186,6 +1186,7 @@ typedef struct HfEditDef
 #include "hellforge_provider.h"
 
 #include "hellforge_boss.h" /* SDK 117: boss missions */
+#include "hellforge_level.h" /* SDK 118: HfLevelShape */
 
 typedef struct HfApi
 {
@@ -2042,6 +2043,11 @@ typedef struct HfApi
      * Call it before removing the placed Bile Titan, and again if the boss is spawned anew. Host, game thread.
      * 1 done, 0 not yet or refused. */
     int (*boss_mission_take)(HfMod* mod, uint32_t mission, uint32_t entity);
+
+    /* ---- SDK 118: the ground's shape (docs/modding/level-shape.md; check hf->size) -------------------------------- */
+    /* level_shape: the mod's own ground for maps generated from now on (see HfLevelShape); NULL: the game's again. The
+     * struct is copied. Every player needs the same shape. One mod at a time. 0 accepted, 1 refused (logged). */
+    int (*level_shape)(HfMod* mod, const HfLevelShape* shape);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

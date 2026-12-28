@@ -290,6 +290,7 @@ static void JpForget(const HfMod* mod);  /* joint_poses.c */
 static void WnForget(const HfMod* mod);  /* worn_parts.c */
 static void LbForget(const HfMod* mod);  /* loadout_boxes.c */
 static void ItForget(const HfMod* mod);  /* item_traits.c */
+static void LsForget(const HfMod* mod);  /* level_shape.c */
 
 /* On the game thread: its game-thread callbacks, listeners, queued actions and shot rules, its visibility scales, and
  * its list rules, filters and bands. */
@@ -309,6 +310,7 @@ static void ForgetOnGameThread(void* arg)
     SeModForget(mod);
     LbForget(mod);
     ItForget(mod);
+    LsForget(mod);
     PreviewFitForget(mod);
     /* in place: TickDetour, which reads the table without the lock, runs on this thread and not now */
     AcquireSRWLockExclusive(&g_lock);
