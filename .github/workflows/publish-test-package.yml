@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52388467637"
-          TAG: "test-870e1a4"
-          TARGET: "870e1a4a42cc24a167faf83d88df81002cfb6648"
-          TITLE: "Test build 870e1a4, Model clips read all game clips (lesser bosses) (run 52388467637)"
+          RUN_ID: "52409975962"
+          TAG: "test-d7da254"
+          TARGET: "d7da2545e1d1fc1ddd3ffe38a976b04e8ca1be56"
+          TITLE: "Test build d7da254, Level shape SDK 118 (run 52409975962)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
