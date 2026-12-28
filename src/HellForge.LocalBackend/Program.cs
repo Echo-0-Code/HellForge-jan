@@ -228,12 +228,14 @@ try
         lock (planetLog) File.AppendAllText(planetLog, DateTime.UtcNow.ToString("HH:mm:ss.fff", System.Globalization.CultureInfo.InvariantCulture) + " " + message + Environment.NewLine);
     });
     HellForge.LocalBackend.Multiplayer.StatsShare? missionStats = null;
+    // done once the game logs in: the Steam link waits for it (SteamPeerTransport.GameSignIn)
+    var gameSignIn = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
     await using var app = LocalBackend.Create(new BackendSettings(port, evidence, mode)
     {
         StartupFixtures = startupFixtures, Profile = profile, ItemCatalog = options.GetValueOrDefault("--item-catalog"),
         FixtureOverride = options.GetValueOrDefault("--fixture-override"), CaptureMissionBodies = options.GetValueOrDefault("--capture-mission-bodies") == "true",
         WarClock = warClock, AccountKeys = accountKeys, LiveWar = liveWar, HellForgeWar = hellforgeWar, Presence = presence, RegisteredItems = registeredItems, ModWarbonds = modWarbonds, LocalAccount = steamAccount, OpenWar = openWar, WarSeed = warSeed,
-        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Settlements = settlements, Browse = browse, Planets = planets,
+        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Settlements = settlements, Browse = browse, Planets = planets, GameSignedIn = () => gameSignIn.TrySetResult(),
         // --war-script <file>: major orders, dispatches, reward mail and war additions (WarServices); read again as it changes
         WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null,
         HostMissionValues = () => Volatile.Read(ref missionStats)?.HostMissionValues,
@@ -258,7 +260,7 @@ try
             WarClock = warClock, AccountKeys = accountKeys, Presence = presence, ModsFolder = options.GetValueOrDefault("--mods"), ModList = modList,
             ModSetFile = options.GetValueOrDefault("--modset"), DirectoryFolder = options.GetValueOrDefault("--directory"), RejoinFile = options.GetValueOrDefault("--rejoin"),
             SandboxStats = sandboxed ? Path.Combine(Path.GetDirectoryName(Path.GetFullPath(evidence))!, "game", "sandbox-stats") : null, Sandboxed = sandboxed,
-            Pickups = pickups, Settlements = settlements, Planets = planets
+            Pickups = pickups, Settlements = settlements, Planets = planets, LocalAccount = steamAccount, GameSignIn = gameSignIn.Task
         })
         : null;
     Volatile.Write(ref missionStats, multiplayer?.Stats);

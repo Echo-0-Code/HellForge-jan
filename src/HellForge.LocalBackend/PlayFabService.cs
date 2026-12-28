@@ -32,6 +32,9 @@ public sealed class PlayFabService
     // With presence, Steam friends who run HellForge are the friends list, with the profile objects their backends shared.
     public PlayFabService(FriendPresence? presence = null) => this.presence = presence;
 
+    // The game logged in with a Steam ticket, so Steam already knows it as running (SteamPeerTransport.GameSignIn).
+    public Action? SignedIn { get; init; }
+
     public static bool Handles(string path) => path.StartsWith(Prefix + "/", StringComparison.Ordinal);
 
     public static string TitlePlayerId(ulong steamId) => steamId.ToString("X", CultureInfo.InvariantCulture);
@@ -85,6 +88,7 @@ public sealed class PlayFabService
         if (steamId is not { } ticketId) return Error(400, "InvalidSteamTicket", 1010, "Steam ticket not recognised.", "pf_login_ticket_unrecognised");
         var id = identity ?? ticketId;
         localSteamId = id;
+        SignedIn?.Invoke();
         var now = DateTime.UtcNow;
         return Ok(new JsonObject
         {

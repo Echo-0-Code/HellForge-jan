@@ -70,7 +70,7 @@ public sealed class MultiplayerHost : IAsyncDisposable
         logFile = new StreamWriter(Path.Combine(settings.EvidenceDirectory, "multiplayer.log"), append: true) { AutoFlush = true };
         Log(HellForge.Core.LogHeader.Line(DateTimeOffset.Now, utcTimes: true));
         peersFile = Path.Combine(settings.EvidenceDirectory, PeersFileName);
-        transport = CreateTransport(settings.Link, Log);
+        transport = CreateTransport(settings, Log);
         pipes = new PipeHost(settings.PipeName, Log);
         Lobby = new LobbyService(transport, pipes.SendLobby, Log, settings.ModDigest, warClock, settings.ModList);
         Lobby.RequireEntityRoom = true; /* this HellForge's game keeps 4096 entities a world (entity_table.c) */
@@ -332,12 +332,14 @@ public sealed class MultiplayerHost : IAsyncDisposable
 
     // HELLFORGE_TEST_STRANGERS=1: friends are treated as strangers (testing the lobby directory's stranger path with two
     // friends' PCs; docs/multiplayer.md step 7).
-    static IPeerTransport? CreateTransport(string link, Action<string> log)
+    static IPeerTransport? CreateTransport(MultiplayerSettings settings, Action<string> log)
     {
+        var link = settings.Link;
         if (link == "none") return null;
         var strangers = Environment.GetEnvironmentVariable("HELLFORGE_TEST_STRANGERS") == "1";
         if (strangers) log("Test mode (HELLFORGE_TEST_STRANGERS): Steam friends are treated as strangers: no presence, the directory's gate.");
-        if (link.StartsWith("steam:", StringComparison.Ordinal)) return new SteamPeerTransport(link[6..], log) { TreatFriendsAsStrangers = strangers };
+        if (link.StartsWith("steam:", StringComparison.Ordinal))
+            return new SteamPeerTransport(link[6..], log) { TreatFriendsAsStrangers = strangers, Account = settings.LocalAccount, GameSignIn = settings.GameSignIn };
         var parts = link.Split(':');
         if (parts is ["udp", var id, var port, var peers] && LobbyService.TryNode(id, out var localId) && int.TryParse(port, out var localPort))
         {
@@ -570,6 +572,10 @@ public sealed record MultiplayerSettings(string PipeName, string Link, string Mo
     public string? RejoinFile { get; init; }
     // A sandboxed game's editor saves (the run's game/sandbox-stats), which StatsShare shares over the mods folder's files.
     public string? SandboxStats { get; init; }
+    // The player's Steam account, and a task done once the game has logged in: with both, the Steam link signs in to Steam
+    // only after the game (SteamPeerTransport.GameSignIn).
+    public ulong? LocalAccount { get; init; }
+    public Task? GameSignIn { get; init; }
     // Whether the session's game is sandboxed: mod sync then lets the player trust a stranger's code and raw mods.
     public bool Sandboxed { get; init; }
     // The backend's pickups, shared with the lobby's other backends (PickupShare).

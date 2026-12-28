@@ -36,6 +36,9 @@ PlayFab web API to the local backend (`HellForgeLocalRoutingPatch.StartPlayFabRe
 
 With multiplayer off, no DLLs are swapped and the backend gets no pipe.
 
+The backend's Steam link signs in to Steam only after the game has logged in. Steam's game recording starts with the first
+program that signs in as the game, and often records no sound when that is not the game.
+
 ## The local PlayFab web API
 
 `src/HellForge.LocalBackend/PlayFabService.cs` serves the PlayFab calls under `/playfab`. It reads the Steam ID from the

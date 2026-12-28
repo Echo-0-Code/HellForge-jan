@@ -22,6 +22,7 @@ if (args is ["--profile-binding"] or ["--binding-profile"] or ["--binding-lobby"
     var bindingRoot = Path.GetFullPath(Path.Combine("artifacts", "profile-binding", Guid.NewGuid().ToString("N")));
     return ProfileBindingTests.Run(args[0], bindingRoot);
 }
+SteamJoinTests.Run();
 if (!hasCatalogue)
 {
     Console.WriteLine("SKIPPED: no game catalogue. Set HELLFORGE_TEST_CATALOGUE to a folder holding " +

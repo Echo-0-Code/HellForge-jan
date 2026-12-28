@@ -6,7 +6,7 @@ namespace HellForge.LocalBackend.Multiplayer;
 // Backend-to-backend messages through Steam networking (ISteamNetworkingMessages over Valve's relays, peers named by
 // SteamID). Runs in the backend process, which the network block does not list; the copied game itself only talks to
 // loopback. The backend starts the Steam API as the game's app beside the running game (verified with a
-// probe program, docs/multiplayer.md). Sessions are accepted from the signed-in account's Steam
+// probe program, docs/multiplayer.md), after the game has (GameSignIn). Sessions are accepted from the signed-in account's Steam
 // friends, and from someone else only when AcceptStranger says so (the lobby directory: a public lobby is listed, or this
 // machine deals with them). Every Steam call happens on one thread, the lobby directory's too (SteamLobbyDirectory).
 // Friends who run HellForge are found for the social tab by a rich presence key ("hellforge" = the multiplayer protocol) that the
@@ -47,6 +47,12 @@ public sealed unsafe class SteamPeerTransport : IPeerTransport, IFriendSource
     Thread? thread;
     string? failure;
     public ulong LocalId { get; private set; }
+    // Steam's game recording starts with the first program that signs in as the game. If that is the backend, Steam adds
+    // the game to a running recording and often gets no sound from it until the game closes. So with the account and the
+    // game's sign-in known, the link signs in to Steam only after the game has; without either, in Start.
+    public ulong? Account { get; init; }
+    public Task? GameSignIn { get; init; }
+    bool Waits => GameSignIn != null && Account != null;
     public event Action<ulong, byte[]>? Received;
     volatile IReadOnlyList<FriendPresence.Friend> hellforgeFriends = [];
     public IReadOnlyList<FriendPresence.Friend> HellForgeFriends => TreatFriendsAsStrangers ? [] : hellforgeFriends;
@@ -71,9 +77,31 @@ public sealed unsafe class SteamPeerTransport : IPeerTransport, IFriendSource
     public void Start()
     {
         thread = new Thread(Run) { IsBackground = true, Name = "HellForge Steam peer link" };
+        if (Waits)
+        {
+            LocalId = Account!.Value;
+            log("Steam link: waits for the game to sign in, so that Steam's game recording starts with the game and has its sound.");
+            thread.Start();
+            return;
+        }
         thread.Start();
         started.Wait();
         if (failure != null) throw new IOException(failure);
+    }
+
+    // False when the link ends before the game signed in.
+    bool AwaitGame()
+    {
+        if (!Waits) return true;
+        try { GameSignIn!.Wait(stop.Token); }
+        catch (OperationCanceledException) { return false; }
+        return true;
+    }
+
+    void Identify(ulong steamId)
+    {
+        if (LocalId != 0 && LocalId != steamId) log("Steam link: Steam's account is not the one this session started with.");
+        LocalId = steamId;
     }
 
     public void Send(ulong peer, byte[] frame, bool reliable)
@@ -88,6 +116,7 @@ public sealed unsafe class SteamPeerTransport : IPeerTransport, IFriendSource
         var initialized = false;
         try
         {
+            if (!AwaitGame()) return;
             Environment.SetEnvironmentVariable("SteamAppId", AppId.ToString());
             Environment.SetEnvironmentVariable("SteamGameId", AppId.ToString());
             module = NativeLibrary.Load(library);
@@ -104,7 +133,7 @@ public sealed unsafe class SteamPeerTransport : IPeerTransport, IFriendSource
             var utils = ((delegate* unmanaged[Cdecl]<nint>)E("SteamAPI_SteamNetworkingUtils_SteamAPI_v004"))();
             var messages = ((delegate* unmanaged[Cdecl]<nint>)E("SteamAPI_SteamNetworkingMessages_SteamAPI_v002"))();
             if (user == 0 || friends == 0 || utils == 0 || messages == 0) throw new IOException("Steam networking interfaces are unavailable.");
-            LocalId = ((delegate* unmanaged[Cdecl]<nint, ulong>)E("SteamAPI_ISteamUser_GetSteamID"))(user);
+            Identify(((delegate* unmanaged[Cdecl]<nint, ulong>)E("SteamAPI_ISteamUser_GetSteamID"))(user));
             var relationship = (delegate* unmanaged[Cdecl]<nint, ulong, int>)E("SteamAPI_ISteamFriends_GetFriendRelationship");
             var setSteamId = (delegate* unmanaged[Cdecl]<byte*, ulong, void>)E("SteamAPI_SteamNetworkingIdentity_SetSteamID64");
             var send = (delegate* unmanaged[Cdecl]<nint, byte*, byte*, uint, int, int, int>)E("SteamAPI_ISteamNetworkingMessages_SendMessageToUser");
@@ -257,6 +286,7 @@ public sealed unsafe class SteamPeerTransport : IPeerTransport, IFriendSource
         catch (Exception error) when (error is IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
         {
             failure = error.Message;
+            log("Co-op over Steam is off until the next start: " + failure);
             started.Set();
         }
         finally

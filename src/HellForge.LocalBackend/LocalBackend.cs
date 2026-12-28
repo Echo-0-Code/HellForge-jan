@@ -33,6 +33,8 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     // The HellForge war (backend --war hellforge): served in the live war's place, and told of the game's missions.
     public HellForgeWar? HellForgeWar { get; init; }
     public FriendPresence? Presence { get; init; }
+    // Called when the game logs in with its Steam ticket (PlayFabService.SignedIn).
+    public Action? GameSignedIn { get; init; }
     public RegisteredItems? RegisteredItems { get; init; }
     // Warbonds mods add (--mod-warbonds), served beside the game's.
     public ModWarbondService? ModWarbonds { get; init; }
@@ -214,7 +216,7 @@ public static partial class LocalBackend
         var (missions, missionSelection) = MissionRewards(settings, profile, hellforgeWar);
         // Friends' lobbies and profiles for the social tab, filled by multiplayer when a caller supplies it.
         var presence = settings.Presence ?? new FriendPresence();
-        var playFab = new PlayFabService(presence);
+        var playFab = new PlayFabService(presence) { SignedIn = settings.GameSignedIn };
         string? captureBodies = settings.CaptureMissionBodies ? Path.Combine(settings.EvidenceDirectory, "mission-bodies") : null;
         if (captureBodies != null) Directory.CreateDirectory(captureBodies);
         var seasonPassDetails = settings.StartupFixtures ? SeasonPassDetails() : new Dictionary<string, JsonElement>(StringComparer.Ordinal);
