@@ -37,7 +37,7 @@ public static partial class ModelClips
         return o.ToArray();
     }
 
-    // One more layer on top: empty until an added clip's event, back to empty at the clip's end or on "clips_off".
+    // One more layer on top: empty until an added clip's event, back to empty at the clip's end (unless it loops or holds) or on "clips_off".
     static byte[] AddLayer(byte[] game, List<(ExtraClip Spec, ulong Clip)> extra)
     {
         var d = Room(game);
@@ -71,10 +71,11 @@ public static partial class ModelClips
         };
         foreach (var (spec, clip) in extra)
         {
-            var end = spec.Loop ? 0u : Event(spec.Event + "_end");
-            states.Add(new(Hash(spec.Event), 0, [clip], [1f], spec.Loop, false, spec.Loop ? on : [.. on, (end, 0)], links, [], end, 0, AnimationStateMachine.Speed(1), [], []));
+            var returns = !spec.Loop && !spec.Hold;
+            var end = returns ? Event(spec.Event + "_end") : AnimationSet.Unheard;
+            states.Add(new(Hash(spec.Event), 0, [clip], [1f], spec.Loop, false, returns ? [.. on, (end, 0)] : on, links, [], end, 0, AnimationStateMachine.Speed(1), [], []));
         }
-        var events = states.SelectMany(s => s.Events).Select(e => e.Event).Distinct().Order().ToList();
+        var events = states.SelectMany(s => s.Events).Select(e => e.Event).Append(AnimationSet.Unheard).Distinct().Order().ToList();
         var one = AnimationStateMachine.Write(new(1, [new(0, states)], events, [], []));
         return (one[(0x50 + Int(one, 0x54))..Int(one, 0x10)], events);
     }

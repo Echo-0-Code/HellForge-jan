@@ -12,7 +12,8 @@ namespace HellForge.Core.GameData;
 //   - each added clip is a state of one more layer on top, played by its event and left at its end or by "clips_off"
 // The state machine's bytes are kept as the game has them but for the clip ids: it holds blends and variables that
 // AnimationStateMachine does not read. What grows (blend masks, the event list, the added layer) goes at the end.
-public sealed record ExtraClip(string Event, string Clip, bool Loop, float Blend);
+// Hold: stay on the last frame at the clip's end instead of going back, such as a death.
+public sealed record ExtraClip(string Event, string Clip, bool Loop, float Blend, bool Hold = false);
 // Seconds: how long the clip lasts in the game, its keys stretched to that; null for the animation's own length.
 public sealed record ClipUse(string Clip, double? Seconds = null);
 // File: the glTF file the animations are read from; null for the model's own.

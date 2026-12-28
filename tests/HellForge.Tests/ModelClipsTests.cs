@@ -45,7 +45,7 @@ static class ModelClipsTests
             check(animations.Select(a => (a.Name, a.Length)).SequenceEqual([("gallop", 2.0), ("call", 2.0)]), "The animations do not read.");
 
             var game = new ModelClips.Source(baseUnit, bones, machine, clips);
-            var spec = new ClipsSpec(new Dictionary<ulong, ClipUse> { [0xA] = new("gallop", 0.5) }, [new("roar", "call", false, 0.2f)]);
+            var spec = new ClipsSpec(new Dictionary<ulong, ClipUse> { [0xA] = new("gallop", 0.5) }, [new("roar", "call", false, 0.2f), new("die", "gallop", false, 0.1f, Hold: true)]);
             var built = ModelClips.Build("test/mod/bug", spec, unit, main, game, animations);
 
             var grown = AnimationBones.Read(built.Bones);
@@ -66,15 +66,17 @@ static class ModelClipsTests
             check(empty.Type == 1 && roar.Clips.Single() == Id("call") && !roar.Loop && roar.EmitEnd == AnimationBones.Thin("roar_end") &&
                 roar.Events.Any(e => e.Event == AnimationBones.Thin(ModelClips.Off) && roar.Links[e.Link].Target == 0) &&
                 empty.Events.Any(e => e.Event == AnimationBones.Thin("roar") && empty.Links[e.Link].Target == 1), "The added clip is not played by its event and left again.");
+            var die = after.Layers[1].States[2];
+            check(!die.Loop && die.Events.All(e => die.Links[e.Link].Target != 0 || e.Event == AnimationBones.Thin(ModelClips.Off)), "A held clip leaves at its end.");
             check(after.Events.SequenceEqual(after.Events.Order()) && after.Events.Contains(AnimationBones.Thin("roar")), "The machine's events are not all listed, sorted.");
 
             ClipsSpec? Parsed(string fields) => DataSpecs.FromJson($$"""
                 {"format":1,"patches":[{"archives":["9ba626afa44a3aa3"],"resources":[{"model":"m.glb","name":"test/mod/bug","materials":{"Body":"0x1111"},{{fields}}}]}]}
                 """).Patches[0].Resources.OfType<ModelResource>().Single().Clips;
             var parsed = Parsed("""
-                "animationsFrom":"0x2222","clips":{"file":"a.glb","replace":{"0x000000000000000A":"gallop","0x000000000000000B":{"clip":"gallop","seconds":0.8}},"add":{"roar":{"clip":"call","loop":true}}}
+                "animationsFrom":"0x2222","clips":{"file":"a.glb","replace":{"0x000000000000000A":"gallop","0x000000000000000B":{"clip":"gallop","seconds":0.8}},"add":{"roar":{"clip":"call","loop":true},"die":{"clip":"fall","hold":true}}}
                 """)!;
-            check(parsed.File == "a.glb" && parsed.Replace[0xA] == new ClipUse("gallop") && parsed.Replace[11] == new ClipUse("gallop", 0.8) && parsed.Add.Single() == new ExtraClip("roar", "call", true, 0.2f),
+            check(parsed.File == "a.glb" && parsed.Replace[0xA] == new ClipUse("gallop") && parsed.Replace[11] == new ClipUse("gallop", 0.8) && parsed.Add.SequenceEqual([new("roar", "call", true, 0.2f), new ExtraClip("die", "fall", false, 0.2f, true)]),
                 "A spec's clips do not read.");
             reject(() => Parsed("""
                 "clips":{"replace":{"0xA":"gallop"}}

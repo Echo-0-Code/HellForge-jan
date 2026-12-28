@@ -442,7 +442,7 @@ public static partial class DataSpecs
     }
 
     // "clips": {"file": "<glb, default the model>", "replace": {"<game clip id>": "<glb animation>"},
-    //           "add": {"<event>": {"clip": "<glb animation>", "loop": false, "blend": 0.2}}}
+    //           "add": {"<event>": {"clip": "<glb animation>", "loop": false, "hold": false, "blend": 0.2}}}
     static ClipsSpec? ModelClips(JsonElement e, string at, string? folder, ICollection<string> inputs)
     {
         if (!e.TryGetProperty("clips", out var c)) return null;
@@ -479,10 +479,10 @@ public static partial class DataSpecs
     static ExtraClip AddedClip(string name, JsonElement v, string at)
     {
         if (name == GameData.ModelClips.Off) throw new InvalidDataException($"{at}: that event already ends an added clip.");
-        Fields(v, at, "clip", "loop", "blend");
+        Fields(v, at, "clip", "loop", "blend", "hold");
         var blend = !v.TryGetProperty("blend", out var b) ? 0.2 : b.ValueKind == JsonValueKind.Number && b.GetDouble() is >= 0 and <= 10 ? b.GetDouble()
             : throw new InvalidDataException($"{at}.blend is 0 to 10 seconds.");
-        return new(name, AnimationName(Property(v, "clip", at), $"{at}.clip"), Flag(v, "loop", at), (float)blend);
+        return new(name, AnimationName(Property(v, "clip", at), $"{at}.clip"), Flag(v, "loop", at), (float)blend, Flag(v, "hold", at));
     }
 
     static string AnimationName(JsonElement v, string at) =>

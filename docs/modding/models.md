@@ -142,12 +142,13 @@ it drives the game unit. Your joints need not rest where that unit's do, and you
 | `add` | events of your own, each with the animation that event plays |
 | `seconds` | how long a replaced clip lasts; default the animation's own length |
 | `loop`, `blend` | whether an added clip repeats (default `false`), and the seconds it blends in (default 0.2) |
+| `hold` | `true`: an added clip stays on its last frame instead of ending, such as a death |
 
 - One animation can replace several clips. A replaced clip keeps the game clip's events, spread over its new length.
   Clips that add onto another clip cannot be replaced.
 - The other clips keep the game's motion, with joint positions moved to where your joints rest.
-- Play an added clip by sending the entity its event with `TriggerAnimationEvent`. One that does not loop ends by itself,
-  and the event `clips_off` ends any of them.
+- Play an added clip by sending the entity its event with `TriggerAnimationEvent`. One that does not loop or hold ends by
+  itself, and the event `clips_off` ends any of them.
 - Your joints that an animation moves and the game unit lacks become bones, weighted in blends as the joint they hang on.
 - A clip holds positions up to 10 m from a joint's parent. A joint further out keeps the game unit's place.
 - Animations use linear or step keys; cubic splines are refused.
