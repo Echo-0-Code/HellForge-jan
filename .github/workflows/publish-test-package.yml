@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52188945397"
-          TAG: "test-67ad38b"
-          TARGET: "67ad38b4ece77ca919cdce317a3ac55a3a1bc028"
-          TITLE: "Test build 67ad38b, Test build 67ad38b, walkers can fall over (legs topple), SDK 116 (run 52188945397)"
+          RUN_ID: "52220203109"
+          TAG: "test-e07675c"
+          TARGET: "e07675c33b9797d300c6a1184ee8478fec9a6e83"
+          TITLE: "Test build e07675c, Steam recording keeps the game sound (run 52220203109)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
