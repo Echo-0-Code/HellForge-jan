@@ -235,7 +235,9 @@ public static class ModDataBuilder
             UnitWriter.Model unit, IReadOnlyList<Gltf.Animation> animations, HashSet<ResourceKey> added)
         {
             var of = model.AnimationsFrom!.Value;
-            var baseMain = Read(new(ResourceTypes.Unit, of), "game").Main;
+            var unitKey = new ResourceKey(ResourceTypes.Unit, of);
+            if (!Fetch(unitKey, "game")) throw new InvalidDataException($"\"animationsFrom\" names a game unit here (one that plays the rig, not the rig's own id): there is no unit 0x{of:X16}.");
+            var baseMain = Read(unitKey, "game").Main;
             // the ids in the unit's header, not its name: units may share a rig
             ulong bonesId = BitConverter.ToUInt64(baseMain, 0x08), machineId = BitConverter.ToUInt64(baseMain, 0x20);
             var bonesKey = new ResourceKey(ResourceTypes.Bones, bonesId);

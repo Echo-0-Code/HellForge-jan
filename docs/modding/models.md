@@ -144,6 +144,7 @@ it drives the game unit. Your joints need not rest where that unit's do, and you
 | `loop`, `blend` | whether an added clip repeats (default `false`), and the seconds it blends in (default 0.2) |
 | `hold` | `true`: an added clip stays on its last frame instead of ending, such as a death |
 
+- Here `animationsFrom` names a game unit: for a rig that several units share, one of those units, not the rig's id.
 - One animation can replace several clips. A replaced clip keeps the game clip's events, spread over its new length.
   Clips that add onto another clip cannot be replaced.
 - The other clips keep the game's motion, with joint positions moved to where your joints rest.
