@@ -345,6 +345,7 @@ static void HeapTrimTick(void); /* perf_heap_trim.c */
 static void ArmoryHoldTick(void); /* perf_armory_hold.c */
 static void EnemyDensityTick(void); /* perf_steer_lod.c: HELLFORGE_PERF_DENSITY only */
 static void CopyUnitNamesTick(void); /* copy_units.c: copies found by their id (minefield mines) */
+static void BossMissionsTick(void); /* boss_missions.c */
 static void ProviderTick(void); /* provider.c */
 static void TickDetour(void* manager, float dt)
 {
@@ -374,6 +375,7 @@ static void TickDetour(void* manager, float dt)
     ArmoryHoldTick();
     EnemyDensityTick();
     CopyUnitNamesTick();
+    BossMissionsTick();
     TickTable* ticks = g_ticks;
     LONG count = ticks ? ticks->count : 0;
     for (LONG i = 0; i < count; i++) ticks->entries[i].callback(ticks->entries[i].mod, dt, ticks->entries[i].user);

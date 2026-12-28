@@ -822,4 +822,14 @@ typedef struct HfDropState
     float age;            /* seconds since it appeared */
 } HfDropState;
 
+/* SDK 96 entity_set_down: where and how a unit stands (docs/modding/world.md "Set a vehicle down"). */
+typedef struct HfSetDown
+{
+    uint32_t size;            /* sizeof(HfSetDown) */
+    float position[3];        /* its root */
+    float ahead[3], up[3];    /* its axes; made square to each other, any length */
+    float balance[3];         /* from the root to its body's centre of mass, right, ahead and up, metres */
+    float unit_inertia[3];    /* its body's yaw, roll and pitch inertia, m2 per kg, as body.unit_inertia; 0: that turn isn't held */
+} HfSetDown;
+
 #endif

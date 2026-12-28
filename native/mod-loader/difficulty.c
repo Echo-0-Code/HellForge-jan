@@ -571,6 +571,16 @@ static const char* LevelReadersFailed(uintptr_t game)
     return NULL;
 }
 
+/* The ranges a mission row had before boss_missions.c took it, so the check below still sees the game's own. */
+static uint32_t g_bossRowRange[DIF_MISSION_ROWS][2];
+
+static int MissionRange(uintptr_t game, uint32_t row, uint32_t range[2])
+{
+    if (!g_bossRowRange[row][0]) return SafeRead(game + DIF_MISSIONS + row * DIF_MISSION_ROW + 0xC, range, 8);
+    memcpy(range, g_bossRowRange[row], 8);
+    return 0;
+}
+
 /* The operations' and missions' difficulty ranges (24 and 120 reach 10) and the objectives' (148 stop at 10). */
 static const char* RangesFailed(uintptr_t game)
 {
@@ -585,7 +595,7 @@ static const char* RangesFailed(uintptr_t game)
     for (uint32_t i = 0; i < DIF_MISSION_ROWS; i++)
     {
         uint32_t range[2];
-        if (SafeRead(game + DIF_MISSIONS + i * DIF_MISSION_ROW + 0xC, range, 8) || range[0] < 1 || range[0] > range[1])
+        if (MissionRange(game, i, range) || range[0] < 1 || range[0] > range[1])
             return "the missions are not the reviewed ones";
         missionsToTen += range[1] == DIF_VANILLA;
     }

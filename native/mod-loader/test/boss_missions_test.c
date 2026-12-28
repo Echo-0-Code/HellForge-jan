@@ -1,0 +1,153 @@
+/* Boss missions (boss_missions.c) on a fake game.dll image: the mission goes into a free row and the Terminid
+ * operations only, and a mod's unit takes the placed target's entry. Included by stats_test.c. */
+
+#define BOSS_IMAGE 0x3800000u
+#define BOSS_TITAN 0x9E2E17F2CCCCAFDDull
+
+static uint8_t g_bossSettingsFake[0x1000];
+static struct { uintptr_t manager; uint32_t record, count, unit, asked; int calls; } g_bossLinked;
+static uint8_t* g_bossRecordsFake;
+
+static void* BossSettingsFake(uint64_t entity) { return entity == BOSS_OBJECTIVE_ENTITY ? g_bossSettingsFake : NULL; }
+
+static void BossLinkFake(uintptr_t manager, uint32_t record)
+{
+    const uint8_t* at = g_bossRecordsFake + record * BOSS_RECORD;
+    g_bossLinked.manager = manager;
+    g_bossLinked.record = record;
+    memcpy(&g_bossLinked.count, at + 8, 4);
+    memcpy(&g_bossLinked.unit, at + 0x10, 4);
+    g_bossLinked.asked = at[0x1010];
+    g_bossLinked.calls++;
+}
+
+/* mov rax, to; jmp rax */
+static void BossJump(uint8_t* at, uintptr_t to)
+{
+    at[0] = 0x48; at[1] = 0xB8;
+    memcpy(at + 2, &to, 8);
+    at[10] = 0xFF; at[11] = 0xE0;
+}
+
+static uint8_t* BossRow(uintptr_t game, uint32_t row) { return (uint8_t*)(game + DIF_MISSIONS + (uintptr_t)row * DIF_MISSION_ROW); }
+
+static void BossSetRow(uintptr_t game, uint32_t row, uint32_t id, uint8_t enabled, uint32_t faction)
+{
+    uint8_t* at = BossRow(game, row);
+    memcpy(at, &id, 4);
+    at[4] = enabled;
+    memcpy(at + 8, &faction, 4);
+}
+
+static void BossFakeGame(uintptr_t game)
+{
+    BossSetRow(game, BOSS_TEMPLATE_ROW, BOSS_TEMPLATE_ID, 1, 2);
+    uint8_t* template_ = BossRow(game, BOSS_TEMPLATE_ROW);
+    const uint32_t range[2] = {4, 5}, entries[3][6] = {{0x9D3B0F6Cu, 0, 0, 0, 1, 2}, {111, 0, 0, 3, 1, 3}, {222, 0, 0, 2, 1, 3}};
+    memcpy(template_ + 0xC, range, 8);
+    template_[0x34] = 1;
+    memcpy(template_ + 0x40, entries, sizeof entries);
+    BossSetRow(game, 75, 0x7500u, 0, 2);
+    BossSetRow(game, 76, 0x7600u, 0, 2);
+    BossSetRow(game, 106, 0x10600u, 0, 2);
+    BossSetRow(game, 10, 0x1000u, 1, 3);
+    const uint32_t wide[2] = {3, 10};
+    memcpy(BossRow(game, 76) + 0xC, wide, 8);
+    /* operation 0 offers Terminids (and already lists row 75's mission), operation 1 does not */
+    uint32_t* bugs = (uint32_t*)(game + DIF_OPERATIONS + 0x38);
+    uint32_t* bots = (uint32_t*)(game + DIF_OPERATIONS + DIF_OPERATION_ROW + 0x38);
+    bugs[0] = BOSS_TEMPLATE_ID;
+    bugs[2] = 0x7500u; /* pairs of {id, weight} */
+    bots[0] = 0x1000u;
+}
+
+static void BossInstallTest(uintptr_t game)
+{
+    BossMission b = {.mod = &g_mods[0], .name = 0xAAAA, .lowest = 8, .highest = 9, .side = 1, .weight = 2.0f, .enemies = 0.5f};
+    BossInstall(game, &b);
+    assert(b.state == 1 && b.row == 76 && b.id == 0x7600u);
+    const uint8_t* row = BossRow(game, 76);
+    uint32_t head[5], objectives[3][6], name;
+    memcpy(head, row, sizeof head);
+    memcpy(objectives, row + 0x40, sizeof objectives);
+    memcpy(&name, row + 0x340, 4);
+    assert(head[0] == 0x7600u && row[4] == 1 && head[3] == 8 && head[4] == 9 && name == 0xAAAA);
+    assert(objectives[0][4] == 1 && objectives[0][5] == 1);                      /* one site */
+    assert(objectives[1][0] == 222 && objectives[1][5] == 1 && objectives[2][0] == 0); /* one side objective, the major one */
+    const uint32_t* bugs = (const uint32_t*)(game + DIF_OPERATIONS + 0x38);
+    float weight;
+    memcpy(&weight, &bugs[5], 4); /* {id, weight} pairs: the boss goes in the third */
+    assert(bugs[4] == 0x7600u && weight == 2.0f);
+    assert(((const uint32_t*)(game + DIF_OPERATIONS + DIF_OPERATION_ROW + 0x38))[2] == 0);
+    uint32_t range[2];
+    assert(MissionRange(game, 76, range) == 0 && range[0] == 3 && range[1] == 10); /* the check sees the game's own */
+    BossMission second = {.mod = &g_mods[0], .name = 0xBBBB, .lowest = 6, .highest = 7, .weight = 1.0f};
+    BossInstall(game, &second);
+    assert(second.state == 1 && second.row == 106);
+}
+
+static void BossTakeTest(uintptr_t game)
+{
+    static uint8_t manager[0x100], records[2 * BOSS_RECORD];
+    static uint64_t objective = BOSS_OBJECTIVE_ENTITY, other = 1;
+    static uintptr_t data[2];
+    data[0] = (uintptr_t)&other;
+    data[1] = (uintptr_t)&objective;
+    g_bossRecordsFake = records;
+    const uint32_t two = 2;
+    const uintptr_t dataAt = (uintptr_t)data, recordsAt = (uintptr_t)records, managerAt = (uintptr_t)manager;
+    memcpy(manager + 0x24, &two, 4);
+    memcpy(manager + 0x50, &dataAt, 8);
+    memcpy(manager + 0x60, &recordsAt, 8);
+    memcpy((void*)(game + BOSS_OBJECTIVE_MANAGER), &managerAt, 8);
+    uint8_t* at = records + BOSS_RECORD;
+    uint32_t entries[2][4] = {{11, 8, (uint32_t)BOSS_TITAN, (uint32_t)(BOSS_TITAN >> 32)},
+                              {12, 8, (uint32_t)BOSS_TITAN, (uint32_t)(BOSS_TITAN >> 32)}};
+    memcpy(at + 8, &two, 4);
+    memcpy(at + 0x10, entries, sizeof entries);
+    at[0x1010] = 1;
+    const uint64_t titan = BOSS_TITAN;
+    memcpy(g_bossSettingsFake + BOSS_TYPES, &titan, 8);
+    memset(&g_bossRun, 0, sizeof g_bossRun);
+    assert(!BossTake(game, 0));
+    assert(BossTake(game, 99));
+    assert(g_bossLinked.calls == 1 && g_bossLinked.manager == managerAt && g_bossLinked.record == 1);
+    assert(g_bossLinked.count == 1 && g_bossLinked.unit == 99 && g_bossLinked.asked == 0); /* asked for the boss alone */
+    memcpy(entries, at + 0x10, sizeof entries);
+    uint32_t count;
+    memcpy(&count, at + 8, 4);
+    assert(count == 2 && entries[0][0] == 99 && entries[0][1] == 8 && entries[1][0] == 12 && entries[1][1] == 9);
+    assert(BossTake(game, 100)); /* the boss spawned anew takes the same entry */
+    memcpy(entries, at + 0x10, sizeof entries);
+    assert(g_bossRun.entry == 0 && entries[0][0] == 100);
+}
+
+static void BossScaledTest(void)
+{
+    float points = 600.0f, interval = 60.0f;
+    uint32_t a, b;
+    memcpy(&a, &points, 4);
+    memcpy(&b, &interval, 4);
+    a = BossScaled(0, a, 0.5f);
+    b = BossScaled(2, b, 0.5f);
+    memcpy(&points, &a, 4);
+    memcpy(&interval, &b, 4);
+    assert(points == 300.0f && interval == 120.0f && BossScaled(5, 41, 0.5f) == 21);
+}
+
+static void BossMissionsFixture(void)
+{
+    uint8_t* image = (uint8_t*)VirtualAlloc(NULL, BOSS_IMAGE, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    assert(image != NULL);
+    const uintptr_t game = (uintptr_t)image;
+    BossJump(image + BOSS_SETTINGS, (uintptr_t)BossSettingsFake);
+    BossJump(image + BOSS_LINK, (uintptr_t)BossLinkFake);
+    BossFakeGame(game);
+    BossInstallTest(game);
+    BossTakeTest(game);
+    BossScaledTest();
+    memset(g_bossRowRange, 0, sizeof g_bossRowRange);
+    memset(&g_bossRun, 0, sizeof g_bossRun);
+    VirtualFree(image, 0, MEM_RELEASE);
+    printf("PASS Boss missions: a free row and the Terminid operations, and the boss takes the target's place\n");
+}

@@ -19,6 +19,7 @@
 #include "world_calls_test.c"
 #include "armory_tabs_test.c"
 #include "director_test.c"
+#include "boss_missions_test.c"
 #include "enemy_limits_test.c"
 #include "enemy_rosters_test.c"
 #include "spawn_guards_test.c"
@@ -5553,6 +5554,7 @@ int main(int argc, char** argv)
     PassivesFixture();
     RefsFixture();
     DirectorFixture();
+    BossMissionsFixture();
     EnemyLimitsFixture();
     EnemyRostersFixture();
     SpawnGuardsFixture();

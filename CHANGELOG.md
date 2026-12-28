@@ -14,6 +14,8 @@ On `dev`, since 0.5.0-beta.
 
 - **A vehicle falling from orbit can come down slowly for the last stretch** (`approach_height`,
   [orbital drops](docs/modding/orbital-drop.md)).
+- **Mods can add a boss mission** whose objective is one enemy of theirs (`add_boss_mission`, SDK 117,
+  [boss missions](docs/modding/boss-missions.md)).
 - **Mods can make a walker fall over** as it loses its legs (`legs_topple`, SDK 116, [legs](docs/modding/legs.md)).
 - **A friend who joins your game is paid too.** After a mission in your lobby they get the XP, requisition slips, medals and
   samples it paid, and their weapons earn XP. What a lost connection held back arrives when you next play together.

@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 116
+#define HF_MOD_SDK_VERSION 117
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_DROP_APPROACH 1 /* HfOrbitalDropDef.approach_height exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
@@ -1183,17 +1183,9 @@ typedef struct HfEditDef
 #include "hellforge_tips.h" /* SDK 51: HfTipDef, a loading screen tip (add_tip) */
 #include "hellforge_worn.h" /* SDK 98: HfPlayer (find_players), HF_BONE_... and HfWornDef (add_worn) */
 
-/* SDK 96 entity_set_down: where and how a unit stands (docs/modding/world.md "Set a vehicle down"). */
-typedef struct HfSetDown
-{
-    uint32_t size;            /* sizeof(HfSetDown) */
-    float position[3];        /* its root */
-    float ahead[3], up[3];    /* its axes; made square to each other, any length */
-    float balance[3];         /* from the root to its body's centre of mass, right, ahead and up, metres */
-    float unit_inertia[3];    /* its body's yaw, roll and pitch inertia, m2 per kg, as body.unit_inertia; 0: that turn isn't held */
-} HfSetDown;
-
 #include "hellforge_provider.h"
+
+#include "hellforge_boss.h" /* SDK 117: boss missions */
 
 typedef struct HfApi
 {
@@ -2038,6 +2030,18 @@ typedef struct HfApi
      * falls or lies changes nothing. Only the picture and the hit shapes move, not the physics body: destroy it once it is
      * down. Every machine (it is not sent). 0 done, 1 refused or no legged unit of entity here. */
     int (*legs_topple)(HfMod* mod, uint32_t entity, float right, float ahead);
+
+    /* ---- SDK 117: boss missions (docs/modding/boss-missions.md; check hf->size) ------------------------- */
+    /* add_boss_mission: a Terminid mission in the game's pool whose objective is one enemy of the mod's. Call it from
+     * hellforge_mod_init. Returns the mission's handle (1 and up), or 0 refused (logged). */
+    uint32_t (*add_boss_mission)(HfMod* mod, const HfBossMission* def);
+    /* boss_mission_target: in the running boss mission, the entity that holds the objective; first it is the Bile Titan
+     * the game placed at the site. 0 none yet, not this mission, or not the host. Game thread. */
+    uint32_t (*boss_mission_target)(HfMod* mod, uint32_t mission);
+    /* boss_mission_take: the mod's spawned entity becomes the objective's one target: the mission is done when it dies.
+     * Call it before removing the placed Bile Titan, and again if the boss is spawned anew. Host, game thread.
+     * 1 done, 0 not yet or refused. */
+    int (*boss_mission_take)(HfMod* mod, uint32_t mission, uint32_t entity);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
