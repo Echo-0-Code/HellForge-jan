@@ -93,6 +93,7 @@ Reference and related pages:
   engines, ejecting, time past the mission border, and helicopters that fly themselves in or
   carry cargo.
 - [Boss missions](modding/boss-missions.md): for code mod authors; SDK 117 missions whose objective is a mod's enemy.
+- [The ground's shape](modding/level-shape.md): for code mod authors; SDK 118 flat stages and own ground on generated maps.
 - [Decks](modding/decks.md): for code mod authors; planes, helicopters and hover vehicles that stand on a moving vehicle.
 - [Worn parts](modding/worn.md): for code mod authors; SDK 98 player tracking, the Helldiver's bones, and backpacks
   with parts that follow them, such as a suit's plates.

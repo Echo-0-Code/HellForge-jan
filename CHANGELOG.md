@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Mods can set the shape of the ground** (`level_shape`, SDK 118, [level shape](docs/modding/level-shape.md)): flat
+  stages, hills or a boss arena on generated maps, without rocks, outposts or points of interest if wanted.
 - **A mod's model can bring its own animations to a game unit** (`clips`,
   [models](docs/modding/models.md#your-own-clips-on-a-game-units-animations)).
 - **A vehicle falling from orbit can come down slowly for the last stretch** (`approach_height`,

@@ -19,5 +19,6 @@ static void ApiInit(void)
         ApiProviderRegister, ApiProviderGroup, ApiProviderField, ApiProviderSubmit, ApiProviderPoll, ApiProviderReport, ApiProviderEnumChoice,
         ApiLegsPush, DK_API, ApiSetStratagemPackages, ApiSetWeaponPackage,
         ApiSpendCurrency, ApiGrantCurrency, ApiCurrencyBalance, ApiLegsTopple,
-        ApiAddBossMission, ApiBossMissionTarget, ApiBossMissionTake};
+        ApiAddBossMission, ApiBossMissionTarget, ApiBossMissionTake,
+        ApiLevelShape};
 }
