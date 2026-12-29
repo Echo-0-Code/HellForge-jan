@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52409975962"
-          TAG: "test-d7da254"
-          TARGET: "d7da2545e1d1fc1ddd3ffe38a976b04e8ca1be56"
-          TITLE: "Test build d7da254, Level shape SDK 118 (run 52409975962)"
+          RUN_ID: "52432067092"
+          TAG: "test-5931ece"
+          TARGET: "5931ecec986a50497a25f754b998aa8b482d44f9"
+          TITLE: "Test build 5931ece, Test build: fix for the renderer freeze on very large models (run 52432067092)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
