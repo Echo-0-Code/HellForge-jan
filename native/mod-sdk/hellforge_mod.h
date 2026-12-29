@@ -1895,7 +1895,7 @@ typedef struct HfApi
      * this machine simulates at a target's guidance point (target 0 clears; 1 done, 0 not, logged). homing_target: a
      * homing rule's shot in a pool slot follows this target and point and keeps it while it lives (target 0: free again).
      * launch_seeking: spawns a seeking missile entity on a direction, starts its engine, names its owner and target
-     * (0: none); its entity, or 0 refused. Host for launch_seeking. All four game thread only, in a mission. */
+     * (0: none), and gives it the projectile it hits with (docs/modding/world.md); its entity, or 0 refused. Host for launch_seeking. All four game thread only, in a mission. */
     uint32_t (*guidance_points)(HfMod* mod, uint32_t entity, HfGuidancePoint* out, uint32_t capacity);
     int (*seeking_target)(HfMod* mod, uint32_t missile, uint32_t target, uint32_t node);
     int (*homing_target)(HfMod* mod, uint32_t slot, uint32_t target, uint32_t node);

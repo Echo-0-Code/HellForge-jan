@@ -445,6 +445,24 @@
       "meaning": "Launches a seeking missile: sets off its explosive, which starts its armed ability (2088 for the Solo Silo's), and marks it launched (its instance's +0x36)",
       "source": "HellForge's silo countdown (abilities.c)"
     },
+    "ArmSeekingMissile": {
+      "rva": "0x645E70",
+      "code": "48 89 5C 24 10 55 56 57 41 54 41 55 41 56 41 57 48 8D 6C 24 E0 48 81 EC 20 01 00 00 48 8B 05 7D",
+      "returns": "void",
+      "params": [
+        {"name": "missiles", "type": "void*", "meaning": "the SeekingMissile manager"},
+        {"name": "missile", "type": "uint32_t", "meaning": "a launched seeking missile entity"},
+        {"name": "position", "type": "const float*", "meaning": "where it starts, x y z"},
+        {"name": "direction", "type": "const float*", "meaning": "where it heads, unit length"},
+        {"name": "projectile", "type": "const uint32_t*", "meaning": "the projectile type it hits with"},
+        {"name": "shooter", "type": "uint32_t", "meaning": "the entity that fired (0: none)"},
+        {"name": "owner", "type": "uint32_t", "meaning": "the entity it belongs to (0: none)"},
+        {"name": "creditor", "type": "uint64_t", "meaning": "CreditorOf(owner): the player its kills count for"}
+      ],
+      "hook": false,
+      "meaning": "Gives a seeking missile its hit round: a projectile that follows it, on this machine and the others. A spawned missile has none",
+      "source": "HellForge's launch_seeking (seeking.c)"
+    },
     "SetExplosiveOwner": {
       "rva": "0x8CE620",
       "code": "40 53 56 57 48 83 EC 20 3B 15 F2 55 BB 02 41 8B F8 8B DA 48 8B F1 0F 84 AA 01 00 00 44 8B 41 40 33 D2 44 8B 49 48 44 0F",

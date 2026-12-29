@@ -395,6 +395,20 @@ static inline HfFn_SetMissileGuiding hf_fn_SetMissileGuiding(HfMod* mod) { retur
 typedef void (*HfFn_LaunchMissile)(void* missiles, uint32_t missile);
 static inline HfFn_LaunchMissile hf_fn_LaunchMissile(HfMod* mod) { return (HfFn_LaunchMissile)hf_function_(mod, "LaunchMissile"); }
 
+/* ArmSeekingMissile (game.dll+0x645E70; call only). Gives a seeking missile its hit round: a projectile that follows
+ * it, on this machine and the others. A spawned missile has none.
+ *   missiles    the SeekingMissile manager
+ *   missile     a launched seeking missile entity
+ *   position    where it starts, x y z
+ *   direction   where it heads, unit length
+ *   projectile  the projectile type it hits with
+ *   shooter     the entity that fired (0: none)
+ *   owner       the entity it belongs to (0: none)
+ *   creditor    CreditorOf(owner): the player its kills count for
+ * From HellForge's launch_seeking (seeking.c). */
+typedef void (*HfFn_ArmSeekingMissile)(void* missiles, uint32_t missile, const float* position, const float* direction, const uint32_t* projectile, uint32_t shooter, uint32_t owner, uint64_t creditor);
+static inline HfFn_ArmSeekingMissile hf_fn_ArmSeekingMissile(HfMod* mod) { return (HfFn_ArmSeekingMissile)hf_function_(mod, "ArmSeekingMissile"); }
+
 /* SetExplosiveOwner (game.dll+0x8CE620; call only). Names an explosive's owner, as a silo remote's link does for its
  * missile at a launch.
  *   explosives  the Explosive manager: hf_global_ExplosiveManager

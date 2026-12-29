@@ -420,6 +420,9 @@ if (n > 0 && HF_API(mod)->line_of_sight(mod, muzzle, p[0].position, NULL, NULL) 
   lives, then the rule picks again. Find the slot with `find_projectiles`.
 - `HF_HOMING_AIM_GUIDANCE` in `HfHoming.flags` makes a homing rule aim at the nearest lock point, not at the root plus
   `aim_height`.
+- The missile carries its hit round: the projectile the game's gun gives it (the W.A.S.P. missile hits as the
+  W.A.S.P. does). A mod's copy of a missile names its own at `HfSeekingMissile` offset 0xB0, or it does no damage
+  (logged).
 - `launch_seeking` is host only and counts towards `entity_spawn`'s 32 a second. `owner` (0 for none) gets the kill
   credit of the missile's explosive.
 - Walls do not stop any of these. Check `line_of_sight` first, as the game's lock does.

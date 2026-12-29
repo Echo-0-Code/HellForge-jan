@@ -191,6 +191,12 @@ guiding is set, and clears target and guiding near the end. A fired round gets i
 (0x6467F0 reads +0x79C and +0x7A0), so writing the instance is enough. 0x916FA0 reads row -1 for an entity with no
 row and a node other than 0x10, so `seeking_target` refuses that pair.
 
+The update moves the missile and never tests for a hit. A projectile that follows it collides and deals the damage.
+A gun's shot gets one from 0x641050, which calls 0x646030 when the record's +0xAD is set. That spawns the projectile
+and keeps its slot in flight row +0x00. Its type is record +0xB0, or else the weapon's projectile (spawn context
++0x424). A spawned missile has neither, so `launch_seeking` calls 0x645E70 after the launch. It does the same and tells
+the other machines.
+
 ## Destructibles
 
 What can be destroyed is a record in the destruction system (`[game.dll + 0x346D528]`, 12 bytes each at +0xC5F78: unit,

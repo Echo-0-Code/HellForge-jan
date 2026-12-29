@@ -13,6 +13,9 @@
 #define SK_NODE_FIELD 0x69A47345u
 #define SK_NO_HANDLE 0x7FFFu
 #define SK_MAX_POINTS 16u
+/* SeekingMissile record: whether the missile carries a hit round, and that round when the record names it itself. */
+#define SK_CARRIES_ROUND 0xAD
+#define SK_OWN_ROUND 0xB0
 
 
 typedef const float* (*SkNodeFn)(uint32_t unit, uint32_t node);
@@ -87,18 +90,20 @@ static uint32_t ApiGuidancePoints(HfMod* mod, uint32_t entity, HfGuidancePoint* 
     return SkPoints(game, entity, out, capacity);
 }
 
-/* A missile's place in the SeekingMissile manager: its instance, timers and descriptor. */
-typedef struct SkMissile { uintptr_t manager, instance, timers, descriptor; } SkMissile;
+/* A missile's place in the SeekingMissile manager: its instance, timers, descriptor and flight row. */
+typedef struct SkMissile { uintptr_t manager, instance, timers, descriptor, flight; } SkMissile;
 static const char* SkFind(uintptr_t game, uint32_t missile, SkMissile* m)
 {
-    uintptr_t descriptors, instances, timers;
+    uintptr_t descriptors, instances, timers, flights;
     uint32_t i;
     if (!EvpPtr(game + SK_MISSILES, &m->manager) || !EvpHash(m->manager + 0x20, missile, 8, 4, &i)) return "it is no seeking missile";
     if (!EvpPtr(m->manager + 0x38, &descriptors) || !EvpPtr(descriptors + (uintptr_t)i * 8, &m->descriptor) ||
-        EvpU32(m->descriptor + 8, 0) != missile || !EvpPtr(m->manager + 0x50, &instances) || !EvpPtr(m->manager + 0x40, &timers))
+        EvpU32(m->descriptor + 8, 0) != missile || !EvpPtr(m->manager + 0x50, &instances) || !EvpPtr(m->manager + 0x40, &timers) ||
+        !EvpPtr(m->manager + 0x48, &flights))
         return "its SeekingMissile state does not read";
     m->instance = instances + (uintptr_t)i * 0x38;
     m->timers = timers + (uintptr_t)i * 12;
+    m->flight = flights + (uintptr_t)i * 0xC0;
     return NULL;
 }
 
@@ -250,6 +255,60 @@ static void SkStart(HfMod* mod, uintptr_t game, uint32_t missile, uint32_t owner
         ((void (*)(uintptr_t, uint32_t, uint32_t))named)(explosives, missile, owner);
 }
 
+/* The vanilla missiles whose hit round is the firing weapon's: its ProjectileWeapon record names the missile at `shot`
+ * and the round at `round`. */
+static const struct { uint64_t missile, weapon; uint32_t shot, round; } kSkRounds[] = {
+    {0x14CC0DB942F6D7F2ull, 0xCC786F6491FE7E65ull, 0x28, 0x00},   /* StA-X3 W.A.S.P. */
+    {0x1597AF7289E1BE93ull, 0xCC786F6491FE7E65ull, 0x248, 0x240}, /* StA-X3 W.A.S.P., its other function */
+    {0x8053DA4358971392ull, 0xCF8934FF6567A42Dull, 0x28, 0x00},   /* P-92 Warrant */
+};
+
+/* The projectile a missile of this resource carries: 1 with it in *round, 0 it carries none, -1 none is known. */
+static int SkRound(uint64_t resource, uint32_t* round)
+{
+    uint32_t stride = 0;
+    uint8_t carries = 0;
+    const uintptr_t record = ComponentRecordOf("SeekingMissileComponentData", resource, &stride, 1);
+    if (record == 0 || SafeRead(record + SK_CARRIES_ROUND, &carries, 1) || !carries) return 0;
+    if (!SafeRead(record + SK_OWN_ROUND, round, 4) && *round != 0) return 1;
+    for (size_t k = 0; k < sizeof kSkRounds / sizeof kSkRounds[0]; k++)
+    {
+        if (kSkRounds[k].missile != resource) continue;
+        const uintptr_t weapon = ComponentRecordOf("ProjectileWeaponComponentData", kSkRounds[k].weapon, &stride, 1);
+        uint64_t shot = 0;
+        if (weapon != 0 && !SafeRead(weapon + kSkRounds[k].shot, &shot, 8) && shot == resource &&
+            !SafeRead(weapon + kSkRounds[k].round, round, 4) && *round != 0) return 1;
+    }
+    return -1;
+}
+
+typedef void (*SkArmFn)(uintptr_t missiles, uint32_t missile, const float* position, const float* direction, const uint32_t* round,
+    uint32_t shooter, uint32_t owner, uint64_t creditor);
+
+/* Gives a launched missile its hit round, as the gun that fires it does: without one it flies through everything and does
+ * no damage. The round follows the missile; the other machines are told by the same call. */
+static void SkArm(HfMod* mod, uint64_t resource, uint32_t missile, uint32_t owner, const SkMissile* m, const float position[3],
+    const float direction[3])
+{
+    uint32_t round = 0;
+    uint8_t launched = 0;
+    const int has = SkRound(resource, &round);
+    if (has == 0) return;
+    if (has < 0)
+    {
+        ApiLog(mod, "launch_seeking: entity %u does no damage: no hit round is known for %016llx (set it at SeekingMissile +0xB0)",
+            missile, (unsigned long long)resource);
+        return;
+    }
+    const uintptr_t arm = FnMappedFor(mod, SDK_FN_ArmSeekingMissile, "launch_seeking"),
+        creditorOf = FnMappedFor(mod, SDK_FN_CreditorOf, "launch_seeking");
+    if (!arm || !creditorOf || SafeRead(m->instance + 0x36, &launched, 1) || !launched) return;
+    const uint64_t creditor = owner != 0 ? ((uint64_t (*)(void*, uint32_t))creditorOf)(NULL, owner) : 0;
+    *(volatile uint32_t*)(m->flight + 0x34) = round;
+    *(volatile uint32_t*)(m->flight + 0x84) = owner;
+    ((SkArmFn)arm)(m->manager, missile, position, direction, &round, owner, owner, creditor);
+}
+
 static uint32_t ApiLaunchSeeking(HfMod* mod, uint64_t resource, const float position[3], const float direction[3], uint32_t owner,
     uint32_t target, uint32_t node)
 {
@@ -266,6 +325,7 @@ static uint32_t ApiLaunchSeeking(HfMod* mod, uint64_t resource, const float posi
     const char* why = SkFind(game, missile, &m);
     if (why != NULL) { ApiLog(mod, "launch_seeking: entity %u: not launched: %s", missile, why); return missile; }
     SkStart(mod, game, missile, owner, &m);
+    SkArm(mod, resource, missile, owner, &m, position, &pose[4]);
     if (target != 0 && (why = SkSet(mod, game, missile, target, node)) != NULL)
         ApiLog(mod, "launch_seeking: entity %u flies with no target: %s", missile, why);
     return missile;
