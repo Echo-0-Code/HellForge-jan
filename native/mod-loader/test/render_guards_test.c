@@ -7,6 +7,34 @@
 #define RG_IMAGE 0x740000u
 #define RG_THUNKS 0x700000u /* free room in the image for the thunks */
 
+/* The upload guard (upload_guard.c): the game's own loop, rewritten, runs on a page of its own. rbx points at the page in
+ * use and rsi holds the new page; a page's next one is at +0x20. */
+typedef struct UpTestPage { uint64_t head[4]; struct UpTestPage* next; } UpTestPage;
+static void UploadGuardTest(void)
+{
+    uint8_t* code = VirtualAlloc(NULL, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    assert(code != NULL);
+    static const uint8_t enter[] = {0x53, 0x56, 0x48,0x89,0xcb, 0x48,0x89,0xd6}; /* push rbx, rsi; mov rbx,rcx; mov rsi,rdx */
+    static const uint8_t leave[] = {0x5e, 0x5b, 0xc3};
+    uint8_t* at = code + 0x200;
+    memcpy(at - sizeof enter, enter, sizeof enter);
+    memcpy(at, kUpPin, sizeof kUpPin);
+    memcpy(at - (UP_AT - 0x7009F0u), leave, sizeof leave); /* where the loop's jmp goes back to */
+    at[7] ^= 1;
+    assert(!UploadGuardInstallAt((uintptr_t)at)); /* another build's code is left alone */
+    at[7] ^= 1;
+    assert(UploadGuardInstallAt((uintptr_t)at));
+    FlushInstructionCache(GetCurrentProcess(), code, 0x1000);
+    void (*link)(UpTestPage**, UpTestPage*) = (void (*)(UpTestPage**, UpTestPage*))(void*)(at - sizeof enter);
+    UpTestPage a = {0}, b = {0}, c = {0}, *head = &a;
+    link(&head, &b);
+    assert(head == &a && a.next == &b && b.next == NULL);
+    link(&head, &c); /* the game's own loop never comes back from this */
+    assert(head == &a && a.next == &b && b.next == &c && c.next == NULL);
+    VirtualFree(code, 0, MEM_RELEASE);
+    puts("PASS upload guard: a new page is linked at the list's end, another build's code is left alone");
+}
+
 typedef uint64_t (*RgCall)(void* mgr, uint32_t index);
 
 static uint8_t* RgPut(uint8_t* image, uint32_t rva, const uint8_t* bytes, size_t size)
@@ -51,6 +79,7 @@ static DWORD WINAPI RgFinishing(void* parameter)
 
 static void RenderGuardsFixture(void)
 {
+    UploadGuardTest();
     uint8_t* image = (uint8_t*)VirtualAlloc(NULL, RG_IMAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(image != NULL);
     uintptr_t exe = (uintptr_t)image;

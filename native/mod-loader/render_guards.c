@@ -308,8 +308,11 @@ static void RenderGuardsReport(void)
     g_rgPoolGaveUpReported = gaveUp;
 }
 
+#include "upload_guard.c" /* the upload pages' lost link: a hang */
+
 static void RenderGuardsWatch(void)
 {
+    UploadGuardInstall();
     RenderGuardsInstall();
     RenderGuardsReport();
 }

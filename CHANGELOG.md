@@ -392,6 +392,7 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- A hang of the game's renderer: the screen stood still when several threads ran out of room for graphics uploads at once (seen when a very large model appeared).
 - **Steam's game recording keeps the game's sound.** With multiplayer on, HellForge joined Steam as Helldivers 2 before the
   game did, and on many starts Steam then recorded the whole run without sound. It now joins after the game has logged in.
 - **Many mods together no longer leave some of them switched off.** All mods shared room for 256 event callbacks, and packs that
