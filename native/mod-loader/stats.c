@@ -41,6 +41,7 @@ static int StatsTableKind(const char* kind)
 }
 #include "stratagem_codes.c" /* the StratagemCode kind: stratagems' input codes */
 #include "stratagem_rearm.c" /* the StratagemRearm kind: uses that rearm after their cooldown */
+#include "stratagem_packages.c" /* the packages a mod stratagem loads when picked */
 static StatEdit g_stats[MAX_STATS];
 static int g_statCount;
 static volatile LONG g_statsComponentsReady;

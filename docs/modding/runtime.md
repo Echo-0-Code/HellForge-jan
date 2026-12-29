@@ -355,6 +355,41 @@ static void Hold(HfMod* mod, HfEvent event, void* user)
 }
 ```
 
+### Load a stratagem's models only when picked
+
+A package with `"load": "session"` fills video memory in every game, picked or not. A stratagem of yours can bring its
+packages instead (SDK 25):
+
+1. Give the package `"load": "request"` in the data ([data](data.md#packages-of-your-own)).
+2. Name it after `add_stratagem`, in `hellforge_mod_init`.
+
+```c
+const uint64_t packages[] = {api->resource_hash("yourname/your_mod/tank")};
+if (api->size >= offsetof(HfApi, set_stratagem_packages) + sizeof(void*))
+    api->set_stratagem_packages(mod, type, packages, 1); /* type: what add_stratagem returned */
+```
+
+- Before a mission the game loads the packages of every player's loadout on every machine and waits for them. A player
+  who joins later loads them before the drop.
+- It lets them go on the way back to the ship. Another stratagem that brings the same package keeps it.
+- A pick from the last mission that is not picked again is not loaded, unlike the game's own stratagems.
+- Name the package of every unit the stratagem can spawn, up to 9. `HfStratagem.package` stays as it is.
+- Spawning a unit whose package is not loaded crashes the game. Ask `CanGetResource` first if your code spawns one.
+- On an older HellForge, keep `"load": "session"`: a `"request"` package never loads there.
+
+### Load a weapon's model only when picked
+
+A weapon added with `add_weapon` takes one call instead (SDK 25). Its package holds its unit and what only that unit uses:
+
+```c
+if (api->size >= offsetof(HfApi, set_weapon_package) + sizeof(void*))
+    api->set_weapon_package(mod, weapon, api->resource_hash("yourname/your_mod/rifle")); /* weapon: what add_weapon returned */
+```
+
+- The weapon's `LoadoutPackage` record takes the package. HellForge loads the base's package ahead of it, for the sounds,
+  animations and textures the copy still uses.
+- The Armory loads both to show the weapon. Every machine loads them for each player who has the weapon.
+
 ## The session, the player and other mods
 
 | Call | SDK | Gives |

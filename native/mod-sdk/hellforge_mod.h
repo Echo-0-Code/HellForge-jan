@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 23
+#define HF_MOD_SDK_VERSION 25
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */
@@ -395,6 +395,7 @@ typedef struct HfStratagemCategory
     int32_t sort_order;       /* lower comes first; 0 is the default */
 } HfStratagemCategory;
 
+#define HF_STRATAGEM_PACKAGES_MAX 9u /* SDK 25: set_stratagem_packages; the game takes 10 in all */
 typedef struct HfStratagem
 {
     uint32_t size;            /* sizeof(HfStratagem) */
@@ -1760,6 +1761,17 @@ typedef struct HfApi
      * refused one, as its hellpod would then give no pickup prompt. Any time; made on the game thread, so item_pick
      * shows it a frame later. 0 queued, 1 refused (the mod's log says why). */
     int (*set_item_pick)(HfMod* mod, uint32_t item, uint32_t slot, uint32_t pick);
+    /* ---- SDK 25: models loaded only when picked (docs/modding/runtime.md; check hf->size) */
+    /* Packages (api->resource_hash of the name; "load": "request" in the data) that a stratagem of this mod brings besides
+     * HfStratagem.package. The game loads them on every machine before a mission in which any player has the stratagem in
+     * the loadout, waits for them, and lets them go after it. Name those of every unit it can spawn. Call it once, from
+     * hellforge_mod_init. 0 done, 1 refused (logged). */
+    int (*set_stratagem_packages)(HfMod* mod, uint32_t type, const uint64_t* packages, uint32_t count);
+    /* The package (api->resource_hash of the name; "load": "request" in the data) that holds the unit of a weapon of this
+     * mod. The weapon's LoadoutPackage record takes it, and its base's package comes along, for every player who has the
+     * weapon and for the Armory's previews. Call it once, from hellforge_mod_init. 0 done, 1 refused (logged): then load
+     * the unit's package another way (load_package). */
+    int (*set_weapon_package)(HfMod* mod, uint32_t weapon, uint64_t package);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

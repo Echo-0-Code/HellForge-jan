@@ -12,6 +12,9 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **A mod's models can load only when picked (SDK 25).** `set_stratagem_packages` names packages the game loads before a
+  mission in which a player has the stratagem, and lets go after it. `set_weapon_package` does the same for an added
+  weapon and its Armory preview ([packages](docs/modding/runtime.md#load-a-stratagems-models-only-when-picked)).
 - Mods can use `InteractableComponentData` and `InteractableMinigameComponentData` by name for entity parts,
   owned records and prompt or minigame edits.
 - **Mod screens draw Chinese, Japanese and Korean text.** These characters came out as `?` before. The overlay now takes
