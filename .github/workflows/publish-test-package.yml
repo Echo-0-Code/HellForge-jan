@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52432067092"
-          TAG: "test-5931ece"
-          TARGET: "5931ecec986a50497a25f754b998aa8b482d44f9"
-          TITLE: "Test build 5931ece, Test build: fix for the renderer freeze on very large models (run 52432067092)"
+          RUN_ID: "52463110601"
+          TAG: "test-98e4319"
+          TARGET: "98e4319f865eb3134ffad5a38e5a28bc1da034c6"
+          TITLE: "Test build 98e4319, Quiver missiles do damage (run 52463110601)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
