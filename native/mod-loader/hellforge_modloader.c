@@ -815,6 +815,7 @@ static void WatchInstalls(void)
     if (g_fired[HF_EVENT_GAME_LOADED]) PerfSpreadSortInstall();
     EarlyStampPackagesInstall();
     RenderGuardsWatch(); /* from the start: the shader build runs before the game has loaded */
+    WindowHangWatch(); /* crash_notes.c, from the start too: a hang before the first game update */
     if (g_fired[HF_EVENT_GAME_LOADED]) OverlapGridWatch();
     PerfSpeedTreeWatch();
     RenderJobCopiesWatch(); /* from the start too: the render jobs run from the first frame */

@@ -59,6 +59,7 @@ static int ModuleAt(uintptr_t at, char* out, size_t size)
 }
 
 static DWORD g_gameThread; /* events.c (included later): the game thread's id */
+static DWORD g_hungThread; /* the thread of a hung window, while WindowHangWatch logs it (0: none) */
 
 /* The code addresses among a stack's first `count` values (at most `most`) that lie in any loaded module, game or not,
  * as " module+0x..." each, into trail (`size` bytes, ending in 0): a hang inside a mod or HellForge (a loop, a lock)
@@ -102,13 +103,14 @@ static int FreezeLine(DWORD id, int gameThread, const CONTEXT* context, const ui
     {
         if (gameThread) ModuleTrail(stack, 96, 12, trail, (int)sizeof trail);
         else GameTrail(stack, 96, 10, g, trail, (int)sizeof trail);
-        Note("freeze: %sthread %lu at %s+0x%llx; stack:%s", gameThread ? "game " : "", id, module, (unsigned long long)offset, trail);
+        const char* role = id == g_hungThread ? "window " : gameThread ? "game " : "";
+        Note("freeze: %sthread %lu at %s+0x%llx; stack:%s", role, id, module, (unsigned long long)offset, trail);
         return 1;
     }
     if (!gameThread) return 0;
     if (!ModuleAt(context->Rip, at, sizeof at)) snprintf(at, sizeof at, "%llx (no module)", (unsigned long long)context->Rip);
     ModuleTrail(stack, 96, 12, trail, (int)sizeof trail);
-    Note("freeze: game thread %lu at %s (outside game code); stack:%s", id, at, trail);
+    Note("freeze: %s thread %lu at %s (outside game code); stack:%s", id == g_hungThread ? "window" : "game", id, at, trail);
     return 1;
 }
 
@@ -117,7 +119,7 @@ static int FreezeLine(DWORD id, int gameThread, const CONTEXT* context, const ui
  * moving = a long loop. */
 static int FreezeNote(DWORD id, const GameModules* g)
 {
-    const int gameThread = g_gameThread != 0 && id == g_gameThread;
+    const int gameThread = (g_gameThread != 0 && id == g_gameThread) || (g_hungThread != 0 && id == g_hungThread);
     HANDLE thread = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, id);
     if (thread == NULL) return 0;
     int logged = 0;
@@ -131,6 +133,23 @@ static int FreezeNote(DWORD id, const GameModules* g)
     }
     CloseHandle(thread);
     return logged;
+}
+
+/* FreezeNote for every other thread of the process. */
+static void FreezeNoteThreads(const GameModules* g)
+{
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return;
+    THREADENTRY32 entry = {sizeof entry};
+    DWORD self = GetCurrentThreadId(), process = GetCurrentProcessId();
+    int logged = 0;
+    if (g_gameThread != 0 && g_gameThread != self) FreezeNote(g_gameThread, g); /* first, wherever it is */
+    for (BOOL more = Thread32First(snapshot, &entry); more && logged < 12; more = Thread32Next(snapshot, &entry))
+    {
+        if (entry.th32OwnerProcessID != process || entry.th32ThreadID == self || entry.th32ThreadID == g_gameThread || entry.th32ThreadID == g_hungThread) continue;
+        logged += FreezeNote(entry.th32ThreadID, g);
+    }
+    CloseHandle(snapshot);
 }
 
 static void FreezeWatch(void)
@@ -150,18 +169,49 @@ static void FreezeWatch(void)
     g.exe = (uintptr_t)GetModuleHandleA(NULL);
     g.exeSize = ExeSize(g.exe);
     Note("freeze: the game's clock has not moved for %llu ms; threads in game code:", (unsigned long long)(now - lastChange));
-    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) return;
-    THREADENTRY32 entry = {sizeof entry};
-    DWORD self = GetCurrentThreadId(), process = GetCurrentProcessId();
-    int logged = 0;
-    if (g_gameThread != 0 && g_gameThread != self) FreezeNote(g_gameThread, &g); /* first, wherever it is */
-    for (BOOL more = Thread32First(snapshot, &entry); more && logged < 12; more = Thread32Next(snapshot, &entry))
-    {
-        if (entry.th32OwnerProcessID != process || entry.th32ThreadID == self || entry.th32ThreadID == g_gameThread) continue;
-        logged += FreezeNote(entry.th32ThreadID, &g);
-    }
-    CloseHandle(snapshot);
+    FreezeNoteThreads(&g);
+}
+
+/* A hang the game's clock can't show: before the game's first updates the clock has never run, so FreezeWatch stays
+ * silent (29 Dec 2026: the window stopped answering while the game started, and no thread's position was logged). Here
+ * Windows says it: a window of the game that has not taken its messages for 30 s. Once per hang. */
+#define HANG_AFTER_MS 30000u
+
+/* 1 when the window has now been hung for HANG_AFTER_MS, once until it answers again. */
+static int WindowHangDue(int hung, ULONGLONG now, ULONGLONG* since, int* reported)
+{
+    if (!hung) { *since = 0; *reported = 0; return 0; }
+    if (*since == 0) *since = now;
+    if (*reported || now - *since < HANG_AFTER_MS) return 0;
+    *reported = 1;
+    return 1;
+}
+
+/* The thread of the first window of this process that Windows counts as not responding (0: none). */
+static BOOL CALLBACK FindHungWindow(HWND window, LPARAM out)
+{
+    DWORD process = 0;
+    DWORD thread = GetWindowThreadProcessId(window, &process);
+    if (process != GetCurrentProcessId() || !IsWindowVisible(window) || GetWindow(window, GW_OWNER) != NULL ||
+        !IsHungAppWindow(window)) return TRUE;
+    *(DWORD*)out = thread;
+    return FALSE;
+}
+
+static void WindowHangWatch(void)
+{
+    static ULONGLONG since;
+    static int reported;
+    DWORD thread = 0;
+    EnumWindows(FindHungWindow, (LPARAM)&thread);
+    if (!WindowHangDue(thread != 0, GetTickCount64(), &since, &reported)) return;
+    Note("hang: the game's window has not answered for %u s (its thread is %lu); threads in game code:",
+        HANG_AFTER_MS / 1000, thread);
+    GameModules g = CurrentModules();
+    g_hungThread = thread; /* logged wherever it is, with every module's trail, as the game thread is */
+    if (thread != g_gameThread) FreezeNote(thread, &g);
+    FreezeNoteThreads(&g);
+    g_hungThread = 0;
 }
 
 /* Diagnostics (the launcher's Crash dump setting: HELLFORGE_CRASH_DUMP names HellForge.Cli.exe): a full memory dump of the
