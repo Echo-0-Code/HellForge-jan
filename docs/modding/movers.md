@@ -108,8 +108,8 @@ Then the block for its type: `plane` ([Helicopters and planes](#helicopters-and-
 
 ## Water
 
-A walker or driver looks at the water where each step lands. `wade_depth` is the deepest water it wades, or its draft
-when it floats.
+A walker or driver checks the water at each step, and walks on the bed unless it floats.
+`wade_depth` is the deepest water it wades, or its draft when it floats.
 
 | `water` | What deeper water does |
 |---|---|
@@ -118,7 +118,7 @@ when it floats.
 | `HF_WATER_FLOAT` | It floats across, `wade_depth` (its draft) under the surface |
 | `HF_WATER_SINK` | It goes along the bottom, however deep |
 
-The defaults are real fording depths: about 0.8 m for a person (mid-thigh) and 0.5 m for an SUV. A hover always crosses
+Default depths are real: 0.8 m for a person, 0.5 m for an SUV. A hover always crosses
 water. `mover_state` gives `water_depth`, the water over the ground where it is.
 
 ## Drivetrains and your own drive code

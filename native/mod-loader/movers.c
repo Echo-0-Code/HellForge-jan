@@ -188,6 +188,8 @@ static int MvSolid(const MvUnit* m, uint32_t unit)
 
 #define MV_INSTANCE 0x800000u /* g_wsHitActor: a level prop of the destruction system, named by its instance, which MvSolid would take for a unit */
 
+#include "movers_water.c" /* MvPastWater: rays for units that wade; MvSinkIn */
+
 /* The first solid hit on the ray, moving units passed (up to three). 1 with its height in *z. */
 static int MvRay(const MvUnit* m, const float from[3], const float to[3], float* z)
 {
@@ -196,7 +198,8 @@ static int MvRay(const MvUnit* m, const float from[3], const float to[3], float*
     {
         HfSightHit hit;
         memset(&hit, 0, sizeof hit);
-        if (ApiLineOfSight(&g_mvMod, from, to, &how, &hit) != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) return 0;
+        const uint32_t r = MvWades(m) ? MvPastWater(from, to, &how, &hit) : g_mvSight(&g_mvMod, from, to, &how, &hit, WS_RAY_C);
+        if (r != HF_SIGHT_BLOCKED || !isfinite(hit.position[2])) return 0;
         if (hit.unit == 0 || (g_wsHitActor & MV_INSTANCE) || MvSolid(m, hit.unit)) { *z = hit.position[2]; ((MvUnit*)m)->lastHit = hit.unit; ((MvUnit*)m)->lastHitZ = hit.position[2]; return 1; }
         if (k < 4) how.ignore[k] = hit.unit;
     }
@@ -260,7 +263,7 @@ static int MvSurface(MvUnit* m, const MvConf* d, float x, float y, float z, floa
 {
     float g;
     const int ok = MvGround(m, d, x, y, z, &g);
-    const float w = d->water == HF_WATER_SINK ? -500.0f : MvWaterAt(x, y, z);
+    const float w = d->water == HF_WATER_SINK ? -500.0f : g_mvWaterAt(x, y, z);
     m->waterDepth = 0;
     if (w < -499.0f) { if (ok) *out = g; return ok; }
     if (!ok)
@@ -271,7 +274,8 @@ static int MvSurface(MvUnit* m, const MvConf* d, float x, float y, float z, floa
     }
     if (w <= g) { *out = g; return 1; }
     if (d->water == HF_WATER_FLOAT) return MvFloat(m, d, g, w, z, out);
-    if (w - g > (d->water == HF_WATER_DRY ? 0.05f : d->wade_depth)) return 0;
+    /* too deep, unless a wading one is on its way out of it (it landed there) */
+    if (w - g > (d->water == HF_WATER_DRY ? 0.05f : d->wade_depth) && (d->water != HF_WATER_WADE || g < z - 0.001f)) return 0;
     m->waterDepth = w - g;
     *out = g;
     return 1;
@@ -882,6 +886,7 @@ static void MvUnitTick(MvUnit* m, float dt)
     }
     if (MvSolidCheck(m, def, dt)) return;
     if (!m->written && !MvParent(m)) { m->status = HF_MOVER_WAITING; return; } /* still the game's: where it shows it now */
+    MvSinkIn(m, dt);
     MvDriver(m, def, dt);
     MvDrive(m, def, dt);
     if (def->ai) MvApartPush(m, def, dt);
