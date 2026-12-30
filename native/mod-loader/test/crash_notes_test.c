@@ -30,8 +30,24 @@ static void CrashRaise(EXCEPTION_POINTERS* info, DWORD code, int times)
     for (int i = 0; i < times; i++) assert(CrashNote(info) == EXCEPTION_CONTINUE_SEARCH);
 }
 
+/* A hung window is logged once, 30 s after it stopped answering, and again only after it has answered. */
+static void WindowHangDueTest(void)
+{
+    ULONGLONG since = 0;
+    int reported = 0;
+    assert(!WindowHangDue(0, 1000, &since, &reported));
+    assert(!WindowHangDue(1, 2000, &since, &reported));
+    assert(!WindowHangDue(1, 31999, &since, &reported));
+    assert(WindowHangDue(1, 32000, &since, &reported));
+    assert(!WindowHangDue(1, 90000, &since, &reported));
+    assert(!WindowHangDue(0, 91000, &since, &reported));
+    assert(!WindowHangDue(1, 92000, &since, &reported));
+    assert(WindowHangDue(1, 122000, &since, &reported));
+}
+
 static void CrashNotesFixture(void)
 {
+    WindowHangDueTest();
     wchar_t folder[MAX_PATH], path[MAX_PATH];
     assert(GetTempPathW(MAX_PATH, folder));
     swprintf(folder + wcslen(folder), MAX_PATH - wcslen(folder), L"hellforge-crash-notes-%lu", GetCurrentProcessId());
