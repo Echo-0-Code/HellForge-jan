@@ -392,6 +392,11 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **AI-driven mod walkers no longer stand inside each other**: they move apart, go round one another and stop beside
+  one already at the spot ([movers](docs/modding/movers.md)).
+- **A mod walker's empty support hellpod is removed** once the walker has stepped off, instead of staying as an open
+  hole.
+
 - **A mod's seeking missiles do damage** (`launch_seeking`). They flew to the target and passed through it, because the
   game's gun gives each missile the round it hits with and HellForge did not (B/MM-12 Quiver).
 - A hang of the game's renderer: the screen stood still when several threads ran out of room for graphics uploads at once (seen when a very large model appeared).

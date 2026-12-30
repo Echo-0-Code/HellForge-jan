@@ -53,6 +53,7 @@ typedef struct MvUnit
     double age, inputAge, sinceSolid, sinceTrace;
     uint32_t mobile[32], mobileCount, blockedLogged;
     uint32_t inside[4], insideCount; /* units it started inside (its hellpod): never a wall or ground to it */
+    uint32_t podState, pod; float podWait; /* leaving that hellpod (movers_pod.c) */
     int feet;                             /* a walker whose feet find the ground (LgFeel): they pass whatever moves (LgMoves) */ 
     uint32_t lastHit; float lastHitZ; /* the last solid unit a ray stopped on (the blocked log names it) */
     float height, waterDepth, grade, climb, pitch, roll, side, strafe, lift, boost, boostLeft, targetHeight;
@@ -754,11 +755,13 @@ static void MvWhoMoves(MvUnit* m, const MvDef* def)
 }
 
 /* A hover, a walker or driver its body drives, or another machine's copy: 1 when it had its update here. */
+static void MvPodLeave(MvUnit* m, const MvDef* def, float dt); /* movers_pod.c */
+
 static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 {
     const uint32_t body = MvModeOf(def->def.mode)->body;
     if (body == MV_BODY_GAME) { m->status = HF_MOVER_MOVING; return 1; } /* SDK 64: its kit only (KitTick) */
-    if (m->remote) { MvSyncTick(m, dt); return 1; }
+    if (m->remote) { MvPodLeave(m, def, dt); MvSyncTick(m, dt); return 1; }
     if (body == MV_BODY_WHEELS) { WhUnitTick(m, def, dt); return 1; }
     if (body == MV_BODY_PUSHED) { HvUnitTick(m, def, dt); return 1; }
     if (!m->physics || !m->started) return 0;
@@ -793,6 +796,7 @@ static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
 }
 
 #include "movers_land.c" /* MvLanded: when a carried or falling unit may be moved */
+#include "movers_pod.c" /* the hellpod a mover walked out of goes */
 
 static void MvInsideTell(const MvUnit* m, const MvDef* def, const HfSightHit* hit)
 {
@@ -883,6 +887,7 @@ static void MvUnitTick(MvUnit* m, float dt)
     if (def->ai) MvApartPush(m, def, dt);
     MvRide(m, def, dt);
     MvSounds(m, &def->def.sounds);
+    MvPodLeave(m, def, dt);
     MvSetRoot(m);
     MvTrace(m, def, dt);
 }

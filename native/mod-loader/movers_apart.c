@@ -17,6 +17,7 @@
 #define MV_APART_BEND 0.9f   /* by this many radians at most, */
 #define MV_APART_SLOW 0.3f   /* keeping this share of its speed when right behind the one in its way */
 #define MV_APART_TOUCH_M 0.4f /* this near to touching counts as beside */
+#define MV_APART_NEAR_M 4.0f  /* a standing unit this much beyond touching the goal is in the way, not at it */
 
 /* The other AI-driven mover in slot i that shares `m`'s ground, or NULL. */
 static const MvUnit* MvApartOther(const MvUnit* m, int i)
@@ -65,7 +66,7 @@ static void MvApartPush(MvUnit* m, const MvDef* def, float dt)
     m->pos[0] = x; m->pos[1] = y; m->pos[2] = g;
 }
 
-/* 1: a standing unit nearer to the goal is right here, so this one stays beside it instead of pushing on. */
+/* 1: a unit standing near the goal is right here and nearer to it, so this one stays beside it instead of pushing on. */
 static int MvApartArrived(const MvUnit* m, const float goal[2])
 {
     const float gx = goal[0] - m->pos[0], gy = goal[1] - m->pos[1], mine = gx * gx + gy * gy;
@@ -75,7 +76,8 @@ static int MvApartArrived(const MvUnit* m, const float goal[2])
         if (!o || (!o->hold && fabsf(o->speed) > 0.2f)) continue;
         const float dx = o->pos[0] - m->pos[0], dy = o->pos[1] - m->pos[1], room = MvApartRoom(m, o) + MV_APART_TOUCH_M;
         const float ox = goal[0] - o->pos[0], oy = goal[1] - o->pos[1];
-        if (dx * dx + dy * dy <= room * room && ox * ox + oy * oy < mine) return 1;
+        const float close = room + MV_APART_NEAR_M, theirs = ox * ox + oy * oy;
+        if (dx * dx + dy * dy <= room * room && theirs < mine && theirs <= close * close) return 1;
     }
     return 0;
 }
