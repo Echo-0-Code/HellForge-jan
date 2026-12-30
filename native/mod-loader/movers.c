@@ -477,6 +477,7 @@ static void MvSetRoot(MvUnit* m)
 
 #include "movers_sync.c" /* co-op: the poses of walkers and drivers for the other machines (MvSetRoot, MvFrame) */
 #include "movers_walk.c" /* SDK 79: AI bodies' motion, walk.lateral */
+#include "movers_apart.c" /* AI-driven movers keep out of each other */
 
 /* ---- driving ---- */
 
@@ -487,8 +488,9 @@ static void MvAiInputs(MvUnit* m, const MvDef* def)
     uint32_t status = 0;
     m->throttle = 0; m->steer = 0;
     if (!AiDrivePoint(m->entity, point, &status) || (status != HF_AI_MOVING && status != HF_AI_DETOUR)) return;
+    const float share = MvApartAim(m, point); /* bends point round another in its way */
     const float dx = point[0] - m->pos[0], dy = point[1] - m->pos[1], dist = sqrtf(dx * dx + dy * dy);
-    if (dist < 0.3f) return;
+    if (dist < 0.3f || share <= 0) return;
     /* backing off: it faces away from the point (toward the enemy) and drives in reverse */
     const float back = AcReversing(m->entity) ? -1.0f : 1.0f;
     const float err = MvWrap(atan2f(-dx * back, dy * back) - m->yaw), spot = 0.6f;
@@ -496,11 +498,11 @@ static void MvAiInputs(MvUnit* m, const MvDef* def)
     if (def->def.turn_radius == 0)
     {
         m->steer = MvClamp(err / spot, -1.0f, 1.0f);
-        m->throttle = fabsf(err) > spot ? 0.0f : close * (1.0f - fabsf(err) / (spot * 2.0f));
+        m->throttle = fabsf(err) > spot ? 0.0f : close * share * (1.0f - fabsf(err) / (spot * 2.0f));
         return;
     }
     m->steer = MvClamp(err / 0.5f * back, -1.0f, 1.0f); /* in reverse a wheeled steer turns the nose the other way */
-    m->throttle = fabsf(err) > 1.7f ? 0.35f * back : close; /* behind it: a slow wide turn */
+    m->throttle = share * (fabsf(err) > 1.7f ? 0.35f * back : close); /* behind it: a slow wide turn */
 }
 
 static void MvSnapshot(const MvUnit* m, HfMoverState* s);
@@ -878,6 +880,7 @@ static void MvUnitTick(MvUnit* m, float dt)
     if (!m->written && !MvParent(m)) { m->status = HF_MOVER_WAITING; return; } /* still the game's: where it shows it now */
     MvDriver(m, def, dt);
     MvDrive(m, def, dt);
+    if (def->ai) MvApartPush(m, def, dt);
     MvRide(m, def, dt);
     MvSounds(m, &def->def.sounds);
     MvSetRoot(m);
