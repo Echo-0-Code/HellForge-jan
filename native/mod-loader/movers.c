@@ -202,13 +202,28 @@ static int MvRay(const MvUnit* m, const float from[3], const float to[3], float*
     return 0;
 }
 
+/* 1 when the unit is under the ground at height `top`: that ground is over where it stands as well as over the step's end.
+ * A block in front has nothing over where it stands. (0.4 m under, every step read as a block; more than 1.2 m under, the
+ * rays from the sky find it.) */
+static int MvUnder(const MvUnit* m, const MvConf* d, float top)
+{
+    const float from[3] = {m->pos[0], m->pos[1], m->pos[2] + 1.2f}, to[3] = {m->pos[0], m->pos[1], m->pos[2] + d->step_up};
+    float g;
+    return MvRay(m, from, to, &g) && fabsf(g - top) <= d->step_up;
+}
+
 /* The ground at (x, y) for a unit at height z: within its steps 1, too high or too low 0. No ground in reach keeps
  * its height, or drops it to ground far below (it walked off an edge), or lifts it onto ground above (it sank). */
 static int MvGround(const MvUnit* m, const MvConf* d, float x, float y, float z, float* out)
 {
     float g;
     const float top[3] = {x, y, z + 1.2f}, low[3] = {x, y, z - 3.0f}, under[3] = {x, y, z + d->step_up + 0.02f};
-    if (MvRay(m, top, low, &g) && g - z > d->step_up && !MvRay(m, under, low, &g)) return 0; /* a block: nothing under it */
+    if (MvRay(m, top, low, &g) && g - z > d->step_up && !MvRay(m, under, low, &g)) /* a block: nothing under it */
+    {
+        if (!MvUnder(m, d, g)) return 0; /* or the unit is under the ground: back onto it */
+        *out = g;
+        return 1;
+    }
     if (MvRay(m, g - z > d->step_up ? under : top, low, &g))
     {
         if (g - z > d->step_up || z - g > d->step_down) return 0;
