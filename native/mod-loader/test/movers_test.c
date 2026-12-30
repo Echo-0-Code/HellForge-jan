@@ -1229,6 +1229,67 @@ static int LedgeRay(const MvUnit* m, const float from[3], const float to[3], flo
     *z = from[2] > 15.2f ? 15.2f : 7.0f;
     return to[2] < *z;
 }
+/* A made-up pond for MvPastWater: water stands at 0; the ground is 5 cm over it west of x = 0 and 40 cm under it east of
+ * there. The sight query ends on the water as the game's does; the aim query passes it. */
+static float PondWater(float x, float y, float z) { (void)x; (void)y; (void)z; return 0; }
+static uint32_t PondSight(HfMod* mod, const float from[3], const float to[3], const HfSight* how, HfSightHit* hit, uint32_t query)
+{
+    (void)mod; (void)how;
+    const float d[3] = {to[0] - from[0], to[1] - from[1], to[2] - from[2]};
+    float was[3] = {from[0], from[1], from[2]};
+    for (int i = 1; i <= 8000; i++)
+    {
+        const float p[3] = {from[0] + d[0] * i / 8000, from[1] + d[1] * i / 8000, from[2] + d[2] * i / 8000};
+        const float bed = p[0] < 0 ? 0.05f : -0.4f, before = was[0] < 0 ? 0.05f : -0.4f;
+        const int ground = (was[2] > before) != (p[2] > bed);
+        const int water = query == WS_RAY_C && p[0] >= 0 && (was[2] > 0) != (p[2] > 0);
+        if (ground || water)
+        {
+            hit->position[0] = p[0]; hit->position[1] = p[1]; hit->position[2] = ground ? bed : 0;
+            return HF_SIGHT_BLOCKED;
+        }
+        memcpy(was, p, sizeof was);
+    }
+    return HF_SIGHT_CLEAR;
+}
+
+/* A wading unit walks on the bed; a floating one still sees the surface. */
+static void MoversWaterFixture(void)
+{
+    uint32_t (*const sight)(HfMod*, const float[3], const float[3], const HfSight*, HfSightHit*, uint32_t) = g_mvSight;
+    float (*const water)(float, float, float) = g_mvWaterAt;
+    const MvDef kept = g_mvDefs[0];
+    MvDef* def = &g_mvDefs[0];
+    memset(def, 0, sizeof *def);
+    def->def.mode = HF_MOVE_WALK; def->def.water = HF_WATER_WADE; def->def.wade_depth = 0.8f;
+    def->def.step_up = 0.45f; def->def.step_down = 1.0f;
+    static MvUnit m;
+    memset(&m, 0, sizeof m);
+    m.def = 1;
+    g_mvSight = PondSight; g_mvWaterAt = PondWater;
+    const float top[3] = {5, 0, 1.2f}, low[3] = {5, 0, -3};
+    float z = 9;
+    assert(MvRay(&m, top, low, &z) && fabsf(z + 0.4f) < 0.01f);
+    def->def.water = HF_WATER_FLOAT;
+    assert(MvRay(&m, top, low, &z) && z == 0);
+    def->def.water = HF_WATER_WADE;
+    assert(MvSurface(&m, &def->def, 5, 0, -0.4f, &z) && fabsf(z + 0.4f) < 0.01f && fabsf(m.waterDepth - 0.4f) < 0.01f);
+    def->def.wade_depth = 0.2f;
+    assert(!MvSurface(&m, &def->def, 0.1f, 0, 0.05f, &z)); /* too deep to go into */
+    assert(MvSurface(&m, &def->def, 5, 0, -0.4f, &z));     /* in it already (it landed there): on its way */
+    def->def.water = HF_WATER_DRY;
+    assert(!MvSurface(&m, &def->def, 0.1f, 0, 0.05f, &z));
+    def->def.water = HF_WATER_WADE; def->def.wade_depth = 0.8f;
+    m.pos[0] = 5; m.pos[2] = 0; m.age = 1;
+    MvSinkIn(&m, 1);
+    assert(fabsf(m.pos[2] + 0.4f) < 0.01f); /* set down on the surface: it goes to the bed */
+    m.pos[0] = -5; m.pos[2] = 0.05f; m.age = 2;
+    MvSinkIn(&m, 1);
+    assert(m.pos[2] == 0.05f);               /* on land at the water's height it stays */
+    g_mvSight = sight; g_mvWaterAt = water;
+    g_mvDefs[0] = kept;
+}
+
 static void MoversLedgeFixture(void)
 {
     int (*const ray)(const MvUnit*, const float[3], const float[3], float*) = g_lgRay;
@@ -2468,6 +2529,7 @@ static void MoversStumpFixture(void)
 
 static void MoversFixture(void)
 {
+    MoversWaterFixture();
     ViewCameraFixture();
     MoversParkedFixture();
     MoversPlacedFixture();

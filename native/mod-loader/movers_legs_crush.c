@@ -44,7 +44,7 @@ static int LgSee(const uint32_t past[4], const float from[3], const float to[3],
     const HfSight how = {sizeof how, {past[0], past[1], past[2], past[3]}, 0, 0};
     HfSightHit h;
     memset(&h, 0, sizeof h);
-    if (ApiLineOfSight(&g_mvMod, from, to, &how, &h) != HF_SIGHT_BLOCKED || !isfinite(h.position[2])) return 0;
+    if (MvPastWater(from, to, &how, &h) != HF_SIGHT_BLOCKED || !isfinite(h.position[2])) return 0;
     hit->unit = h.unit; hit->prop = (g_wsHitActor >> 23) & 1;
     memcpy(hit->at, h.position, sizeof hit->at);
     return 1;

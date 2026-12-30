@@ -16,6 +16,9 @@
 #define WS_RAY_B 5u
 #define WS_RAY_C 0x393D9518u
 #define WS_RAY_FILTER 0x80000009u
+/* Entry 6, the aim query: entry 1 with this layer. Of the collision layers, the sight query meets "water" and this one does
+ * not (movers.c MvPastWater). */
+#define WS_RAY_AIM 0x3E24EC53u
 
 typedef uint32_t (*WsWorldIdFn)(uintptr_t world);
 typedef uint32_t (*WsRaycastFn)(uint32_t world, const float* from, const float* dir, float length, uint32_t a, uint32_t b,
@@ -98,7 +101,7 @@ static int WsFirstHit(const uint8_t* hits, uint32_t n, const float* from, const 
 }
 
 /* SDK 28, line_of_sight: HF_SIGHT_CLEAR, HF_SIGHT_BLOCKED (hit filled) or HF_SIGHT_UNKNOWN (logged, at most 8 times). */
-static uint32_t ApiLineOfSight(HfMod* mod, const float from[3], const float to[3], const HfSight* how, HfSightHit* hit)
+static uint32_t WsSight(HfMod* mod, const float from[3], const float to[3], const HfSight* how, HfSightHit* hit, uint32_t query)
 {
     static volatile LONG logged;
     uint32_t id = ~0u;
@@ -116,9 +119,14 @@ static uint32_t ApiLineOfSight(HfMod* mod, const float from[3], const float to[3
     uint8_t hits[WS_RAY_HITS * WS_HIT_SIZE];
     memset(hits, 0, sizeof hits);
     uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
-    uint32_t n = ((WsRaycastFn)(exe + 0x7F4590u))(id, from, dir, range, WS_RAY_A, WS_RAY_B, WS_RAY_C, WS_RAY_FILTER,
+    uint32_t n = ((WsRaycastFn)(exe + 0x7F4590u))(id, from, dir, range, WS_RAY_A, WS_RAY_B, query, WS_RAY_FILTER,
         how ? how->ignore[0] : 0, hits, WS_RAY_HITS);
     return WsFirstHit(hits, n, from, dir, range, how, hit) ? HF_SIGHT_BLOCKED : HF_SIGHT_CLEAR;
+}
+
+static uint32_t ApiLineOfSight(HfMod* mod, const float from[3], const float to[3], const HfSight* how, HfSightHit* hit)
+{
+    return WsSight(mod, from, to, how, hit, WS_RAY_C);
 }
 
 /* ---- find_projectiles and set_projectile ---------------------------------------------------------------------------- */
