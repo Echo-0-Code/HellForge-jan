@@ -209,18 +209,16 @@ static void BossScaledTest(void)
 static void BossTextTest(uintptr_t game)
 {
     const BossMission b = {.mod = &g_mods[0], .name = 0xAAAA};
-    const uint32_t stage = 0x1111, title = 0x2222;
-    uint32_t at[2];
-    memcpy(g_bossSettingsFake + BOSS_STAGE_TEXT, &stage, 4);
-    memcpy(g_bossSettingsFake + BOSS_TITLE_TEXT, &title, 4);
+    uint8_t* row = (uint8_t*)(game + DIF_OBJECTIVES + 11 * DIF_OBJECTIVE_ROW);
+    const uint64_t titan = BOSS_OBJECTIVE_ENTITY;
+    uint8_t* at[4] = {g_bossSettingsFake + BOSS_STAGE_TEXT, g_bossSettingsFake + BOSS_TITLE_TEXT, row + BOSS_ROW_TITLE, row + BOSS_ROW_NAME};
+    uint32_t now;
+    memcpy(row + BOSS_OBJECTIVE_UNIT, &titan, 8);
+    for (uint32_t i = 0; i < 4; i++) { const uint32_t before = 0x1000 + i; memcpy(at[i], &before, 4); }
     BossApply(game, &b, 8);
-    memcpy(&at[0], g_bossSettingsFake + BOSS_STAGE_TEXT, 4);
-    memcpy(&at[1], g_bossSettingsFake + BOSS_TITLE_TEXT, 4);
-    assert(at[0] == 0xAAAA && at[1] == 0xAAAA); /* the mission's name over the list and in it */
+    for (int i = 0; i < 4; i++) { memcpy(&now, at[i], 4); assert(now == 0xAAAA); } /* the mission's name, title and all */
     BossRestore();
-    memcpy(&at[0], g_bossSettingsFake + BOSS_STAGE_TEXT, 4);
-    memcpy(&at[1], g_bossSettingsFake + BOSS_TITLE_TEXT, 4);
-    assert(at[0] == stage && at[1] == title);
+    for (uint32_t i = 0; i < 4; i++) { memcpy(&now, at[i], 4); assert(now == 0x1000 + i); }
 }
 
 static void BossMissionsFixture(void)
