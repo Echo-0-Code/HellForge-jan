@@ -14,6 +14,7 @@
 #define BOSS_ENTRIES 256u
 #define BOSS_TYPES 0x998u      /* in the objective's settings: 8 target types of 0x18, the resource first */
 #define BOSS_STAGE_TEXT 0x118u /* in the objective's settings: the first stage's line in the objective list */
+#define BOSS_TITLE_TEXT 0xA6Cu /* in the objective's settings: the objective's title over that line */
 #define BOSS_LINK 0x5D2550u
 #define BOSS_SETTINGS 0x4FA880u
 #define BOSS_ENTITY_OF 0xFD9980u
@@ -47,7 +48,8 @@ static int g_bossPins; /* 0 not checked, 1 as reviewed, -1 not */
 /* The taken target in the running mission, and what is changed while it runs. */
 static struct { uintptr_t level; uint32_t record, entry; int taken, grouped; } g_bossRun;
 static uint8_t (*g_bossUnitAlive)(uint32_t unit);
-static struct { uintptr_t row; uint32_t before[8], after[8]; uintptr_t text; uint32_t textBefore; } g_bossApplied;
+static const uint32_t kBossTexts[2] = {BOSS_STAGE_TEXT, BOSS_TITLE_TEXT};
+static struct { uintptr_t row; uint32_t before[8], after[8]; uintptr_t text[2]; uint32_t textBefore[2]; } g_bossApplied;
 static const uint16_t kBossSettings[8] = {0xE4, 0xE8, 0x2A0, 0x2A4, 0x2A8, 0x2AC, 0x2B0, 0x2B4}; /* budgets, patrol intervals, caps */
 
 /* The walk goes into a target that is an objective itself. The site's unit, held as a target while groups are to come
@@ -247,7 +249,8 @@ static void BossRestore(void)
 {
     if (g_bossApplied.row)
         for (int i = 0; i < 8; i++) BossWrite(g_bossApplied.row, i, g_bossApplied.after[i], g_bossApplied.before[i]);
-    if (g_bossApplied.text) ApiWrite(g_bossApplied.text, &g_bossApplied.textBefore, 4);
+    for (int i = 0; i < 2; i++)
+        if (g_bossApplied.text[i]) ApiWrite(g_bossApplied.text[i], &g_bossApplied.textBefore[i], 4);
     memset(&g_bossApplied, 0, sizeof g_bossApplied);
 }
 
@@ -279,13 +282,14 @@ static void BossTurnDown(const BossMission* b, uint32_t difficulty)
     for (int i = 0; i < 8; i++) BossWrite(row, i, g_bossApplied.before[i], g_bossApplied.after[i]);
 }
 
-/* While a boss mission is set up: its name in the objective list and its difficulty's enemies turned down. */
+/* While a boss mission is set up: its name as the objective's title and line, and its difficulty's enemies turned down. */
 static void BossApply(uintptr_t game, const BossMission* b, uint32_t difficulty)
 {
     if (b->enemies > 0.0f && b->enemies < 1.0f) BossTurnDown(b, difficulty);
     const uintptr_t settings = BossSettings(game);
-    if (settings && !SafeRead(settings + BOSS_STAGE_TEXT, &g_bossApplied.textBefore, 4) &&
-        !ApiWrite(settings + BOSS_STAGE_TEXT, &b->name, 4)) g_bossApplied.text = settings + BOSS_STAGE_TEXT;
+    for (int i = 0; settings && i < 2; i++)
+        if (!SafeRead(settings + kBossTexts[i], &g_bossApplied.textBefore[i], 4) && !ApiWrite(settings + kBossTexts[i], &b->name, 4))
+            g_bossApplied.text[i] = settings + kBossTexts[i];
     ApiLog((HfMod*)b->mod, "boss mission: set up at difficulty %u, enemies at %.2f", difficulty, b->enemies);
 }
 

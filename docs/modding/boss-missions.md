@@ -25,7 +25,7 @@ If you spawn the enemy anew later, take again with the new entity.
 
 | Field | Meaning |
 |---|---|
-| `name`, `briefing` | The mission's texts; a `NULL` briefing keeps the Titan mission's |
+| `name`, `briefing` | The mission's texts; `name` is also the objective's title and line in the mission. A `NULL` briefing keeps the Titan mission's |
 | `lowest`, `highest` | Difficulties, 1 to 10; 10 includes a mod's level 11 |
 | `weight` | How often operations offer it; the game's missions are about 1 |
 | `enemies` | Scales enemy budgets and patrols while the mission is set up; 0 or 1 leaves them |

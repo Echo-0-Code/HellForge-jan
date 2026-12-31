@@ -206,6 +206,23 @@ static void BossScaledTest(void)
     assert(points == 300.0f && interval == 120.0f && BossScaled(5, 41, 0.5f) == 21);
 }
 
+static void BossTextTest(uintptr_t game)
+{
+    const BossMission b = {.mod = &g_mods[0], .name = 0xAAAA};
+    const uint32_t stage = 0x1111, title = 0x2222;
+    uint32_t at[2];
+    memcpy(g_bossSettingsFake + BOSS_STAGE_TEXT, &stage, 4);
+    memcpy(g_bossSettingsFake + BOSS_TITLE_TEXT, &title, 4);
+    BossApply(game, &b, 8);
+    memcpy(&at[0], g_bossSettingsFake + BOSS_STAGE_TEXT, 4);
+    memcpy(&at[1], g_bossSettingsFake + BOSS_TITLE_TEXT, 4);
+    assert(at[0] == 0xAAAA && at[1] == 0xAAAA); /* the mission's name over the list and in it */
+    BossRestore();
+    memcpy(&at[0], g_bossSettingsFake + BOSS_STAGE_TEXT, 4);
+    memcpy(&at[1], g_bossSettingsFake + BOSS_TITLE_TEXT, 4);
+    assert(at[0] == stage && at[1] == title);
+}
+
 static void BossMissionsFixture(void)
 {
     uint8_t* image = (uint8_t*)VirtualAlloc(NULL, BOSS_IMAGE, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
@@ -220,6 +237,7 @@ static void BossMissionsFixture(void)
     BossWalkTest();
     BossOfferedTest(game);
     BossScaledTest();
+    BossTextTest(game);
     memset(g_bossRowRange, 0, sizeof g_bossRowRange);
     memset(&g_bossRun, 0, sizeof g_bossRun);
     VirtualFree(image, 0, MEM_RELEASE);
