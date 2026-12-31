@@ -1,21 +1,10 @@
-/* level_shape (SDK 118): a mod's own ground, for filming stages and boss maps. A link on the generator's op dispatcher
- * (game.dll 0xC14950, one record per call, shared with scatter-cameras):
- *   - before CalculateCornerDownhill (op 44, the step after the heights, so that slopes are computed from our ground)
- *     the mod's heights go into the arrays the RenderHeightmapVoronoi record (op 60) names (level_shape_core.h). The
- *     minimap's program has no op 44: there it is done before op 60.
- *   - with a height function, ForceFlattenZones (op 62, zone cells flattened to their type's own height) is left out;
- *     the flags leave out stamp and location passes. A skipped record is just stepped over: these passes only add.
- * A boss mission may have a shape of its own (SDK 120): it is picked as each record starts, from the mission set up
- * (boss_missions.c BossMissionNow), and goes before the level_shape.
- *
- * HF_LEVEL_THIN_TREES (SDK 120): the trees of a generated map come from the engine's SpeedTree scatter, which asks
- * game.dll 0x137B6C0 for one tile's instances of one tree type (entry: +0 the speedtree resource's name). The link drops
- * a share of the tall ones from what it answers, by their spot, so every machine drops the same ones. A type's height is
- * read from its resource (+0xD8 the SpeedTree core: +0x570 the box's middle and +0x57C its half height, metres) when the
- * map is generated (the registry at game+0x3328F90).
- *
- * Everything is generated on each machine, so every player needs the same shape. Included by hellforge_modloader.c after
- * perf_all.c (kScDispatchPin, kScDecodePin, SC_DISPATCH, SC_RECORD). */
+/* level_shape (SDK 118) and boss_mission_shape (SDK 120): a link on the generator's op dispatcher (game.dll 0xC14950, one
+ * record per call). The mod's heights go into the arrays the renderer reads (level_shape_core.h) before
+ * CalculateCornerDownhill (op 44; the minimap's program has none: before op 60), and passes are left out by skipping their
+ * record; they only add. A boss mission's own shape is picked as each record starts and goes before the level_shape.
+ * Trees are the engine's SpeedTree scatter: it asks game.dll 0x137B6C0 for one tile's instances of one tree type (entry
+ * +0, the resource's name), and the link drops tall ones by their spot. Every machine generates alike.
+ * Included by hellforge_modloader.c after perf_all.c (the dispatcher's pins). */
 
 #include "level_shape_core.h"
 
