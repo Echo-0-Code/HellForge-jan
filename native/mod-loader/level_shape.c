@@ -1,9 +1,10 @@
-/* level_shape (SDK 118): a mod's own ground. A link on the generator's op dispatcher (game.dll 0xC14950, one record per
- * call, shared with scatter-cameras). Before op 44, which takes the slopes from the heights, the mod's heights go into the
- * arrays of the op 60 record (level_shape_core.h); the minimap's program has no op 44, so there before op 60. A boss
- * mission's own shape (SDK 120) goes before the level_shape. HF_LEVEL_PLAN (SDK 121) is in level_clear.h.
- * Everything is generated on each machine, so every player needs the same shape. Included by hellforge_modloader.c after
- * perf_all.c (kScDispatchPin, kScDecodePin, SC_DISPATCH, SC_RECORD). */
+/* level_shape (SDK 118) and boss_mission_shape (SDK 120): a link on the generator's op dispatcher (game.dll 0xC14950, one
+ * record per call). The mod's heights go into the arrays the renderer reads (level_shape_core.h) before
+ * CalculateCornerDownhill (op 44; the minimap's program has none: before op 60), and passes are left out by skipping their
+ * record. A boss mission's own shape goes before the level_shape. HF_LEVEL_PLAN (SDK 121) is in level_clear.h.
+ * Trees are the engine's SpeedTree scatter: it asks game.dll 0x137B6C0 for one tile's instances of one tree type (entry
+ * +0, the resource's name), and the link drops tall ones by their spot. Every machine generates alike.
+ * Included by hellforge_modloader.c after perf_all.c (the dispatcher's pins). */
 
 #include "level_shape_core.h"
 
