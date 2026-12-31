@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "53016954618"
-          TAG: "test-db536d0"
-          TARGET: "db536d01b2d3bb0c6d63de7d5d5a71dba3a1c42d"
-          TITLE: "Test build db536d0, SDK 120 test build: own ground for a boss mission, fewer trees (run 53016954618)"
+          RUN_ID: "53021437817"
+          TAG: "test-ba29285"
+          TARGET: "ba292859332fa78214657aa4c376b97ad4106c9f"
+          TITLE: "Test build ba29285, SDK 121: a mod places its own spot on a generated map, for the Mind Stalker cave (run 53021437817)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
