@@ -37,9 +37,8 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 120
+#define HF_MOD_SDK_VERSION 121
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
-#define HF_DROP_APPROACH 1 /* HfOrbitalDropDef.approach_height exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */

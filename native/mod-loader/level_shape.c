@@ -1,19 +1,7 @@
-/* level_shape (SDK 118): a mod's own ground, for filming stages and boss maps. A link on the generator's op dispatcher
- * (game.dll 0xC14950, one record per call, shared with scatter-cameras):
- *   - before CalculateCornerDownhill (op 44, the step after the heights, so that slopes are computed from our ground)
- *     the mod's heights go into the arrays the RenderHeightmapVoronoi record (op 60) names (level_shape_core.h). The
- *     minimap's program has no op 44: there it is done before op 60.
- *   - with a height function, ForceFlattenZones (op 62, zone cells flattened to their type's own height) is left out;
- *     the flags leave out stamp and location passes. A skipped record is just stepped over: these passes only add.
- * A boss mission may have a shape of its own (SDK 120): it is picked as each record starts, from the mission set up
- * (boss_missions.c BossMissionNow), and goes before the level_shape.
- *
- * HF_LEVEL_THIN_TREES (SDK 120): the trees of a generated map come from the engine's SpeedTree scatter, which asks
- * game.dll 0x137B6C0 for one tile's instances of one tree type (entry: +0 the speedtree resource's name). The link drops
- * a share of the tall ones from what it answers, by their spot, so every machine drops the same ones. A type's height is
- * read from its resource (+0xD8 the SpeedTree core: +0x570 the box's middle and +0x57C its half height, metres) when the
- * map is generated (the registry at game+0x3328F90).
- *
+/* level_shape (SDK 118): a mod's own ground. A link on the generator's op dispatcher (game.dll 0xC14950, one record per
+ * call, shared with scatter-cameras). Before op 44, which takes the slopes from the heights, the mod's heights go into the
+ * arrays of the op 60 record (level_shape_core.h); the minimap's program has no op 44, so there before op 60. A boss
+ * mission's own shape (SDK 120) goes before the level_shape. HF_LEVEL_PLAN (SDK 121) is in level_clear.h.
  * Everything is generated on each machine, so every player needs the same shape. Included by hellforge_modloader.c after
  * perf_all.c (kScDispatchPin, kScDecodePin, SC_DISPATCH, SC_RECORD). */
 
@@ -65,6 +53,11 @@ static LsTree g_lsTrees[LS_MAX_TREES];        /* only added to; the generator wr
 static volatile LONG g_lsTreeCount;
 static volatile LONG g_lsKept = LS_KEEP_ALL;  /* of 1000 tall trees, on the map now up */
 
+/* HF_LEVEL_THIN_TREES: the trees come from the engine's SpeedTree scatter, which asks game.dll 0x137B6C0 for one tile's
+ * instances of one tree type (entry: +0 the speedtree resource's name). The link drops a share of the tall ones from its
+ * answer. A type's height is read from its resource when the map is generated: +0xD8 the SpeedTree core, whose +0x570 is
+ * the box's middle and +0x57C its half height in metres. */
+
 /* A tree stays when its spot's hash is below `kept` of 1000: the same answer on every machine. */
 static int LsStays(float x, float y, LONG kept)
 {
@@ -92,6 +85,8 @@ static uint32_t LsThin(uint8_t* out, uint32_t count, float height, LONG kept)
     return n;
 }
 
+#include "level_clear.h"
+
 static float LsTreeHeight(uint64_t name)
 {
     const LONG count = g_lsTreeCount;
@@ -104,7 +99,9 @@ static uint32_t LsSpawn(uint64_t x, uint64_t y, uint64_t n, uint64_t unused, voi
 {
     uint32_t count = g_lsSpawnNext(x, y, n, unused, out, most, entry);
     const LONG kept = g_lsKept;
-    if (kept >= LS_KEEP_ALL || out == NULL || count > (uint32_t)most) return count;
+    if (out == NULL || count > (uint32_t)most) return count;
+    count = LsOutside((uint8_t*)out, count, &g_lsClear);
+    if (kept >= LS_KEEP_ALL) return count;
     const float height = LsTreeHeight(*(const uint64_t*)entry);
     return height > 0.0f ? LsThin((uint8_t*)out, count, height, kept) : count;
 }
@@ -160,14 +157,15 @@ static void LsTreesNow(HfMod* mod)
     LsReadTrees(mod, game, (LsCanGetFn)(uintptr_t)canGet, (LsResourceFn)(uintptr_t)resource);
 }
 
-/* The ops a shape leaves out. */
+/* The ops a shape leaves out; a skipped record is just stepped over, as these passes only add. Op 62 would flatten zone
+ * cells to their type's own height, over the mod's. */
 static int LsSkips(uint32_t op, const HfLevelShape* s)
 {
     switch (op)
     {
     case 62: return s->height != NULL;                        /* ForceFlattenZones */
-    case 9: case 43: case 171: case 184: return (s->flags & HF_LEVEL_NO_ROCKS) != 0; /* route, subregion and city road
-                                                                 stamps; rock formations on slopes */
+    case 9: case 43: case 184: return (s->flags & HF_LEVEL_NO_ROCKS) != 0; /* route, subregion and city road stamps */
+    case 171: return (s->flags & (HF_LEVEL_NO_ROCKS | HF_LEVEL_NO_SLOPE_ROCKS)) != 0; /* rock formations on slopes */
     case 130: return (s->flags & HF_LEVEL_NO_OUTPOSTS) != 0;  /* GenerateOutpostLocations */
     case 142: case 160: return (s->flags & HF_LEVEL_NO_POIS) != 0; /* satellite and exploration locations */
     default: return 0;
@@ -209,6 +207,7 @@ static void LsShapeNow(uint64_t records, uint64_t context, uint32_t end, const H
         if (SafeRead(record, &op, 4) || op != LS_OP_RENDER) continue;
         LsData data;
         LsDone done;
+        if ((s->flags & HF_LEVEL_PLAN) && LsDataOf(SafeRead, (uintptr_t)record, &data)) LsPlan(context, &data, (float)extent, s, mod);
         if (!LsDataOf(SafeRead, (uintptr_t)record, &data) || !LsApply(SafeRead, &data, (float)extent, s->height, s->user, &done))
         {
             ApiLog(mod, "level_shape: the height arrays do not read; the game's ground stays");
@@ -240,16 +239,29 @@ static int LsStarts(uint64_t records, uint64_t index, uint64_t end, uint64_t pha
     return (uint32_t)mask == 0 || (!SafeRead(record + 0x1998, &flags, 4) && !(flags & (uint32_t)mask));
 }
 
+/* The generator's own call, and what follows the levels' spawning once it is through. */
+static uint64_t LsNext(uint64_t records, uint64_t context, uint64_t index, uint64_t end, uint64_t phase, uint64_t mask)
+{
+    uint32_t before = 0, after = 0, op = 0;
+    const int spawning = g_lsClear.radius > 0 && !SafeRead((uintptr_t)index, &before, 4) && before < LS_MAX_OPS &&
+        !SafeRead((uintptr_t)records + (uint64_t)before * SC_RECORD, &op, 4) && op == LS_OP_SPAWN_STAMPS;
+    const uint64_t result = g_lsNext(records, context, index, end, phase, mask);
+    if (spawning && !SafeRead((uintptr_t)index, &after, 4) && after > before)
+        LsClearStamps((uintptr_t)records + (uint64_t)before * SC_RECORD, (uintptr_t)context);
+    return result;
+}
+
 /* phase: 0 on a record's first call, 1 while it goes on. */
 static uint64_t LsDispatch(uint64_t records, uint64_t context, uint64_t index, uint64_t end, uint64_t phase, uint64_t mask)
 {
     HfLevelShape shape;
     uint32_t i = 0, op = 0;
-    if (!LsStarts(records, index, end, phase, mask, &i, &op)) return g_lsNext(records, context, index, end, phase, mask);
+    if (!LsStarts(records, index, end, phase, mask, &i, &op)) return LsNext(records, context, index, end, phase, mask);
+    if (i == 0) g_lsClear.radius = 0; /* a new map */
     HfMod* mod = LsPick(&shape);
     const int thin = mod != NULL && (shape.flags & HF_LEVEL_THIN_TREES) != 0;
     InterlockedExchange(&g_lsKept, thin ? (LONG)(shape.trees * 1000.0f + 0.5f) : LS_KEEP_ALL);
-    if (mod == NULL) return g_lsNext(records, context, index, end, phase, mask);
+    if (mod == NULL) return LsNext(records, context, index, end, phase, mask);
     if (thin && (op == LS_OP_SCATTER || op == LS_OP_FAR_SCATTER)) LsTreesNow(mod);
     if (LsSkips(op, &shape))
     {
@@ -260,7 +272,7 @@ static uint64_t LsDispatch(uint64_t records, uint64_t context, uint64_t index, u
     if (shape.height != NULL && (op == LS_OP_HEIGHTS_DONE ||
         (op == LS_OP_RENDER && !LsProgramHas(records, (uint32_t)end, LS_OP_HEIGHTS_DONE))))
         LsShapeNow(records, context, (uint32_t)end, &shape, mod);
-    return g_lsNext(records, context, index, end, phase, mask);
+    return LsNext(records, context, index, end, phase, mask);
 }
 
 static int LsHook(void) /* g_lsLock held */
@@ -290,11 +302,13 @@ static const char* LsRead1(const HfLevelShape* given, HfLevelShape* shape)
     memset(shape, 0, sizeof *shape);
     if (given->size < older) return "a wrong size";
     memcpy(shape, given, given->size < sizeof *shape ? given->size : sizeof *shape);
-    if ((shape->flags & ~(HF_LEVEL_NO_ROCKS | HF_LEVEL_NO_OUTPOSTS | HF_LEVEL_NO_POIS | HF_LEVEL_THIN_TREES)) ||
+    if ((shape->flags & ~(HF_LEVEL_NO_ROCKS | HF_LEVEL_NO_OUTPOSTS | HF_LEVEL_NO_POIS | HF_LEVEL_THIN_TREES |
+            HF_LEVEL_NO_SLOPE_ROCKS | HF_LEVEL_PLAN)) ||
         (shape->height == NULL && shape->flags == 0))
         return "unknown flags, or neither a height function nor a flag";
     if ((shape->flags & HF_LEVEL_THIN_TREES) && (given->size < sizeof *shape || !(shape->trees >= 0.0f && shape->trees <= 1.0f)))
         return "the trees kept must be 0 to 1";
+    if (!(shape->flags & HF_LEVEL_PLAN) != (shape->plan == NULL)) return "HF_LEVEL_PLAN goes with a plan function";
     return NULL;
 }
 
@@ -302,7 +316,8 @@ static const char* LsRead1(const HfLevelShape* given, HfLevelShape* shape)
 static const char* LsReady(const HfLevelShape* shape)
 {
     if (!LsHook()) return "this game build's generator is not the one HellForge knows";
-    if ((shape->flags & HF_LEVEL_THIN_TREES) && !LsHookTrees()) return "this game build's tree scatter is not the one HellForge knows";
+    if ((shape->flags & HF_LEVEL_PLAN) && !LsClearKnown()) return "this game build's sites are not the ones HellForge knows";
+    if ((shape->flags & (HF_LEVEL_THIN_TREES | HF_LEVEL_PLAN)) && !LsHookTrees()) return "this game build's tree scatter is not the one HellForge knows";
     return NULL;
 }
 

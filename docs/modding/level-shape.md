@@ -30,6 +30,7 @@ if (hf->size >= offsetof(HfApi, level_shape) + sizeof(void*)) hf->level_shape(mo
 | `HF_LEVEL_NO_OUTPOSTS` | enemy outposts |
 | `HF_LEVEL_NO_POIS` | points of interest and their satellites |
 | `HF_LEVEL_THIN_TREES` | SDK 120: scattered trees 6 m or taller, all but the share in `trees` |
+| `HF_LEVEL_NO_SLOPE_ROCKS` | SDK 121: only the rock formations on slopes, such as those of a hill you raise |
 
 Objectives and extraction keep their structures, and the trees that are part of them. Grass, bushes and small plants
 are not touched.
@@ -51,6 +52,32 @@ if (hf->size >= offsetof(HfApi, boss_mission_shape) + sizeof(void*)) hf->boss_mi
 ```
 
 Call it after `add_boss_mission`, once; it stays until the mod is taken out or gives NULL.
+
+## Something of your own on the map (SDK 121)
+
+With `HF_LEVEL_PLAN`, `plan` is called before a map's first `height` call. It gets the sites the map has set aside, so
+you can pick a spot for a place of your own, and it can keep a circle free of structures, rock groups and trees.
+
+```c
+static float gSpot[2], gFloor;
+
+static void Plan(const HfLevelMap* map, HfLevelClear* clear, void* user)
+{
+    for (uint32_t i = 0; i < map->count; i++)
+        if (map->sites[i].kind & HF_LEVEL_SITE_TARGET) gSpot[0] = map->sites[i].x + 250.0f, gSpot[1] = map->sites[i].y;
+    gFloor = map->ground(map, gSpot[0], gSpot[1], 100.0f); /* the game's own height there */
+    *clear = (HfLevelClear){gSpot[0], gSpot[1], 100.0f};
+}
+
+HfLevelShape shape = {sizeof shape, HF_LEVEL_PLAN, Stage, NULL, 0.0f, Plan};
+```
+
+- `sites` are the objectives, the extraction, outposts and points of interest. `kind` marks the objectives, and with
+  `HF_LEVEL_SITE_TARGET` the place where a boss mission's target stands.
+- Keep your spot away from the other sites; what belongs to one stays, even inside the circle.
+- Use nothing random: every player's machine makes the same map and has to pick the same spot.
+- Your own models go there once the mission runs. Enemies' paths do not know them.
+- HellForge before SDK 121 refuses the shape, so the call returns 1.
 
 Each generation logs one `level_shape:` line with the number of points set and the game's own height range, and one line
 for every generator step left out.

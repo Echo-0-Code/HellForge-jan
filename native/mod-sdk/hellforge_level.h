@@ -11,6 +11,28 @@
 #define HF_LEVEL_NO_OUTPOSTS 2u /* enemy outposts */
 #define HF_LEVEL_NO_POIS 4u     /* points of interest and their satellites */
 #define HF_LEVEL_THIN_TREES 8u  /* SDK 120: only `trees` of the tall scattered trees are kept (bushes and grass stay) */
+#define HF_LEVEL_NO_SLOPE_ROCKS 16u /* SDK 121: only the rock formations on slopes (HF_LEVEL_NO_ROCKS has them too) */
+#define HF_LEVEL_PLAN 32u           /* SDK 121: `plan` is set */
+
+/* SDK 121. A place the generator has set aside by the time the ground is shaped: an objective, the extraction, an
+ * outpost, a point of interest. */
+#define HF_LEVEL_SITE_OBJECTIVE 1u /* of the mission: the main one and the side ones */
+#define HF_LEVEL_SITE_TARGET 2u    /* where a boss mission's target stands */
+typedef struct HfLevelSite { float x, y; uint32_t kind; } HfLevelSite; /* kind: HF_LEVEL_SITE_, 0 any other */
+
+/* SDK 121. The map about to be shaped, same axes as the height function's. Valid during `plan` only. */
+typedef struct HfLevelMap
+{
+    uint32_t size, count;     /* sizeof(HfLevelMap); the sites */
+    const HfLevelSite* sites;
+    float extent;             /* the map is this many metres across, the mission's border well inside it */
+    /* The mean of the game's own ground heights within `radius` of a spot; the nearest height when none is so close. */
+    float (*ground)(const struct HfLevelMap* map, float x, float y, float radius);
+} HfLevelMap;
+
+/* SDK 121. A circle kept free: no structures, rock groups or scattered trees stand in it. Objectives, the extraction
+ * and other sites that reach into it stay. Grass and small plants stay. */
+typedef struct HfLevelClear { float x, y, radius; } HfLevelClear;
 
 typedef struct HfLevelShape
 {
@@ -23,6 +45,10 @@ typedef struct HfLevelShape
     float (*height)(float x, float y, float* height, void* user);
     void* user;
     float trees; /* SDK 120, with HF_LEVEL_THIN_TREES: the share of tall trees kept, 0 (none) to 1 (all) */
+    /* SDK 121, with HF_LEVEL_PLAN: called before a map's first `height` call, to pick a spot by what is on the map.
+     * *clear comes in as zeros; a radius over 0 (to 400 m) keeps that circle free. Called again for the same map (the
+     * minimap is made apart), and on every player's machine: the same map has to give the same answer, so no random. */
+    void (*plan)(const HfLevelMap* map, HfLevelClear* clear, void* user);
 } HfLevelShape;
 
 #endif

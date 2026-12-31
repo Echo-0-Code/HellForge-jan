@@ -14,6 +14,8 @@ On `dev`, since 0.5.0-beta.
 
 - **A game that stops answering while it starts now leaves a trace.** When the window has not answered for 30 s, the
   log names where its threads stand (`hang:` and `freeze:` lines in `modloader.log`).
+- **A mod can set down a place of its own on a map** (`plan`, SDK 121, [level shape](docs/modding/level-shape.md)).
+  It sees the map's sites first, and a circle round its spot is kept free of structures, rocks and trees.
 - **A boss mission can have its own ground** (`boss_mission_shape`, SDK 120, [level shape](docs/modding/level-shape.md)):
   the shape applies to that mission's maps only, and most of the tall trees can be left out.
 - **Boss missions can have several targets** (`boss_mission_group`, SDK 119, [boss missions](docs/modding/boss-missions.md)),
