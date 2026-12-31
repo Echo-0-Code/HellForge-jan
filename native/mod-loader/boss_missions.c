@@ -66,11 +66,14 @@ static int BossWalkDetour(uintptr_t manager, uint32_t entity)
     return counted;
 }
 
-/* 1 once the guard is in: the site's unit must not be a target without it. */
+/* 1 once the guard is live: the site's unit must not be a target without it. Flushed here, as a queued hook goes live
+ * only later and the walk can run before that. */
 static int BossWalkGuarded(uintptr_t game)
 {
-    return g_bossWalk != NULL ||
-        LoaderHook("the objective's target walk", game + BOSS_WALK, (void*)BossWalkDetour, (void**)&g_bossWalk) == 0;
+    if (g_bossWalk != NULL) return 1;
+    if (LoaderHook("the objective's target walk", game + BOSS_WALK, (void*)BossWalkDetour, (void**)&g_bossWalk) != 0) return 0;
+    HooksFlush("boss mission guard");
+    return 1;
 }
 
 /* The game's image once the functions are proven; 0 otherwise. */
@@ -282,6 +285,7 @@ static void BossTurnDown(const BossMission* b, uint32_t difficulty)
 /* While a boss mission is set up: its name in the objective list and its difficulty's enemies turned down. */
 static void BossApply(uintptr_t game, const BossMission* b, uint32_t difficulty)
 {
+    (void)BossWalkGuarded(game); /* while the mission loads: its freeze is unseen, and no group can come before it */
     if (b->enemies > 0.0f && b->enemies < 1.0f) BossTurnDown(b, difficulty);
     const uintptr_t settings = BossSettings(game);
     if (settings && !SafeRead(settings + BOSS_STAGE_TEXT, &g_bossApplied.textBefore, 4) &&

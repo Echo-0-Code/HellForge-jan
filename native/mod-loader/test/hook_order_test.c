@@ -167,8 +167,22 @@ static void HoHudFixture(void)
     g_vwGearSeen = seen;
 }
 
+static DWORD WINAPI HoFlushThread(void* unused) { (void)unused; HooksFlush("test"); return 0; }
+
+/* A flush that finds another thread applying the queue returns only once that apply is done. */
+static void HoFlushWaitsFixture(void)
+{
+    AcquireSRWLockExclusive(&g_hookApplyLock); /* the other thread, mid-apply */
+    HANDLE flush = CreateThread(NULL, 0, HoFlushThread, NULL, 0, NULL);
+    assert(flush != NULL && WaitForSingleObject(flush, 100) == WAIT_TIMEOUT);
+    ReleaseSRWLockExclusive(&g_hookApplyLock);
+    assert(WaitForSingleObject(flush, 5000) == WAIT_OBJECT_0);
+    CloseHandle(flush);
+}
+
 static void HookOrderFixture(void)
 {
+    HoFlushWaitsFixture();
     HoAskedFixture();
     HoDamageFixture();
     HoMotionFixture();
