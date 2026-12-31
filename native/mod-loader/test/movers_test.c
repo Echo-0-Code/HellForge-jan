@@ -1330,14 +1330,22 @@ static float BellyHang(const LgUnit* s, const HfLegsDef* d, const float* root, f
     return most;
 }
 
-/* A keel over high ground lifts the body only so far that the lowest foot keeps reach for a step lower still: at the very end of
- * its reach, every such step ended in the air until the body came back down (Jericho beside a tall rock, 31 Dec). */
-static void MoversBellyReachFixture(void)
+/* A foot over ground deeper than it reaches: the body comes down at nearly free fall, else the foot hangs in the air meanwhile.
+ * One it can reach is ridden down as gently as before. */
+static void MoversDropFixture(void)
 {
     const HfLegsDef d = WallWalker();
-    const float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, p[4][3] = {{7, 7, -2.5f}, {-7, 7, -1}, {7, -7, -1}, {-7, -7, -1}};
-    const float most = LgRideOff(&d, root, p, 4, 20); /* as high as its keel may lift it */
-    assert(p[0][2] - most >= -d.ground_down + 0.5f);
+    const float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, v[3] = {0};
+    for (int deep = 0; deep < 2; deep++)
+    {
+        static LgUnit s;
+        float push = 0;
+        memset(&s, 0, sizeof s);
+        s.rayed = 1;
+        s.under[0] = deep ? -4.0f : -2.0f;
+        assert(LgRidePush(&s, &d, root, v, &push));
+        assert(deep ? push < MV_G - 8.0f : push > MV_G - 6.1f);
+    }
 }
 
 static void MoversBellyFixture(void)
@@ -2581,7 +2589,7 @@ static void MoversFixture(void)
     MoversHullCrushFixture();
     MoversLedgeFixture();
     MoversSlopeFixture();
-    MoversBellyReachFixture();
+    MoversDropFixture();
     MoversBellyFixture();
     MoversApartFixture();
     MoversTippedFixture();

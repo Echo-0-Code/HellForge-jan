@@ -5,6 +5,8 @@
 
 #define LG_RIDE 3.0f       /* 1/s: a 1 m rock under one foot of four lifts the body 0.25 m in about a second */
 #define LG_RIDE_FALL 6.0f  /* m/s2 it goes down at most: under gravity, so the legs always carry some of it */
+#define LG_DROP 2.0f       /* times as quick as LG_RIDE it comes down while a foot can't reach its ground from here */
+#define LG_DROP_FALL 0.9f  /* of gravity, at most, then */
 
 /* The most its keel makes it rise from here (m): until its lowest foot is at the end of its reach. Up to SDK 112's first build a
  * quarter of its feet could lose the ground for it, and hung up to 2 m over it (Argo, runs 510 and 511b); now a foot looks for
@@ -66,7 +68,10 @@ static int LgRidePush(const LgUnit* s, const HfLegsDef* d, const float* root, co
     LgUpright(s, d, root, flat);
     const float need = d->belly_over > 0 && s->bellyAge > 0 ? s->belly - root[14] - d->body_over : -INFINITY;
     const float miss = LgRideOff(d, flat, p, LgSpots(s, d, flat, p), need) + d->body_over, rate = slope[0] * v[0] + slope[1] * v[1];
-    *push = MV_G + fminf(fmaxf(LG_RIDE * LG_RIDE * miss + 2 * LG_RIDE * (rate - v[2]), -LG_RIDE_FALL), MV_G);
+    /* a foot it can't reach from here hangs in the air until the body is down: then it drops (run836, the Jericho) */
+    const int out = miss < 0 && LgRideMost(d, flat, p, LgSpots(s, d, flat, p)) < 0;
+    const float quick = out ? LG_DROP * LG_RIDE : LG_RIDE, fall = out ? LG_DROP_FALL * MV_G : LG_RIDE_FALL;
+    *push = MV_G + fminf(fmaxf(quick * quick * miss + 2 * quick * (rate - v[2]), -fall), MV_G);
     return 1;
 }
 

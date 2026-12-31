@@ -6,7 +6,7 @@
 #define LG_BELLY_S 3.0f  /* s ahead of the hull it looks: LG_RIDE brings the body most of the way up in that time */
 #define LG_BELLY_STEP 4.0f /* m between two rays at most, up to LG_BELLY_RAYS a side: a rock narrower than that may slip through */
 #define LG_BELLY_RAYS 24
-#define LG_BELLY_REACH 0.8f  /* of ground_down: how deep its feet may stand under a body that rises for its keel; the rest is for a step lower still */
+#define LG_BELLY_REACH 0.98f /* of ground_down: how deep its feet may stand under a body that rises for its keel */
 #define LG_BELLY_ROW 1.0f  /* m between two rows of rays across its way, at the keel's height: these find a spire between the rays down */
 #define LG_BELLY_ROWS 16   /* rows a side at most */
 #define LG_BELLY_LONG 18.0f /* m a row's rays go at most: each sees only the first thing on it */

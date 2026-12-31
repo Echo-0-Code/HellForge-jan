@@ -128,8 +128,9 @@ With `level`, a walker that is stopped on a slope, or whose hull nears it, leans
 On a slope the body rides higher or lower than the mean ground, so the uphill feet fold and the downhill ones stretch before it
 leans.
 
-The body rises and falls gently: a 1 m rock under one of four feet lifts it 0.25 m in about a second. A body that something under
-its hull tips over is not lifted to free its low feet.
+The body rises and falls gently: a 1 m rock under one of four feet lifts it 0.25 m in about a second. While a foot can't reach
+its ground from where the body is, as after a step down a drop, the body comes down quickly, so the foot doesn't hang in the
+air. A body that something under its hull tips over is not lifted to free its low feet.
 
 ### A low hull over high ground (SDK 112)
 
@@ -144,8 +145,7 @@ With these fields the body rises over what its hull would meet, up to 3 seconds 
 | `belly_over` | Metres, 0 to 10. The room it keeps under the hull. 0: off. Needs `body_sink` |
 
 - Give it the box of the solid shape in the physics file.
-- It rises as far as four fifths of `ground_down` lets the legs reach, so a foot can still step a little lower without
-  hanging in the air. Over deeper ground a foot steps to a higher spot near its own, or the walker stops.
+- It rises as far as `ground_down` lets the legs reach. No foot loses the ground for it: over deep ground a foot steps to a higher spot near its own, or the walker stops.
 - What stands higher than that on its way stops the walker, as a wall does. The log says where: "its hull can't rise over what
   stands at". While its driver keeps it going, it then steps sideways, the shorter way first, until it is past.
 - It slows down before a thing its body has yet to rise for.
