@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 118
+#define HF_MOD_SDK_VERSION 119
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_DROP_APPROACH 1 /* HfOrbitalDropDef.approach_height exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
@@ -589,8 +589,7 @@ typedef struct HfField
 {
     const char* component; /* the component record ("WeaponDataComponentData") */
     uint32_t layout;       /* the game build whose layout the offset comes from */
-    uint16_t offset;
-    uint16_t size;
+    uint16_t offset, size;
     uint32_t type;         /* HF_TYPE_... */
     uint32_t line;         /* the mod's source line, for messages */
 } HfField;
@@ -677,8 +676,7 @@ typedef struct HfNotice
 {
     uint32_t version;
     uint32_t kind;    /* HF_NOTICE_... */
-    char title[128];
-    char text[1792];
+    char title[128], text[1792];
 } HfNotice;
 
 /* ---- game events (SDK 7, subscribe) ------------------------------------------------------------------------------
@@ -2048,6 +2046,19 @@ typedef struct HfApi
     /* level_shape: the mod's own ground for maps generated from now on (see HfLevelShape); NULL: the game's again. The
      * struct is copied. Every player needs the same shape. One mod at a time. 0 accepted, 1 refused (logged). */
     int (*level_shape)(HfMod* mod, const HfLevelShape* shape);
+
+    /* ---- SDK 119: boss missions with several targets (docs/modding/boss-missions.md; check hf->size) -------------- */
+    /* boss_mission_group: the mod's spawned entities join the objective's targets, in place of the placed Bile Titan.
+     * While `more` is not 0 further groups are to come and the mission is not done. Host, game thread. 1 done, 0 not yet
+     * (ask again) or refused.
+     * boss_mission_current: the handle of this mod's boss mission set up now, else 0; difficulty (may be NULL) gets the
+     * set-up mission's difficulty, 0 when unknown. Game thread. */
+    int (*boss_mission_group)(HfMod* mod, uint32_t mission, const uint32_t* entities, uint32_t count, int more);
+    uint32_t (*boss_mission_current)(HfMod* mod, uint32_t* difficulty);
+    /* boss_mission_offer: whether the operations offer this boss mission (they do at first). Game thread. 1 done.
+     * boss_mission_marker: moves this machine's map pin of the running boss mission's objective. Game thread. 1 done. */
+    int (*boss_mission_offer)(HfMod* mod, uint32_t mission, int offered);
+    int (*boss_mission_marker)(HfMod* mod, uint32_t mission, const float position[3]);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

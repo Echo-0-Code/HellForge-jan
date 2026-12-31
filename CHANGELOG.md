@@ -14,6 +14,8 @@ On `dev`, since 0.5.0-beta.
 
 - **A game that stops answering while it starts now leaves a trace.** When the window has not answered for 30 s, the
   log names where its threads stand (`hang:` and `freeze:` lines in `modloader.log`).
+- **Boss missions can have several targets** (`boss_mission_group`, SDK 119, [boss missions](docs/modding/boss-missions.md)),
+  be withdrawn and move their map pin. There is room for twelve.
 - **Mods can set the shape of the ground** (`level_shape`, SDK 118, [level shape](docs/modding/level-shape.md)): flat
   stages, hills or a boss arena on generated maps, without rocks, outposts or points of interest if wanted.
 - **A mod's model can bring its own animations to a game unit** (`clips`,

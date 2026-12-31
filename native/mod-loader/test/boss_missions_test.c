@@ -122,6 +122,60 @@ static void BossTakeTest(uintptr_t game)
     assert(g_bossRun.entry == 0 && entries[0][0] == 100);
 }
 
+static uint8_t BossAliveFake(uint32_t unit) { return unit == 500; }
+
+/* Groups: the first replaces the placed Titans and keeps the site's unit counting; the last drops it. */
+static void BossGroupTest(uintptr_t game)
+{
+    static uint8_t manager[0x100], records[BOSS_RECORD], objective[0x20], places[BOSS_PLACE];
+    static uintptr_t data[1];
+    const uint64_t titan = BOSS_TITAN, resource = BOSS_OBJECTIVE_ENTITY;
+    const uint32_t one = 1, site = 500;
+    memcpy(objective, &resource, 8);
+    memcpy(objective + 0xC, &site, 4);
+    data[0] = (uintptr_t)objective;
+    g_bossRecordsFake = records;
+    const uintptr_t dataAt = (uintptr_t)data, recordsAt = (uintptr_t)records, placesAt = (uintptr_t)places, managerAt = (uintptr_t)manager;
+    memcpy(manager + 0x24, &one, 4);
+    memcpy(manager + 0x50, &dataAt, 8);
+    memcpy(manager + 0x60, &recordsAt, 8);
+    memcpy(manager + 0x68, &placesAt, 8);
+    memcpy((void*)(game + BOSS_OBJECTIVE_MANAGER), &managerAt, 8);
+    uint32_t entries[8][4] = {{11, 8, (uint32_t)BOSS_TITAN, (uint32_t)(BOSS_TITAN >> 32)}}, count;
+    memcpy(records + 8, &one, 4);
+    memcpy(records + 0x10, entries, 16);
+    memcpy(g_bossSettingsFake + BOSS_TYPES, &titan, 8);
+    memset(&g_bossRun, 0, sizeof g_bossRun);
+    memset(&g_bossLinked, 0, sizeof g_bossLinked);
+    g_bossUnitAlive = BossAliveFake;
+    const uint32_t first[2] = {21, 22}, last[1] = {31};
+    assert(!BossGroup(game, first, 0, 0));
+    assert(BossGroup(game, first, 2, 1));
+    memcpy(&count, records + 8, 4);
+    memcpy(entries, records + 0x10, 16 * 3);
+    assert(count == 3 && entries[0][0] == 21 && entries[1][0] == 22 && entries[1][1] == 8 && entries[2][0] == site && entries[2][1] == 0);
+    assert(g_bossLinked.calls == 1 && g_bossLinked.count == 2 && g_bossLinked.unit == 21);
+    entries[0][1] = 9; /* the first one has died */
+    memcpy(records + 0x10, entries, 16);
+    assert(BossGroup(game, last, 1, 0));
+    memcpy(&count, records + 8, 4);
+    memcpy(entries, records + 0x10, 16 * 3);
+    assert(count == 3 && entries[0][0] == 21 && entries[0][1] == 9 && entries[1][0] == 22 && entries[2][0] == 31 && entries[2][1] == 8);
+    assert(g_bossLinked.count == 1 && g_bossLinked.unit == 31);
+    const float spot[3] = {1.0f, 2.0f, 3.0f};
+    assert(BossPin(game, spot) && memcmp(places, spot, 12) == 0);
+    g_bossUnitAlive = NULL;
+}
+
+static void BossOfferedTest(uintptr_t game)
+{
+    BossMission b = {.mod = &g_mods[0], .state = 1, .row = 76};
+    BossOffered(game, &b, 0);
+    assert(b.hidden == 1 && BossRow(game, 76)[4] == 0);
+    BossOffered(game, &b, 1);
+    assert(b.hidden == 0 && BossRow(game, 76)[4] == 1);
+}
+
 static void BossScaledTest(void)
 {
     float points = 600.0f, interval = 60.0f;
@@ -145,6 +199,8 @@ static void BossMissionsFixture(void)
     BossFakeGame(game);
     BossInstallTest(game);
     BossTakeTest(game);
+    BossGroupTest(game);
+    BossOfferedTest(game);
     BossScaledTest();
     memset(g_bossRowRange, 0, sizeof g_bossRowRange);
     memset(&g_bossRun, 0, sizeof g_bossRun);

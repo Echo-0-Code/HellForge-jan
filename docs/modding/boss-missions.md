@@ -31,5 +31,24 @@ If you spawn the enemy anew later, take again with the new entity.
 | `enemies` | Scales enemy budgets and patrols while the mission is set up; 0 or 1 leaves them |
 | `side_objectives` | At most this many kinds of side objective |
 
-- There is room for six boss missions.
+## Several targets
+
+For a mission where a number of enemies must die, use `boss_mission_group` (SDK 119) instead of take:
+
+1. Once `boss_mission_target` gives the site, spawn the first group.
+2. Call `boss_mission_group(mod, mission, entities, count, 1)` until it returns 1, then remove the Bile Titan.
+3. Spawn each further group when you like, and add it with the same call.
+4. Pass `0` as the last argument with the last group.
+
+## Other calls
+
+| Call (SDK 119) | What it does |
+|---|---|
+| `boss_mission_current(mod, &difficulty)` | Your boss mission set up now, or 0, and the difficulty |
+| `boss_mission_offer(mod, mission, 0)` | Stops the operations offering the mission; 1 offers it again |
+| `boss_mission_marker(mod, mission, position)` | Moves the objective's pin on this machine's map |
+
+## Limits
+
+- There is room for twelve boss missions.
 - Every player needs the mod.

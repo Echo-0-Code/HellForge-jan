@@ -20,5 +20,6 @@ static void ApiInit(void)
         ApiLegsPush, DK_API, ApiSetStratagemPackages, ApiSetWeaponPackage,
         ApiSpendCurrency, ApiGrantCurrency, ApiCurrencyBalance, ApiLegsTopple,
         ApiAddBossMission, ApiBossMissionTarget, ApiBossMissionTake,
-        ApiLevelShape};
+        ApiLevelShape,
+        ApiBossMissionGroup, ApiBossMissionCurrent, ApiBossMissionOffer, ApiBossMissionMarker};
 }
