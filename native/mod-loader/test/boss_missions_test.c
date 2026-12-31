@@ -167,6 +167,23 @@ static void BossGroupTest(uintptr_t game)
     g_bossUnitAlive = NULL;
 }
 
+static int g_bossWalked;
+
+/* An objective whose targets are its own unit and another's, as the game's walk meets it. */
+static int BossWalkFake(uintptr_t manager, uint32_t entity)
+{
+    g_bossWalked++;
+    return entity == 7 ? 1 + BossWalkDetour(manager, 7) + BossWalkDetour(manager, 8) : 2;
+}
+
+static void BossWalkTest(void)
+{
+    g_bossWalk = BossWalkFake;
+    assert(BossWalkDetour(0, 7) == 3 && g_bossWalked == 2); /* not into itself, still into the other */
+    assert(BossWalkDetour(0, 7) == 3 && g_bossWalking == UINT32_MAX);
+    g_bossWalk = NULL;
+}
+
 static void BossOfferedTest(uintptr_t game)
 {
     BossMission b = {.mod = &g_mods[0], .state = 1, .row = 76};
@@ -200,6 +217,7 @@ static void BossMissionsFixture(void)
     BossInstallTest(game);
     BossTakeTest(game);
     BossGroupTest(game);
+    BossWalkTest();
     BossOfferedTest(game);
     BossScaledTest();
     memset(g_bossRowRange, 0, sizeof g_bossRowRange);

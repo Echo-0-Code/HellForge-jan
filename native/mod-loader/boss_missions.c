@@ -19,6 +19,7 @@
 #define BOSS_ENTITY_OF 0xFD9980u
 #define BOSS_UNIT_OF 0xFD98C0u
 #define BOSS_NO_ENTITY 0x348456Cu
+#define BOSS_WALK 0x5DDC70u /* counts over an objective's targets: (manager, objective entity) */
 
 /* Disabled rows no operation lists, in the order they are taken: the Terminid ones, then Automaton and Illuminate ones
  * (the whole row is written over, only its id stays). */
@@ -26,6 +27,7 @@ static const uint8_t kBossRows[BOSS_MAX] = {75, 76, 106, 112, 70, 73, 2, 9, 11, 
 
 static const ActPin kBossPins[] = {
     {0, BOSS_LINK, "4055415541574883ec60488b41504c8be9448bc2"},
+    {0, BOSS_WALK, "405741554881ec98000000488b058ee305024833c4"},
     {0, BOSS_SETTINGS, "4885c97471488b050c17f702448bc14c8b905827f100"},
     {0, BOSS_ENTITY_OF, "4883ec084c8bc985d275108b05dbab4a02"},
     {0, BOSS_UNIT_OF, "4053488b1dcf2649024533c93b159aac4a024c8bd1"}};
@@ -47,6 +49,29 @@ static struct { uintptr_t level; uint32_t record, entry; int taken, grouped; } g
 static uint8_t (*g_bossUnitAlive)(uint32_t unit);
 static struct { uintptr_t row; uint32_t before[8], after[8]; uintptr_t text; uint32_t textBefore; } g_bossApplied;
 static const uint16_t kBossSettings[8] = {0xE4, 0xE8, 0x2A0, 0x2A4, 0x2A8, 0x2AC, 0x2B0, 0x2B4}; /* budgets, patrol intervals, caps */
+
+/* The walk goes into a target that is an objective itself. The site's unit, held as a target while groups are to come
+ * (BossGroup), is its own objective's: unguarded, the walk calls itself until the stack is gone and the game exits. */
+typedef int (*BossWalkFn)(uintptr_t manager, uint32_t entity);
+static BossWalkFn g_bossWalk;
+static _Thread_local uint32_t g_bossWalking = UINT32_MAX; /* the objective being walked */
+
+static int BossWalkDetour(uintptr_t manager, uint32_t entity)
+{
+    const uint32_t outer = g_bossWalking;
+    if (entity == outer) return 0;
+    g_bossWalking = entity;
+    const int counted = g_bossWalk(manager, entity);
+    g_bossWalking = outer;
+    return counted;
+}
+
+/* 1 once the guard is in: the site's unit must not be a target without it. */
+static int BossWalkGuarded(uintptr_t game)
+{
+    return g_bossWalk != NULL ||
+        LoaderHook("the objective's target walk", game + BOSS_WALK, (void*)BossWalkDetour, (void**)&g_bossWalk) == 0;
+}
 
 /* The game's image once the functions are proven; 0 otherwise. */
 static uintptr_t BossGame(void)
@@ -486,7 +511,7 @@ static int ApiBossMissionGroup(HfMod* mod, uint32_t mission, const uint32_t* ent
     if (!WcGameThread(mod, "boss_mission_group") || count > BOSS_GROUP || (count && entities == NULL)) return 0;
     const uintptr_t game = BossGame();
     uint32_t units[BOSS_GROUP], found = 0;
-    if (!BossHost() || BossAsked(mod, mission, game) == NULL) return 0;
+    if (!BossHost() || BossAsked(mod, mission, game) == NULL || (more && !BossWalkGuarded(game))) return 0;
     for (uint32_t i = 0; i < count; i++)
     {
         uint32_t unit = 0;
