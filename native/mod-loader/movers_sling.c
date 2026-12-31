@@ -16,6 +16,12 @@
 #define SL_REST_S 0.3f  /* for this long, and it has come down */
 #define SL_LOST_S 20.0f /* seconds it falls at most */
 #define SL_AIR 1.2f     /* kg/m3 */
+#define SL_CLEAR 2.5f   /* metres beside the hook a load keeps as its craft comes down on it: half the hull and half the load */
+#define SL_ALONG 4.0f   /* metres ahead of and behind the hook the hull reaches */
+#define SL_HIGH 5.0f    /* the hook this far over where it holds the load: not moved aside yet, */
+#define SL_LOW 1.5f     /* this far: all of SL_CLEAR */
+#define SL_GAIN 6.0f    /* 1/s it closes on that place, */
+#define SL_SHOVE 8.0f   /* at no more than this, m/s */
 
 /* A load on a line, or falling after it. cargo 0: free. p: where the line holds it, `top` over its root. */
 typedef struct SlLoad
@@ -81,6 +87,21 @@ static void SlMove(SlLoad* l, int wall, float ground, float dt)
     const float keep = speed > 1e-4f ? fmaxf(1 - SL_RUB * MV_G * dt / speed, 0) : 0;
     l->v[0] *= keep; l->v[1] *= keep;
     l->still = speed < SL_REST_V && l->v[2] < SL_REST_V ? l->still + dt : 0;
+}
+
+/* A craft that sets down over its load would come down on it, and the game destroys what it lands on: the load goes aside.
+ * `w`: the craft's root world pose. 1 when its speed changed. */
+static int SlClear(SlLoad* l, const float w[16], const float hook[3], float dt)
+{
+    const float low = MvClamp((SL_HIGH - (hook[2] - l->p[2])) / (SL_HIGH - SL_LOW), 0, 1), flat = hypotf(w[0], w[1]);
+    if (low <= 0 || flat < 0.1f) return 0;
+    const float x = w[0] / flat, y = w[1] / flat, dx = l->p[0] - hook[0], dy = l->p[1] - hook[1]; /* x, y: the craft's right */
+    const float side = dx * x + dy * y, need = SL_CLEAR * low - fabsf(side);
+    if (need <= 0 || fabsf(dy * x - dx * y) > SL_ALONG) return 0;
+    const float speed = fminf(need * SL_GAIN, SL_SHOVE) * (side < -0.3f ? -1.0f : 1.0f); /* right under the hook: to the right */
+    const float more = speed - (l->v[0] * x + l->v[1] * y);
+    l->v[0] += more * x; l->v[1] += more * y;
+    return 1;
 }
 
 /* Whether a unit with its root at `at` stands on the load. The boxes on a rack are units with bodies of their own: read as
@@ -161,8 +182,10 @@ static void SlBodyPush(const SlLoad* l, const float was[3], float dt, float push
     for (int k = 0; k < 3; k++) push[k] = (l->v[k] - was[k] + (k == 2 ? MV_G * dt : 0)) * l->kind.body_mass;
 }
 
+typedef struct SlBy { uint32_t unit; const float* w; } SlBy; /* the craft over a load: its unit and root world pose */
+
 /* One update of a load on its line. The pull (newton seconds along dir) is for the caller to give the craft. */
-static float SlHang(SlLoad* l, uint32_t craftUnit, const float hook[3], const float hv[3], float craftMass, float dt, float dir[3])
+static float SlHang(SlLoad* l, SlBy by, const float hook[3], const float hv[3], float craftMass, float dt, float dir[3])
 {
     l->line = fmaxf(l->line - SL_REEL * dt, l->want);
     const int own = l->body && ApiIsAuthority(NULL, l->cargo) == 1;
@@ -171,14 +194,15 @@ static float SlHang(SlLoad* l, uint32_t craftUnit, const float hook[3], const fl
     float was[3];
     memcpy(was, l->v, sizeof was);
     const float j = SlSwing(l, hook, hv, craftMass, dt, dir);
+    const int aside = SlClear(l, by.w, hook, dt);
     if (own)
     {
         float push[3];
         SlBodyPush(l, was, dt, push);
-        if (j > 0) g_hvImpulse(l->body, push, NULL);
+        if (j > 0 || aside) g_hvImpulse(l->body, push, NULL);
     }
     else if (l->body) for (int k = 0; k < 3; k++) l->p[k] += l->v[k] * dt;
-    else { SlMove(l, SlWall(l, craftUnit, dt), SlGround(l), dt); SlPlace(l); }
+    else { SlMove(l, SlWall(l, by.unit, dt), SlGround(l), dt); SlPlace(l); }
     return j;
 }
 
@@ -220,7 +244,7 @@ static void SlCarry(MvUnit* m, const float w[16], const float v[3], const float 
         hv[1] = v[1] + om[2] * r[0] - om[0] * r[2];
         hv[2] = v[2] + om[0] * r[1] - om[1] * r[0] + s->pull * dt; /* the lift its rotor adds for the load */
         l->mine = 1;
-        const float j = SlHang(l, m->unit, hook, hv, mass, dt, dir);
+        const float j = SlHang(l, (SlBy){m->unit, w}, hook, hv, mass, dt, dir);
         for (int k = 0; k < 3; k++) push[k] = -j * dir[k];
         if (j > 0) HvPush(m, push, hook);
         s->line = j / dt;
@@ -245,7 +269,7 @@ static void SlFollow(MvUnit* m, float dt)
     memcpy(s->hook, hook, sizeof hook);
     s->hookOk = 1;
     l->mine = 0;
-    SlHang(l, m->unit, hook, hv, 0, fminf(dt, HV_STEP_MOST), dir);
+    SlHang(l, (SlBy){m->unit, w}, hook, hv, 0, fminf(dt, HV_STEP_MOST), dir);
 }
 
 /* The rate its collective raises it at: a full load leaves little to climb with. */

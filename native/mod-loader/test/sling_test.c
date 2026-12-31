@@ -177,6 +177,35 @@ static void SlingWordFixture(void)
     assert(g_slInboxCount == 0);
 }
 
+/* The Courier sinks onto a rack on its line: before its skids are down at the rack's 1.9 m (the hook at 2.2 m), the rack
+ * is clear of the hull, on the side it was on. */
+static void SlingClearFixture(void)
+{
+    static const float kPose[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
+    static const float kRates[] = {30, 60, 120}, kSinks[] = {1, 4.5f}, kSides[] = {0, -0.2f, 0.6f, -1.2f, 3.0f};
+    for (int r = 0; r < 3; r++) for (int s = 0; s < 2; s++) for (int n = 0; n < 5; n++)
+    {
+        const float dt = 1.0f / kRates[r], side = kSides[n], way = side < -0.3f ? -1.0f : 1.0f;
+        SlLoad l = {.cargo = 9, .kind = kSlingRack, .line = 8, .want = 8, .p = {side, 0.3f, 1.5f}};
+        float hook[3] = {0, 0, 9};
+        for (int i = 0; i < 20 * 120; i++)
+        {
+            hook[2] = fmaxf(hook[2] - kSinks[s] * dt, 0.25f);
+            SlWeigh(&l, dt);
+            SlClear(&l, kPose, hook, dt);
+            SlMove(&l, 0, 0, dt);
+            if (hook[2] <= 2.2f) assert(l.p[0] * way > 1.7f);
+        }
+        assert(l.p[0] * way < 3.2f && l.p[1] == 0.3f && l.v[0] * way < 0.05f && l.still > SL_REST_S);
+    }
+    float hook[3] = {0, 0, 9};
+    SlLoad l = {.cargo = 9, .kind = kSlingRack, .p = {0.5f, 0, 1.5f}};
+    assert(!SlClear(&l, kPose, hook, 1.0f / 60)); /* the hook well over it */
+    hook[2] = 1;
+    l.p[1] = -6;
+    assert(!SlClear(&l, kPose, hook, 1.0f / 60)); /* trailing behind the craft */
+}
+
 static uint8_t SlingUnitAlive(uint32_t unit) { return unit == 3; } /* only the low byte is the game's answer */
 
 /* A load destroyed on its line goes before its craft moves it: by its entity, or by its unit alone. */
@@ -215,6 +244,7 @@ static void SlingFixture(void)
     g_hvImpulse = SlingImpulse; g_mvPos = SlingPut;
     SlingRefusalFixture();
     SlingGroundFixture();
+    SlingClearFixture();
     SlingBodyFixture();
     SlingFlightFixture();
     SlingWordFixture();

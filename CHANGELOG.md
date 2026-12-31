@@ -396,6 +396,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A helicopter that lands with cargo on its line no longer destroys it.** The load goes aside, and the craft comes
+  down beside it.
 - **AI-driven mod walkers no longer stand inside each other**: they move apart, go round one another and stop beside
   one already at the spot ([movers](docs/modding/movers.md)).
 - **A mod walker's empty support hellpod is removed** once the walker has stepped off, instead of staying as an open
