@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "52884784672"
-          TAG: "test-ca5ad3b"
-          TARGET: "ca5ad3be14e3ccf1b82f6ed9aee7839afe8846b7"
-          TITLE: "Test build ca5ad3b, SDK 119 boss hunt missions (run 52884784672)"
+          RUN_ID: "52929058773"
+          TAG: "test-b06e433"
+          TARGET: "b06e433c88c7b58deea9322e18b953052c8044c6"
+          TITLE: "Test build b06e433, hunt mission crash fix (run 52929058773)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
