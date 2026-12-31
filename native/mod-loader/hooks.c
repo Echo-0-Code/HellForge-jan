@@ -34,6 +34,8 @@ static volatile LONG g_hookQueued, g_hookQueuedCount, g_hookNow;
 static uintptr_t g_hookQueuedAt[HOOK_QUEUE]; /* the queued targets, for HooksBeforeRead */
 static SRWLOCK g_hookQueueLock = SRWLOCK_INIT;
 static ULONGLONG g_hookAppliedAt;
+/* Held while queued hooks go live: a flush that finds another thread applying them returns only once they are in. */
+static SRWLOCK g_hookApplyLock = SRWLOCK_INIT;
 static int HookInModule(HMODULE module, uintptr_t at)
 {
     if (module == NULL) return 0;
@@ -64,9 +66,8 @@ static MH_STATUS HookEnable(void* target)
     t_hookQueuedHere = 1, InterlockedExchange(&g_hookQueued, 1); /* the flag last */
     return status;
 }
-static void HooksFlush(const char* why)
+static void HooksApply(const char* why)
 {
-    if (!InterlockedExchange(&g_hookQueued, 0)) return;
     AcquireSRWLockExclusive(&g_hookQueueLock);
     LONG count = g_hookQueuedCount;
     g_hookQueuedCount = 0;
@@ -81,6 +82,12 @@ static void HooksFlush(const char* why)
     g_hookAppliedAt = GetTickCount64();
     Note("hooks: %ld put in together (%s), the threads stopped %.1f ms; %ld outside game.dll went in at once since%s", (long)count, why,
         (double)(to.QuadPart - from.QuadPart) * 1000.0 / (double)rate.QuadPart, (long)now, status == MH_OK ? "" : " (MinHook refused some)");
+}
+static void HooksFlush(const char* why)
+{
+    AcquireSRWLockExclusive(&g_hookApplyLock);
+    if (InterlockedExchange(&g_hookQueued, 0)) HooksApply(why);
+    ReleaseSRWLockExclusive(&g_hookApplyLock);
 }
 /* 1 when a queued hook's patched bytes lie in [from, to): a read or search there must see them. A full list counts. */
 static int HookQueuedIn(uintptr_t from, uintptr_t to)
