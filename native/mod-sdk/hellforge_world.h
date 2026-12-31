@@ -1,9 +1,30 @@
 /* HellForge mod SDK 21, 27, 28 and 30: effects on entities (play_effect, stop_effect), enemies near a point
  * (find_enemies), the weapon the armory shows (armory_weapon), menu tabs, line of sight, projectiles near a point,
- * sides, joint poses and mod options; docs/modding/world.md. It also holds the spawn director's enemy constants (SDK 17,
+ * sides, joint poses and mod options; new explosion, beam and arc types; docs/modding/world.md. It also holds the spawn director's enemy constants (SDK 17,
  * add_enemy). Included by hellforge_mod.h. */
 #pragma once
 #include <stdint.h>
+
+/* A new explosion type (SDK 17, add_explosion): a copy of a vanilla ExplosionSettings row under a type of its own, with
+ * its own damage and radii; its effect, sound and packages stay the base's. Projectiles use it through
+ * HfProjectile.impact_explosion and expiry_explosion (docs/modding/content.md). Zero-initialize it and set `size`:
+ *
+ *     HfExplosion blast = {sizeof blast};
+ *     blast.base = HF_EXPLOSION_R36_ERUPTOR_IMPACT;
+ *     blast.name = "my_name/my_mod/big_blast";
+ *     blast.damage = api->add_damage(mod, &heavy);
+ *     blast.outer_radius = 12.0f;
+ *     uint32_t explosion = api->add_explosion(mod, &blast); */
+typedef struct HfExplosion
+{
+    uint32_t size;          /* sizeof(HfExplosion) */
+    uint32_t base;          /* the vanilla explosion type it copies (1 .. 422; HF_EXPLOSION_...) */
+    const char* name;       /* names it in the logs; unique, prefixed with your name and mod */
+    uint32_t damage;        /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
+    float inner_radius;     /* metres; 0 keeps the base's */
+    float outer_radius, shockwave_radius;
+    uint32_t arc;           /* the arc it chains (vanilla, or one add_arc returned; 0: the base's) */
+} HfExplosion;
 
 /* A new beam type (SDK 17, add_beam): a copy of a vanilla BeamSettings row under a type of its own, with its own damage,
  * radius and length; set the rest through beam_row. HfWeapon.beam fires it. Zero-initialize it and set `size`. */
