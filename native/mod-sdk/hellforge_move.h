@@ -788,6 +788,7 @@ typedef struct HfAiDrive
 
 /* SDK 93, add_orbital_drop: a ground vehicle called in without a transport. Its stratagem's payload is {vehicle, 0}, and
  * HellForge drops it from orbit onto level ground and brakes it (docs/modding/orbital-drop.md). */
+#define HF_DROP_APPROACH 1 /* HfOrbitalDropDef.approach_height exists */
 typedef struct HfOrbitalDropDef
 {
     uint32_t size;        /* sizeof(HfOrbitalDropDef) */

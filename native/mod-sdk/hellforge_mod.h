@@ -37,9 +37,8 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 119
+#define HF_MOD_SDK_VERSION 121
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
-#define HF_DROP_APPROACH 1 /* HfOrbitalDropDef.approach_height exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
 typedef struct HfMod HfMod; /* Identifies the calling mod in logs and status. Opaque, but for SDK 6's HF_API(mod). */
@@ -254,30 +253,9 @@ typedef struct HfDamage
     float scale;    /* x its standard and durable damage (0 means 1); the rest stays the base's */
 } HfDamage;
 
-/* A new explosion type (SDK 17, add_explosion): a copy of a vanilla ExplosionSettings row under a type of its own, with
- * its own damage and radii; its effect, sound and packages stay the base's. Projectiles use it through
- * HfProjectile.impact_explosion and expiry_explosion (docs/modding/content.md). Zero-initialize it and set `size`:
- *
- *     HfExplosion blast = {sizeof blast};
- *     blast.base = HF_EXPLOSION_R36_ERUPTOR_IMPACT;
- *     blast.name = "my_name/my_mod/big_blast";
- *     blast.damage = api->add_damage(mod, &heavy);
- *     blast.outer_radius = 12.0f;
- *     uint32_t explosion = api->add_explosion(mod, &blast); */
-typedef struct HfExplosion
-{
-    uint32_t size;          /* sizeof(HfExplosion) */
-    uint32_t base;          /* the vanilla explosion type it copies (1 .. 422; HF_EXPLOSION_...) */
-    const char* name;       /* names it in the logs; unique, prefixed with your name and mod */
-    uint32_t damage;        /* the damage id it deals (vanilla, or one add_damage returned; 0: the base's) */
-    float inner_radius;     /* metres; 0 keeps the base's */
-    float outer_radius, shockwave_radius;
-    uint32_t arc;           /* the arc it chains (vanilla, or one add_arc returned; 0: the base's) */
-} HfExplosion;
-
 #include "hellforge_customization.h" /* HfAttachment (SDK 17), HfPattern (SDK 18) and HfBooster (SDK 84; upstream SDK 21) */
 #include "hellforge_ui.h"            /* SDK 19: screens in the game's own UI; SDK 115: the currency a shop takes */
-#include "hellforge_world.h"         /* SDK 21, 27, 30: effects, enemies, sight, projectiles, poses; HfBeam, HfArc, HfOption */
+#include "hellforge_world.h"         /* SDK 21, 27, 30: effects, enemies, sight, projectiles, poses; HfExplosion, HfBeam, HfArc */
 #include "hellforge_status.h"        /* SDK 29: status effects of a mod's own */
 
 /* A new enemy in the spawn director's rosters (SDK 17, add_enemy): a row of its own, tied to no vanilla enemy. The
@@ -2059,6 +2037,12 @@ typedef struct HfApi
      * boss_mission_marker: moves this machine's map pin of the running boss mission's objective. Game thread. 1 done. */
     int (*boss_mission_offer)(HfMod* mod, uint32_t mission, int offered);
     int (*boss_mission_marker)(HfMod* mod, uint32_t mission, const float position[3]);
+
+    /* ---- SDK 120: a boss mission's own ground (docs/modding/level-shape.md; check hf->size) ----------------------- */
+    /* boss_mission_shape: the ground's shape for maps of this boss mission of the mod's only; it goes before a
+     * level_shape. NULL: none again. The struct is copied. Every player needs the same shape. 0 accepted, 1 refused
+     * (logged). */
+    int (*boss_mission_shape)(HfMod* mod, uint32_t mission, const HfLevelShape* shape);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

@@ -21,5 +21,6 @@ static void ApiInit(void)
         ApiSpendCurrency, ApiGrantCurrency, ApiCurrencyBalance, ApiLegsTopple,
         ApiAddBossMission, ApiBossMissionTarget, ApiBossMissionTake,
         ApiLevelShape,
-        ApiBossMissionGroup, ApiBossMissionCurrent, ApiBossMissionOffer, ApiBossMissionMarker};
+        ApiBossMissionGroup, ApiBossMissionCurrent, ApiBossMissionOffer, ApiBossMissionMarker,
+        ApiBossMissionShape};
 }
