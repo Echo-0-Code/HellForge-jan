@@ -396,6 +396,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A walker that lifts its hull over a tall rock no longer leaves a foot hanging in the air** as it steps down beside
+  it: its body now keeps some of its legs' reach spare.
 - **A helicopter that lands with cargo on its line no longer destroys it.** The load goes aside, and the craft comes
   down beside it.
 - **AI-driven mod walkers no longer stand inside each other**: they move apart, go round one another and stop beside

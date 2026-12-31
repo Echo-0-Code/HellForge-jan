@@ -1330,6 +1330,16 @@ static float BellyHang(const LgUnit* s, const HfLegsDef* d, const float* root, f
     return most;
 }
 
+/* A keel over high ground lifts the body only so far that the lowest foot keeps reach for a step lower still: at the very end of
+ * its reach, every such step ended in the air until the body came back down (Jericho beside a tall rock, 31 Dec). */
+static void MoversBellyReachFixture(void)
+{
+    const HfLegsDef d = WallWalker();
+    const float root[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}, p[4][3] = {{7, 7, -2.5f}, {-7, 7, -1}, {7, -7, -1}, {-7, -7, -1}};
+    const float most = LgRideOff(&d, root, p, 4, 20); /* as high as its keel may lift it */
+    assert(p[0][2] - most >= -d.ground_down + 0.5f);
+}
+
 static void MoversBellyFixture(void)
 {
     static const struct { int kind; float over, from, to; int meets, crew; } kGo[] = {{13, 0, 20, 99, 1, 0}, {13, 0.5f, 20, 99, 0, 0}, {14, 0.5f, 20, 99, 0, 0},
@@ -2571,6 +2581,7 @@ static void MoversFixture(void)
     MoversHullCrushFixture();
     MoversLedgeFixture();
     MoversSlopeFixture();
+    MoversBellyReachFixture();
     MoversBellyFixture();
     MoversApartFixture();
     MoversTippedFixture();

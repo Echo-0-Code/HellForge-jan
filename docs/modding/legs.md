@@ -144,7 +144,8 @@ With these fields the body rises over what its hull would meet, up to 3 seconds 
 | `belly_over` | Metres, 0 to 10. The room it keeps under the hull. 0: off. Needs `body_sink` |
 
 - Give it the box of the solid shape in the physics file.
-- It rises as far as `ground_down` lets the legs reach. No foot loses the ground for it: over deep ground a foot steps to a higher spot near its own, or the walker stops.
+- It rises as far as four fifths of `ground_down` lets the legs reach, so a foot can still step a little lower without
+  hanging in the air. Over deeper ground a foot steps to a higher spot near its own, or the walker stops.
 - What stands higher than that on its way stops the walker, as a wall does. The log says where: "its hull can't rise over what
   stands at". While its driver keeps it going, it then steps sideways, the shorter way first, until it is past.
 - It slows down before a thing its body has yet to rise for.
