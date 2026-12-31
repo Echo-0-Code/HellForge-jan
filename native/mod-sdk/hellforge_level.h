@@ -13,6 +13,7 @@
 #define HF_LEVEL_THIN_TREES 8u  /* SDK 120: only `trees` of the tall scattered trees are kept (bushes and grass stay) */
 #define HF_LEVEL_NO_SLOPE_ROCKS 16u /* SDK 121: only the rock formations on slopes (HF_LEVEL_NO_ROCKS has them too) */
 #define HF_LEVEL_PLAN 32u           /* SDK 121: `plan` is set */
+#define HF_LEVEL_KEEP 64u           /* SDK 122: `keep` is set; goes with HF_LEVEL_PLAN */
 
 /* SDK 121. A place the generator has set aside by the time the ground is shaped: an objective, the extraction, an
  * outpost, a point of interest. */
@@ -28,11 +29,16 @@ typedef struct HfLevelMap
     float extent;             /* the map is this many metres across, the mission's border well inside it */
     /* The mean of the game's own ground heights within `radius` of a spot; the nearest height when none is so close. */
     float (*ground)(const struct HfLevelMap* map, float x, float y, float radius);
+    float border; /* SDK 122: m from the map's middle to the mission's border; 0 when it does not read */
 } HfLevelMap;
 
 /* SDK 121. A circle kept free: no structures, rock groups or scattered trees stand in it. Objectives, the extraction
  * and other sites that reach into it stay. Grass and small plants stay. */
 typedef struct HfLevelClear { float x, y, radius; } HfLevelClear;
+
+/* SDK 122. What `keep` is asked about. */
+#define HF_LEVEL_TREE 0u      /* a scattered tree, of any height */
+#define HF_LEVEL_STRUCTURE 1u /* a structure or rock group, by its middle: it may reach 30 m and more */
 
 typedef struct HfLevelShape
 {
@@ -46,9 +52,14 @@ typedef struct HfLevelShape
     void* user;
     float trees; /* SDK 120, with HF_LEVEL_THIN_TREES: the share of tall trees kept, 0 (none) to 1 (all) */
     /* SDK 121, with HF_LEVEL_PLAN: called before a map's first `height` call, to pick a spot by what is on the map.
-     * *clear comes in as zeros; a radius over 0 (to 400 m) keeps that circle free. Called again for the same map (the
-     * minimap is made apart), and on every player's machine: the same map has to give the same answer, so no random. */
+     * *clear comes in as zeros; a radius over 0 (to 500 m; before SDK 122 400 m) keeps that circle
+     * free. Called again for the same map (the minimap is made apart), and on every player's machine: the same map has
+     * to give the same answer, so no random. */
     void (*plan)(const HfLevelMap* map, HfLevelClear* clear, void* user);
+    /* SDK 122, with HF_LEVEL_KEEP: asked for each structure and tree in the circle, after `plan`; 1 lets it stand.
+     * Trees are asked about from the game's worker threads, several at once and all through the mission: only read what
+     * `plan` wrote. Same axes, and the same answer on every machine. */
+    int (*keep)(float x, float y, uint32_t what, void* user);
 } HfLevelShape;
 
 #endif

@@ -304,12 +304,14 @@ static const char* LsRead1(const HfLevelShape* given, HfLevelShape* shape)
     if (given->size < older) return "a wrong size";
     memcpy(shape, given, given->size < sizeof *shape ? given->size : sizeof *shape);
     if ((shape->flags & ~(HF_LEVEL_NO_ROCKS | HF_LEVEL_NO_OUTPOSTS | HF_LEVEL_NO_POIS | HF_LEVEL_THIN_TREES |
-            HF_LEVEL_NO_SLOPE_ROCKS | HF_LEVEL_PLAN)) ||
+            HF_LEVEL_NO_SLOPE_ROCKS | HF_LEVEL_PLAN | HF_LEVEL_KEEP)) ||
         (shape->height == NULL && shape->flags == 0))
         return "unknown flags, or neither a height function nor a flag";
-    if ((shape->flags & HF_LEVEL_THIN_TREES) && (given->size < sizeof *shape || !(shape->trees >= 0.0f && shape->trees <= 1.0f)))
+    if ((shape->flags & HF_LEVEL_THIN_TREES) && (given->size < offsetof(HfLevelShape, plan) || !(shape->trees >= 0.0f && shape->trees <= 1.0f)))
         return "the trees kept must be 0 to 1";
     if (!(shape->flags & HF_LEVEL_PLAN) != (shape->plan == NULL)) return "HF_LEVEL_PLAN goes with a plan function";
+    if (!(shape->flags & HF_LEVEL_KEEP) != (shape->keep == NULL) || (shape->keep != NULL && shape->plan == NULL))
+        return "HF_LEVEL_KEEP goes with a keep and a plan function";
     return NULL;
 }
 
@@ -363,6 +365,12 @@ static void LsForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_lsLock);
     if (g_lsMod == mod) g_lsMod = NULL;
+    if (g_lsClearMod == mod)
+    {
+        g_lsClear.radius = 0;
+        g_lsKeep = NULL;
+        g_lsClearMod = NULL;
+    }
     for (int i = 0; i < BOSS_SHAPES; i++)
         if (g_lsMissionMod[i] == mod) g_lsMissionMod[i] = NULL;
     ReleaseSRWLockExclusive(&g_lsLock);

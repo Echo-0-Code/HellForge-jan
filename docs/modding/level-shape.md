@@ -74,10 +74,25 @@ HfLevelShape shape = {sizeof shape, HF_LEVEL_PLAN, Stage, NULL, 0.0f, Plan};
 
 - `sites` are the objectives, the extraction, outposts and points of interest. `kind` marks the objectives, and with
   `HF_LEVEL_SITE_TARGET` the place where a boss mission's target stands.
+- `border` (SDK 122) is the distance from the map's middle to the mission's border, 0 when it does not read.
+- The circle may be 500 m wide each way from its middle (SDK 121: 400 m).
 - Keep your spot away from the other sites; what belongs to one stays, even inside the circle.
 - Use nothing random: every player's machine makes the same map and has to pick the same spot.
 - Your own models go there once the mission runs. Enemies' paths do not know them.
 - HellForge before SDK 121 refuses the shape, so the call returns 1.
+
+To clear only part of the circle, set `HF_LEVEL_KEEP` and `keep` (SDK 122). It is asked about each structure and tree in
+the circle; 1 lets it stand.
+
+```c
+static int Keep(float x, float y, uint32_t what, void* user)
+{
+    const float dx = x - gSpot[0], dy = y - gSpot[1], reach = what == HF_LEVEL_STRUCTURE ? 80.0f : 40.0f;
+    return dx * dx + dy * dy > reach * reach; /* a structure is asked about by its middle: leave room */
+}
+```
+
+The game's worker threads ask about trees, several at once and while the mission runs. Only read what `plan` wrote.
 
 Each generation logs one `level_shape:` line with the number of points set and the game's own height range, and one line
 for every generator step left out.

@@ -134,16 +134,23 @@ static void LevelShapeTrees(void)
 }
 
 static uint32_t g_lsSeen, g_lsKinds, g_lsLeft, g_lsGone;
-static float g_lsNear, g_lsAlone;
+static float g_lsNear, g_lsAlone, g_lsEdge;
 static void LsFakePlan(const HfLevelMap* map, HfLevelClear* clear, void* user)
 {
     (void)user;
     g_lsSeen = map->count;
     g_lsKinds = 0;
     for (uint32_t i = 0; i < map->count; i++) g_lsKinds |= map->sites[i].kind << (4 * i);
+    g_lsEdge = map->border;
     g_lsNear = map->ground(map, 75.0f, 0.0f, 100.0f);
     g_lsAlone = map->ground(map, -900.0f, 0.0f, 10.0f);
     *clear = (HfLevelClear){map->sites[0].x + 200.0f, map->sites[0].y, 150.0f};
+}
+/* Lets trees stand north of y = 5, and structures at x = 200. */
+static int LsFakeKeep(float x, float y, uint32_t what, void* user)
+{
+    (void)user;
+    return what == HF_LEVEL_TREE ? y > 5.0f : x == 200.0f;
 }
 static void LsFakeLeave(uint64_t level) { g_lsLeft += level == 77; }
 static void LsFakeDestroy(uint64_t world, uint64_t level, uint64_t now) { g_lsGone += world == 5 && level == 77 && now == 0; }
@@ -157,7 +164,7 @@ static void LevelShapeClear(void)
     static const float at[4][2] = {{1024, 1024}, {1224, 1024}, {1300, 1100}, {1500, 1024}}; /* a site, two in the circle, one out */
     static const float spots[3][2] = {{210, 10}, {1234, 1034}, {-300, 0}};                 /* in it, by either count; and out */
     uint8_t* state = (uint8_t*)calloc(1, LS_OBJECTIVE_PLACES + 64);
-    uint64_t generator[LS_STATE / 8 + 1] = {0}, context[4] = {0}, entry[2] = {0, kLsTargets[0]}, level = 77, held[LS_MOST_SITES];
+    uint64_t generator[LS_BORDER / 8 + 1] = {0}, context[4] = {0}, entry[2] = {0, kLsTargets[0]}, level = 77, held[LS_MOST_SITES];
     HfLevelSite sites[LS_MOST_SITES];
     LsData data;
     const uint32_t two = 2, one = 1;
@@ -166,6 +173,12 @@ static void LevelShapeClear(void)
     shape.plan = NULL;
     assert(LsRead1(&shape, &read) != NULL);
     shape.plan = LsFakePlan;
+    shape.flags |= HF_LEVEL_KEEP;
+    assert(LsRead1(&shape, &read) != NULL);
+    shape.keep = LsFakeKeep;
+    assert(LsRead1(&shape, &read) == NULL && read.keep == LsFakeKeep);
+    shape.keep = NULL;
+    shape.flags &= ~HF_LEVEL_KEEP;
     LsFakeMap(&f, 1024.0f);
     assert(LsDataOf(SafeRead, (uintptr_t)(f.records + 4 * SC_RECORD), &data));
     for (int i = 0; i < 4; i++)
@@ -175,6 +188,8 @@ static void LevelShapeClear(void)
     }
     for (int i = 0; i < 3; i++) memcpy(trees + i * LS_INSTANCE, spots[i], 8);
     generator[LS_STATE / 8] = (uint64_t)(uintptr_t)state;
+    const float share = 0.38f;
+    memcpy((uint8_t*)generator + LS_BORDER, &share, 4);
     context[3] = (uint64_t)(uintptr_t)generator;
     for (int i = 0; i < 2; i++) /* the first two stamps are sites', the first the objective's */
     {
@@ -189,7 +204,7 @@ static void LevelShapeClear(void)
     memcpy(state + LS_OBJECTIVE_PLACES, &first, 8);
     LsPlan((uint64_t)(uintptr_t)context, &data, 2048.0f, &shape, &mod);
     assert(g_lsSeen == 2 && g_lsKinds == (HF_LEVEL_SITE_OBJECTIVE | HF_LEVEL_SITE_TARGET));
-    assert(g_lsNear == 20.0f && g_lsAlone == -8.0f);
+    assert(g_lsNear == 20.0f && g_lsAlone == -8.0f && g_lsEdge > 389.0f && g_lsEdge < 389.2f);
     assert(g_lsClear.x == 200.0f && g_lsClear.y == 0.0f && g_lsClear.radius == 150.0f && g_lsHalf == 1024.0f);
     const uint32_t sitesHeld = LsSites((uint64_t)(uintptr_t)state, 0, 0, sites, held);
     assert(sitesHeld == 2 && LsTakeOut((uintptr_t)stamps, 4, held, sitesHeld, 5, LsFakeLeave, LsFakeDestroy) == 1);
@@ -199,6 +214,10 @@ static void LevelShapeClear(void)
         memcpy(&level, stamps + i * LS_STAMP + 0xA8, 8);
         assert(level == (i == 2 ? 0u : 77u));
     }
+    g_lsKeep = LsFakeKeep;
+    assert(LsOutside(trees, 3, &g_lsClear) == 3 && LsGoes(&g_lsClear, 210, 0, HF_LEVEL_TREE));
+    assert(!LsGoes(&g_lsClear, 200, 0, HF_LEVEL_STRUCTURE) && LsGoes(&g_lsClear, 210, 10, HF_LEVEL_STRUCTURE));
+    g_lsKeep = NULL;
     assert(LsOutside(trees, 3, &g_lsClear) == 1 && !memcmp(trees, spots[2], 8));
     g_lsClear.radius = 0;
     assert(LsOutside(trees, 3, &g_lsClear) == 3);

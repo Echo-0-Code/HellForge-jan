@@ -22,7 +22,8 @@
 #define LS_STAMP 0xE0u
 #define LS_MOST_SITES 256u
 #define LS_MOST_STAMPS 0x4000u
-#define LS_CLEAR_MOST 400.0f
+#define LS_CLEAR_MOST 500.0f /* m: with more, the two readings of a tree's spot would meet (LsOutside) */
+#define LS_BORDER 0x2D70u    /* level generator: the playable radius, as a share of half the map */
 
 static const uint8_t kLsCleanUpPin[] = {0x48,0x89,0x5c,0x24,0x20,0x55,0x48,0x83,0xec,0x20,0x48,0x8b,0x99,0xc8,0x02,0x00,0x00,0x48,0x8b,0xa9,0x20,0x02,
     0x00,0x00,0x8b,0x83,0x08,0x71,0x1a,0x01,0x85,0xc0,0x74,0x75,0x48,0x89,0x74,0x24,0x30,0x48,0x81,0xc3,0x28,0x73,
@@ -34,7 +35,9 @@ static const uint64_t kLsTargets[2] = {0x1db27ca7ae3a1b6cull, 0x226f135e18abff6c
 
 static HfLevelClear g_lsClear; /* world axes; radius 0: none. The generator writes, scatter jobs read */
 static float g_lsHalf;         /* half the map */
-static HfMod* g_lsClearMod;    /* for the log */
+static HfMod* g_lsClearMod;    /* whose circle it is */
+static int (*g_lsKeep)(float x, float y, uint32_t what, void* user); /* NULL: nothing in the circle stays */
+static void* g_lsKeepUser;
 
 typedef struct LsMap { HfLevelMap map; const LsData* data; float middleX, middleY; } LsMap;
 
@@ -42,6 +45,12 @@ static int LsIn(const HfLevelClear* c, float x, float y)
 {
     const float dx = x - c->x, dy = y - c->y;
     return dx * dx + dy * dy < c->radius * c->radius;
+}
+
+/* 1 when what stands at (x, y) from the map's middle has to go. */
+static int LsGoes(const HfLevelClear* c, float x, float y, uint32_t what)
+{
+    return LsIn(c, x, y) && !(g_lsKeep != NULL && g_lsKeep(x, y, what, g_lsKeepUser));
 }
 
 /* The scattered trees outside the circle, moved up; their count. Whether a tile counts from the map's middle or its corner
@@ -55,7 +64,7 @@ static uint32_t LsOutside(uint8_t* out, uint32_t count, const HfLevelClear* clea
         const uint8_t* at = out + (size_t)i * LS_INSTANCE;
         float spot[2];
         memcpy(spot, at, 8);
-        if (LsIn(clear, spot[0], spot[1]) || LsIn(clear, spot[0] - g_lsHalf, spot[1] - g_lsHalf)) continue;
+        if (LsGoes(clear, spot[0], spot[1], HF_LEVEL_TREE) || LsGoes(clear, spot[0] - g_lsHalf, spot[1] - g_lsHalf, HF_LEVEL_TREE)) continue;
         if (n != i) memmove(out + (size_t)n * LS_INSTANCE, at, LS_INSTANCE);
         n++;
     }
@@ -120,6 +129,15 @@ static uint32_t LsSites(uint64_t state, float middleX, float middleY, HfLevelSit
     return count;
 }
 
+/* Metres from the map's middle to the mission's border; 0 when it does not read. */
+static float LsBorder(uint64_t context, float extent)
+{
+    uint64_t generator = 0;
+    float share = 0;
+    if (SafeRead((uintptr_t)context + 0x18, &generator, 8) || generator == 0 || SafeRead((uintptr_t)generator + LS_BORDER, &share, 4)) return 0;
+    return share > 0.02f && share <= 1.0f ? share * extent * 0.5f : 0;
+}
+
 static void LsPlan(uint64_t context, const LsData* data, float extent, const HfLevelShape* shape, HfMod* mod)
 {
     static HfLevelSite sites[LS_MOST_SITES]; /* the game thread's */
@@ -127,17 +145,19 @@ static void LsPlan(uint64_t context, const LsData* data, float extent, const HfL
     HfLevelClear clear = {0, 0, 0};
     LsMiddle(SafeRead, data, extent, &m.middleX, &m.middleY);
     const uint32_t count = LsSites(LsStateOf(context), m.middleX, m.middleY, sites, NULL);
-    m.map = (HfLevelMap){sizeof m.map, count, sites, extent, LsGround};
+    m.map = (HfLevelMap){sizeof m.map, count, sites, extent, LsGround, LsBorder(context, extent)};
     shape->plan(&m.map, &clear, shape->user);
     if (!(clear.radius > 0 && clear.radius <= LS_CLEAR_MOST)) clear.radius = 0;
     g_lsClear.radius = 0;
     g_lsClear.x = clear.x;
     g_lsClear.y = clear.y;
+    g_lsKeep = shape->keep;
+    g_lsKeepUser = shape->user;
     g_lsHalf = extent * 0.5f;
     g_lsClear.radius = clear.radius;
     g_lsClearMod = mod;
-    ApiLog(mod, "level_shape: planned with %u sites; %.0f m round (%.0f, %.0f) kept free", count, (double)clear.radius,
-        (double)clear.x, (double)clear.y);
+    ApiLog(mod, "level_shape: planned with %u sites, border %.0f m; %.0f m round (%.0f, %.0f) kept free", count, (double)m.map.border,
+        (double)clear.radius, (double)clear.x, (double)clear.y);
 }
 
 typedef void (*LsLevelFn)(uint64_t level);
@@ -156,7 +176,7 @@ static uint32_t LsTakeOut(uintptr_t stamps, uint32_t count, const uint64_t* held
         float at[2];
         int site = 0;
         if (SafeRead(stamp, at, 8) || SafeRead(stamp + 0xA8, &level, 8) || level == 0 ||
-            !LsIn(&g_lsClear, at[0] - g_lsHalf, at[1] - g_lsHalf)) continue;
+            !LsGoes(&g_lsClear, at[0] - g_lsHalf, at[1] - g_lsHalf, HF_LEVEL_STRUCTURE)) continue;
         for (uint32_t k = 0; k < heldCount; k++) site |= held[k] == stamp;
         if (site) continue;
         leave(level);
