@@ -29,8 +29,28 @@ if (hf->size >= offsetof(HfApi, level_shape) + sizeof(void*)) hf->level_shape(mo
 | `HF_LEVEL_NO_ROCKS` | structures and rock groups placed by the map's areas and along routes, rock formations on slopes |
 | `HF_LEVEL_NO_OUTPOSTS` | enemy outposts |
 | `HF_LEVEL_NO_POIS` | points of interest and their satellites |
+| `HF_LEVEL_THIN_TREES` | SDK 120: scattered trees 6 m or taller, all but the share in `trees` |
 
-Objectives and extraction keep their structures. Grass and small plants are not touched.
+Objectives and extraction keep their structures, and the trees that are part of them. Grass, bushes and small plants
+are not touched.
+
+## For one boss mission only (SDK 120)
+
+`boss_mission_shape(mod, mission, &shape)` gives a shape to the maps of one of the mod's
+[boss missions](boss-missions.md). Other missions keep the game's ground. It goes before a `level_shape`.
+
+```c
+static float MuchFlatter(float x, float y, float* height, void* user)
+{
+    *height = 4.0f;
+    return 0.85f; /* 15 % of the game's relief stays */
+}
+
+HfLevelShape shape = {sizeof shape, HF_LEVEL_NO_ROCKS | HF_LEVEL_THIN_TREES, MuchFlatter, NULL, 0.08f};
+if (hf->size >= offsetof(HfApi, boss_mission_shape) + sizeof(void*)) hf->boss_mission_shape(mod, mission, &shape);
+```
+
+Call it after `add_boss_mission`, once; it stays until the mod is taken out or gives NULL.
 
 Each generation logs one `level_shape:` line with the number of points set and the game's own height range, and one line
 for every generator step left out.

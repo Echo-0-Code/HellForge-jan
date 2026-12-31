@@ -1,5 +1,5 @@
-/* HellForge mod SDK: the shape of the ground (level_shape in hellforge_mod.h; docs/modding/level-shape.md). Included by
- * hellforge_mod.h. */
+/* HellForge mod SDK: the shape of the ground (level_shape and boss_mission_shape in hellforge_mod.h;
+ * docs/modding/level-shape.md). Included by hellforge_mod.h. */
 #ifndef HELLFORGE_LEVEL_H
 #define HELLFORGE_LEVEL_H
 
@@ -10,6 +10,7 @@
                                    formations on slopes */
 #define HF_LEVEL_NO_OUTPOSTS 2u /* enemy outposts */
 #define HF_LEVEL_NO_POIS 4u     /* points of interest and their satellites */
+#define HF_LEVEL_THIN_TREES 8u  /* SDK 120: only `trees` of the tall scattered trees are kept (bushes and grass stay) */
 
 typedef struct HfLevelShape
 {
@@ -21,6 +22,7 @@ typedef struct HfLevelShape
      * below it in most places. */
     float (*height)(float x, float y, float* height, void* user);
     void* user;
+    float trees; /* SDK 120, with HF_LEVEL_THIN_TREES: the share of tall trees kept, 0 (none) to 1 (all) */
 } HfLevelShape;
 
 #endif

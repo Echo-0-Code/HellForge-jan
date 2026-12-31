@@ -240,6 +240,23 @@ static BossMission* BossCurrent(uintptr_t game, uintptr_t* levelOut, uint32_t* d
     return NULL;
 }
 
+_Static_assert(BOSS_MAX == BOSS_SHAPES, "level_shape.c keeps a shape for every boss mission");
+
+/* For level_shape.c (the generator's thread): the index of the boss mission set up now, -1 none. */
+static int BossMissionNow(void)
+{
+    uintptr_t level;
+    uint32_t difficulty;
+    const uintptr_t game = BossGame();
+    const BossMission* b = game ? BossCurrent(game, &level, &difficulty) : NULL;
+    return b != NULL ? (int)(b - g_bosses) : -1;
+}
+
+static int BossMissionOf(const HfMod* mod, uint32_t mission)
+{
+    return mission != 0 && mission <= (uint32_t)g_bossCount && g_bosses[mission - 1].mod == mod;
+}
+
 static uintptr_t BossSettings(uintptr_t game)
 {
     return (uintptr_t)((void* (*)(uint64_t))(game + BOSS_SETTINGS))(BOSS_OBJECTIVE_ENTITY);

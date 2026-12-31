@@ -92,7 +92,7 @@ static void LevelShapeProgram(uint32_t flags)
     memcpy(level + 0x2C, &extent, 4);
     context[1] = (uint64_t)(uintptr_t)level;
     g_lsNext = LsFakeDispatch;
-    g_lsShape = (HfLevelShape){sizeof(HfLevelShape), flags, LsFakeStage, NULL};
+    g_lsShape = (HfLevelShape){sizeof(HfLevelShape), flags, LsFakeStage, NULL, 0.0f};
     g_lsMod = &mod;
     g_lsCalls = 0;
     while (index < 5 && runs++ < 16)
@@ -104,8 +104,38 @@ static void LevelShapeProgram(uint32_t flags)
     g_lsNext = NULL;
 }
 
+/* Tall trees are thinned by their spot, short ones stay; a mod built before SDK 120 is still read. */
+static void LevelShapeTrees(void)
+{
+    static uint8_t out[1000 * LS_INSTANCE], again[1000 * LS_INSTANCE];
+    for (int i = 0; i < 1000; i++)
+    {
+        float spot[2] = {(float)(i % 40) * 7.3f - 120.0f, (float)(i / 40) * 5.1f + 3.0f}, scale = i % 4 == 0 ? 0.25f : 1.0f;
+        memcpy(out + i * LS_INSTANCE, spot, 8);
+        memcpy(out + i * LS_INSTANCE + 0xC, &scale, 4);
+    }
+    memcpy(again, out, sizeof out);
+    assert(LsThin(out, 1000, 4.0f, 0) == 1000);  /* 4 m: no tree */
+    assert(LsThin(out, 1000, 12.0f, 0) == 250);  /* only the 3 m ones are left */
+    memcpy(out, again, sizeof out);
+    const uint32_t some = LsThin(out, 1000, 12.0f, 80);
+    assert(some > 270 && some < 370);            /* 250 short and about 8 % of 750 */
+    assert(LsThin(again, 1000, 12.0f, 80) == some && !memcmp(out, again, some * LS_INSTANCE));
+
+    HfLevelShape shape, read;
+    shape = (HfLevelShape){offsetof(HfLevelShape, trees), HF_LEVEL_NO_ROCKS, NULL, NULL, 9.0f};
+    assert(LsRead1(&shape, &read) == NULL && read.trees == 0.0f);
+    shape.flags = HF_LEVEL_THIN_TREES;
+    assert(LsRead1(&shape, &read) != NULL); /* too short for `trees` */
+    shape.size = sizeof shape;
+    assert(LsRead1(&shape, &read) != NULL); /* 9 is no share */
+    shape.trees = 0.08f;
+    assert(LsRead1(&shape, &read) == NULL && read.trees == 0.08f);
+}
+
 static void LevelShapeFixture(void)
 {
+    LevelShapeTrees();
     LevelShapeArrays(1024.0f); /* the generator's [0, extent) */
     LevelShapeArrays(0.0f);    /* areas below 0: a centred layout */
     LevelShapeProgram(0);

@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 119
+#define HF_MOD_SDK_VERSION 120
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_DROP_APPROACH 1 /* HfOrbitalDropDef.approach_height exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
@@ -2059,6 +2059,12 @@ typedef struct HfApi
      * boss_mission_marker: moves this machine's map pin of the running boss mission's objective. Game thread. 1 done. */
     int (*boss_mission_offer)(HfMod* mod, uint32_t mission, int offered);
     int (*boss_mission_marker)(HfMod* mod, uint32_t mission, const float position[3]);
+
+    /* ---- SDK 120: a boss mission's own ground (docs/modding/level-shape.md; check hf->size) ----------------------- */
+    /* boss_mission_shape: the ground's shape for maps of this boss mission of the mod's only; it goes before a
+     * level_shape. NULL: none again. The struct is copied. Every player needs the same shape. 0 accepted, 1 refused
+     * (logged). */
+    int (*boss_mission_shape)(HfMod* mod, uint32_t mission, const HfLevelShape* shape);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
