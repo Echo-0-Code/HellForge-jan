@@ -51,5 +51,5 @@ For a mission where a number of enemies must die, use `boss_mission_group` (SDK 
 
 ## Limits
 
-- There is room for twelve boss missions.
+- There is room for sixteen boss missions. One operation lists 32 missions, so the fullest Terminid one takes 13 of them.
 - Every player needs the mod.
