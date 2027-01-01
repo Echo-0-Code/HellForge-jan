@@ -47,8 +47,10 @@ static void WhInputs(const MvUnit* m, const MvDef* def, float in[3], float speed
         in[2] = speed > WH_HELD ? MvClamp(speed, 0, 1) : 0;
     }
     const float fade = d->wheels.governor_fade; /* SDK 62: was a fixed 1 m/s */
-    if (d->speed > 0 && speed > d->speed - fade) in[1] *= MvClamp((d->speed - speed) / fade, 0, 1);
-    if (d->reverse_speed > 0 && -speed > d->reverse_speed - fade) in[2] *= MvClamp((d->reverse_speed + speed) / fade, 0, 1); /* in reverse S drives */
+    const float share = MvShare(m), top = d->speed * share, back = d->reverse_speed * share;
+    if (d->speed > 0 && speed > top - fade) in[1] *= MvClamp((top - speed) / fade, 0, 1);
+    else if (d->speed <= 0) in[1] *= share; /* no governor to lower: less throttle */
+    if (d->reverse_speed > 0 && -speed > back - fade && speed < 0) in[2] *= MvClamp((back + speed) / fade, 0, 1); /* in reverse S drives */
     in[0] *= WhSteerCap(d, fabsf(speed), m->whSlip);
 }
 

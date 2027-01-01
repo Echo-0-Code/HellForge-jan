@@ -47,10 +47,8 @@ static void RsLift(MvUnit* m, const MvConf* d, float dt)
  * m->driver, which reads "none" 2 s after a seated driver's last key. Unread, it counts as driven. */
 static int RsEmpty(const MvUnit* m, const MvDef* def)
 {
-    uint32_t seats;
     if (def->def.rest_height <= 0 || def->ai || m->inputAge < MV_INPUT_S) return 0;
-    const uint32_t* free = SeatsMask(m->entity);
-    return free != NULL && !SafeRead((uintptr_t)free, &seats, 4) && (seats & 1);
+    return SeatsMask(m->entity) != NULL && !(SeatsTaken(m->entity, def->def.entity) & 1);
 }
 
 /* Its fan, down with nobody driving or while its height is set to its rest height; over water it runs on. A machine

@@ -199,8 +199,10 @@ static void JtNozzles(MvUnit* m, const MvConf* d, float V, float dt)
     const float share = fminf(1.0f, V * V / (d->stall_speed * d->stall_speed));
     if (FlUnmanned(m, d)) j->want = 90;
     j->brakeLeft = j->nozzle > 90.5f ? j->brakeLeft - dt : fminf(s->brake_time, j->brakeLeft + 0.5f * dt);
-    if (j->brakeLeft <= 0) j->want = fminf(j->want, 90);
-    j->nozzle = MvToward(j->nozzle, MvClamp(j->want, 0, s->nozzle_max), s->nozzle_rate * dt);
+    /* used up, they stay down until something asks for 90 or less: an ask held past it would swing them back and forth */
+    if (j->brakeLeft <= 0) j->braked = 1;
+    if (j->want <= 90) j->braked = 0;
+    j->nozzle = MvToward(j->nozzle, MvClamp(j->braked ? 90 : j->want, 0, s->nozzle_max), s->nozzle_rate * dt);
     j->hover = JtDown(m) * (1.0f - share);
 }
 
@@ -211,7 +213,9 @@ static float JtHeave(MvUnit* m, const MvConf* d, const float v[3], int onGround,
     const HfMoverVtol* s = &d->vtol;
     const float alt = m->pos[2] - m->flDatum, ground = alt - m->height, sits = ground + d->hover.height_min;
     if (m->jet.hover <= 0 && !onGround) m->flWant = alt + 0.5f * v[2];
-    const float rate = FlUnmanned(m, d) ? -fminf(d->land_rate, s->climb_rate) : m->lift * s->climb_rate;
+    if (fabsf(m->lift) > 0.02f) m->flAskOn = 0;
+    const float rate = m->flAskOn && dt > 0 ? MvClamp((m->flAsk - m->flWant) / dt, -s->climb_rate, s->climb_rate)
+                     : FlUnmanned(m, d) ? -fminf(d->land_rate, s->climb_rate) : m->lift * s->climb_rate;
     m->flWant = MvClamp(m->flWant + rate * dt, fmaxf(sits - 1.0f, alt - 3.0f), fmaxf(sits, fminf(ground + s->ceiling, alt + 3.0f)));
     m->targetHeight = m->flWant - ground;
     if (onGround && m->flWant < sits + JT_SETTLE) return 0;

@@ -258,18 +258,24 @@ static const char* SlKindsRefusal(const HfSlingDef* in, HfSlingCargo* out)
     return NULL;
 }
 
+#define SL_TOW_MOST 2.0f /* x its own mass: the most a hover or boat may tow or hang */
+/* The most a craft can carry: a rotor its spare lift, a hover or boat a share of its mass. */
+static float SlMost(const MvConf* d) { return (d->mode == HF_MOVE_HELI ? d->thrust_max - 1 : SL_TOW_MOST) * d->hover.mass; }
+
 /* *row from the mod's values with the defaults; heli: the mover it is for, NULL when it isn't one of this mod. */
 static const char* SlRefusal(const HfSlingDef* in, const MvConf* heli, SlRow* row)
 {
     if (in == NULL || in->size < sizeof *in || in->entity == 0) return "no HfSlingDef, its size or its entity";
-    if (heli == NULL || heli->mode != HF_MOVE_HELI) return "add_mover it first, from this mod, as HF_MOVE_HELI";
+    if (heli == NULL || (heli->mode != HF_MOVE_HELI && heli->mode != HF_MOVE_HOVER && !MvVessel(heli->mode)))
+        return "add_mover it first, from this mod, as HF_MOVE_HELI, HF_MOVE_HOVER or HF_MOVE_BOAT";
+    const float climb = heli->mode == HF_MOVE_HELI ? heli->hover.climb_rate : 100; /* only a rotor climbs slower with a load */
     HfSlingDef* d = &row->def;
     *d = *in;
-    MvOr(&d->line, 8); MvOr(&d->reach, d->line + 2); MvOr(&d->climb_rate, fminf(1.3f, heli->hover.climb_rate));
+    MvOr(&d->line, 8); MvOr(&d->reach, d->line + 2); MvOr(&d->climb_rate, fminf(1.3f, climb));
     for (int k = 0; k < 3; k++) if (!AiIn(d->hook[k], -20, 20)) return "hook within 20 m of its root";
     if (!AiIn(d->line, 2, 40) || !AiIn(d->reach, 2, 60)) return "line 2 .. 40, reach 2 .. 60";
-    if (!AiIn(d->climb_rate, 0.1f, heli->hover.climb_rate)) return "climb_rate 0.1 .. its heli.climb_rate";
-    if (!AiIn(d->max_mass, 1, (heli->thrust_max - 1) * heli->hover.mass)) return "max_mass 1 .. the rotor's spare lift, (heli.thrust_max - 1) x body.mass";
+    if (!AiIn(d->climb_rate, 0.1f, climb)) return "climb_rate 0.1 .. its heli.climb_rate";
+    if (!AiIn(d->max_mass, 1, SlMost(heli))) return "max_mass 1 .. the rotor's spare lift, (heli.thrust_max - 1) x body.mass, or 2 x a hover's or boat's body.mass";
     d->cargo = NULL; /* the mod's own array: row->cargo from here on */
     return SlKindsRefusal(in, row->cargo);
 }

@@ -111,7 +111,7 @@ typedef struct MvUnit
     float flThrust, vz, vzSeen, zSeen;
     float gunSpin[MV_KIT_SLOTS], gunYaw[MV_KIT_SLOTS], gunPitch[MV_KIT_SLOTS];
     float gunRemoteYaw[MV_KIT_SLOTS][MV_GUN_SEATS], gunRemotePitch[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentYaw[MV_KIT_SLOTS], gunSentPitch[MV_KIT_SLOTS];
-    uint32_t zSeenOk;
+    uint32_t zSeenOk, flAskOn; float flAsk; /* flAsk: the altitude over flDatum mover_height asked of a craft in the air */
     /* SDK 59 (movers_hover.c): a skirted hover vents past vent_tilt; holding, its brake held it still this update */
     uint32_t vented, holding;
     /* SDK 92 (movers_rest.c): how far its lift fan has run down, 0 hovering .. 1 off, and whether that was read yet;
@@ -171,6 +171,9 @@ static MvUnit* MvUnitOf(uint32_t entity)
     for (int i = 0; i < MV_UNITS; i++) if (entity && g_mvUnits[i].entity == entity) return &g_mvUnits[i];
     return NULL;
 }
+
+/* Another machine moves it. A body the engine replicates has no `remote` flag: its update here only reads it. */
+static int MvElsewhere(const MvUnit* m) { return m->remote || m->status == HF_MOVER_REMOTE; }
 
 /* ---- the ground ---- */
 
@@ -514,6 +517,9 @@ static float MvRate(const MvConf* d, float speed)
 
 #include "movers_grade.c" /* MvSpeedToward: the speed its power, grip and slope allow */
 
+/* The share of its speed mover_speed and its broken HF_ZONE_SLOW zones leave it, every way it goes. */
+static float MvShare(const MvUnit* m) { return (1.0f - m->jet.speedCut) * (1.0f - m->znSlow); }
+
 /* Boost: boost_speed while the input holds and some is left; it refills at half the rate it is used. */
 static float MvTop(MvUnit* m, const MvConf* d, float dt)
 {
@@ -521,7 +527,7 @@ static float MvTop(MvUnit* m, const MvConf* d, float dt)
     m->boosting = d->boost_speed > 0 && m->boost > 0.5f && m->boostLeft > 0 && m->throttle > 0.05f;
     m->boostLeft = m->boosting ? m->boostLeft - dt : fminf(d->boost_time, m->boostLeft + dt * 0.5f);
     if (m->boosting && !was) MvSound(m->entity, d->sounds.boost);
-    return (m->boosting ? d->boost_speed : d->speed) * (1.0f - m->jet.speedCut) * (1.0f - m->znSlow);
+    return (m->boosting ? d->boost_speed : d->speed) * MvShare(m);
 }
 
 static void MvBlocked(MvUnit* m, const MvDef* def)
@@ -538,7 +544,7 @@ static void MvBlocked(MvUnit* m, const MvDef* def)
 static void MvStrafe(MvUnit* m, const MvDef* def, float dt)
 {
     const MvConf* d = &def->def;
-    const float want = m->strafe * d->strafe_speed, dv = (fabsf(want) > fabsf(m->side) ? d->acceleration : d->brake) * dt;
+    const float want = m->strafe * d->strafe_speed * MvShare(m), dv = (fabsf(want) > fabsf(m->side) ? d->acceleration : d->brake) * dt;
     m->side = MvToward(m->side, want, dv);
     MvSlide(m, def, m->side * dt);
 }
@@ -574,25 +580,26 @@ static void MvTracksLimit(const MvUnit* m, const MvConf* d, float* v, float* w)
 static void MvSpeedTurn(MvUnit* m, const MvDef* def, float top, float dt)
 {
     const MvConf* d = &def->def;
+    const float back = d->reverse_speed * MvShare(m);
     if (MvPushed(m, def))
     {
         const HfMoverPush push = MvPush(m, def, dt);
         const float rate = fabsf(MvRate(d, m->speed));
-        m->speed = MvClamp(m->speed + push.forward * dt, -d->reverse_speed, MvMost(m, d, top, dt));
+        m->speed = MvClamp(m->speed + push.forward * dt, -back, MvMost(m, d, top, dt));
         m->turning = MvClamp(push.turn, -rate, rate);
         if (d->mode == HF_MOVE_WALK) m->side = MvClamp(m->side + push.side * dt, -d->strafe_speed, d->strafe_speed);
         return;
     }
     if (def->asked == HF_MOVE_TRACKS && d->tread > 0)
     {
-        float v = m->throttle >= 0 ? m->throttle * top : m->throttle * d->reverse_speed, w = m->steer * d->turn_rate * MV_DEG;
+        float v = m->throttle * (m->throttle >= 0 ? top : back), w = m->steer * d->turn_rate * MV_DEG;
         MvTracksLimit(m, d, &v, &w);
         m->speed = MvSpeedToward(m, def, v, top, dt);
         m->turning = w;
         return;
     }
     if (def->asked == HF_MOVE_TRACKS) top *= 1.0f - 0.5f * fabsf(m->steer); /* the inner track brakes to turn */
-    m->speed = MvSpeedToward(m, def, m->throttle >= 0 ? m->throttle * top : m->throttle * d->reverse_speed, top, dt);
+    m->speed = MvSpeedToward(m, def, m->throttle * (m->throttle >= 0 ? top : back), top, dt);
     m->turning = m->steer * MvRate(d, m->speed);
 }
 
@@ -635,12 +642,12 @@ static int JtLeft(const MvUnit* m, const MvConf* d);         /* movers_jet.c */
 /* Who drives it now: a mod's input while it holds, a hover's seated driver, the custom AI, or nobody. */
 static void MvDriverRead(MvUnit* m, const MvDef* def, float dt)
 {
+    m->viewPitch = 0; /* only a driver's view tips it, and ViewSteer sets that again */
     if (m->inputAge < MV_INPUT_S) { m->driver = HF_DRIVER_MOD; return; }
     m->strafe = m->lift = m->boost = 0; /* a mod's input has them, and a seat's lift keys */
     if (m->seatAge < HV_SEAT_S && !JtLeft(m, &def->def)) /* any mover whose unit has a driver's seat, read where it is moved */
     {
         m->driver = HF_DRIVER_SEAT; m->throttle = m->seatThrottle; m->steer = m->seatSteer; m->lift = m->seatLift;
-        m->viewPitch = 0;
         if (def->def.mouse_steer && m->seatLocal) { m->strafe = m->seatStrafe; ViewSteer(m, def, dt); } /* SDK 48: toward where the camera looks */
     }
     else if (def->ai) { m->driver = HF_DRIVER_AI; MvAiInputs(m, def); }
@@ -698,7 +705,7 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     const float top = MvTop(m, d, dt);
     MvSpeedTurn(m, def, top, dt);
     MvLateral(m, d, dt);
-    if (!MvPushed(m, def)) m->side = d->mode == HF_MOVE_WALK ? m->strafe * d->strafe_speed : 0;
+    if (!MvPushed(m, def)) m->side = d->mode == HF_MOVE_WALK ? m->strafe * d->strafe_speed * MvShare(m) : 0;
     const int barred = LgBar(m, def, w, dt);
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
@@ -998,7 +1005,7 @@ static int MvPending(uint32_t entity)
 {
     if (!g_mvDefCount || !TryAcquireSRWLockShared(&g_mvLock)) return 0;
     const MvUnit* m = MvUnitOf(entity);
-    int pending = m != NULL && !m->started && !m->remote;
+    int pending = m != NULL && !m->started && !MvElsewhere(m);
     ReleaseSRWLockShared(&g_mvLock);
     return pending;
 }
@@ -1008,7 +1015,7 @@ static int MvSettling(uint32_t entity)
 {
     if (!g_mvDefCount || !TryAcquireSRWLockShared(&g_mvLock)) return 0;
     const MvUnit* m = MvUnitOf(entity);
-    int settling = m != NULL && !m->remote && (!m->started || (fabsf(m->turning) > 0.05f && fabsf(m->speed) < 0.2f));
+    int settling = m != NULL && !MvElsewhere(m) && (!m->started || (fabsf(m->turning) > 0.05f && fabsf(m->speed) < 0.2f));
     ReleaseSRWLockShared(&g_mvLock);
     return settling;
 }
@@ -1078,7 +1085,7 @@ static int ApiMoverInput(HfMod* mod, uint32_t entity, const HfMoverInput* in)
     in = &all;
     AcquireSRWLockExclusive(&g_mvLock);
     MvUnit* m = MvUnitOf(entity);
-    if (m != NULL && m->remote) m = NULL; /* the machine that moves it takes its inputs */
+    if (m != NULL && MvElsewhere(m)) m = NULL; /* the machine that moves it takes its inputs */
     if (m != NULL)
     {
         m->throttle = MvClamp(in->throttle, -1, 1); m->steer = MvClamp(in->steer, -1, 1); m->inputAge = 0;
@@ -1094,7 +1101,7 @@ static void MvSnapshot(const MvUnit* m, HfMoverState* s)
     memset(s, 0, sizeof *s);
     s->size = sizeof *s;
     if (m == NULL) return;
-    s->status = m->started ? m->status : HF_MOVER_WAITING; s->driver = m->driver;
+    s->status = m->started || MvElsewhere(m) ? m->status : HF_MOVER_WAITING; s->driver = m->driver;
     memcpy(s->position, m->pos, 12);
     s->yaw = m->yaw; s->speed = m->speed; s->turning = m->turning; s->throttle = m->throttle; s->steer = m->steer;
     s->height = m->height; s->water_depth = m->waterDepth; s->grade = m->grade; s->driven = m->driven;

@@ -79,6 +79,8 @@ static const char* TrRefusal(const HfTurretDef* in, HfTurretDef* d)
                                 "AWAY without a host; trigger FIRE on mount_slot 0, ALT on mount_slot 1";
     if (!TrAimerFits(d))
         return "aimer AI, PLAYER, BOTH or CUSTOM; a seat with PLAYER and BOTH only; ranges only for AI and BOTH, side and rear no longer than range";
+    if (!AiIn(d->face_yaw, -180, 180) || (d->face_yaw != 0 && d->face != HF_FACE_AWAY)) return "face_yaw -180 .. 180, with HF_FACE_AWAY";
+    if (d->hold_seats && (d->aimer != HF_AIM_BOTH || !d->host)) return "hold_seats with HF_AIM_BOTH and a host";
     if (!TrSpans(d) || d->rounds > 2047)
         return "turn speeds 0 .. 1440 deg/s, pitch_coupling 0 .. 10, ranges 0 .. 1000 m, aim 0 .. 1000, fire_rate 0 .. 6000, rounds 0 .. 2047";
     if (!TrLimit(d->yaw_min, d->yaw_max, 180) || !TrLimit(d->pitch_min, d->pitch_max, 90))
@@ -183,6 +185,7 @@ static const char* TrRedefine(HfMod* mod, LONG slot, const HfTurretDef* d)
 static int TrRedone(HfMod* mod, LONG slot, const HfTurretDef* d, const char* why)
 {
     if (why) { ApiLog(mod, "add_turret(%016llx): refused: %s", (unsigned long long)d->entity, why); return 1; }
+    TsStart(d);
     if (g_fired[HF_EVENT_ENTITIES_READY]) TrGunEdits(&g_trDefs[slot]);
     const int failed = TrAim(mod, d) | TrSight(mod, d) | TrGun(mod, d);
     ApiLog(mod, "add_turret(%016llx): redefined: turns %.0f / %.0f deg/s, sees %.0f m, %.0f a minute, %u rounds%s", (unsigned long long)d->entity,
@@ -263,3 +266,4 @@ static int ApiAddTurret(HfMod* mod, const HfTurretDef* in)
 
 /* The table's entries from SDK 37 on (ApiInit). */
 #define TR_API ApiAddTurret
+static int ApiTurretHold(HfMod* mod, uint32_t entity, uint32_t hold); /* turrets_seat.c */

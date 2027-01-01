@@ -147,7 +147,9 @@ static int FaControl(MvUnit* m, const MvDef* def, const float w[16], const float
     FaLook(m, w + 12, v, gap, dt);
     const FaNow now = {{w[12], w[13], w[14]}, {v[0], v[1], v[2]}, m->yaw, gap};
     FaPush push;
-    const int landed = FaStep(s, d, &now, d->thrust_max * (1.0f - m->flThrustCut), dt, &push);
+    const int jet = JtVtol(d);
+    if (jet) { if (!m->jet.ready) JtReady(m, d); m->jet.want = m->jet.nozzle = 90; m->jet.hover = 1; }
+    const int landed = FaStep(s, d, &now, (jet ? d->vtol.thrust : d->thrust_max) * (1.0f - m->flThrustCut), dt, &push);
     const float j[3] = {push.a[0] * mass * dt, push.a[1] * mass * dt, (push.a[2] - d->hover.carried * MV_G) * mass * dt};
     HvPush(m, j, NULL);
     /* its rotor also holds it against the air: nose down at speed */
@@ -170,11 +172,10 @@ static int FaControl(MvUnit* m, const MvDef* def, const float w[16], const float
 }
 
 static int FiFliesIn(uint64_t resource); /* movers_fly_in.c */
-static int MvCarried(uint32_t entity);   /* movers_land.c */
-/* The machine that flew it in has left: this one, which had its copy, lands it where it is. */
+/* The machine that flew it in has left: this one, which had its copy, lands it where it is, unless a pilot has it. */
 static void FaTakeOver(MvUnit* m, const MvDef* def, float gap)
 {
-    if (!m->zSeenOk || !FiFliesIn(def->def.entity) || MvCarried(m->entity) || gap > FlReach(&def->def)) return;
+    if (!m->zSeenOk || FlCrewed(m) || !FiFliesIn(def->def.entity) || MvCarried(m->entity) || gap > FlReach(&def->def)) return;
     m->zSeenOk = 0;
     m->arrive = (MvArrive){.phase = FA_LOWERING, .pushed = 1, .spot = {m->pos[0], m->pos[1], m->pos[2] - gap}, .down = {m->pos[0], m->pos[1]}, .speed = 5, .sink = 1.5f};
     m->engaged = 1;

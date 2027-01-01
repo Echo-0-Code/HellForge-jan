@@ -54,6 +54,10 @@ typedef struct HfTurretDef
      * A pilot's seat (Exosuit) fires them the other way round. The entity must be a gun the host can wield (the
      * FRV's roof gun kind). docs/modding/turrets.md "Two guns, two buttons". An SDK 41 HfTurretDef ends before it. */
     uint32_t trigger;
+    /* SDK 124 (a smaller HfTurretDef reads 0 for both) */
+    float face_yaw;         /* HF_FACE_AWAY: degrees off that line, positive left, -180 .. 180 (180: it faces its caller) */
+    uint32_t hold_seats;    /* HF_AIM_BOTH: more of the host's seats, a bit each (bit 0 the driver's), that hold its fire while
+                             * someone sits there, such as a gunner in its line of fire */
 } HfTurretDef;
 
 #endif

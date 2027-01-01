@@ -114,6 +114,7 @@ typedef struct MvJet
     uint32_t looked;           /* headings its sled has looked along for the longest clear line (JtTurn) */
     float worth, clear, turnBy, turnLeft; /* the best one's: metres less the turn's cost, metres, radians; seconds */
     float nozzle, want, water, brakeLeft; /* degrees now and asked; seconds */
+    float told; uint32_t braked; /* the angle mover_nozzles last asked, sent once; its braking time is used up */
     float hover;               /* 0 .. 1: how much of its control is a hover's */
     float hoverCut, speedCut;  /* mover_hover_thrust's and mover_speed's lost share (speedCut: any mover) */
     float v[3];                /* its velocity this update */

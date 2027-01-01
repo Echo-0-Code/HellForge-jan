@@ -499,7 +499,8 @@ typedef struct HfGunLock
     float arm_distance;   /* metres a round flies before it steers, 0 .. 100 */
     uint32_t targets;     /* HF_LOCK_ANY, HF_LOCK_GROUND or HF_LOCK_AIR */
     uint32_t required;    /* 1: it only fires with a target locked */
-    uint32_t reserved;    /* 0 */
+    uint32_t sides;       /* SDK 124: HF_FIND_HOSTILE, _FRIENDLY and _NEUTRAL bits it locks (0: hostile only), such as a
+                           * friend for a supply dart; never its own craft or who sits in it */
 } HfGunLock;
 
 typedef struct HfFixedGunDef

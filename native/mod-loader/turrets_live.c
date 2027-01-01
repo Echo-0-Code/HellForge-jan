@@ -70,7 +70,7 @@ static void TrFace(TrUnit* t, uint32_t unit, const float pos[3], float yaw, floa
     if (t->tries == 0)
     {
         if (dx * dx + dy * dy < 0.25f) { t->done = 1; ApiLog(TrModOf(t), "add_turret: unit %u landed on its caller: it keeps the game's facing", t->entity); return; }
-        t->want = atan2f(-dx, dy);
+        t->want = MvWrap(atan2f(-dx, dy) + g_trDefs[t->def - 1].def.face_yaw * MV_DEG);
         TrTurn(t, unit);
         return;
     }
@@ -78,7 +78,7 @@ static void TrFace(TrUnit* t, uint32_t unit, const float pos[3], float yaw, floa
     const float off = fabsf(MvWrap(yaw - t->want)) * 57.29578f;
     if (off > 5.0f && t->tries < TR_TRIES) { TrTurn(t, unit); return; }
     t->done = 1;
-    ApiLog(TrModOf(t), "add_turret: unit %u at %.1f %.1f %.1f faces %.0f deg (world), away from Helldiver %u at %.1f m%s", t->entity,
+    ApiLog(TrModOf(t), "add_turret: unit %u at %.1f %.1f %.1f faces %.0f deg (world), by Helldiver %u at %.1f m%s", t->entity,
         (double)pos[0], (double)pos[1], (double)pos[2], (double)(yaw * 57.29578f), t->caller, (double)sqrtf(dx * dx + dy * dy),
         off > 5.0f ? ": the turn did not hold (its parent holds its root)" : "");
 }
@@ -113,6 +113,7 @@ static void TrTick(HfMod* mod, float dt, void* user)
         if (!t->entity) continue;
         if (!EvpAlive(t->entity)) { ApiLog(TrModOf(t), "add_turret: unit %u is gone after %.0f s", t->entity, t->age); memset(t, 0, sizeof *t); continue; }
         TrUnitTick(t, dt);
+        if (t->done) memset(t, 0, sizeof *t); /* its slot is for the next one to turn */
     }
     ReleaseSRWLockExclusive(&g_trLock);
     TsTick(dt);
