@@ -5880,6 +5880,7 @@ int main(int argc, char** argv)
     PreviewFitFixture();
     LiveTakeoverFixture();
     LiveTextsForgetFixture();
+    LiveOptionsFixture();
     LoadoutBoxesCloseFixture();
     HeapTrimFixture();
     PerfScatterCamerasFixture();

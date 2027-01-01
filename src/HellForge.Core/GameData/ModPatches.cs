@@ -22,9 +22,13 @@ public sealed class ModPatches
     public ModPatches(ModManifest mod)
     {
         Id = mod.Id;
+        // staging numbers folder by folder (data/ first), so of a bundle's patches in two folders the later folder's wins
+        var folders = mod.PackFolders.ToList();
+        int Place(string file) => folders.FindIndex(f => string.Equals(f, Path.GetDirectoryName(file), StringComparison.Ordinal));
         patches = [.. Files(mod).Where(f => ModCatalog.PatchFile().Match(Path.GetFileName(f)) is { Success: true } m && m.Groups[2].Length == 0)
             .Select(f => new Patch(Path.GetFileName(f)[..16], int.Parse(ModCatalog.PatchFile().Match(Path.GetFileName(f)).Groups[1].Value, CultureInfo.InvariantCulture), f))
-            .OrderBy(p => p.Bundle, StringComparer.Ordinal).ThenByDescending(p => p.Index)];
+            .Select(p => (Patch: p, Place: Place(p.Main))).OrderBy(p => p.Patch.Bundle, StringComparer.Ordinal)
+            .ThenByDescending(p => p.Place).ThenByDescending(p => p.Patch.Index).Select(p => p.Patch)];
     }
 
     // Every patch file the mod ships, sidecars too: what its built edits depend on.

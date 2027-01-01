@@ -19,12 +19,13 @@ public static class XamlText
         var newline = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         foreach (var insert in inserts)
         {
-            var after = Lines(insert.After, newline);
-            var at = text.IndexOf(after, StringComparison.Ordinal);
-            if (at < 0) throw new InvalidDataException($"the view has no \"{Short(insert.After)}\".");
-            if (text.IndexOf(after, at + 1, StringComparison.Ordinal) >= 0)
-                throw new InvalidDataException($"the view has \"{Short(insert.After)}\" more than once.");
-            text = text.Insert(at + after.Length, Lines(insert.Text, newline));
+            var anchor = Lines(insert.Anchor, newline);
+            var at = text.IndexOf(anchor, StringComparison.Ordinal);
+            if (at < 0) throw new InvalidDataException($"the view has no \"{Short(insert.Anchor)}\".");
+            if (text.IndexOf(anchor, at + 1, StringComparison.Ordinal) >= 0)
+                throw new InvalidDataException($"the view has \"{Short(insert.Anchor)}\" more than once.");
+            if (insert.Place == XamlPlace.Replace) text = text.Remove(at, anchor.Length);
+            text = text.Insert(insert.Place == XamlPlace.After ? at + anchor.Length : at, Lines(insert.Text, newline));
         }
         var body = Encoding.UTF8.GetBytes(text);
         var output = new byte[Header + body.Length];

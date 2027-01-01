@@ -87,32 +87,50 @@ static int ApiSoundKeys(HfMod* mod, const uint32_t* events, uint32_t count)
     return 0;
 }
 
-/* hf_engine_power and hf_engine_speed on the vehicle's engine source; nothing when it has none (not a vehicle, engine
- * node missing) or the game has not loaded. Game thread, on every machine. */
-static void SkEngineParameters(uint32_t entity, float power, float speed)
+/* The engine source's code as reviewed (build 25480438); noted once when not. */
+static int SkSourceCodeOk(uintptr_t game)
+{
+    static const uint8_t kHead[] = {0x48, 0x89, 0x5C, 0x24};
+    static const uint8_t kMid[] = {0x41, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x3B, 0x15};
+    static int s_ok = -1;
+    uint8_t code[28];
+    if (s_ok >= 0) return s_ok;
+    s_ok = !HookedCode(game + SK_ENGINE_SOURCE, code, sizeof code) && memcmp(code, kHead, sizeof kHead) == 0 &&
+        memcmp(code + 20, kMid, sizeof kMid) == 0;
+    if (!s_ok) Note("sound keys: the engine source code (0x6FEA30) is not the reviewed code; no engine parameters");
+    return s_ok;
+}
+
+/* A Wwise game parameter on the vehicle's engine source: 1 set, 0 not (not a vehicle, engine node missing, the game not
+ * loaded, or its code not the reviewed code). Game thread. */
+static int SkParameter(uint32_t entity, const char* name, float value)
 {
     const uintptr_t game = ApiModuleBase("game.dll", NULL);
     uintptr_t api = 0, context = 0, world = 0, setFn = 0, vehicles = 0;
     uint64_t invalid = 0;
-    static int s_ok = -1;
-    if (game == 0) return;
-    if (s_ok < 0)
-    {
-        static const uint8_t kHead[] = {0x48, 0x89, 0x5C, 0x24};
-        static const uint8_t kMid[] = {0x41, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x3B, 0x15};
-        uint8_t code[28];
-        s_ok = !HookedCode(game + SK_ENGINE_SOURCE, code, sizeof code) && memcmp(code, kHead, sizeof kHead) == 0 &&
-            memcmp(code + 20, kMid, sizeof kMid) == 0;
-        if (!s_ok) Note("sound keys: the engine source code (0x6FEA30) is not the reviewed code; no engine parameters");
-    }
-    if (!s_ok || SafeRead(game + 0x3326318u, &api, 8) || api == 0 || SafeRead(api, &invalid, 8) ||
+    if (game == 0 || !SkSourceCodeOk(game) || SafeRead(game + 0x3326318u, &api, 8) || api == 0 || SafeRead(api, &invalid, 8) ||
         SafeRead(game + 0x3326340u, &context, 8) || context == 0 || SafeRead(context + 0x10F8u, &world, 8) || world == 0 ||
         SafeRead(api + SK_API_SET_PARAMETER, &setFn, 8) || setFn == 0 || SafeRead(game + SK_VEHICLES, &vehicles, 8) || vehicles == 0)
-        return;
+        return 0;
     const uint64_t source = ((SkEngineSourceFn)(game + SK_ENGINE_SOURCE))(vehicles, entity);
-    if (source == invalid) return;
-    ((SkSetParameterFn)setFn)((void*)world, source, "hf_engine_power", power);
-    ((SkSetParameterFn)setFn)((void*)world, source, "hf_engine_speed", speed);
+    if (source == invalid) return 0;
+    ((SkSetParameterFn)setFn)((void*)world, source, name, value);
+    return 1;
+}
+
+/* A mover's own two, on every machine. */
+static void SkEngineParameters(uint32_t entity, float power, float speed)
+{
+    if (SkParameter(entity, "hf_engine_power", power)) SkParameter(entity, "hf_engine_speed", speed);
+}
+
+/* SDK 124, set_engine_parameter. 0 done, 1 refused. Not logged when the entity has no engine source: a mod calls it each
+ * update, and a craft being removed has none. */
+static int ApiSetEngineParameter(HfMod* mod, uint32_t entity, const char* name, float value)
+{
+    if (!WcGameThread(mod, "set_engine_parameter")) return 1;
+    if (name == NULL || name[0] == 0 || !(value > -3.0e38f && value < 3.0e38f)) { ApiLog(mod, "set_engine_parameter: refused: it needs a name and a number"); return 1; }
+    return !SkParameter(entity, name, value);
 }
 
 /* The vehicle's runtime record, found as 0x6FE480 finds it (open addressing: key, index); 0 when it has none. */

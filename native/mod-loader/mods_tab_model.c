@@ -199,13 +199,23 @@ static uint32_t MtWordLabel(const char* text)
     return MT_TEXT_TEMPLATE;
 }
 
-/* Decimal places a slider shows: as many as its step needs, at most 3, at least 1 when min is not whole. */
-static int MtDecimals(double min, double step)
+/* Decimal places a number needs, at most 6. A mod may have it from a float, so it is exact only to a float's digits. */
+static int MtPlaces(double value)
 {
     int d = 0;
-    while (d < 3 && fabs(step * pow(10, d) - floor(step * pow(10, d) + 0.5)) > 1e-6) d++;
-    if (fmod(min, 1) != 0 && d < 1) d = 1;
+    for (; d < 6; d++)
+    {
+        const double v = fabs(value) * pow(10, d);
+        if (fabs(v - floor(v + 0.5)) <= fmax(1e-6, v * 2e-7)) break;
+    }
     return d;
+}
+
+/* Decimal places a slider shows: what its values, min plus whole steps, need. */
+static int MtDecimals(double min, double step)
+{
+    const int a = MtPlaces(min), b = MtPlaces(step);
+    return a > b ? a : b;
 }
 
 /* The item for option `index` (read under the options lock), or why it cannot be shown. */
@@ -260,7 +270,7 @@ static MtCategory* MtModCategory(const ModOption* o)
 static const char* MtAddItem(int i)
 {
     const ModOption* o = &g_options[i];
-    if (o->flags & HF_OPTION_EDITOR_ONLY) return NULL; /* the editor's MOD VALUES alone shows it */
+    if (o->gone || (o->flags & HF_OPTION_EDITOR_ONLY)) return NULL; /* the editor's MOD VALUES alone shows the latter */
     MtItem* item = &g_mtItems[i];
     const char* why = MtFields(item, o, i);
     if (why != NULL) return why;
@@ -271,12 +281,12 @@ static const char* MtAddItem(int i)
     return NULL;
 }
 
-/* The model for the options added so far: rebuilt when their count changed (values are read live). */
+/* The model for the options listed now: rebuilt when that changed (values are read live). */
 static void MtModelUpdate(void)
 {
-    int count = (int)g_optionCount;
-    if (count == g_mtModelRevision) return;
-    g_mtModelRevision = count;
+    const int lists = (int)g_optionLists, count = (int)g_optionCount;
+    if (lists == g_mtModelRevision) return;
+    g_mtModelRevision = lists;
     g_mtCategoryCount = 0;
     AcquireSRWLockShared(&g_optionsLock);
     for (int i = 0; i < count && i < OPTIONS_MAX; i++)
@@ -440,8 +450,9 @@ static int MtApplyPending(void)
         g_mtab.pendingSet[key] = 0;
         g_mtab.pendingCount--;
         applied++;
-        if (!hellforge_lua_option_applied((uint32_t)key, g_mtab.pending[key])) Note("mods tab: a change was refused: %g", g_mtab.pending[key]);
-        if (key < g_mtab.seenCount) g_mtab.seen[key] = MtSerial(key); /* this view's own change, already on its row */
+        uint32_t serial = MtSerial(key);
+        if (!OptionApplied((uint32_t)key, g_mtab.pending[key], &serial)) Note("mods tab: a change was refused: %g", g_mtab.pending[key]);
+        if (key < g_mtab.seenCount) g_mtab.seen[key] = serial; /* this view's own change is on its row; on_change's is not */
     }
     return applied;
 }

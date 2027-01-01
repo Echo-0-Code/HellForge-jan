@@ -60,6 +60,8 @@ typedef struct HfWornPart
     const char* joint; /* the joint's name in the item's model, up to 47 characters, or "#" and its 8-digit id */
     uint32_t bone;     /* HF_BONE_..., or another node's hf_node_id */
     uint32_t mode;     /* HF_PART_FOLLOW */
+    float offset[3];   /* SDK 124: m from where the model has it, along the model's axes, up to 10 each */
+    float reserved;    /* 0 */
 } HfWornPart;
 #define HF_WORN_MAX_PARTS 64u
 

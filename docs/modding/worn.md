@@ -52,6 +52,8 @@ poses from the loaded units, so no offsets go in code, and a joint you move in t
 - Give each part a joint of its own. It may not be the root, and it may not hang on another part's joint.
 - Where the joint sits does not matter. A part turns with its bone.
 - Raise the model's [`cullMargin`](models.md) so that arms and legs stretched far out are still drawn.
+- `offset` in an `HfWornPart` (SDK 124) moves a part from its place in the model: x, y, z in metres in the unit's space, up
+  to 10 each. Use it to fit one model to several suits.
 - Joints you don't name stay on the back, with the backpack's root.
 
 An item with a part that has no joint or no bone is folded away, and the log names the part.

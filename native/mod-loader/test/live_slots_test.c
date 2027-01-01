@@ -139,6 +139,35 @@ static const char* LstText(uint32_t id)
     return NULL;
 }
 
+static int OptionsChanged(HfMod* mod, const char* id, double want)
+{
+    double v = -1;
+    return ApiGetOption(mod, id, &v) && v == want;
+}
+
+/* A mod's options: back to what they were added with, unlisted while the mod is out, listed again with their values. */
+static void LiveOptionsFixture(void)
+{
+    static HfMod mod;
+    strcpy(mod.id, "lst.options"), mod.log = INVALID_HANDLE_VALUE;
+    HfOption def = {.size = sizeof def, .kind = HF_OPTION_SLIDER, .id = "size", .label = "Size", .value = 2, .min = 0, .max = 5, .step = 0.5};
+    assert(ApiAddOption(&mod, &def) == 1);
+    ApiResetOptions(&mod);
+    assert(OptionsChanged(&mod, "size", 2) && ApiSetOption(&mod, "size", 3.5) && OptionsChanged(&mod, "size", 3.5));
+    assert(ApiResetOptions(&mod) == 1 && ApiResetOptions(&mod) == 0 && OptionsChanged(&mod, "size", 2));
+    const uint32_t at = (uint32_t)g_optionCount - 1;
+    const LONG lists = g_optionLists;
+    HfLuaOption out = {.size = sizeof out};
+    assert(hellforge_lua_option(at, &out) && ApiSetOption(&mod, "size", 4) && g_optionLists == lists);
+    OptionsForget(&mod);
+    assert(!hellforge_lua_option(at, &out) && g_optionLists == lists + 1);
+    assert(ApiAddOption(&mod, &def) == 2 && hellforge_lua_option(at, &out) && out.value == 4 && g_optionLists == lists + 2);
+    ApiResetOptions(&mod);
+    OptionsForget(&mod);
+    assert(MtDecimals(0, 1) == 0 && MtDecimals(0, 0.25) == 2 && MtDecimals(0.125, 0.5) == 3 && MtDecimals(0, 0.00001) == 5);
+    puts("PASS live options: reset to the values they were added with, and unlisted while their mod is out");
+}
+
 /* Texts over the game's: the one set last shows, and one taken out uncovers the one below; tips taken out come back. */
 static void LiveTextsForgetFixture(void)
 {
@@ -150,6 +179,9 @@ static void LiveTextsForgetFixture(void)
     TipsForget(&mods[1]);
     assert(!strcmp(LstText(id), "a"));
     assert(AddTextAs(&mods[1], "b2", id) == id && g_textCount == count && !strcmp(LstText(id), "b2")); /* its place again */
+    /* the newest set_text shows, whoever set one first, and adds no entry */
+    assert(AddTextAs(&mods[0], "a2", id) == id && g_textCount == count && !strcmp(LstText(id), "a2"));
+    assert(AddTextAs(&mods[1], "b2", id) == id && g_textCount == count && !strcmp(LstText(id), "b2"));
     assert(TipTakeOut(&mods[0], 0x7E570002u) && TipTakeOut(&mods[1], 0x7E570002u) && g_tipsRemovedCount == removed + 2);
     TipsForget(&mods[0]);
     assert(!strcmp(LstText(id), "b2") && g_tipsRemovedCount == removed + 1);

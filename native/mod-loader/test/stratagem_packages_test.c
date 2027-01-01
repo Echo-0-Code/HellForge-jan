@@ -31,9 +31,13 @@ static void StratagemPackagesFixture(void)
     assert(PackagePlanLine(plan[0], 4) && PackagePlanLine(plan[1], 4) && g_modPackageCount == known + 2);
     const uint64_t ids[2] = {0xABC00001ull, 0xABC00002ull}, unknown[1] = {0xABC00009ull};
 
-    assert(ApiSetStratagemPackages(mod, 5, ids, 2) == 1 && ApiSetStratagemPackages(other, type, ids, 2) == 1);
+    assert(ApiSetStratagemPackages(mod, 0, ids, 2) == 1 && ApiSetStratagemPackages(other, type, ids, 2) == 1);
     assert(ApiSetStratagemPackages(mod, type, unknown, 1) == 1 && ApiSetStratagemPackages(mod, type, ids, 0) == 1 && g_spCount == 0);
     assert(ApiSetStratagemPackages(mod, type, ids, 2) == 0 && g_spCount == 1);
+    /* one of the game's own: the first mod's list stays */
+    assert(ApiSetStratagemPackages(other, 6, ids, 1) == 0 && g_spCount == 2 && SpListOf(6) == &g_spLists[1] && !SpListOf(7));
+    assert(ApiSetStratagemPackages(mod, 6, ids, 1) == 0 && ApiSetStratagemPackages(mod, 6, ids, 2) == 1 && g_spCount == 2);
+    g_spCount = 1;
     assert(ApiSetStratagemPackages(mod, type, ids, 2) == 0 && ApiSetStratagemPackages(mod, type, ids, 1) == 1 && g_spCount == 1);
 
     uint64_t out[11] = {0};

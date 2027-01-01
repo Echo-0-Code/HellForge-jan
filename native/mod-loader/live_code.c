@@ -295,6 +295,7 @@ static void SrForget(const HfMod* mod);  /* supply_rack.c */
 static void AiModForget(const HfMod* mod); /* ai_orders.c */
 static void WcForget(const HfMod* mod);  /* world_calls.c */
 static void BossForget(const HfMod* mod); /* boss_missions.c */
+static void OptionsForget(const HfMod* mod); /* mod_options.c */
 
 /* On the game thread: its game-thread callbacks, listeners, queued actions and shot rules, its visibility scales, and
  * its list rules, filters and bands. */
@@ -319,6 +320,7 @@ static void ForgetOnGameThread(void* arg)
     AiModForget(mod);
     WcForget(mod);
     BossForget(mod);
+    OptionsForget(mod);
     PreviewFitForget(mod);
     /* in place: TickDetour, which reads the table without the lock, runs on this thread and not now */
     AcquireSRWLockExclusive(&g_lock);

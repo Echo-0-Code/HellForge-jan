@@ -51,6 +51,10 @@ static void LstStratagemNames(void)
     LfStratagemName(1, lower, sizeof lower);
     LfLower(lower);
     assert(LfMatches("a/mg-43", lower, "", "") && LfMatches("machine", lower, "", "") && !LfMatches("eat-17", lower, "", ""));
+    assert(LfMatches("eat-17|machine", lower, "", "") && !LfMatches("!machine", lower, "", "") && LfMatches("!eat-17", lower, "", ""));
+    char accents[] = "\xC3\x89toile \xD0\x96\xC3\xA9";
+    LfLower(accents);
+    assert(!strcmp(accents, "\xC3\xA9toile \xD0\xB6\xC3\xA9"));
 
     const uintptr_t bad = 8; /* a payload list that cannot be read, and one with nothing in it */
     memcpy(row + 0x98, &bad, 8);

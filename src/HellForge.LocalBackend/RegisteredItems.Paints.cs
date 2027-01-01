@@ -79,7 +79,7 @@ public sealed partial class RegisteredItems
     // them, no room.
     List<uint> PaintCandidates(IReadOnlyList<uint> listed, IReadOnlyList<Item> admitted, Capacity keeps, IReadOnlyList<ModPattern> patterns)
     {
-        var all = listed.Concat(admitted.Where(i => i.IsWeapon && listed.Contains(i.CopyOf)).Select(i => i.MixId)).Distinct().ToList();
+        var all = listed.Concat(admitted.Where(i => i.IsWeapon && listed.Contains(i.Base)).Select(i => i.MixId)).Distinct().ToList();
         if (Game() is null || keeps != Capacity.Game) return all;
         var named = patterns.Where(p => p.IsWeapon && GamePaints.Contains(p.CopyOf)).SelectMany(p => p.Weapons).ToHashSet();
         var asked = all.Where(named.Contains).ToList();

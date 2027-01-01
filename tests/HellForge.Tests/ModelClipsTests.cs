@@ -94,6 +94,19 @@ static class ModelClipsTests
             reject(() => ModelClips.Build("test/mod/bug", spec with { Replace = new Dictionary<ulong, ClipUse> { [0xC] = new("gallop") } }, unit, main, game, animations));
             reject(() => ModelClips.Build("test/mod/bug", spec with { Replace = new Dictionary<ulong, ClipUse> { [0xA] = new("trot") } }, unit, main, game, animations));
 
+            var chained = Parsed("""
+                "animationsFrom":"0x2222","clips":{"add":{"open":{"clip":"call","then":"stay","joints":["spine"]},"stay":{"clip":"call","loop":true}}}
+                """)!;
+            check(chained.Add[0] is { Then: "stay", Joints: ["spine"] }, "An added clip's then and joints do not parse.");
+            foreach (var add in new ExtraClip[][] { [new("a", "call", false, 0), new("a_end", "call", false, 0)], [new("a", "call", false, 0) { Then = "b" }],
+                [new("a", "call", true, 0) { Then = "a" }], [new("a", "call", false, 0) { Joints = ["no_such_joint"] }] })
+                reject(() => ModelClips.Build("test/mod/bug", spec with { Add = add }, unit, main, game, animations));
+            var upper = new ExtraClip("a", "call", false, 0.2f) { Then = "b", Joints = [unit.Joints[^1].Name] };
+            var chain = AnimationStateMachine.Read(ModelClips.Build("test/mod/bug", spec with { Add = [upper, new("b", "call", false, 0.2f)] }, unit, main, game, animations).Machine);
+            var first = chain.Layers[1].States[1];
+            check(chain.Masks.Count == 3 && chain.Masks[first.BlendMask].Count(w => w == 1) is > 0 and < 5 && chain.Layers[1].States[2].BlendMask != first.BlendMask &&
+                first.Events.Any(e => e.Event == AnimationBones.Thin("a_end") && first.Links[e.Link].Target == 2), "A clip with joints and then does not mask the rest or go on to the next.");
+
             var root = new Gltf.Animation("stand", 2, [new("StingrayEntityRoot", "translation", [0, 2], [[0, 0, 0], [0, 0, 0]], false)]);
             var far = walk with { Rest = [walk.Rest[0] with { Position = [], Far = [0, 12, 0] }, .. walk.Rest.Skip(1)] };
             var held = ModelClips.Build("test/mod/bug", new ClipsSpec(new Dictionary<ulong, ClipUse> { [0xA] = new("stand") }, []), unit, main,

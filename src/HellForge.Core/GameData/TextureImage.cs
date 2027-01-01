@@ -39,7 +39,10 @@ public static class TextureImage
     // camouflage tiler, for one, is an array a paint's colour lookup picks a layer of, so added layers are new shapes and
     // the game's own stay where they were. The game texture must be unstreamed, with a full mip chain, in a format
     // HellForge encodes; the PNGs must be its size. The main part keeps the game's header with the new layer count.
-    public static ResourceParts AppendLayers(ResourceParts game, IReadOnlyList<byte[]> pngs)
+    public static ResourceParts AppendLayers(ResourceParts game, IReadOnlyList<byte[]> pngs) => EditLayers(game, pngs, new Dictionary<int, byte[]>());
+
+    // The same with layers of the game's own replaced, by their numbers (0 in a texture that is no array).
+    public static ResourceParts EditLayers(ResourceParts game, IReadOnlyList<byte[]> added, IReadOnlyDictionary<int, byte[]> replaced)
     {
         var main = game.Main;
         if (main.Length < 0xC0 + 148 || !main.AsSpan(0xC0, 4).SequenceEqual("DDS "u8))
@@ -54,19 +57,31 @@ public static class TextureImage
         int height = (int)U32(dds + 8), width = (int)U32(dds + 12), mips = Math.Max(1, (int)U32(dds + 24)), count = Math.Max(1, (int)U32(dds + 136));
         if (mips != MipCount(width, height)) throw new InvalidDataException($"the game texture has {mips} mips, not a full chain of {MipCount(width, height)}.");
         if ((U32(dds + 132) & 4) != 0) throw new InvalidDataException("the game texture is a cube map.");
-        if (pngs.Count == 0) throw new InvalidDataException("layers lists no PNGs.");
-        var layers = pngs.Select(IconImage.ReadPng).ToList();
-        if (layers.Any(l => l.Width != width || l.Height != height)) throw new InvalidDataException($"each added layer is {width} x {height} pixels, as the game texture is.");
-        CheckSize(format, width, height, count + layers.Count);
-        var chains = layers.Select(l => Chain(format, width, height, l.Rgba)).ToList();
-        if ((long)chains[0].Length * count != game.Gpu.Length)
-            throw new InvalidDataException($"the game texture's pixels ({game.Gpu.Length} bytes) are not {count} layers of {chains[0].Length} bytes.");
-        if (count + layers.Count > 2048) throw new InvalidDataException("an array texture has at most 2048 layers.");
+        if (added.Count + replaced.Count == 0) throw new InvalidDataException("the edit lists no PNGs.");
+        if (replaced.Count > 0 && replaced.Keys.Max() >= count) throw new InvalidDataException($"replace: the game texture has no layer {replaced.Keys.Max()}; it has {count}, from 0.");
+        byte[] Pixels(byte[] png)
+        {
+            var (w, h, rgba) = IconImage.ReadPng(png);
+            return w == width && h == height ? Chain(format, width, height, rgba) : throw new InvalidDataException($"each layer's PNG is {width} x {height} pixels, as the game texture is.");
+        }
+        CheckSize(format, width, height, count + added.Count);
+        var chains = added.Select(Pixels).ToList();
+        var swapped = replaced.ToDictionary(r => r.Key, r => Pixels(r.Value));
+        var length = chains.Concat(swapped.Values).First().Length;
+        if ((long)length * count != game.Gpu.Length)
+            throw new InvalidDataException($"the game texture's pixels ({game.Gpu.Length} bytes) are not {count} layers of {length} bytes.");
+        if (count + added.Count > 2048) throw new InvalidDataException("an array texture has at most 2048 layers.");
         using var gpu = new MemoryStream();
         gpu.Write(game.Gpu);
+        foreach (var (layer, chain) in swapped)
+        {
+            gpu.Position = (long)length * layer;
+            gpu.Write(chain);
+        }
+        gpu.Position = gpu.Length;
         foreach (var chain in chains) gpu.Write(chain);
         var edited = (byte[])main.Clone();
-        BinaryPrimitives.WriteUInt32LittleEndian(edited.AsSpan(dds + 136), (uint)(count + layers.Count));
+        BinaryPrimitives.WriteUInt32LittleEndian(edited.AsSpan(dds + 136), (uint)(count + added.Count));
         return new(edited, gpu.ToArray(), game.Stream);
     }
 

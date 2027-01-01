@@ -82,6 +82,16 @@ static void WeaponPackagesFixture(void)
     assert(WpPackagesDetour(out, &item) == 10 && out[0] == 0xBA5E && out[9] == 0x108 && out[10] == 0xDEAD);
     g_wpFixtureCount = 0;
     assert(WpPackagesDetour(out, &item) == 0);
+    /* set_weapon_packages: the others right after the base's; held for the session when the picks leave them no room */
+    g_wpList[0].more[0] = package, g_wpList[0].moreCount = 1, g_wpFixtureCount = 3;
+    assert(WpPackagesDetour(out, &item) == 5 && out[0] == 0xBA5E && out[1] == package && out[2] == 0x100 && out[4] == 0x102);
+    g_wpFixtureCount = 9;
+    const int held = g_heldCount;
+    assert(WpPackagesDetour(out, &item) == 10 && out[1] == 0x100 && out[9] == 0x108 && out[10] == 0xDEAD && g_heldCount == held + 1);
+    g_wpList[0].moreCount = 0;
+    const uint64_t two[2] = {package, package};
+    assert(ApiSetWeaponPackages(mod, item, two, 0) == 1 && ApiSetWeaponPackages(mod, item, two, HF_WEAPON_PACKAGES_MAX + 1) == 1);
+    assert(ApiSetWeaponPackages(mod, item, two, 1) == 0 && ApiSetWeaponPackages(mod, item, two, 2) == 1); /* set already: only the same again */
 
     /* every argument reaches the game, with or without a package system to take the reference from */
     assert(WpPreviewDetour(1, 1, entity, 1, 1, 1, 1, 1, 1, 1, 2, 3) == 3209 && WpPreviewDetour(1, 1, 9, 1, 1, 1, 1, 1, 1, 1, 2, 3) == 3209);

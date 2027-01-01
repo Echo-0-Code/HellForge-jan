@@ -23,7 +23,8 @@ typedef struct ModOption
     char choiceText[HF_OPTION_MAX_CHOICES][OPTION_CHOICE_CHARS * 4 + 1];
     const char* choices[HF_OPTION_MAX_CHOICES];
     uint32_t kind, choiceCount, gap, flags; /* flags: HF_OPTION_EDITOR_ONLY */
-    double value, min, max, step;
+    double value, fallback, min, max, step; /* fallback: the definition's value, for reset_options */
+    int gone;                   /* its mod was taken out: nothing lists it, its value stays for when the mod is back */
     uint32_t serial;            /* bumped by every change of value */
     HfOptionCallback onChange;
     void* user;
@@ -32,6 +33,7 @@ typedef struct ModOption
 static ModOption g_options[OPTIONS_MAX];
 static volatile LONG g_optionCount;  /* entries are whole before the count shows them */
 static volatile LONG g_optionRevision;
+static volatile LONG g_optionLists;  /* bumped when an option is added, hidden or back: what the menu lists changed */
 static volatile LONG g_optionDue[OPTIONS_MAX]; /* apply_option from another thread: on_change at the next game update */
 static SRWLOCK g_optionsLock = SRWLOCK_INIT;
 
@@ -226,18 +228,37 @@ static const char* OptionCheck(const HfOption* def, ModOption* o)
     return OptionFit(o, def->value) == OptionFit(o, def->value) ? NULL : "its value is not a number";
 }
 
+static void OptionListed(ModOption* o, int listed)
+{
+    if (o->gone != listed) return;
+    o->gone = !listed;
+    InterlockedIncrement(&g_optionRevision);
+    InterlockedIncrement(&g_optionLists);
+}
+
+/* A new value: 1 changed (not saved yet), 0 the same. Under the lock. */
+static int OptionSet(ModOption* o, double value)
+{
+    if (value == o->value) return 0;
+    o->value = value;
+    o->serial++;
+    InterlockedIncrement(&g_optionRevision);
+    return 1;
+}
+
 /* Adds o (checked) under the lock: 1 added, 2 already there (the callback is the new one: a live mod set up again),
  * 0 no room. */
 static int OptionInsert(ModOption* o, double fallback)
 {
     ModOption* there = OptionFind(o->modId, o->id);
-    if (there != NULL) { there->mod = o->mod, there->onChange = o->onChange, there->user = o->user, there->flags = o->flags; return 2; }
+    if (there != NULL) { there->mod = o->mod, there->onChange = o->onChange, there->user = o->user, there->flags = o->flags, there->fallback = fallback; OptionListed(there, 1); return 2; }
     int mine = 0;
     for (LONG i = 0; i < g_optionCount; i++) mine += !strcmp(g_options[i].modId, o->modId);
     if (mine >= (int)HF_OPTION_MAX_PER_MOD || g_optionCount >= OPTIONS_MAX) return 0;
     double saved = NAN;
     if (OptionSaved(o->modId, o->id, &saved)) saved = OptionFit(o, saved);
     o->value = saved == saved ? saved : fallback;
+    o->fallback = fallback;
     o->serial = 1;
     ModOption* slot = &g_options[g_optionCount];
     *slot = *o;
@@ -245,7 +266,16 @@ static int OptionInsert(ModOption* o, double fallback)
     MemoryBarrier(); /* the entry is whole before the count shows it to the bridge */
     InterlockedIncrement(&g_optionCount);
     InterlockedIncrement(&g_optionRevision);
+    InterlockedIncrement(&g_optionLists);
     return 1;
+}
+
+/* A mod taken out (live_code.c, on the game thread): its options are listed no more. Its new version's are its own. */
+static void OptionsForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_optionsLock);
+    for (LONG i = 0; i < g_optionCount; i++) if (g_options[i].mod == mod) OptionListed(&g_options[i], 0);
+    ReleaseSRWLockExclusive(&g_optionsLock);
 }
 
 /* SDK 30, add_option: 1 added, 2 already there, 0 refused (logged). */
@@ -297,17 +327,24 @@ static int ApiSetOption(HfMod* mod, const char* id, double value)
     AcquireSRWLockExclusive(&g_optionsLock);
     ModOption* o = OptionFind(mod->id, id);
     double v = o != NULL ? OptionFit(o, value) : NAN;
-    if (o != NULL && v == v && v != o->value)
-    {
-        o->value = v;
-        o->serial++;
-        InterlockedIncrement(&g_optionRevision);
-        OptionSave(o->modId);
-    }
+    if (o != NULL && v == v && OptionSet(o, v)) OptionSave(o->modId);
     ReleaseSRWLockExclusive(&g_optionsLock);
     if (o == NULL) { ApiLog(mod, "set_option: %s refused: the mod added no such option", id); return 0; }
     if (v != v) { ApiLog(mod, "set_option: %s refused: not a number", id); return 0; }
     return 1;
+}
+
+/* SDK 124, reset_options: every option of the mod back to the value it was added with; how many changed. */
+static int ApiResetOptions(HfMod* mod)
+{
+    int changed = 0;
+    if (mod == NULL) return 0;
+    AcquireSRWLockExclusive(&g_optionsLock);
+    for (LONG i = 0; i < g_optionCount; i++)
+        if (!strcmp(g_options[i].modId, mod->id)) changed += OptionSet(&g_options[i], g_options[i].fallback);
+    if (changed) OptionSave(mod->id);
+    ReleaseSRWLockExclusive(&g_optionsLock);
+    return changed;
 }
 
 /* ---- the Lua bridge's side (hellforge_lua.h): what the bundled Lua mod reads and reports ----------------- */
@@ -325,7 +362,7 @@ HF_LUA_API int hellforge_lua_option(uint32_t index, HfLuaOption* out)
     if (out == NULL || out->size < sizeof *out || index >= (uint32_t)g_optionCount) return 0;
     AcquireSRWLockShared(&g_optionsLock);
     const ModOption* o = &g_options[index];
-    if (o->flags & HF_OPTION_EDITOR_ONLY) { ReleaseSRWLockShared(&g_optionsLock); return 0; } /* the editor's alone */
+    if (o->gone || (o->flags & HF_OPTION_EDITOR_ONLY)) { ReleaseSRWLockShared(&g_optionsLock); return 0; } /* or the editor's alone */
     *out = (HfLuaOption){sizeof *out, o->kind, o->modId, o->modName, o->key, o->label, o->description[0] ? o->description : NULL,
         o->value, o->min, o->max, o->step, o->gap, o->choiceCount, {0}, o->serial};
     for (uint32_t i = 0; i < o->choiceCount; i++) out->choices[i] = o->choices[i];
@@ -353,32 +390,36 @@ static void OptionCall(uint32_t index, const char* where)
     g_callingMod = previous;
 }
 
-/* Option index takes value as the player's pick: saved when it changed. 1 changed, 0 the same, -1 not a number. */
-static int OptionPick(uint32_t index, double value)
+/* Option index takes value as the player's pick: saved when it changed. 1 changed, 0 the same, -1 not a number.
+ * serial: the option's once it has it. */
+static int OptionPick(uint32_t index, double value, uint32_t* serial)
 {
     AcquireSRWLockExclusive(&g_optionsLock);
     ModOption* o = &g_options[index];
     double v = OptionFit(o, value);
-    int changed = v != v ? -1 : v != o->value;
-    if (changed == 1)
-    {
-        o->value = v;
-        o->serial++;
-        InterlockedIncrement(&g_optionRevision);
-        OptionSave(o->modId);
-    }
+    const int changed = v != v ? -1 : OptionSet(o, v);
+    if (changed == 1) OptionSave(o->modId);
+    *serial = o->serial;
     ReleaseSRWLockExclusive(&g_optionsLock);
     return changed;
 }
 
-/* The player applied value to option index in the menu (the Lua's on_change, on the game thread): saved, and the mod's
- * on_change called. 1 taken, 0 refused (no such option, not a number). */
-HF_LUA_API int hellforge_lua_option_applied(uint32_t index, double value)
+/* The player applied value to option index in the menu, on the game thread: saved, and the mod's on_change called.
+ * 1 taken, 0 refused (no such option, not a number). serial: the option's as the pick left it, before on_change, which
+ * may set the option again. */
+static int OptionApplied(uint32_t index, double value, uint32_t* serial)
 {
     if (index >= (uint32_t)g_optionCount) return 0;
-    int changed = OptionPick(index, value);
+    const int changed = OptionPick(index, value, serial);
     if (changed == 1) OptionCall(index, "the MODS menu");
     return changed >= 0;
+}
+
+/* The same from the Lua's on_change. */
+HF_LUA_API int hellforge_lua_option_applied(uint32_t index, double value)
+{
+    uint32_t serial;
+    return OptionApplied(index, value, &serial);
 }
 
 /* A line in modloader.log from the bundled Lua mod (what it registered, what the menu refused). */
@@ -413,13 +454,22 @@ static void OptionStartTick(void)
     ApiOnGameThread(&g_optMod, OptionTick, NULL);
 }
 
+/* The index-th option of the mods that are in, or NULL past the last. Under the lock. */
+static const ModOption* OptionAt(uint32_t index)
+{
+    for (LONG i = 0; i < g_optionCount; i++)
+        if (!g_options[i].gone && index-- == 0) return &g_options[i];
+    return NULL;
+}
+
 /* SDK 54, option_info: option index (any mod's) in out: 1, or 0 past the last. */
 static int ApiOptionInfo(HfMod* mod, uint32_t index, HfOptionInfo* out)
 {
     (void)mod;
-    if (out == NULL || out->size < sizeof *out || index >= (uint32_t)g_optionCount) return 0;
+    if (out == NULL || out->size < sizeof *out) return 0;
     AcquireSRWLockShared(&g_optionsLock);
-    const ModOption* o = &g_options[index];
+    const ModOption* o = OptionAt(index);
+    if (o == NULL) { ReleaseSRWLockShared(&g_optionsLock); return 0; }
     *out = (HfOptionInfo){sizeof *out, o->kind, o->modId, o->modName, o->id, o->label, o->value, o->min, o->max, o->step, o->flags,
         o->choiceCount, {0}};
     for (uint32_t i = 0; i < o->choiceCount; i++) out->choices[i] = o->choices[i];
@@ -433,10 +483,11 @@ static int ApiApplyOption(HfMod* mod, const char* modId, const char* id, double 
     if (mod == NULL || modId == NULL || id == NULL) return 0;
     AcquireSRWLockShared(&g_optionsLock);
     const ModOption* o = OptionFind(modId, id);
-    LONG index = o != NULL ? (LONG)(o - g_options) : -1;
+    LONG index = o != NULL && !o->gone ? (LONG)(o - g_options) : -1;
     ReleaseSRWLockShared(&g_optionsLock);
     if (index < 0) { ApiLog(mod, "apply_option: %s/%s refused: no such option", modId, id); return 0; }
-    int changed = OptionPick((uint32_t)index, value);
+    uint32_t serial;
+    const int changed = OptionPick((uint32_t)index, value, &serial);
     if (changed < 0) { ApiLog(mod, "apply_option: %s/%s refused: not a number", modId, id); return 0; }
     if (changed == 0) return 1;
     if (g_gameThread != 0 && GetCurrentThreadId() == g_gameThread) { OptionCall((uint32_t)index, "the editor"); return 1; }

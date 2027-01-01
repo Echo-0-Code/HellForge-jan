@@ -30,6 +30,24 @@ public static partial class ModelClips
             }
         }
 
+        // A blend mask of every bone but one.
+        public List<float> AllBut(int bone) => [.. Enumerable.Range(0, Names.Count).Select(b => b == bone ? 0f : 1f)];
+
+        // A blend mask of the joints named and every bone below them.
+        public List<float> Below(IReadOnlyList<string> names)
+        {
+            var tops = names.Select(n => joints.TryGetValue(AnimationBones.Thin(n), out var j) ? j
+                : throw new InvalidDataException($"an added clip's joints name {n}, which the model has no joint for.")).ToHashSet();
+            bool Under(int bone)
+            {
+                for (var j = joints.GetValueOrDefault(AnimationBones.Thin(Names[bone]), -1); j >= 0; j = j > 0 ? unit.Joints[j].Parent : -1)
+                    if (tops.Contains(j)) return true;
+                return false;
+            }
+            List<float> mask = [.. Enumerable.Range(0, Names.Count).Select(b => Under(b) ? 1f : 0f)];
+            return mask.Contains(1f) ? mask : throw new InvalidDataException($"an added clip's joints ({string.Join(", ", names)}) move none of the unit's bones.");
+        }
+
         // The game bone a new one hangs under (the nearest joint above it that the game unit has), or -1.
         public int Above(int bone)
         {

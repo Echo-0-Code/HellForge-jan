@@ -11,28 +11,66 @@ public sealed class LayerStack
 {
     public sealed record Layer(string Mod, string Folder, string Png);
 
-    readonly Dictionary<ulong, List<Layer>> byTexture;
+    // One of a mod's edits of a game resource: several mods' stand in each of their copies of it, in load order.
+    public sealed record Edit(string Mod, string Folder, EditResource Resource);
 
-    LayerStack(Dictionary<ulong, List<Layer>> layers, string self) => (byTexture, Self) = (layers, self);
+    readonly Dictionary<ulong, List<Layer>> byTexture;
+    readonly Dictionary<ResourceKey, List<Edit>> edits;
+
+    LayerStack(Dictionary<ulong, List<Layer>> layers, Dictionary<ResourceKey, List<Edit>> edits, string self) => (byTexture, this.edits, Self) = (layers, edits, self);
 
     // The mod whose spec is built: its own layers are named without its id.
     public string Self { get; }
 
-    public LayerStack Seen(string self) => new(byTexture, self);
+    public LayerStack Seen(string self) => new(byTexture, edits, self);
 
     // The stack of mods in load order: each mod's layers for a game texture once, in the order its spec lists them (an
     // edit of another mod's copy keeps its own layers).
     public static LayerStack Of(IEnumerable<(string Mod, string Folder, DataSpec Spec)> mods)
     {
-        var stack = new LayerStack([], "");
+        var stack = new LayerStack([], [], "");
         foreach (var (mod, folder, spec) in mods)
-            foreach (var edit in spec.Patches.Where(p => p.Mod == null).SelectMany(p => p.Resources).OfType<EditResource>().Where(e => e.Layers != null))
+            foreach (var edit in GameEdits(spec))
             {
-                if (!stack.byTexture.TryGetValue(edit.Id, out var layers)) stack.byTexture[edit.Id] = layers = [];
-                foreach (var png in edit.Layers!)
-                    if (!layers.Any(l => l.Mod == mod && l.Png == png)) layers.Add(new(mod, folder, png));
+                if (!stack.edits.TryGetValue(new(edit.Type, edit.Id), out var list)) stack.edits[new(edit.Type, edit.Id)] = list = [];
+                list.Add(new(mod, folder, edit));
+                if (edit.Layers != null) stack.AddLayers(mod, folder, edit.Id, edit.Layers);
             }
         return stack;
+    }
+
+    void AddLayers(string mod, string folder, ulong texture, IReadOnlyList<string> pngs)
+    {
+        if (!byTexture.TryGetValue(texture, out var layers)) byTexture[texture] = layers = [];
+        foreach (var png in pngs)
+            if (!layers.Any(l => l.Mod == mod && l.Png == png)) layers.Add(new(mod, folder, png));
+    }
+
+    static IEnumerable<EditResource> GameEdits(DataSpec spec) => spec.Patches.Where(p => p.Mod == null).SelectMany(p => p.Resources).OfType<EditResource>();
+
+    // The game resources a spec edits: its copies of them depend on the other mods' edits of the same ones.
+    public static IReadOnlySet<ResourceKey> Edited(DataSpec spec) => GameEdits(spec).Select(e => new ResourceKey(e.Type, e.Id)).ToHashSet();
+
+    // Every mod's edits of a game resource, in load order.
+    public IReadOnlyList<Edit> EditsOf(ResourceKey key) => edits.TryGetValue(key, out var list) ? list : [];
+
+    // For the data cache key: the other mods that edit a resource this spec edits, by their specs and input files.
+    public string EditStamp(DataSpec spec)
+    {
+        var text = new StringBuilder();
+        foreach (var key in Edited(spec).OrderBy(k => k.Type).ThenBy(k => k.Name).Where(k => EditsOf(k).Any(e => e.Mod != Self)))
+            foreach (var mod in EditsOf(key).DistinctBy(e => e.Mod))
+                text.Append("edits ").Append(key).Append(' ').Append(mod.Mod).Append(' ').Append(mod.Mod == Self ? "" : FolderStamp(mod)).Append('\n');
+        return text.ToString();
+    }
+
+    // The mod's spec and the PNGs its edits replace layers with (added ones are in Stamp).
+    static string FolderStamp(Edit edit) => string.Join(' ', (edit.Resource.Replaced?.Values ?? []).Prepend(DataSpecs.FileName).Distinct().Select(f => FileHash(Path.Combine(edit.Folder, f))));
+
+    static string FileHash(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Convert.ToHexStringLower(SHA256.HashData(stream));
     }
 
     public static bool Adds(DataSpec spec) => spec.Patches.SelectMany(p => p.Resources).Any(r => r is EditResource { Layers: not null });
@@ -61,11 +99,8 @@ public sealed class LayerStack
         var text = new StringBuilder();
         foreach (var (texture, layers) in byTexture.OrderBy(t => t.Key))
             foreach (var layer in layers)
-            {
-                using var stream = new FileStream(Path.Combine(layer.Folder, layer.Png), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
                 text.Append("layer ").Append(texture.ToString("x16", System.Globalization.CultureInfo.InvariantCulture)).Append(' ').Append(layer.Mod).Append(' ')
-                    .Append(layer.Png).Append(' ').Append(Convert.ToHexStringLower(SHA256.HashData(stream))).Append('\n');
-            }
+                    .Append(layer.Png).Append(' ').Append(FileHash(Path.Combine(layer.Folder, layer.Png))).Append('\n');
         return text.ToString();
     }
 }

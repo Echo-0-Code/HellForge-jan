@@ -18,7 +18,8 @@ public static class ModDataBuilder
     // 6: sound stop events, model lights, unit meshes and the joint slots their clips follow
     // 7: meshes that are drawn and cast the shadow in one (a tank gun's nearest LOD) take the mod's geometry too
     // 8: meshes of one vertex stream share equal vertices
-    public const int Version = 8;
+    // 9: every mod's edits of a game resource in each of their copies; a model plays the animations its unit's header names
+    public const int Version = 9;
 
     // Where a physics resource names its unit (after the type hash at +0): the havok layer files physics by the name at
     // +0x08, not the archive's, and a unit finds its bodies by its own name there (exe 0x7EDE60, 0x788E90); +0x38 and
@@ -118,8 +119,11 @@ public static class ModDataBuilder
             return resources;
         }
         // A game resource under its own key, so the patch takes its place; not in `added`: standing for the game's is its purpose.
-        void AddEdit(Dictionary<ResourceKey, ResourceParts> resources, EditResource edit, IReadOnlyList<string> archives) =>
-            AddResource(resources, edit.Where, new(edit.Type, edit.Id), Edited(edit, EditBase(new(edit.Type, edit.Id), From(edit), archives), modFolder, layers.For(edit.Id), self));
+        void AddEdit(Dictionary<ResourceKey, ResourceParts> resources, EditResource edit, IReadOnlyList<string> archives)
+        {
+            var key = new ResourceKey(edit.Type, edit.Id);
+            AddResource(resources, edit.Where, key, EditedByAll(edit, EditBase(key, From(edit), archives), modFolder, layers, notes));
+        }
         // An edit of a game resource starts from the copy in the archive its patch replaces it in: packages carry their own
         // copies, and the first in name order (Find) can be an older one (a view with the resource keys of an earlier build,
         // whose edited copy lost the screen's icons). Without a copy there, the first.
@@ -294,7 +298,7 @@ public static class ModDataBuilder
         {
             var key = new ResourceKey(ResourceTypes.Unit, Hash(model.Name));
             // with its own clips the unit's bones and state machine are its own, written below; else it plays the game unit's
-            var animated = model.AnimationsFrom is { } of && model.Clips == null ? (Read(new(ResourceTypes.Unit, of), "game").Main, Read(new(ResourceTypes.Hash("bones"), of), "game").Main) : ((byte[], byte[])?)null;
+            var animated = model.AnimationsFrom is { } of && model.Clips == null ? GameRig(of, model.Where) : null;
             var (written, unit, animations) = BuildModel(model, modFolder, animated);
             AddResource(resources, model.Where, key, written);
             added.Add(key);
@@ -314,6 +318,16 @@ public static class ModDataBuilder
             var named = new ResourceKey(ResourceTypes.Physics, key.Name);
             AddResource(resources, model.Where, named, RenamePhysics(parts, from, key.Name));
             added.Add(named);
+        }
+
+        // A game unit with the bones and the state machine its header names: units may share a rig.
+        PlayedRig GameRig(ulong of, string where)
+        {
+            var main = Read(new(ResourceTypes.Unit, of), "game").Main;
+            ulong bones = BitConverter.ToUInt64(main, 0x08), machine = BitConverter.ToUInt64(main, 0x20);
+            if (bones == 0 || machine == 0 || !Fetch(new(ResourceTypes.Bones, bones), "game") || !Fetch(new(ResourceTypes.StateMachine, machine), "game"))
+                throw new InvalidDataException($"{where}: unit 0x{of:X16} has no animations.");
+            return new(main, Read(new(ResourceTypes.Bones, bones), "game").Main, bones, machine);
         }
 
         // Physics of a unit's own (a copy's or a model's): a file made from `from`'s physics, or edits on that physics.
@@ -400,14 +414,45 @@ public static class ModDataBuilder
         return files;
     }
 
-    // An edit applied to the resource it edits (the game's, or another mod's copy). stacked: the session's layers on a game
-    // texture (LayerStack); without them, the edit's own.
-    static ResourceParts Edited(EditResource edit, ResourceParts source, string modFolder, IReadOnlyList<LayerStack.Layer>? stacked = null, string self = "")
+    // A game resource with every mod's edits of it, in load order: whichever mod's copy the game loads holds them all. This
+    // mod's stand in any case. Another's that does not fit on those before it (both change one place) is left out, with a
+    // note; where this mod's does not fit on the others, its own stands alone and the later mod's copy wins.
+    static ResourceParts EditedByAll(EditResource edit, ResourceParts game, string modFolder, LayerStack layers, List<string>? notes)
     {
-        if (edit.Layers != null)
+        var all = layers.EditsOf(new(edit.Type, edit.Id));
+        ResourceParts Alone() => Edited(edit, game, modFolder, layers.For(edit.Id), layers.Self);
+        if (edit.Mod != null || all.All(e => e.Mod == layers.Self)) return Alone();
+        var made = game;
+        // this mod's own edit where its first one stands; added layers alone are the stack's, below
+        var first = all.FirstOrDefault(e => e.Mod == layers.Self);
+        var steps = all.Where(e => e.Mod != layers.Self || ReferenceEquals(e, first)).Select(e => (e.Mod, e.Folder, Edit: ReferenceEquals(e, first) ? edit : e.Resource))
+            .Where(s => s.Edit.Layers == null || s.Edit.Replaced != null);
+        foreach (var (mod, folder, step) in steps)
         {
-            var layers = stacked is { Count: > 0 } ? stacked : [.. edit.Layers.Select(p => new LayerStack.Layer(self, modFolder, p))];
-            try { return TextureImage.AppendLayers(source, [.. layers.Select(l => File.ReadAllBytes(Path.Combine(l.Folder, l.Png)))]); }
+            try { made = Edited(step with { Layers = null }, made, folder, pinned: game); }
+            catch (Exception error) when (error is InvalidDataException or IOException)
+            {
+                if (mod == layers.Self) { notes?.Add($"{edit.Where}: it does not fit on the other mods' edits of the same resource, so this mod's stand without them: {error.Message}"); return Alone(); }
+                notes?.Add($"{edit.Where}: {mod}'s edit of the same resource is left out of this mod's: {error.Message}");
+            }
+        }
+        return layers.For(edit.Id).Count == 0 ? made
+            : Edited(new EditResource(edit.Where, edit.Type, edit.Id, [], [], null, []), made, modFolder, layers.For(edit.Id), layers.Self);
+    }
+
+    // An edit applied to the resource it edits (the game's, or another mod's copy). stacked: the session's layers on a game
+    // texture (LayerStack); without them, the edit's own. pinned: the game's own resource, where source has other edits.
+    static ResourceParts Edited(EditResource edit, ResourceParts source, string modFolder, IReadOnlyList<LayerStack.Layer>? stacked = null, string self = "",
+        ResourceParts? pinned = null)
+    {
+        if (edit.Layers != null || edit.Replaced != null)
+        {
+            var layers = stacked is { Count: > 0 } ? stacked : [.. (edit.Layers ?? []).Select(p => new LayerStack.Layer(self, modFolder, p))];
+            try
+            {
+                return TextureImage.EditLayers(source, [.. layers.Select(l => File.ReadAllBytes(Path.Combine(l.Folder, l.Png)))],
+                    (edit.Replaced ?? new Dictionary<int, string>()).ToDictionary(r => r.Key, r => File.ReadAllBytes(Path.Combine(modFolder, r.Value))));
+            }
             catch (InvalidDataException error)
             {
                 var mods = string.Join(", ", layers.Select(l => l.Mod).Where(m => m.Length > 0 && m != self).Distinct());
@@ -424,7 +469,11 @@ public static class ModDataBuilder
             try { return source with { Main = XamlText.Insert(source.Main, edit.Xaml) }; }
             catch (InvalidDataException error) { throw new InvalidDataException($"{edit.Where} (xaml 0x{edit.Id:X16}): {error.Message}"); }
         }
-        try { return source with { Gpu = ShaderSplice.EditBytes(ShaderSplice.EditStages(ShaderSplice.Pinned(source.Gpu, edit.Gpu), edit.Stages), edit.Bytes) }; }
+        try
+        {
+            ShaderSplice.Pinned((pinned ?? source).Gpu, edit.Gpu);
+            return source with { Main = ResourceEdits.SetBytes(source.Main, edit.Bytes), Gpu = ShaderSplice.EditBytes(ShaderSplice.EditStages(source.Gpu, edit.Stages), [.. edit.Bytes.Where(b => !b.Main)]) };
+        }
         catch (InvalidDataException error) when (!error.Message.StartsWith(edit.Where, StringComparison.Ordinal))
         {
             throw new InvalidDataException($"{edit.Where} ({ResourceTypes.Describe(edit.Type)} 0x{edit.Id:X16}): {error.Message}");
@@ -448,12 +497,21 @@ public static class ModDataBuilder
             EditResource edit => [new ResourceKey(edit.Type, edit.Id)],
             _ => []
         }).ToHashSet();
+        // a unit's physics may be missing, unlike physics the spec names itself
+        var named = spec.Patches.SelectMany(p => p.Resources).Where(r => r.Build == null && r.Mod == null).SelectMany(r => r switch
+        {
+            CopyResource copy => [(copy.Steam, new ResourceKey(copy.Type, copy.From))],
+            IncludeResources include => include.Ids.Select(id => (include.Steam, new ResourceKey(include.Type, id))),
+            EditResource edit => [(edit.Steam, new ResourceKey(edit.Type, edit.Id))],
+            _ => Enumerable.Empty<(bool, ResourceKey)>(),
+        }).ToHashSet();
+        bool Needed(ResourceKey key, bool fromSteam) => key.Type != ResourceTypes.Physics || named.Contains((fromSteam, key));
         var gameSources = Sources(false);
         var steamSources = Sources(true);
         var found = game.Find(gameSources);
         var foundSteam = steam?.Find(steamSources) ?? [];
-        var missing = gameSources.Where(k => !found.ContainsKey(k) && k.Type != ResourceTypes.Physics).Select(k => k.ToString())
-            .Concat(steamSources.Where(k => !foundSteam.ContainsKey(k) && k.Type != ResourceTypes.Physics).Select(k => $"{k} (Steam)"))
+        var missing = gameSources.Where(k => !found.ContainsKey(k) && Needed(k, false)).Select(k => k.ToString())
+            .Concat(steamSources.Where(k => !foundSteam.ContainsKey(k) && Needed(k, true)).Select(k => $"{k} (Steam)"))
             .Order(StringComparer.Ordinal).ToList();
         if (missing.Count > 0) throw new InvalidDataException("not in the game data: " + string.Join(", ", missing) + ".");
         // An include from Steam stands under its own name, so it may not replace a resource the game copy has (that one's
@@ -515,14 +573,13 @@ public static class ModDataBuilder
         if (model.Physics is { } physics) yield return new(ResourceTypes.Physics, physics);
         if (model.Ragdoll is { } ragdoll) yield return new(ResourceTypes.RagdollProfile, ragdoll);
         if (model.AnimationsFrom is not { } of) yield break;
-        yield return new(ResourceTypes.Unit, of);
-        if (model.Clips != null) yield break;   // its unit's header names what else is read
-        yield return new(ResourceTypes.Hash("bones"), of);
-        yield return new(ResourceTypes.Hash("state_machine"), of);
+        yield return new(ResourceTypes.Unit, of);   // its header names what else is read
     }
 
+    sealed record PlayedRig(byte[] Unit, byte[] Bones, ulong BonesId, ulong MachineId);
+
     // A model's unit; a mistake in the file is reported with the resource and the file.
-    static (ResourceParts Parts, UnitWriter.Model Unit, IReadOnlyList<Gltf.Animation> Animations) BuildModel(ModelResource model, string modFolder, (byte[] Unit, byte[] Bones)? animated)
+    static (ResourceParts Parts, UnitWriter.Model Unit, IReadOnlyList<Gltf.Animation> Animations) BuildModel(ModelResource model, string modFolder, PlayedRig? animated)
     {
         try
         {
@@ -531,9 +588,8 @@ public static class ModDataBuilder
             byte[] Buffer(string uri) => DataSpecs.InModFolder(Path.Combine(dir, uri).Replace('\\', '/'))
                 ? File.ReadAllBytes(Path.Combine(modFolder, dir, uri)) : throw new InvalidDataException($"buffer {uri} is outside the mod folder.");
             var nodes = Gltf.Read(file, Buffer);
-            // a game unit's animations: its bones and state machine are named after it (every unit's header points at its own)
-            var animations = model.Clips != null ? Hash(model.Name) : model.AnimationsFrom ?? 0;
-            var unit = ModelUnit.Build(nodes, model.Materials, model.LodSizes, animations, animations) with { CullMargin = model.CullMargin, Tiles = model.Tiles };
+            var (bones, machine) = model.Clips != null ? (Hash(model.Name), Hash(model.Name)) : (animated?.BonesId ?? 0, animated?.MachineId ?? 0);
+            var unit = ModelUnit.Build(nodes, model.Materials, model.LodSizes, bones, machine) with { CullMargin = model.CullMargin, Tiles = model.Tiles };
             if (animated is { } a) ModelUnit.CheckAnimations(unit, a.Unit, a.Bones);
             var (main, gpu) = UnitWriter.Write(unit);
             var clips = model.Clips == null ? [] : model.Clips.File is not { } other ? Gltf.ReadAnimations(file, Buffer)
@@ -632,7 +688,8 @@ public static class ModDataBuilder
             ShaderSplice.RenameTemplates(gpu, Hash(copy.Name));
         }
         gpu = Cut(main, gpu, source.Stream, copy); // before the joints move: its boxes are in the base's frames
-        if (copy.Joints is { } joints) UnitJoints.Move(main, joints, copy.JointParents);
+        if (copy.Unit is { } unit) (main, gpu, _) = EditUnit(new(main, gpu, source.Stream), unit);
+        if (copy.Joints is { } joints) UnitJoints.Move(main, joints, copy.JointParents, copy.JointTurns);
         return copy.Mesh is { } mesh ? ReplaceMesh(mesh, main, gpu, source.Stream, modFolder) : new(main, gpu, source.Stream);
     }
 
@@ -649,10 +706,11 @@ public static class ModDataBuilder
         catch (InvalidDataException error) { throw new InvalidDataException($"{mesh.Obj}: {error.Message}"); }
     }
 
-    // A unit edit's slots; or its erase, tiles, then its rig: erased triangles are gone before the rig sorts pieces into its boxes.
+    // A unit edit's slots, its erase, tiles, then its rig: erased triangles are gone before the rig sorts pieces into its boxes.
     static ResourceParts EditUnit(ResourceParts source, EditResource edit)
     {
-        if (edit.Slots != null) return source with { Main = UnitSlots.Rename(source.Main, edit.Slots) };
+        if (edit.Slots != null) source = source with { Main = UnitSlots.Rename(source.Main, edit.Slots) };
+        if (!edit.EditsMeshes) return source;
         if (source.Stream.Length != 0) throw new InvalidDataException("the model streams part of itself; HellForge cannot edit its meshes yet.");
         var (main, gpu) = (source.Main, source.Gpu);
         if (edit.Erase != null)
@@ -691,7 +749,8 @@ public static class ModDataBuilder
     // The warm (or with match any, all) colour curve keys recoloured, as many as the spec says when it says.
     static void EditCurves(byte[] main, CurveEdit curves)
     {
-        var changed = ResourceEdits.RecolourCurves(main, curves.Preset == DataSpecs.WarmToBlue ? ResourceEdits.WarmToBlue : ResourceEdits.TowardsColour(curves.Colour!), curves.Any);
+        var recolour = curves.Preset == DataSpecs.WarmToBlue ? ResourceEdits.WarmToBlue : curves.Colour != null ? ResourceEdits.TowardsColour(curves.Colour) : null;
+        var changed = ResourceEdits.RecolourCurves(main, recolour != null && curves.Brightness == 1 ? recolour : ResourceEdits.Brighter(recolour, curves.Brightness), curves.Any);
         if (changed == 0 || (curves.Keys is { } keys && changed != keys))
             throw new InvalidDataException($"{changed} {(curves.Any ? "" : "warm ")}colour curve keys found{(curves.Keys is { } k ? $", {k} expected" : "")}.");
     }
@@ -765,9 +824,14 @@ public static class ModDataCache
         static bool Adds(string folder) => Spec(folder, out var known) is { } spec ? LayerStack.Adds(spec) : !known;
         var moved = plan.Changes.Any(c => (c.Mod is { HasDataSpec: true } mod && Adds(mod.Folder)) ||
             (c.Was is { Data: true } was && (c.Action == LiveModAction.Replace || Adds(was.Folder))));
-        if (!moved) return [];
+        // what a mod that leaves, comes or changes edits is in the others' copies too (a replaced version's edits that the new
+        // one no longer has go with the next build)
+        var edited = plan.Changes.SelectMany(c => new[] { c.Mod is { HasDataSpec: true } mod ? mod.Folder : null, c.Was is { Data: true } was ? was.Folder : null })
+            .OfType<string>().Distinct(StringComparer.Ordinal).Select(f => Spec(f, out _)).OfType<DataSpec>().SelectMany(LayerStack.Edited).ToHashSet();
+        if (!moved && edited.Count == 0) return [];
         var changing = plan.Changes.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
-        return [.. plan.Target.Where(m => m.HasDataSpec && !changing.Contains(m.Id) && Spec(m.Folder, out _) is { } spec && LayerStack.Uses(spec)).Select(m => m.Id)];
+        return [.. plan.Target.Where(m => m.HasDataSpec && !changing.Contains(m.Id) && Spec(m.Folder, out _) is { } spec &&
+            ((moved && LayerStack.Uses(spec)) || LayerStack.Edited(spec).Overlaps(edited))).Select(m => m.Id)];
     }
 
     // The folder of a mod's generated patches, built first when there is none for the current key. loaded: the mods whose
@@ -780,7 +844,7 @@ public static class ModDataCache
         var steamData = spec.UsesSteam ? SteamData() : null;
         var sources = spec.Mods.Select(id => loaded?.FirstOrDefault(m => m.Id == id && m.Id != mod.Id)).OfType<ModManifest>().ToDictionary(m => m.Id, StringComparer.Ordinal);
         layers = (layers ?? LayerStack.Of([(mod.Id, mod.Folder, spec)])).Seen(mod.Id);
-        var key = Key(spec, mod.Folder, Path.Combine(install.Game, "data"), steamData, sources, LayerStack.Uses(spec) ? layers.Stamp() : null);
+        var key = Key(spec, mod.Folder, Path.Combine(install.Game, "data"), steamData, sources, (LayerStack.Uses(spec) ? layers.Stamp() : "") + layers.EditStamp(spec));
         var cache = Path.Combine(Folder(install), mod.Id);
         var target = Path.Combine(cache, key);
         if (Recorded(target) is { Files: not null } record) return (target, record.Files, false, record.Notes ?? []);

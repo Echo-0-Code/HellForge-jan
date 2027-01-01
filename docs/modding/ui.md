@@ -144,7 +144,7 @@ if (HAS(hf, set_text)) hf->set_text(mod, 0x38157F13, "Panic responsibly."); /* t
 
 A text id is the 32-bit id the game's `strings` resources file each text under (the same in every language). Find one
 by dumping those resources with a game data reader and searching the text; matching on the English text instead would
-break when the game rewords it. The newest `set_text` of an id wins.
+break when the game rewords it. The newest `set_text` of an id wins, whichever mod set one first.
 
 `add_tip` (SDK 51, `hellforge_tips.h`) works on the tips of the transition screens (TRAINING MANUAL TIPS). They show
 one at a time, a new one every 15 s, each tip equally likely and never the same twice in a row:
@@ -246,7 +246,7 @@ hf->set_preview_fit(mod, weaponId, &fit);           /* weaponId: add_weapon's lo
 ## Boxes on the WEAPONRY overview
 
 `add_loadout_box` (SDK 42) adds a box after THROWABLE on ARMORY > WEAPONRY. The game builds and draws it like its own:
-heading, weapon art and 3D preview, hover, highlight and the left and right moves. A click opens the mod's tab:
+heading, weapon art and 3D preview, hover, highlight and moves. A click opens the mod's tab:
 
 ```c
 static uint32_t MeleeItem(HfMod* mod, uint32_t box, void* user)
@@ -268,15 +268,17 @@ if (HAS(hf, set_loadout_layout)) hf->set_loadout_layout(mod, &layout);
 
 | Field | Game's value | What it sets |
 | --- | --- | --- |
-| `columns` | all in one row | boxes a row, 3 to 6; the rest go in a second row below |
+| `columns` | all in one row | boxes a row, 3 to 6; the rest go in rows below |
 | `box_width`, `box_height` | 326, 770 | a box's size |
 | `gap` | 14 | the space between boxes |
 | `wide_width` | 500 | the selected box's width: the game widens the box under the cursor |
 
-- Call both from `hellforge_mod_init`. All mods together get 3 boxes, `HF_LOADOUT_EXTRA`: their weapons render in one
-  preview slot of 3 rows. The last `set_loadout_layout` call counts.
-- The box needs a mod tab on `HF_ARMORY_TABS_WEAPONS`. A click or confirm opens the weapon page and picks that tab, as a
+- Call both from `hellforge_mod_init`. All mods together get 6 boxes, `HF_LOADOUT_EXTRA`: their weapons render in two
+  preview slots of 3 rows. Boxes 4 to 6 show no weapon while the game has no slot to spare. The last `set_loadout_layout` call counts.
+- With a `tab`, a mod tab on `HF_ARMORY_TABS_WEAPONS`, a click or confirm opens the weapon page and picks that tab, as a
   click on its label would.
+- SDK 124: `on_click` is called on a click or confirm, before the tab opens. With an `on_click`, `tab` may be 0, so a box
+  can open an overlay screen or anything else of yours.
 - `item_fn` runs on the game thread each time the overview shows. The box draws the item as a secondary weapon's box.
 - The game's three boxes stay in the first row. The APPAREL overview, which shares the widgets, keeps the game's layout.
 - `HF_LOADOUT_BOXES` is defined where the calls exist.
@@ -310,6 +312,8 @@ if (HAS(hf, add_option) && hf->add_option(mod, &speed)) hf->get_option(mod, "spe
 - The id keys the saved value: a-z, 0-9, `_ . -`, up to 48. Keep it from one version to the next.
 - Values are saved in `<logs>\sessions\mod-options\<mod id>.txt`. HellForge's value wins over the menu's own.
 - `set_option` changes a value from code, and the menu's row follows. It does not call the mod's own `on_change`.
+- `reset_options(mod)` (SDK 124) sets every option of the mod back to the value it was added with. It returns how many
+  changed, and like `set_option` it calls no `on_change`.
 - A mod has up to 32 options. Labels take 64 characters, choices 48 and descriptions 400.
 
 ### Tuning values in the editor (SDK 54)

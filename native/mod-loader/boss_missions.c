@@ -1,13 +1,10 @@
 /* SDK 117, boss missions (docs/modding/boss-missions.md): a mission whose one objective is one large enemy of
  * a mod's. Included by hellforge_modloader.c after world_calls.c (WcGameThread, actions.c's ActPins).
- * A boss mission is a copy of the Terminid "Eliminate Bile Titan" mission in a mission row the game leaves disabled, so
- * the game places the site and completes it itself. The mod only swaps its unit in for the target. */
+ * A boss mission is a copy of one of the game's Eliminate missions, by faction, in a mission row the game leaves
+ * disabled, so the game places the site and completes it itself. The mod only swaps its unit in for the target. */
 
 #define BOSS_MAX 12u /* an operation lists 32 missions; the fullest Terminid one has 19 of the game's */
 #define BOSS_GROUP 64u /* most targets one boss_mission_group call names */
-#define BOSS_TEMPLATE_ROW 72u /* "Eliminate Bile Titan" in the mission table (difficulty.c's DIF_MISSIONS) */
-#define BOSS_TEMPLATE_ID 0x81B2E179u
-#define BOSS_OBJECTIVE_ENTITY 0x6403797EB4E18638ull /* the template's objective */
 #define BOSS_OBJECTIVE_MANAGER 0x3326DA0u
 #define BOSS_RECORD 0x1078u
 #define BOSS_PLACE 100u /* the objective's map pin, at the manager's +0x68: its position first */
@@ -18,12 +15,24 @@
 #define BOSS_OBJECTIVE_UNIT 0x18u  /* in the objective's table row (difficulty.c's DIF_OBJECTIVES): its entity */
 #define BOSS_ROW_TITLE 0x34u       /* there too: the title over the objective list */
 #define BOSS_ROW_NAME 0x38u        /* and its name on the map and in the mission's summary */
+#define BOSS_ROW_LOWEST 0x24u      /* and the difficulties the game draws it at, lowest and highest (0 any) */
 #define BOSS_LINK 0x5D2550u
 #define BOSS_SETTINGS 0x4FA880u
 #define BOSS_ENTITY_OF 0xFD9980u
 #define BOSS_UNIT_OF 0xFD98C0u
 #define BOSS_NO_ENTITY 0x348456Cu
 #define BOSS_WALK 0x5DDC70u /* counts over an objective's targets: (manager, objective entity) */
+
+/* The Eliminate mission a boss mission copies, one a faction (the game's numbers): its row in the mission table
+ * (difficulty.c's DIF_MISSIONS), its id and its objective. Their objectives differ only in targets and texts; the
+ * Automaton Hulk mission is no use, as its objective also waits for a stratagem. */
+typedef struct BossTemplate { uint32_t faction, row, id; uint64_t objective; } BossTemplate;
+static const BossTemplate kBossTemplates[] = {
+    {2, 72, 0x81B2E179u, 0x6403797EB4E18638ull},  /* Bile Titan */
+    {3, 25, 0x4D2698EAu, 0xF0C9B2D04A4A3E68ull},  /* Devastators */
+    {4, 132, 0xD37E8405u, 0x52B7F9E280503F1Dull}, /* Harvester */
+};
+#define BOSS_TEMPLATES (sizeof kBossTemplates / sizeof kBossTemplates[0])
 
 /* Disabled rows no operation lists, in the order they are taken: the Terminid ones, then Automaton and Illuminate ones
  * (the whole row is written over, only its id stays). */
@@ -42,6 +51,7 @@ typedef struct BossMission
     char owner[64], title[96];
     struct BossMission* next; /* a live set-up's, until the version before is taken out */
     uint32_t name, briefing, lowest, highest, side;
+    uint32_t copies; /* its place in kBossTemplates */
     float weight, enemies;
     uint32_t row, id;
     int state; /* 0 waiting, 1 in the game, -1 refused */
@@ -123,20 +133,39 @@ static int BossKeep(LONG at, const BossMission* b, int waits)
     return next != NULL;
 }
 
+/* The place in kBossTemplates of a definition's faction (0, or a definition from before the field: Terminids);
+ * BOSS_TEMPLATES when the game has no mission to copy for it. */
+static uint32_t BossTemplateOf(const HfBossMission* def)
+{
+    uint32_t faction = def->size >= offsetof(HfBossMission, faction) + sizeof def->faction ? def->faction : 0, at = 0;
+    if (faction == 0) faction = HF_BOSS_TERMINIDS;
+    while (at < BOSS_TEMPLATES && kBossTemplates[at].faction != faction) at++;
+    return at;
+}
+
+/* What is wrong with a definition of the right size; NULL nothing. */
+static const char* BossDefRefused(const HfBossMission* def)
+{
+    if (def->lowest < 1 || def->highest > DIF_VANILLA || def->lowest > def->highest) return "difficulties are 1 to 10, the lowest first";
+    if (!(def->weight > 0.0f && def->weight <= 100.0f)) return "the weight is above 0, to 100";
+    if (!(def->enemies >= 0.0f && def->enemies <= 1.0f)) return "enemies is 0 to 1";
+    if (def->side_objectives > 31) return "at most 31 side objectives";
+    return BossTemplateOf(def) < BOSS_TEMPLATES ? NULL : "the faction is an HF_BOSS_ value";
+}
+
 static uint32_t ApiAddBossMission(HfMod* mod, const HfBossMission* def)
 {
-    if (mod == NULL || def == NULL || def->size < sizeof *def || def->name == NULL || def->name[0] == 0)
+    if (mod == NULL || def == NULL || def->size < offsetof(HfBossMission, reserved) || def->name == NULL || def->name[0] == 0)
     { ApiLog(mod, "add_boss_mission: refused: it needs an HfBossMission with its size and a name"); return 0; }
-    if (def->lowest < 1 || def->highest > DIF_VANILLA || def->lowest > def->highest || !(def->weight > 0.0f && def->weight <= 100.0f) ||
-        !(def->enemies >= 0.0f && def->enemies <= 1.0f) || def->side_objectives > 31)
-    { ApiLog(mod, "add_boss_mission(%s): refused: difficulties 1 to 10, weight above 0 to 100, enemies 0 to 1", def->name); return 0; }
+    const char* why = BossDefRefused(def);
+    if (why != NULL) { ApiLog(mod, "add_boss_mission(%s): refused: %s", def->name, why); return 0; }
     const LONG count = BossSlot(mod, def->name);
     const HfMod* holder = count < g_bossCount ? g_bosses[count].mod : NULL;
     const int waits = SlotWaits(holder, mod);
     if (holder != NULL && !waits && !ModGone(holder)) { ApiLog(mod, "add_boss_mission(%s): refused: the mod has one of that name", def->name); return 0; }
     if (count >= (LONG)BOSS_MAX) { ApiLog(mod, "add_boss_mission(%s): refused: no room for another", def->name); return 0; }
     char key[32];
-    BossMission b = {.mod = mod, .lowest = def->lowest, .highest = def->highest, .side = def->side_objectives,
+    BossMission b = {.mod = mod, .lowest = def->lowest, .highest = def->highest, .side = def->side_objectives, .copies = BossTemplateOf(def),
                      .weight = def->weight, .enemies = def->enemies};
     snprintf(key, sizeof key, "boss-%ld-name", count);
     b.name = ApiAddText(mod, key, def->name);
@@ -213,10 +242,11 @@ static uint32_t BossFreeRow(uintptr_t game, uint32_t* id)
 static const char* BossCopy(uintptr_t game, const BossMission* b, uint32_t* high, uint32_t* at, uint32_t* id)
 {
     static uint8_t row[DIF_MISSION_ROW];
+    const BossTemplate* from = &kBossTemplates[b->copies];
     uint32_t head[3];
-    if (SafeRead(game + DIF_MISSIONS + BOSS_TEMPLATE_ROW * DIF_MISSION_ROW, row, DIF_MISSION_ROW)) return "the missions are unreadable";
+    if (SafeRead(game + DIF_MISSIONS + from->row * DIF_MISSION_ROW, row, DIF_MISSION_ROW)) return "the missions are unreadable";
     memcpy(head, row, sizeof head);
-    if (head[0] != BOSS_TEMPLATE_ID || head[2] != 2 || row[0x34] != 1) return "the mission it copies is not the reviewed one";
+    if (head[0] != from->id || head[2] != from->faction || row[0x34] != 1) return "the mission it copies is not the reviewed one";
     const int again = *at != 0; /* its own row, written once before */
     if (!again) *at = BossFreeRow(game, id);
     if (!*at) return "no mission row is free";
@@ -259,18 +289,49 @@ static int BossOffer(uintptr_t operation, uint32_t id, float weight)
     return 0;
 }
 
-/* Into a free row, and into every operation whose first mission is a Terminid one. */
+static uintptr_t BossSettings(uintptr_t game, const BossMission* b)
+{
+    return (uintptr_t)((void* (*)(uint64_t))(game + BOSS_SETTINGS))(kBossTemplates[b->copies].objective);
+}
+
+/* The table row of the objective, found by its entity as the game finds it; 0 none. */
+static uintptr_t BossObjectiveRow(uintptr_t game, const BossMission* b)
+{
+    for (uint32_t i = 0; i < DIF_OBJECTIVE_ROWS; i++)
+    {
+        const uintptr_t row = game + DIF_OBJECTIVES + (uintptr_t)i * DIF_OBJECTIVE_ROW;
+        uint64_t entity = 0;
+        if (!SafeRead(row + BOSS_OBJECTIVE_UNIT, &entity, 8) && entity == kBossTemplates[b->copies].objective) return row;
+    }
+    return 0;
+}
+
+/* The game leaves an objective out of a mission above or below the difficulties in the objective's own row, a primary
+ * one too. The Devastators' ends at 2. */
+static int BossWiden(uintptr_t game, const BossMission* b, uint32_t high)
+{
+    const uintptr_t row = BossObjectiveRow(game, b);
+    uint32_t range[2];
+    if (!row || SafeRead(row + BOSS_ROW_LOWEST, range, sizeof range)) return 0;
+    const int low = range[0] > b->lowest, over = range[1] != 0 && range[1] < high;
+    if (low) range[0] = b->lowest;
+    if (over) range[1] = high;
+    return (!low && !over) || !ApiWrite(row + BOSS_ROW_LOWEST, range, sizeof range);
+}
+
+/* Into a free row, and into every operation whose first mission is one of the same faction. */
 static void BossInstall(uintptr_t game, BossMission* b)
 {
     uint32_t high = b->highest, row = b->row, id = b->id, operations = 0;
     b->state = -1;
     const char* why = BossCopy(game, b, &high, &row, &id);
+    if (why == NULL && !BossWiden(game, b, high)) why = "the objective's difficulties are unreadable";
     if (why != NULL) { ApiLog((HfMod*)b->mod, "add_boss_mission: not added: %s", why); return; }
     for (uint32_t o = 0; o < DIF_OPERATION_ROWS; o++)
     {
         const uintptr_t at = game + DIF_OPERATIONS + o * DIF_OPERATION_ROW;
         uint32_t first = 0;
-        if (!SafeRead(at + 0x38, &first, 4) && BossFaction(game, first) == 2) operations += BossOffer(at, id, b->weight);
+        if (!SafeRead(at + 0x38, &first, 4) && BossFaction(game, first) == kBossTemplates[b->copies].faction) operations += BossOffer(at, id, b->weight);
     }
     b->row = row;
     b->id = id;
@@ -322,11 +383,6 @@ static int BossMissionOf(const HfMod* mod, uint32_t mission)
     return b->mod == mod || (b->next != NULL && b->next->mod == mod);
 }
 
-static uintptr_t BossSettings(uintptr_t game)
-{
-    return (uintptr_t)((void* (*)(uint64_t))(game + BOSS_SETTINGS))(BOSS_OBJECTIVE_ENTITY);
-}
-
 static void BossWrite(uintptr_t row, int i, uint32_t before, uint32_t after)
 {
     if (before == after || ApiWrite(row + kBossSettings[i], &after, 4)) return;
@@ -370,22 +426,10 @@ static void BossTurnDown(const BossMission* b, uint32_t difficulty)
     for (int i = 0; i < 8; i++) BossWrite(row, i, g_bossApplied.before[i], g_bossApplied.after[i]);
 }
 
-/* The table row of the objective, found by its entity as the game finds it; 0 none. */
-static uintptr_t BossObjectiveRow(uintptr_t game)
-{
-    for (uint32_t i = 0; i < DIF_OBJECTIVE_ROWS; i++)
-    {
-        const uintptr_t row = game + DIF_OBJECTIVES + (uintptr_t)i * DIF_OBJECTIVE_ROW;
-        uint64_t entity = 0;
-        if (!SafeRead(row + BOSS_OBJECTIVE_UNIT, &entity, 8) && entity == BOSS_OBJECTIVE_ENTITY) return row;
-    }
-    return 0;
-}
-
 /* The mission's name over every text of the objective, each kept to be put back. */
 static void BossName(uintptr_t game, const BossMission* b)
 {
-    const uintptr_t settings = BossSettings(game), row = BossObjectiveRow(game);
+    const uintptr_t settings = BossSettings(game, b), row = BossObjectiveRow(game, b);
     const uintptr_t at[BOSS_TEXTS] = {settings ? settings + BOSS_STAGE_TEXT : 0, settings ? settings + BOSS_TITLE_TEXT : 0,
                                       row ? row + BOSS_ROW_TITLE : 0, row ? row + BOSS_ROW_NAME : 0};
     for (int i = 0; i < BOSS_TEXTS; i++)
@@ -446,22 +490,31 @@ static int BossMatch(uintptr_t at, uint32_t record, const uint64_t types[8])
     return -1;
 }
 
+/* The resources the objective counts as its targets, as the game placed them. */
+static int BossTypes(uintptr_t game, const BossMission* b, uint64_t types[8])
+{
+    const uintptr_t settings = BossSettings(game, b);
+    memset(types, 0, 8 * sizeof types[0]);
+    if (!settings) return 0;
+    for (int t = 0; t < 8; t++) SafeRead(settings + BOSS_TYPES + 0x18 * t, &types[t], 8);
+    return 1;
+}
+
 /* The running boss mission's target entry: its record, its index, and the manager. 0 when there is none.
  * The manager: +0x24 count, +0x50 entity data, +0x60 records; a record has +8 count and +0x10 entries. */
-static uintptr_t BossEntry(uintptr_t game, uint32_t* record, uint32_t* entry, uintptr_t* manager)
+static uintptr_t BossEntry(uintptr_t game, const BossMission* b, uint32_t* record, uint32_t* entry, uintptr_t* manager)
 {
-    uintptr_t data, records, settings = BossSettings(game);
+    uintptr_t data, records;
     uint32_t count = 0;
-    uint64_t types[8] = {0};
-    if (!settings || !EvpPtr(game + BOSS_OBJECTIVE_MANAGER, manager) || SafeRead(*manager + 0x24, &count, 4) || count > 64 ||
+    uint64_t types[8];
+    if (!BossTypes(game, b, types) || !EvpPtr(game + BOSS_OBJECTIVE_MANAGER, manager) || SafeRead(*manager + 0x24, &count, 4) || count > 64 ||
         !EvpPtr(*manager + 0x50, &data) || !EvpPtr(*manager + 0x60, &records)) return 0;
-    for (int t = 0; t < 8; t++) SafeRead(settings + BOSS_TYPES + 0x18 * t, &types[t], 8);
     for (uint32_t i = 0; i < count; i++)
     {
         uintptr_t entity;
         uint64_t resource = 0;
         const uintptr_t at = records + (uintptr_t)i * BOSS_RECORD;
-        if (!EvpPtr(data + 8 * i, &entity) || SafeRead(entity, &resource, 8) || resource != BOSS_OBJECTIVE_ENTITY) continue;
+        if (!EvpPtr(data + 8 * i, &entity) || SafeRead(entity, &resource, 8) || resource != kBossTemplates[b->copies].objective) continue;
         const int j = BossMatch(at, i, types);
         if (j >= 0) { *record = i; *entry = (uint32_t)j; return at; }
     }
@@ -491,15 +544,16 @@ static uint32_t ApiBossMissionTarget(HfMod* mod, uint32_t mission)
     const uintptr_t game = BossGame();
     uint32_t record, entry, unit = 0, entity = 0;
     uintptr_t manager;
-    if (BossAsked(mod, mission, game) == NULL) return 0;
-    const uintptr_t at = BossEntry(game, &record, &entry, &manager);
+    const BossMission* b = BossAsked(mod, mission, game);
+    if (b == NULL) return 0;
+    const uintptr_t at = BossEntry(game, b, &record, &entry, &manager);
     if (!at || SafeRead(at + 0x10 + 16 * entry, &unit, 4) || !unit) return 0;
     ((void (*)(uint32_t*, uint32_t))(game + BOSS_ENTITY_OF))(&entity, unit);
     return entity == EvpU32(game + BOSS_NO_ENTITY, 0) ? 0 : entity;
 }
 
 /* Any other target at the site stops counting: the mission is the one enemy. */
-static void BossRetireOthers(uintptr_t at, uint32_t entry, uint32_t count, uint64_t resource)
+static void BossRetireOthers(uintptr_t at, uint32_t entry, uint32_t count, const uint64_t types[8])
 {
     for (uint32_t j = 0; j < count && j < BOSS_ENTRIES; j++)
     {
@@ -507,7 +561,7 @@ static void BossRetireOthers(uintptr_t at, uint32_t entry, uint32_t count, uint6
         uint64_t of = 0;
         if (j == entry || SafeRead(at + 0x10 + 16 * j, other, 16)) continue;
         memcpy(&of, &other[2], 8);
-        if (of != resource) continue;
+        if (of == 0 || !BossType(types, of)) continue;
         other[1] |= 1u;
         ApiWrite(at + 0x10 + 16 * j, other, 16);
     }
@@ -527,18 +581,17 @@ static int BossAskDeath(uintptr_t game, uintptr_t manager, uint32_t record, uint
 }
 
 /* The unit takes the target entry of the running site, and its death is what the game waits for. 1 done. */
-static int BossTake(uintptr_t game, uint32_t unit)
+static int BossTake(uintptr_t game, const BossMission* b, uint32_t unit)
 {
     uint32_t record, entry, count = 0, taken[4];
-    uint64_t resource = 0;
+    uint64_t types[8];
     uintptr_t manager;
-    const uintptr_t at = BossEntry(game, &record, &entry, &manager);
+    const uintptr_t at = BossEntry(game, b, &record, &entry, &manager);
     if (!unit || !at || SafeRead(at + 8, &count, 4) || SafeRead(at + 0x10 + 16 * entry, taken, 16)) return 0;
     taken[0] = unit;
     taken[1] = (taken[1] & ~1u) | 8u;
     if (ApiWrite(at + 0x10 + 16 * entry, taken, 16)) return 0;
-    memcpy(&resource, &taken[2], 8);
-    BossRetireOthers(at, entry, count, resource);
+    if (BossTypes(game, b, types)) BossRetireOthers(at, entry, count, types);
     if (!BossAskDeath(game, manager, record, at, (const uint32_t(*)[4])&taken, 1)) return 0;
     g_bossRun.record = record;
     g_bossRun.entry = entry;
@@ -551,22 +604,25 @@ static int ApiBossMissionTake(HfMod* mod, uint32_t mission, uint32_t entity)
     if (!WcGameThread(mod, "boss_mission_take")) return 0;
     const uintptr_t game = BossGame();
     uint32_t unit = 0;
-    if (!BossHost() || BossAsked(mod, mission, game) == NULL || !EvpAlive(entity)) return 0;
+    const BossMission* b = BossHost() ? BossAsked(mod, mission, game) : NULL;
+    if (b == NULL || !EvpAlive(entity)) return 0;
     ((void (*)(uint32_t*, uint32_t))(game + BOSS_UNIT_OF))(&unit, entity);
-    if (!BossTake(game, unit)) return 0;
+    if (!BossTake(game, b, unit)) return 0;
     ApiLog(mod, "boss mission: entity %u is the target now", entity);
     return 1;
 }
 
 /* The entries that stay when a group is added. The first group replaces what the game placed (the entries of its
- * resource); later ones keep the groups and drop the site's unit. Their number, or UINT32_MAX when unreadable. */
-static uint32_t BossKept(uintptr_t at, uint32_t listed, uint32_t site, const uint32_t of[2], uint32_t list[][4])
+ * target types); later ones keep the groups and drop the site's unit. Their number, or UINT32_MAX when unreadable. */
+static uint32_t BossKept(uintptr_t at, uint32_t listed, uint32_t site, const uint64_t types[8], uint32_t list[][4])
 {
     uint32_t kept = 0;
     for (uint32_t j = 0; j < listed; j++)
     {
         if (SafeRead(at + 0x10 + 16 * j, list[kept], 16)) return UINT32_MAX;
-        const int drop = g_bossRun.grouped ? list[kept][0] == site : memcmp(&list[kept][2], of, 8) == 0;
+        uint64_t of;
+        memcpy(&of, &list[kept][2], 8);
+        const int drop = g_bossRun.grouped ? list[kept][0] == site : of != 0 && BossType(types, of);
         if (!drop) kept++;
     }
     return kept;
@@ -598,15 +654,16 @@ static int BossGroupRefused(uint32_t count, int more, uint32_t site)
 
 /* The objective's targets are the mod's units, given group by group. While `more` groups are to come, the site's own
  * unit counts as a target too, so the mission is not done before them. 1 done. */
-static int BossGroup(uintptr_t game, const uint32_t* units, uint32_t count, int more)
+static int BossGroup(uintptr_t game, const BossMission* b, const uint32_t* units, uint32_t count, int more)
 {
     uint32_t record, entry, listed = 0, of[2], list[BOSS_ENTRIES][4];
+    uint64_t types[8];
     uintptr_t manager;
-    const uintptr_t at = BossEntry(game, &record, &entry, &manager);
+    const uintptr_t at = BossEntry(game, b, &record, &entry, &manager);
     if (!at || SafeRead(at + 8, &listed, 4) || listed > BOSS_ENTRIES || SafeRead(at + 0x18 + 16 * entry, of, 8)) return 0;
     const uint32_t site = BossSiteUnit(manager, record), extra = more ? 1u : 0u;
-    if (BossGroupRefused(count, more, site)) return 0;
-    uint32_t total = BossKept(at, listed, site, of, list);
+    if (BossGroupRefused(count, more, site) || !BossTypes(game, b, types)) return 0;
+    uint32_t total = BossKept(at, listed, site, types, list);
     if (total <= BOSS_ENTRIES && total + count + extra > BOSS_ENTRIES && !g_bossRun.full)
     {
         g_bossRun.full = 1;
@@ -623,23 +680,33 @@ static int BossGroup(uintptr_t game, const uint32_t* units, uint32_t count, int 
     return 1;
 }
 
-static int ApiBossMissionGroup(HfMod* mod, uint32_t mission, const uint32_t* entities, uint32_t count, int more)
+/* The units of the entities still alive: how many, or -1 when one is not drawn yet. */
+static int BossUnitsOf(uintptr_t game, const uint32_t* entities, uint32_t count, uint32_t units[BOSS_GROUP])
 {
-    if (!WcGameThread(mod, "boss_mission_group") || count > BOSS_GROUP || (count && entities == NULL)) return 0;
-    const uintptr_t game = BossGame();
-    uint32_t units[BOSS_GROUP], found = 0;
-    if (!BossHost() || BossAsked(mod, mission, game) == NULL || (more && !BossWalkGuarded(game))) return 0;
+    int found = 0;
     for (uint32_t i = 0; i < count; i++)
     {
         uint32_t unit = 0;
         if (!EvpAlive(entities[i])) continue; /* already gone: not a target */
         ((void (*)(uint32_t*, uint32_t))(game + BOSS_UNIT_OF))(&unit, entities[i]);
-        if (!unit) return 0; /* not drawn yet */
+        if (!unit) return -1;
         units[found++] = unit;
     }
+    return found;
+}
+
+static int ApiBossMissionGroup(HfMod* mod, uint32_t mission, const uint32_t* entities, uint32_t count, int more)
+{
+    if (!WcGameThread(mod, "boss_mission_group") || count > BOSS_GROUP || (count && entities == NULL)) return 0;
+    const uintptr_t game = BossGame();
+    uint32_t units[BOSS_GROUP];
+    const BossMission* b = BossHost() ? BossAsked(mod, mission, game) : NULL;
+    if (b == NULL || (more && !BossWalkGuarded(game))) return 0;
+    const int found = BossUnitsOf(game, entities, count, units);
+    if (found < 0) return 0;
     if (more && !g_bossUnitAlive) g_bossUnitAlive = (uint8_t (*)(uint32_t))ApiFunction(mod, "UnitAlive");
-    if (!BossGroup(game, units, found, more)) return 0;
-    ApiLog(mod, "boss mission: %u more targets%s", found, more ? ", further ones to come" : "");
+    if (!BossGroup(game, b, units, (uint32_t)found, more)) return 0;
+    ApiLog(mod, "boss mission: %d more targets%s", found, more ? ", further ones to come" : "");
     return 1;
 }
 
@@ -676,7 +743,7 @@ static int ApiBossMissionOffer(HfMod* mod, uint32_t mission, int offered)
 }
 
 /* The running objective's map pin. */
-static int BossPin(uintptr_t game, const float position[3])
+static int BossPin(uintptr_t game, const BossMission* b, const float position[3])
 {
     uintptr_t manager, data, places, entity;
     uint32_t count = 0;
@@ -685,7 +752,7 @@ static int BossPin(uintptr_t game, const float position[3])
     for (uint32_t i = 0; i < count; i++)
     {
         uint64_t resource = 0;
-        if (!EvpPtr(data + 8 * i, &entity) || SafeRead(entity, &resource, 8) || resource != BOSS_OBJECTIVE_ENTITY) continue;
+        if (!EvpPtr(data + 8 * i, &entity) || SafeRead(entity, &resource, 8) || resource != kBossTemplates[b->copies].objective) continue;
         return !ApiWrite(places + (uintptr_t)i * BOSS_PLACE, position, 12);
     }
     return 0;
@@ -697,5 +764,6 @@ static int ApiBossMissionMarker(HfMod* mod, uint32_t mission, const float positi
     for (int k = 0; k < 3; k++)
         if (!(position[k] > -100000.0f && position[k] < 100000.0f)) return 0;
     const uintptr_t game = BossGame();
-    return BossAsked(mod, mission, game) != NULL && BossPin(game, position);
+    const BossMission* b = BossAsked(mod, mission, game);
+    return b != NULL && BossPin(game, b, position);
 }

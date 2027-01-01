@@ -1167,12 +1167,30 @@ static void HookText(void)
 }
 
 /* The entry the id's text goes in again, or -1: the setter's newest (a text set every update adds no entries), but not
- * while a live change holds its texts back, which must stay unseen until it is made; else one a mod taken out left. */
+ * while a live change holds its texts back, which must stay unseen until it is made; else one a mod taken out left. Held
+ * back, a text can't be raised over another mod's (TextRaise), so it takes no entry below one. */
 static int TextAgain(const HfMod* setter, uint32_t id)
 {
     for (int i = g_textCount - 1; !g_textsHeld && i >= 0; i--) if (g_texts[i].id == id && g_texts[i].setter == setter) return i;
-    for (int i = g_textCount - 1; i >= 0; i--) if (g_texts[i].id == 0 && g_texts[i].was == id) return i;
+    for (int i = g_textCount - 1; i >= 0 && !(g_textsHeld && g_texts[i].id == id); i--)
+        if (g_texts[i].id == 0 && g_texts[i].was == id) return i;
     return -1;
+}
+
+/* The newest set_text of an id wins, and lookups take an id's last entry: this one changes places with each later one of
+ * its id, so the other mods' keep their order. */
+static void TextRaise(int at)
+{
+    for (int i = at + 1; i < g_textCount && !g_textsHeld; i++)
+    {
+        if (g_texts[i].id != g_texts[at].id) continue;
+        const HfMod* setter = g_texts[i].setter;
+        const char* text = (const char*)InterlockedExchangePointer((void* volatile*)&g_texts[i].text, (void*)g_texts[at].text);
+        g_texts[i].setter = g_texts[at].setter;
+        InterlockedExchangePointer((void* volatile*)&g_texts[at].text, (void*)text);
+        g_texts[at].setter = setter;
+        at = i;
+    }
 }
 
 /* A mod taken out live: the game's texts it set (set_text) are the ones under them again. */
@@ -1192,7 +1210,7 @@ static uint32_t AddTextAs(const HfMod* setter, const char* text, uint32_t id)
 {
     if (text == NULL || text[0] == 0 || id == 0) return 0;
     const int again = TextAgain(setter, id);
-    if (again >= 0 && g_texts[again].id == id && !strcmp(g_texts[again].text, text)) return id;
+    if (again >= 0 && g_texts[again].id == id && !strcmp(g_texts[again].text, text)) { TextRaise(again); return id; }
     if (again < 0 && !StableRoom(&g_textStore, (size_t)g_textCount + 1)) return 0;
     g_texts = (ModText*)g_textStore.base;
     size_t length = strlen(text);
@@ -1205,6 +1223,7 @@ static uint32_t AddTextAs(const HfMod* setter, const char* text, uint32_t id)
         InterlockedExchangePointer((void* volatile*)&g_texts[again].text, copy);
         g_texts[again].setter = setter;
         InterlockedExchange((volatile LONG*)&g_texts[again].id, (LONG)id);
+        TextRaise(again);
         return id;
     }
     g_texts[g_textCount] = (ModText){id, copy, setter, 0};

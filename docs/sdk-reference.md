@@ -312,7 +312,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 ### SDK 38: the game's item lists (hellforge_lists.h, docs/modding/lists.md; check hf->size)
 
 - `add_list_rule`: `int (HfMod* mod, uint32_t list, HfListRule rule, void* user)`
-- `set_list_filter`: `int (HfMod* mod, uint32_t list, const char* text)`. Text each listed row's name must contain, any case (NULL or "": none; SDK 44: "#text" its category; SDK 50: "@text" its traits); the list rebuilds if up. Any thread. 0 done
+- `set_list_filter`: `int (HfMod* mod, uint32_t list, const char* text)`. Text each listed row's name must contain, any case (NULL or "": none; SDK 44: "#text" its category; SDK 50: "@text" its traits; SDK 124: "a|b" either, "!a" not it); the list rebuilds if up. Any thread. 0 done
 - `rebuild_list`: `int (HfMod* mod, uint32_t list)`
 - `list_state`: `uint32_t (HfMod* mod, uint32_t list, HfListState* state)`
 
@@ -463,7 +463,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 108: models loaded only when picked (docs/modding/runtime.md; check hf->size)
 
-- `set_stratagem_packages`: `int (HfMod* mod, uint32_t type, const uint64_t* packages, uint32_t count)`. set_stratagem_packages: packages (api->resource_hash of the name; "load": "request" in the data) that a stratagem of this mod brings besides HfStratagem.package. The game loads them on every machine before a mission in which any player has it in the loadout, waits for them, and lets them go after it. Name those of every unit it can spawn. Call it once, from hellforge_mod_init. 0 done, 1 refused (logged).
+- `set_stratagem_packages`: `int (HfMod* mod, uint32_t type, const uint64_t* packages, uint32_t count)`. set_stratagem_packages: packages (api->resource_hash of the name; "load": "request" in the data) that a stratagem of this mod, or one of the game's own (SDK 124), brings besides HfStratagem.package. The game loads them on every machine before a mission in which any player has it in the loadout, waits for them, and lets them go after it. Name those of every unit it can spawn. Call it once, from hellforge_mod_init. 0 done, 1 refused (logged).
 
 ### SDK 109: a weapon's model loaded only when picked (docs/modding/runtime.md; check hf->size)
 
@@ -481,7 +481,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 117: boss missions (docs/modding/boss-missions.md; check hf->size)
 
-- `add_boss_mission`: `uint32_t (HfMod* mod, const HfBossMission* def)`. add_boss_mission: a Terminid mission in the game's pool whose objective is one enemy of the mod's. Call it from hellforge_mod_init. Returns the mission's handle (1 and up), or 0 refused (logged).
+- `add_boss_mission`: `uint32_t (HfMod* mod, const HfBossMission* def)`. add_boss_mission: a mission in the game's pool, of any faction, whose objective is one enemy of the mod's. Call it from hellforge_mod_init. Returns the mission's handle (1 and up), or 0 refused (logged).
 - `boss_mission_target`: `uint32_t (HfMod* mod, uint32_t mission)`. boss_mission_target: in the running boss mission, the entity that holds the objective; first it is the Bile Titan the game placed at the site. 0 none yet, not this mission, or not the host. Game thread.
 - `boss_mission_take`: `int (HfMod* mod, uint32_t mission, uint32_t entity)`. boss_mission_take: the mod's spawned entity becomes the objective's one target: the mission is done when it dies. Call it before removing the placed Bile Titan, and again if the boss is spawned anew. Host, game thread. 1 done, 0 not yet or refused.
 
@@ -507,6 +507,9 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `legs_state`: `int (HfMod* mod, uint32_t entity, uint32_t leg, HfLegState* state)`. legs_state: one leg (0 .. 7) of a spawned unit with add_legs as it is now: its foot, whether it stands, on what, and whether it found no foothold. Set state->size first. Game thread, any machine. 1 filled in, 0 no such leg here.
 - `ai_order_ex`: `int (HfMod* mod, uint32_t entity, const HfAiOrder* order)`. ai_order_ex (ai.md): ai_order with a follow distance and hold radius of this order's own. 0 done, 1 refused (logged).
 - `damage_hit`: `int (HfMod* mod, HfHitInfo* info)`. damage_hit (world.md): in an hf_on_damage(_pre) callback, the hit behind it. 1 filled in, 0 not known.
+- `reset_options`: `int (HfMod* mod)`. reset_options (ui.md): the mod's options back to the values they were added with, saved; how many changed. Like set_option it calls no on_change. Any thread.
+- `set_engine_parameter`: `int (HfMod* mod, uint32_t entity, const char* name, float value)`. set_engine_parameter (sound.md): a Wwise game parameter (RTPC) of your bank on a vehicle's engine source, each update it changes, on every machine. Game thread. 0 done, 1 refused or the entity has no engine source.
+- `set_weapon_packages`: `int (HfMod* mod, uint32_t weapon, const uint64_t* packages, uint32_t count)`. set_weapon_packages (runtime.md): set_weapon_package for a weapon whose effects or sounds are in packages of their own. packages[0] holds its model; 1 to HF_WEAPON_PACKAGES_MAX. 0 done, 1 refused (logged).
 
 ## Functions
 

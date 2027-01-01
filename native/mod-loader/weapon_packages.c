@@ -23,7 +23,9 @@ typedef struct WeaponPackage
     uint32_t item;
     uint64_t entity, package;
     uint64_t base;  /* the base's package, 0 until the entity data is read */
-    int shown;      /* our reference on it for the previews */
+    uint64_t more[HF_WEAPON_PACKAGES_MAX - 1]; /* set_weapon_packages: those beside `package` */
+    uint32_t moreCount;
+    int shown;      /* our references on the base's and these for the previews */
 } WeaponPackage;
 typedef uint64_t (*WpPackagesFn)(uint64_t* out, const uint32_t* weapon);
 typedef uint64_t (*WpPreviewFn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);
@@ -37,6 +39,21 @@ static volatile LONG g_wpState; /* 0 not hooked yet, 1 on, -1 off: the bases' pa
 static ULONGLONG g_wpFirstTry;
 static uintptr_t g_wpSystem;    /* the package system our previews' references were taken from */
 
+/* What goes ahead of the weapon's own package: its base's, then the mod's others. */
+static uint32_t WpAhead(const WeaponPackage* w, uint64_t out[HF_WEAPON_PACKAGES_MAX])
+{
+    out[0] = w->base;
+    memcpy(out + 1, w->more, w->moreCount * sizeof *out);
+    return 1 + w->moreCount;
+}
+
+/* The mod's others held for the session. */
+static void WpHoldMore(const WeaponPackage* w)
+{
+    const char *name, *why;
+    for (uint32_t i = 0; i < w->moreCount; i++) PackageWant(w->more[i], &name, &why);
+}
+
 static uint64_t WpPackagesDetour(uint64_t* out, const uint32_t* weapon)
 {
     uint32_t count = (uint32_t)g_wpPackages(out, weapon);
@@ -45,16 +62,19 @@ static uint64_t WpPackagesDetour(uint64_t* out, const uint32_t* weapon)
     {
         const WeaponPackage* w = &g_wpList[i];
         if (w->item != *weapon || w->base == 0) continue;
+        uint64_t ahead[HF_WEAPON_PACKAGES_MAX];
+        uint32_t n = WpAhead(w, ahead);
+        if (count + n > WP_OUT_MAX) { WpHoldMore(w); n = 1; }
         /* never full in the game: a weapon has at most one pick a slot. The last pick's package would be the one left out. */
         if (count == WP_OUT_MAX) count--;
-        memmove(out + 1, out, count * sizeof *out);
-        out[0] = w->base;
-        return count + 1;
+        memmove(out + n, out, count * sizeof *out);
+        memcpy(out, ahead, n * sizeof *out);
+        return count + n;
     }
     return count;
 }
 
-/* On the game thread: one reference on a base's package, taken before the preview asks for the mod's. */
+/* On the game thread: one reference on each package that goes ahead, taken before the preview asks for the mod's. */
 static void WpShow(WeaponPackage* w)
 {
     double fill = 1;
@@ -63,7 +83,9 @@ static void WpShow(WeaponPackage* w)
     if (system != g_wpSystem) for (LONG i = 0; i < g_wpCount; i++) g_wpList[i].shown = 0; /* a new system has none of ours */
     g_wpSystem = system;
     if (w->shown) return;
-    ((WpRequestFn)(game + PKG_REQUEST))(system, &w->base, 1);
+    uint64_t ahead[HF_WEAPON_PACKAGES_MAX];
+    const uint32_t n = WpAhead(w, ahead);
+    ((WpRequestFn)(game + PKG_REQUEST))(system, ahead, n);
     w->shown = 1;
 }
 
@@ -75,31 +97,43 @@ static uint64_t WpPreviewDetour(uint64_t a, uint64_t b, uint64_t entity, uint64_
     return g_wpPreview(a, b, entity, d, e, f, g, h, i, j, k, l);
 }
 
-/* SDK 109, set_weapon_package. 0 done, 1 refused (logged; the record stays the base's). */
-static int ApiSetWeaponPackage(HfMod* mod, uint32_t weapon, uint64_t package)
+/* Whether a weapon's packages are these already. */
+static int WpSamePackages(const WeaponPackage* w, const uint64_t* packages, uint32_t count)
 {
+    return w->package == packages[0] && w->moreCount == count - 1 && !memcmp(w->more, packages + 1, w->moreCount * sizeof *packages);
+}
+
+/* SDK 124, set_weapon_packages: the first is the one the weapon's model is in. 0 done, 1 refused (logged; the record stays
+ * the base's). */
+static int ApiSetWeaponPackages(HfMod* mod, uint32_t weapon, const uint64_t* packages, uint32_t count)
+{
+    if (packages == NULL || count == 0 || count > HF_WEAPON_PACKAGES_MAX)
+    { ApiLog(mod, "set_weapon_package: refused: a weapon takes 1 to %u packages", HF_WEAPON_PACKAGES_MAX); return 1; }
     const uint64_t entity = ApiWeaponEntity(weapon);
     const Weapon* w = entity ? ModEntity(entity) : NULL;
     if (mod == NULL || w == NULL || w->mod != mod) { ApiLog(mod, "set_weapon_package: refused: %08x is no weapon this mod added", weapon); return 1; }
     if (g_fired[HF_EVENT_ENTITIES_READY]) { ApiLog(mod, "set_weapon_package(%s): refused: too late; call it from hellforge_mod_init", w->name); return 1; }
-    if (CataloguePackage(package) == NULL)
-    { ApiLog(mod, "set_weapon_package(%s): refused: %016llx is no package of the mods' data or the catalogue", w->name, (unsigned long long)package); return 1; }
+    if (!PackagesKnown(mod, "set_weapon_package", w->name, packages, count)) return 1;
     for (LONG i = 0; i < g_wpCount; i++)
         if (g_wpList[i].entity == entity)
         {
-            if (g_wpList[i].package == package) return 0;
+            if (WpSamePackages(&g_wpList[i], packages, count)) return 0;
             ApiLog(mod, "set_weapon_package(%s): refused: its package is set", w->name);
             return 1;
         }
     if (g_wpCount >= WP_MAX) { ApiLog(mod, "set_weapon_package(%s): refused: no room for more", w->name); return 1; }
     const HfField field = HF_FIELD(LoadoutPackage, package);
-    const HfValue value = HF_U64(package);
+    const HfValue value = HF_U64(packages[0]);
     if (ApiSetField(mod, entity, &field, &value)) return 1;
-    g_wpList[g_wpCount] = (WeaponPackage){.mod = mod, .item = weapon, .entity = entity, .package = package};
+    g_wpList[g_wpCount] = (WeaponPackage){.mod = mod, .item = weapon, .entity = entity, .package = packages[0], .moreCount = count - 1};
+    memcpy(g_wpList[g_wpCount].more, packages + 1, (count - 1) * sizeof *packages);
     InterlockedIncrement(&g_wpCount); /* the detours read whole entries only */
-    ApiLog(mod, "weapon %s brings package %016llx, loaded with it and its base's", w->name, (unsigned long long)package);
+    ApiLog(mod, "weapon %s brings %u package(s), %016llx first, loaded with it and its base's", w->name, count, (unsigned long long)packages[0]);
     return 0;
 }
+
+/* SDK 109, set_weapon_package: the one. */
+static int ApiSetWeaponPackage(HfMod* mod, uint32_t weapon, uint64_t package) { return ApiSetWeaponPackages(mod, weapon, &package, 1); }
 
 /* The game's gun a mod weapon was registered as a copy of, also through another mod's weapon; 0 before it is registered.
  * Not baseEntity: only add_entity sets it, an add_weapon item names its base by its loadout id. */
@@ -165,10 +199,14 @@ static void WpHoldBases(void)
 {
     const char *name, *why;
     WpReadBases();
-    for (LONG i = 0; i < g_wpCount; i++) if (g_wpList[i].base) PackageWant(g_wpList[i].base, &name, &why);
+    for (LONG i = 0; i < g_wpCount; i++)
+    {
+        if (g_wpList[i].base) PackageWant(g_wpList[i].base, &name, &why);
+        WpHoldMore(&g_wpList[i]);
+    }
 }
 
-/* The ship is left: one preview reference let go an update. */
+/* The ship is left: one weapon's preview references let go an update. */
 static void WpLetGo(uintptr_t game)
 {
     double fill = 1;
@@ -178,7 +216,9 @@ static void WpLetGo(uintptr_t game)
         if (!g_wpList[i].shown) continue;
         g_wpList[i].shown = 0;
         if (system != g_wpSystem) continue;
-        ((WpRequestFn)(game + kSdkFunctions[SDK_FN_ReleasePackages].rva))(system, &g_wpList[i].base, 1);
+        uint64_t ahead[HF_WEAPON_PACKAGES_MAX];
+        const uint32_t n = WpAhead(&g_wpList[i], ahead);
+        ((WpRequestFn)(game + kSdkFunctions[SDK_FN_ReleasePackages].rva))(system, ahead, n);
         return;
     }
     g_wpSystem = 0;

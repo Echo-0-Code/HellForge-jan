@@ -373,6 +373,7 @@ typedef struct HfStratagemCategory
     int32_t sort_order;       /* lower comes first; 0 is the default */
 } HfStratagemCategory;
 
+#define HF_WEAPON_PACKAGES_MAX 4u /* SDK 124: set_weapon_packages; the game takes 10 in all, its picks' too */
 #define HF_STRATAGEM_PACKAGES_MAX 9u /* SDK 108: set_stratagem_packages; the game takes 10 in all */
 typedef struct HfStratagem
 {
@@ -1763,7 +1764,7 @@ typedef struct HfApi
     /* ---- SDK 38: the game's item lists (hellforge_lists.h, docs/modding/lists.md; check hf->size) ------------------ */
     int (*add_list_rule)(HfMod* mod, uint32_t list, HfListRule rule, void* user); /* asked of each row per build. 0 done, 1 refused */
     /* Text each listed row's name must contain, any case (NULL or "": none; SDK 44: "#text" its category; SDK 50:
-     * "@text" its traits); the list rebuilds if up. Any thread. 0 done */
+     * "@text" its traits; SDK 124: "a|b" either, "!a" not it); the list rebuilds if up. Any thread. 0 done */
     int (*set_list_filter)(HfMod* mod, uint32_t list, const char* text);
     int (*rebuild_list)(HfMod* mod, uint32_t list); /* built again on the next update. 0 asked, 1 refused or not up */
     uint32_t (*list_state)(HfMod* mod, uint32_t list, HfListState* state); /* its last build. 1 filled, 0 none seen */
@@ -1984,9 +1985,9 @@ typedef struct HfApi
     int (*deck_state)(HfMod* mod, uint32_t entity, HfDeckState* state);
     /* ---- SDK 108: models loaded only when picked (docs/modding/runtime.md; check hf->size) */
     /* set_stratagem_packages: packages (api->resource_hash of the name; "load": "request" in the data) that a stratagem of this
-     * mod brings besides HfStratagem.package. The game loads them on every machine before a mission in which any player has it
-     * in the loadout, waits for them, and lets them go after it. Name those of every unit it can spawn. Call it once, from
-     * hellforge_mod_init. 0 done, 1 refused (logged). */
+     * mod, or one of the game's own (SDK 124), brings besides HfStratagem.package. The game loads them on every machine before
+     * a mission in which any player has it in the loadout, waits for them, and lets them go after it. Name those of every unit
+     * it can spawn. Call it once, from hellforge_mod_init. 0 done, 1 refused (logged). */
     int (*set_stratagem_packages)(HfMod* mod, uint32_t type, const uint64_t* packages, uint32_t count);
     /* ---- SDK 109: a weapon's model loaded only when picked (docs/modding/runtime.md; check hf->size) */
     /* set_weapon_package: the package (api->resource_hash of the name; "load": "request" in the data) that holds the unit of a
@@ -2013,7 +2014,7 @@ typedef struct HfApi
     int (*legs_topple)(HfMod* mod, uint32_t entity, float right, float ahead);
 
     /* ---- SDK 117: boss missions (docs/modding/boss-missions.md; check hf->size) ------------------------- */
-    /* add_boss_mission: a Terminid mission in the game's pool whose objective is one enemy of the mod's. Call it from
+    /* add_boss_mission: a mission in the game's pool, of any faction, whose objective is one enemy of the mod's. Call it from
      * hellforge_mod_init. Returns the mission's handle (1 and up), or 0 refused (logged). */
     uint32_t (*add_boss_mission)(HfMod* mod, const HfBossMission* def);
     /* boss_mission_target: in the running boss mission, the entity that holds the objective; first it is the Bile Titan
@@ -2062,6 +2063,15 @@ typedef struct HfApi
     int (*ai_order_ex)(HfMod* mod, uint32_t entity, const HfAiOrder* order);
     /* damage_hit (world.md): in an hf_on_damage(_pre) callback, the hit behind it. 1 filled in, 0 not known. */
     int (*damage_hit)(HfMod* mod, HfHitInfo* info);
+    /* reset_options (ui.md): the mod's options back to the values they were added with, saved; how many changed. Like
+     * set_option it calls no on_change. Any thread. */
+    int (*reset_options)(HfMod* mod);
+    /* set_engine_parameter (sound.md): a Wwise game parameter (RTPC) of your bank on a vehicle's engine source, each update
+     * it changes, on every machine. Game thread. 0 done, 1 refused or the entity has no engine source. */
+    int (*set_engine_parameter)(HfMod* mod, uint32_t entity, const char* name, float value);
+    /* set_weapon_packages (runtime.md): set_weapon_package for a weapon whose effects or sounds are in packages of their
+     * own. packages[0] holds its model; 1 to HF_WEAPON_PACKAGES_MAX. 0 done, 1 refused (logged). */
+    int (*set_weapon_packages)(HfMod* mod, uint32_t weapon, const uint64_t* packages, uint32_t count);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

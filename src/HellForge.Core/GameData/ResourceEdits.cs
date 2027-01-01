@@ -22,6 +22,21 @@ public static class ResourceEdits
         return offsets.Count;
     }
 
+    // Bytes of a resource's main part set where it holds what the spec expects.
+    public static byte[] SetBytes(byte[] main, IReadOnlyList<BytesEdit> edits)
+    {
+        if (!edits.Any(e => e.Main)) return main;
+        var output = main.ToArray();
+        foreach (var edit in edits.Where(e => e.Main))
+        {
+            if (edit.At < 0 || (long)edit.At + edit.Set.Length > main.Length) throw new InvalidDataException($"bytes at 0x{edit.At:X} (+{edit.Set.Length}) are outside the main part's {main.Length} bytes.");
+            if (!main.AsSpan(edit.At, edit.Expect.Length).SequenceEqual(edit.Expect))
+                throw new InvalidDataException($"the main part's bytes at 0x{edit.At:X} are {Convert.ToHexString(main, edit.At, edit.Expect.Length)}, not the expected {Convert.ToHexString(edit.Expect)} (another game build?).");
+            edit.Set.CopyTo(output, edit.At);
+        }
+        return output;
+    }
+
     // A particle effect's colours are curves over the particle's life: 10 key times on 0..1 (unused keys 10000, after
     // the used ones) followed by 10 RGB keys on a 0..255 scale (up to 1024 for HDR; artifacts/projectile-registry/
     // colour_curves.py). Each warm key of such a curve (red >= green >= blue, red > blue, brightest channel >= 2) is
@@ -87,6 +102,15 @@ public static class ResourceEdits
             return ((float)(colour[0] * value), (float)(colour[1] * value), (float)(colour[2] * value));
         };
     }
+
+    // A key's colour after `recolour`, times `factor`; a key stays within the 1024 the game's colours go up to.
+    public static Func<float, float, float, (float, float, float)> Brighter(Func<float, float, float, (float, float, float)>? recolour, double factor) =>
+        (r, g, b) =>
+        {
+            (r, g, b) = recolour?.Invoke(r, g, b) ?? (r, g, b);
+            var by = Math.Min(factor, 1024 / Math.Max(1e-6, Math.Max(r, Math.Max(g, b))));
+            return ((float)(r * by), (float)(g * by), (float)(b * by));
+        };
 
     // Sets RGB parameters of a material by their name (IdString32). The parameter records {type, count, name, buffer
     // offset, stride} follow the texture list (0x88 + 12 x textures, the count at 0x40; parameter count at 0x68); the
@@ -194,6 +218,9 @@ public static class ResourceEdits
     public sealed record LutRecolour(int? ZonesFrom, IReadOnlyDictionary<int, double[]> Columns, IReadOnlyDictionary<int, IReadOnlyDictionary<int, double[]>> Rows,
         IReadOnlyDictionary<(int Row, int Column), string>? Layers = null)
     {
+        // Columns whose colours are multiplied, before the cells above are set.
+        public IReadOnlyDictionary<int, double[]>? Tint { get; init; }
+
         // The named layers' numbers in the cells' alpha.
         public LutRecolour WithLayers(Func<string, int> number)
         {
@@ -202,7 +229,7 @@ public static class ResourceEdits
             var columns = Columns.ToDictionary(c => c.Key, c => Layers.TryGetValue((-1, c.Key), out var n) ? Set(c.Value, number(n)) : c.Value);
             var rows = Rows.ToDictionary(r => r.Key, r => (IReadOnlyDictionary<int, double[]>)r.Value.ToDictionary(c => c.Key,
                 c => Layers.TryGetValue((r.Key, c.Key), out var n) ? Set(c.Value, number(n)) : c.Value));
-            return new(ZonesFrom, columns, rows);
+            return new(ZonesFrom, columns, rows) { Tint = Tint };
         }
     }
 
@@ -242,7 +269,7 @@ public static class ResourceEdits
             throw new InvalidDataException("the texture is not an R16G16B16A16_FLOAT colour lookup texture.");
         if ((long)width * height * 8 > gpu.Length) throw new InvalidDataException("the texture's pixels end early.");
         if (edit.ZonesFrom is { } from && from >= height) throw new InvalidDataException($"the texture has {height} rows, no row {from}.");
-        if (edit.Columns.Keys.Concat(edit.Rows.Values.SelectMany(r => r.Keys)).Any(x => x >= width) || edit.Rows.Keys.Any(y => y >= height))
+        if (edit.Columns.Keys.Concat(edit.Tint?.Keys ?? []).Concat(edit.Rows.Values.SelectMany(r => r.Keys)).Any(x => x >= width) || edit.Rows.Keys.Any(y => y >= height))
             throw new InvalidDataException($"the texture is {width} x {height}; a recoloured cell is outside it.");
         return (width, height, mips);
     }
@@ -257,7 +284,7 @@ public static class ResourceEdits
             level[y] = new double[width][];
             for (var x = 0; x < width; x++)
             {
-                var px = Pixel(x, edit.ZonesFrom ?? y);
+                var px = Tinted(Pixel(x, edit.ZonesFrom ?? y), edit.Tint?.GetValueOrDefault(x));
                 if (edit.Columns.TryGetValue(x, out var rgb)) Array.Copy(rgb, px, rgb.Length);
                 if (edit.Rows.TryGetValue(y, out var row) && row.TryGetValue(x, out rgb)) Array.Copy(rgb, px, rgb.Length);
                 level[y][x] = px;
@@ -265,6 +292,8 @@ public static class ResourceEdits
         }
         return level;
     }
+
+    static double[] Tinted(double[] px, double[]? tint) => tint == null ? px : [.. px.Select((v, c) => c < 3 ? Math.Clamp(v * tint[c], -65504, 65504) : v)];
 
     static void WriteLevel(MemoryStream output, double[][][] level, byte[] half)
     {

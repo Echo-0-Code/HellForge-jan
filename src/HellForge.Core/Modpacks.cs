@@ -88,14 +88,18 @@ public static partial class ModSettings
         }
         var installed = InstalledMods(modsFolder);
         if (known is { } seen) target.UnionWith(installed.Where(id => !seen.Contains(id)));
-        if (state.Modpack != null) WriteModpack(modsFolder, state.Modpack, state.Disabled, installed);
+        // a mod that does not load now (being edited) was seen on the way in, and stays known
+        var left = state.Modpack == null ? state.DefaultKnown : KnownOf(ModpackFile(modsFolder, state.Modpack));
+        if (state.Modpack != null) WriteModpack(modsFolder, state.Modpack, state.Disabled, [.. installed.Union(left ?? [])]);
+        HashSet<string> entered = [.. installed.Union(known ?? [])];
+        if (name != null) WriteModpack(modsFolder, name, target, entered);
         Change(modsFolder, s =>
         {
-            if (s.Modpack == null) { s.DefaultDisabled = [.. s.Disabled]; s.DefaultKnown = [.. installed]; }
+            if (s.Modpack == null) { s.DefaultDisabled = [.. s.Disabled]; s.DefaultKnown = [.. installed.Union(left ?? [])]; }
             s.Disabled.Clear();
             s.Disabled.UnionWith(target);
             s.Modpack = name;
-            if (name == null) { s.DefaultDisabled = null; s.DefaultKnown = null; }
+            if (name == null) { s.DefaultDisabled = null; s.DefaultKnown = entered; }
         });
     }
 
@@ -105,6 +109,13 @@ public static partial class ModSettings
         if (!ValidModpackName(name)) throw new InvalidDataException($"\"{name}\" is not a modpack name.");
         if (string.Equals(ActiveModpack(modsFolder), name, StringComparison.OrdinalIgnoreCase)) SwitchModpack(modsFolder, null);
         File.Delete(ModpackFile(modsFolder, name));
+    }
+
+    // The mods a pack's file lists as known; null with no such list or no readable file.
+    static HashSet<string>? KnownOf(string path)
+    {
+        try { return File.Exists(path) ? ReadModpack(path).Known : null; }
+        catch (InvalidDataException) { return null; }
     }
 
     // A pack that cannot be read is refused, not taken as "every mod on": a broken gaming pack would otherwise switch

@@ -73,6 +73,9 @@ hf->set_list_filter(mod, HF_LIST_STRATAGEMS, "");         /* the mod's filter ta
   SHOTGUN section. A category is `""` when the game's code is not the reviewed one; modloader.log says so.
 - SDK 50: a filter that starts with `@` matches the row's `traits`. `"@cryo"` keeps the rows whose card shows a cryo
   trait. Traits are joined by ", " and are `""` when the row has none.
+- SDK 124: `|` between texts asks for any of them, and `!` before one leaves its rows out. `"@light|@medium"` keeps rows
+  with either trait, `"!#shotgun"` all but the shotguns, and `"mg|!#stationary"` the names with "mg" outside that heading.
+- Upper and lower case match in Latin, Greek and Cyrillic letters.
 - SDK 57, armour list: `#` matches the weight class heading (armour only) and `@` the passive (`"@fortified"`).
 
 ## Read what the list shows

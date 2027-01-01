@@ -259,6 +259,12 @@ static void WornDefsCheck(HfMod* mod)
     uint32_t id = 0;
     assert(WnWhyNot(NULL) && !WnWhyNot(&def));
     def.part_size = 0; assert(WnWhyNot(&def)); def.part_size = sizeof(HfWornPart);
+    def.part_size = offsetof(HfWornPart, offset); def.part_count = 1; assert(!WnWhyNot(&def)); /* built before offset */
+    def.part_size = sizeof(HfWornPart); def.parts = &part; part.bone = HF_BONE_CHEST;
+    part.offset[1] = 0.1f; assert(!WnWhyNot(&def));
+    part.offset[1] = WN_OFFSET_MAX * 2; assert(WnWhyNot(&def));
+    part.offset[1] = NAN; assert(WnWhyNot(&def));
+    part = (HfWornPart){.joint = "plate"}; def.parts = kWtParts; def.part_count = 3;
     def.item = 0; assert(WnWhyNot(&def)); def.item = 0xAB;
     def.part_count = 65; assert(WnWhyNot(&def)); def.part_count = 3;
     def.hide = 2; assert(WnWhyNot(&def)); def.hide = 0;

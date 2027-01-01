@@ -407,6 +407,8 @@ if (api->size >= offsetof(HfApi, set_stratagem_packages) + sizeof(void*))
   who joins later loads them before the drop.
 - It lets them go on the way back to the ship. Another stratagem that brings the same package keeps it.
 - A pick from the last mission that is not picked again is not loaded, unlike the game's own stratagems.
+- `type` may also be one of the game's own stratagems, such as one whose unit your mod replaces. Its first list stays
+  until the game restarts.
 - Name the package of every unit the stratagem can spawn, up to 9. `HfStratagem.package` stays as it is.
 - A unit of a package that is not loaded cannot be spawned: `entity_spawn` refuses it, `WorldSpawnUnit` crashes. Ask
   `CanGetResource` first.
@@ -424,6 +426,8 @@ if (api->size >= offsetof(HfApi, set_weapon_package) + sizeof(void*))
 - The weapon's `LoadoutPackage` record takes the package. HellForge loads the base's package ahead of it, for the sounds,
   animations and textures the copy still uses.
 - The Armory loads both to show the weapon. Every machine loads them for each player who has the weapon.
+- `set_weapon_packages(mod, weapon, packages, count)` (SDK 124) takes up to 4, for effects or sounds in packages of their
+  own. The first holds the weapon's model.
 
 ## The session, the player and other mods
 

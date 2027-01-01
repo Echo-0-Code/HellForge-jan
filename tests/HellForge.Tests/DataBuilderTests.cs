@@ -204,15 +204,19 @@ static class DataBuilderTests
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"particles","copy":"0x1","name":"test/mod/fx","curves":{"preset":"warm-to-blue","match":"green"}}]}""", "match");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"material","copy":"0x1","name":"test/mod/m","colours":{"0x1":[1,2]}}]}""", "a colour is");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","copy":"0xZZ","name":"test/mod/unit"}]}""", "0x<up to 16 hex digits>");
-            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"material","edit":"0x1","layers":["icon.png"]}]}""", "layers is for a texture edit");
-            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0x1","layers":[]}]}""", "a list of .png files");
-            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0x1","layers":["icon.png"],"bytes":[]}]}""", "an edit of its own");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"material","edit":"0x1","layers":["icon.png"]}]}""", "are for a texture edit");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0x1","layers":[]}]}""", "at least one .png file");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0x1","layers":["icon.png"],"bytes":[]}]}""", "an edit of their own");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0x1","replace":{"x":"icon.png"}}]}""", "not a layer's number");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"material","edit":"0x1","bytes":[{"at":"0x10","part":"stream","expect":"00","set":"01"}]}]}""", "part is");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"particles","copy":"0x1","name":"test/mod/p","curves":{"match":"any"}}]}""", "a brightness, or both");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","copy":"0x1","name":"test/mod/u","joints":{"seat":{"rot":[0,0,400]}}}]}""", "in degrees");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","copy":"0x1","name":"test/mod/lut","lut":{"columns":{"21":[1,2,3,4,5]}}}]}""", "a cell is");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","copy":"0x1","name":"test/mod/lut","lut":{"columns":{"21":[1,2,3,"../one.dds"]}}}]}""", "a layer is named by its .png");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"material","copy":"0x1","name":"test/mod/m","cut":[{"in":"root","box":[0,0,0,1,1,1]}]}]}""", "cut is for a unit copy");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","copy":"0x1","name":"test/mod/u","keep":[]}]}""", "keep lists nothing");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","edit":"0x1","slots":{"0x1":"m_weapon"},"erase":[{"in":"root","box":[0,0,0,1,1,1]}]}]}""", "each an edit of their own");
-            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0x1","erase":[{"in":"root","box":[0,0,0,1,1,1]}]}]}""", "rig, erase and tiles are for a unit edit");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0x1","erase":[{"in":"root","box":[0,0,0,1,1,1]}]}]}""", "rig, erase and tiles are for a unit");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","copy":"0x1","name":"test/mod/u","cut":[{"in":"root","box":[1,0,0,0,1,1]}]}]}""", "each low corner");
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[{"type":"texture","edit":"0xF8B2508E99FB9F28","layers":["icon.png"]},""" +
                 """{"type":"texture","copy":"0x1","name":"test/mod/lut","lut":{"columns":{"21":[216.625,-1,1.2,5]}}}]}]}""");
@@ -220,7 +224,7 @@ static class DataBuilderTests
             check(layered.Patches[0].Resources[0] is EditResource { Id: 0xF8B2508E99FB9F28, Layers: ["icon.png"] } && layered.Inputs.Contains("icon.png") &&
                 layered.Patches[0].Resources[1] is CopyResource { Lut.Columns: var columns } && columns[21] is [216.625, -1, 1.2, 5], "A layers edit or a four-value LUT cell did not parse.");
             check(DataSpecs.Unchecked(layered) != null, "Adding layers to a game texture is not counted as an edit of the game's data.");
-            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"material","edit":"0x1","slots":{"0x1":"m_weapon"}}]}""", "slots is for a unit edit");
+            Refused("""{"archives":["1111111111111111"],"resources":[{"type":"material","edit":"0x1","slots":{"0x1":"m_weapon"}}]}""", "slots is for a unit");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","edit":"0x1","slots":{"0x1":"m_weapon","0x2":"0x7C4A4A11"}}]}""", "two slots take one id");
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"unit","edit":"0x1","slots":{"0x1":"0x"}}]}""", "a slot is 0x<8 hex digits>");
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[{"type":"unit","edit":"0xA6A735ACCB4A327F","slots":{"0x7E928657":"m_weapon"}}]}]}""");
@@ -231,7 +235,7 @@ static class DataBuilderTests
             Refused("""{"archives":["1111111111111111"],"resources":[{"type":"xaml","edit":"0x1","insert":[]}]}""", "insert is a list");
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[{"type":"xaml","edit":"0x4849ACD71BDAEECB","insert":[{"after":"</TabItem>","text":"<TabItem/>"}]}]}]}""");
             var inserted = DataSpecs.Load(folder)!;
-            check(inserted.Patches[0].Resources[0] is EditResource { Xaml: [{ After: "</TabItem>", Text: "<TabItem/>" }] } edit && edit.Type == ResourceTypes.Xaml &&
+            check(inserted.Patches[0].Resources[0] is EditResource { Xaml: [{ Anchor: "</TabItem>", Text: "<TabItem/>" }] } edit && edit.Type == ResourceTypes.Xaml &&
                 DataSpecs.Unchecked(inserted) != null, "A xaml insert did not parse, or is not counted as an edit of the game's data.");
             static byte[] View(string text)
             {
@@ -248,6 +252,8 @@ static class DataBuilderTests
             check(System.Text.Encoding.UTF8.GetString(crlf, 16, crlf.Length - 16) == "<T>\r\n  <I/>\r\n  <J/>\r\n</T>",
                 "A xaml insert written with plain newlines did not match and keep a CRLF view's line endings.");
             reject(() => XamlText.Insert(View("<a/><a/>"), [new XamlInsert("<a/>", "<b/>")]));
+            string Text(byte[] view) => System.Text.Encoding.UTF8.GetString(view.AsSpan(16));
+            check(Text(XamlText.Insert(View("<a/><c/>"), [new("<c/>", "<b/>", XamlPlace.Before), new("<a/>", "", XamlPlace.Replace)])) == "<b/><c/>", "before and replace do not.");
             reject(() => XamlText.Insert(View("<a/>"), [new XamlInsert("<c/>", "<b/>")]));
             // A view in two archives, an older copy first in name order: the edit starts from the copy in its patch's archive.
             var views = Path.Combine(root, "xaml-copies");
@@ -263,6 +269,31 @@ static class DataBuilderTests
                 var builtView = ResourceArchive.Read(File.ReadAllBytes(Path.Combine(viewOut, "2222222222222222.patch_0")), [], [])[new(ResourceTypes.Xaml, 0x4849)].Main;
                 check(System.Text.Encoding.UTF8.GetString(builtView, 16, builtView.Length - 16) == "<T Key=\"Icon.New\"><I/><J/></T>",
                     "A xaml edit did not start from the view in its patch's archive.");
+
+                // two mods' edits of one view: each mod's copy has both, and one that does not fit is left out of the other's
+                var other = Directory.CreateDirectory(Path.Combine(views, "other")).FullName;
+                DataSpec Edits(string at, string insert)
+                {
+                    File.WriteAllText(Path.Combine(at, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["2222222222222222"],"resources":[{"type":"xaml","edit":"0x4849","insert":[""" + insert + "]}]}]}");
+                    return DataSpecs.Load(at)!;
+                }
+                string Both(DataSpec a, DataSpec b, string self, List<string> notes)
+                {
+                    var stack = LayerStack.Of([("a", viewMod, a), ("b", other, b)]).Seen(self);
+                    ModDataBuilder.Build(self == "a" ? a : b, self == "a" ? viewMod : other, viewReader, viewOut, null, new(null, stack), notes);
+                    var made = ResourceArchive.Read(File.ReadAllBytes(Path.Combine(viewOut, "2222222222222222.patch_0")), [], [])[new(ResourceTypes.Xaml, 0x4849)].Main;
+                    return System.Text.Encoding.UTF8.GetString(made, 16, made.Length - 16);
+                }
+                var first = Edits(viewMod, """{"after":"<I/>","text":"<J/>"}""");
+                var second = Edits(other, """{"before":"<I/>","text":"<H/>"}""");
+                var notes = new List<string>();
+                check(Both(first, second, "a", notes) == "<T Key=\"Icon.New\"><H/><I/><J/></T>" && Both(first, second, "b", notes) == Both(first, second, "a", notes) && notes.Count == 0,
+                    "Two mods' edits of one view do not stand in both copies.");
+                check(LayerStack.Of([("a", viewMod, first), ("b", other, second)]).Seen("a").EditStamp(first).Length > 0 &&
+                    LayerStack.Of([("a", viewMod, first)]).Seen("a").EditStamp(first).Length == 0, "Another mod's edit of the same view is not in the cache key.");
+                second = Edits(other, """{"replace":"<I/>","text":"<K/>"}""");
+                check(Both(first, second, "a", notes) == "<T Key=\"Icon.New\"><K/><J/></T>" && notes.Count == 0, "A replaced element did not keep the other mod's insert.");
+                check(Both(second, first, "b", notes) == "<T Key=\"Icon.New\"><I/><J/></T>" && notes.Count == 1, "An edit that does not fit on another mod's does not stand alone, with a note.");
             }
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[{"type":"unit","copy":"0x1","name":"test/mod/u","cut":[""" +
                 """{"in":"0x4A182741","box":[-1,-2,-3,1,2,3]}],"keep":[{"in":"root","box":[0,0,0,1,1,1]}]}]}]}""");
@@ -977,6 +1008,12 @@ static class DataBuilderTests
             check(rigged.Moved[0] == whole[0] && Held(rigged.Main, rigged.Gpu, hatch, hull).SequenceEqual(whole), "The rigged hatch is not where it was at rest.");
             var opened = rigged.Main.ToArray();
             UnitJoints.Move(opened, new Dictionary<string, double[]> { ["hinge"] = [5, 1, 2] });
+            var turned = unit.Main.ToArray();
+            check(UnitJoints.Move(turned, new Dictionary<string, double[]>(), turns: new Dictionary<string, double[]> { ["hinge"] = [0, 0, 90] }) > 0 && !turned.SequenceEqual(unit.Main),
+                "A joint did not turn.");
+            UnitJoints.Move(turned, new Dictionary<string, double[]>(), turns: new Dictionary<string, double[]> { ["hinge"] = [0, 0, -90] });
+            check(UnitJoints.LocalTranslations(turned).All(j => j.Value.Zip(UnitJoints.LocalTranslations(unit.Main)[j.Key]).All(v => Math.Abs(v.First - v.Second) < 1e-5)),
+                "A joint turned back is not where it was.");
             check(Held(opened, rigged.Gpu, hatch, On("hatch", 5), hull).SequenceEqual([0, whole[0], whole[1]]), "The rigged hatch does not follow its new joint alone.");
 
             var tiled = UnitTiles.Apply(unit.Main, unit.Gpu, [new(0, 5, [J("hatch")])]);

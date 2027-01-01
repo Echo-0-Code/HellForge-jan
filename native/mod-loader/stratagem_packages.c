@@ -51,12 +51,19 @@ static volatile LONG g_spState; /* 0 not hooked yet, 1 hooked, -1 refused */
 static ULONGLONG g_spFirstTry, g_spWatched;
 static int g_spToldFull;
 
-/* The list of a type while the stratagem that gave it still has the type. */
+/* The mod stratagem of a type, NULL for one of the game's. */
+static const Stratagem* SpOwn(uint32_t type)
+{
+    return type >= STR_VANILLA && type - STR_VANILLA < g_stratagemCount ? &g_stratagems[type - STR_VANILLA] : NULL;
+}
+
+/* The list of a type, a mod's while the stratagem that gave it still has the type. The game's own have stable 0. */
 static const StratagemPackages* SpListOf(uint32_t type)
 {
-    if (type < STR_VANILLA || type - STR_VANILLA >= g_stratagemCount) return NULL;
+    const Stratagem* s = SpOwn(type);
+    if (s == NULL && (type == 0 || type >= STR_VANILLA)) return NULL;
     for (LONG i = 0; i < g_spCount; i++)
-        if (g_spLists[i].type == type && g_spLists[i].stable == g_stratagems[type - STR_VANILLA].stable) return &g_spLists[i];
+        if (g_spLists[i].type == type && g_spLists[i].stable == (s != NULL ? s->stable : 0)) return &g_spLists[i];
     return NULL;
 }
 
@@ -101,34 +108,50 @@ static void SpReleaseDetour(uintptr_t history, uint8_t* copy)
     memcpy(list, slots, sizeof slots); memcpy(list + SP_COUNT_AFTER, &count, 4);
 }
 
+/* Whether each is a package of the mods' data or the catalogue (`call` logs the first that is not). */
+static int PackagesKnown(HfMod* mod, const char* call, const char* name, const uint64_t* packages, uint32_t count)
+{
+    for (uint32_t i = 0; i < count; i++)
+        if (CataloguePackage(packages[i]) == NULL)
+        { ApiLog(mod, "%s(%s): refused: %016llx is no package of the mods' data or the catalogue", call, name, (unsigned long long)packages[i]); return 0; }
+    return 1;
+}
+
+/* A stratagem by name for the log, in out; 0 when it is another mod's or none. */
+static int SpNamed(const HfMod* mod, uint32_t type, char out[64])
+{
+    const Stratagem* s = SpOwn(type);
+    if (s != NULL) snprintf(out, 64, "%s", s->name);
+    else snprintf(out, 64, "the game's %u", type);
+    return s != NULL ? s->mod == mod : type != 0 && type < STR_VANILLA;
+}
+
 /* SDK 108, set_stratagem_packages. 0 done, 1 refused (logged). A type's list never changes: the game may hold the old one's
  * packages and would release the new one's. */
 static int ApiSetStratagemPackages(HfMod* mod, uint32_t type, const uint64_t* packages, uint32_t count)
 {
-    const Stratagem* s = type >= STR_VANILLA && type - STR_VANILLA < g_stratagemCount ? &g_stratagems[type - STR_VANILLA] : NULL;
-    if (mod == NULL || s == NULL || s->mod != mod || packages == NULL || count == 0 || count > HF_STRATAGEM_PACKAGES_MAX)
-    { ApiLog(mod, "set_stratagem_packages(%u): refused: it needs a stratagem this mod added and 1 to %u packages", type, HF_STRATAGEM_PACKAGES_MAX); return 1; }
-    for (uint32_t i = 0; i < count; i++)
-        if (CataloguePackage(packages[i]) == NULL)
-        { ApiLog(mod, "set_stratagem_packages(%s): refused: %016llx is no package of the mods' data or the catalogue", s->name, (unsigned long long)packages[i]); return 1; }
+    char name[64];
+    if (mod == NULL || !SpNamed(mod, type, name) || packages == NULL || count == 0 || count > HF_STRATAGEM_PACKAGES_MAX)
+    { ApiLog(mod, "set_stratagem_packages(%u): refused: it needs a stratagem this mod added or one of the game's, and 1 to %u packages", type, HF_STRATAGEM_PACKAGES_MAX); return 1; }
+    if (!PackagesKnown(mod, "set_stratagem_packages", name, packages, count)) return 1;
     const StratagemPackages* before = SpListOf(type);
     if (before != NULL)
     {
         if (before->count == count && !memcmp(before->ids, packages, count * sizeof *packages)) return 0;
-        ApiLog(mod, "set_stratagem_packages(%s): refused: its packages are set; other ones wait for a restart", s->name);
+        ApiLog(mod, "set_stratagem_packages(%s): refused: its packages are set; other ones wait for a restart", name);
         return 1;
     }
     AcquireSRWLockExclusive(&g_lock);
     const LONG at = g_spCount;
     if (at < STR_MAX_NEW)
     {
-        g_spLists[at] = (StratagemPackages){.mod = mod, .type = type, .stable = s->stable, .count = count};
+        g_spLists[at] = (StratagemPackages){.mod = mod, .type = type, .stable = SpOwn(type) ? SpOwn(type)->stable : 0, .count = count};
         memcpy(g_spLists[at].ids, packages, count * sizeof *packages);
         InterlockedIncrement(&g_spCount); /* the detour reads whole lists only */
     }
     ReleaseSRWLockExclusive(&g_lock);
-    if (at >= STR_MAX_NEW) { ApiLog(mod, "set_stratagem_packages(%s): refused: no room for more", s->name); return 1; }
-    ApiLog(mod, "stratagem %s brings %u package(s), loaded when a player has it in the loadout", s->name, count);
+    if (at >= STR_MAX_NEW) { ApiLog(mod, "set_stratagem_packages(%s): refused: no room for more", name); return 1; }
+    ApiLog(mod, "stratagem %s brings %u package(s), loaded when a player has it in the loadout", name, count);
     return 0;
 }
 

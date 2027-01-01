@@ -80,6 +80,8 @@ static int AhSlotPackages(uintptr_t slot, uint64_t* out)
 static void AhReleaseAll(const char* why, int release)
 {
     if (g_ahCount == 0) return;
+    double fill = 1;
+    if (g_ahSystem != PackageSystem(&fill)) release = 0; /* a new system has none of our references */
     if (release && g_ahSystem != 0)
         ((AhPackagesFn)(g_ahGame + AH_RELEASE))(g_ahSystem, g_ahHeld, (uint32_t)g_ahCount);
     Note("armory hold: %d packages %s (%s); this visit: %u held, %u shown again while held, %u let go when full, peak %d",

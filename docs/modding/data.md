@@ -113,6 +113,8 @@ mod, never a game resource's name. The copy can then be changed, in this order:
   `"colour": "#3070FF"` (that hue and saturation at the key's brightness). `"match": "any"` recolours every key at least 2
   bright instead of only the warm ones, for an effect of another colour (a green gas turned to an icy mist). `"keys": n` requires exactly n keys to
   change; without it, at least one must.
+  `"brightness": 0.5` makes the keys dimmer or brighter by that factor, after the recolouring or alone. Alone it takes
+  every key at least 2 bright.
 - `colours`: a material's RGB parameters by name (`0x<IdString32>` or the name): `{"0xB4138578": [0, 0.35, 1]}`.
 - `textures`: a material's textures by slot (the slot's name or `0x<IdString32>`): `{"base_data":
   "yourname/your_mod/rifle/base_data"}`, your own texture or a game texture ([textures](textures.md)).
@@ -122,6 +124,8 @@ mod, never a game resource's name. The copy can then be changed, in this order:
   all four values, any a 16-bit float holds, negative ones too (column 21 of a weapon's LUT picks its camouflage layer
   by alpha, [patterns](patterns.md#camouflage-shapes-on-weapons)). `[r, g, b, "<png>"]` sets alpha to the number of
   a layer added with `layers`, by its PNG: your mod's own, or `"<mod id>:<png>"` for another mod's. The mips are rebuilt.
+- `lut.tint` (`{"<column>": colour}`) multiplies a column instead of setting it, so its rows keep their differences. It
+  comes before `columns` and `rows`.
 - `mesh` (on a `unit`): your own geometry from a Wavefront OBJ in the mod folder, `{"obj": "models/cube.obj", "scale":
   1, "yUp": true, "unitSpace": false}`. Every render and shadow mesh in every LOD gets it, rigid on the unit's main bone.
   Models HellForge cannot rebuild yet are refused with the reason, and so are
@@ -152,6 +156,9 @@ mod, never a game resource's name. The copy can then be changed, in this order:
 A `unit` copy also gets its base's physics under its own name, because the engine finds a unit's physics by its name.
 Its `physics` brings a physics file of the mod's own or byte edits on the copied one, and its `joints` moves joints to
 new rest positions ([new vehicles](vehicles.md#physics-of-its-own)).
+
+`"joints": { "attach_muzzle": { "rot": [0, 0, 15] } }` turns a joint and everything below it, with or without `at`. The
+degrees are about the unit's X, then Y, then Z axis.
 
 ### include
 
@@ -264,6 +271,8 @@ Their nested mixers name the buses that are heard (SDK 111; before it, only root
   "curves": [{ "parameter": "hf_engine_power", "property": "pitch", "points": [[0, -700], [1, 500]] }] }
 ```
 
+- A parameter of your own, such as a gear or damage: `set_engine_parameter(mod, entity, name, value)` (SDK 124) sets it on
+  a vehicle's engine. Call it on the game thread of every machine, each update the value changes.
 - Sounds are stored uncompressed, about 94 KB a second for mono at 48 kHz. Keep them short.
 
 ### edit
@@ -287,6 +296,7 @@ bytes outside them (`bytes`), or both.
 | `bytes[].at` | an offset in the GPU part outside every DXBC container, such as a binding table's entry |
 | `bytes[].expect` | the game's bytes at that offset, as hex |
 | `bytes[].set` | as many bytes to write there instead, as hex |
+| `bytes[].part` | optional: `"main"` for the resource's main part, such as a material's variables or a unit's lights. Default `"gpu"` |
 
 - HellForge signs each edited container again and keeps its stage id, so the game uses it instead of its own.
 - HellForge writes bytes outside the stages as they are, with no signing. Bytes inside a container are refused there.
@@ -313,6 +323,8 @@ A texture edit can instead add layers to one of the game's array textures, after
   cell, not by number. The weapons' camouflage is the use: [patterns](patterns.md#camouflage-shapes-on-weapons).
 - The game texture must be unstreamed, with a full mip chain, in a format HellForge encodes (`rgba8`, `bc1`, `bc3`,
   `bc4`, `bc5`); each PNG is its size. Anything else is refused with the reason.
+- `"replace": {"<layer>": "<png>"}` swaps layers of the game's own, alone or beside `layers`. Layer 0 is the picture of a
+  texture that is no array, such as an icon or a decal. The same rules hold: unstreamed, and the PNG of the same size.
 - `layers` takes no `stages`, `bytes` or `gpu`, and it counts as an edit for mod sync, as other edits do.
 
 A unit edit can instead rename material slots, so a weapon body on a slot of its own takes the game's paints:
@@ -339,8 +351,19 @@ A xaml edit can instead put text into one of the game's views, such as a tab add
 - Each `after` is text of the view that occurs exactly once; `text` goes in right after it. Inserts apply in order.
 - Write line breaks as `\n`. Both `after` and `text` take the view's own line ending, which is CRLF in the game's views.
 - An anchor that is missing or repeated, as after a game update that changes the view, refuses the mod's data.
+- `"before"` instead of `"after"` puts `text` in ahead of the anchor. `"replace"` puts it in the anchor's place, and an
+  empty `text` then takes the anchor out.
 - `insert` takes no `stages`, `bytes` or `gpu`, and it counts as an edit for mod sync, as other edits do.
 - Elements the game's code does not know do nothing on their own: the mod's code gives them their meaning.
+
+### Several mods' edits of one resource
+
+Every mod's copy of an edited game resource holds all the enabled mods' edits of it, made in load order. So two mods can
+each add a tab to one view, or set different bytes of one material.
+
+- Where two edits do not fit together, such as two that change the same bytes, each mod's copy keeps its own. The later
+  mod's copy is then the one the game loads, and the session's problems name both.
+- `expect` and `digest` are checked on what the earlier mods left there, `gpu` on the game's own resource.
 
 ### Edits of another mod's resources
 
@@ -396,6 +419,9 @@ them by posing those joints:
   surface that is one piece with the rest of the model, for a mod's own unit to fill.
 - Left-out triangles collapse to a point, as `cut`'s do. `erase` runs before `rig`, and a box that takes no triangle is
   refused.
+
+A unit `copy` takes `rig`, `erase`, `tiles` and `slots` too, in one resource. Your copy then has the hole, the part on
+its joint or the paintable slot, and the game's own unit stays as it is. They run after `cut` and before `joints`.
 
 A unit edit can also move parts of a visibility tile to a tile of their own, so a part can lose its armour or show its
 gore apart from the rest:

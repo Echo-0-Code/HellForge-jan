@@ -100,6 +100,7 @@ static void PreviewFitSeenLoad(void)
             g_previewFitSeen[g_previewFitSeenCount++] = s;
     fclose(f);
 }
+/* Nine digits give a float back as it was: the scale and offsets read are compared with the fit's. */
 static void PreviewFitSeenSave(void)
 {
     wchar_t path[MAX_PATH], temp[MAX_PATH];
@@ -110,7 +111,7 @@ static void PreviewFitSeenSave(void)
     {
         const PreviewFitSeen* s = &g_previewFitSeen[i];
         if (s->size > 0)
-            fprintf(f, "%08x %u %.4f %.4f %.4f %.4f %.4f %.4f %.4f %.4f\n", s->item, s->kind, (double)s->size, (double)s->centre[0],
+            fprintf(f, "%08x %u %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g\n", s->item, s->kind, (double)s->size, (double)s->centre[0],
                 (double)s->centre[1], (double)s->centre[2], (double)s->scale, (double)s->offset[0], (double)s->offset[1], (double)s->offset[2]);
     }
     if (fclose(f) == 0) MoveFileExW(temp, path, MOVEFILE_REPLACE_EXISTING);

@@ -635,7 +635,7 @@ public sealed partial class RegisteredItems(string path)
         {
             var mixId = WeaponChild(a.MixId, item.MixId);
             var template = index.ChildOfItem.GetValueOrDefault(a.CopyOf) ??
-                index.ChildrenOf.GetValueOrDefault(item.CopyOf)?.FirstOrDefault(c => Id(c, "progressionCategory") == 2);
+                index.ChildrenOf.GetValueOrDefault(item.Base)?.FirstOrDefault(c => Id(c, "progressionCategory") == 2);
             if (template == null || !known.Add(mixId)) continue;
             var child = template.DeepClone().AsObject();
             child["itemId"] = a.MixId;

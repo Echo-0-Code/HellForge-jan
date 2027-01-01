@@ -107,7 +107,35 @@ static uint32_t g_lfPickerRdx;
 static uint8_t g_lfHidden[LF_TYPES_MAX / 8]; /* stratagem types the picker's current build hides */
 static int g_lfBuilding;                     /* inside a picker build: the held call consults g_lfHidden */
 
-static void LfLower(char* s) { for (; *s; s++) if (*s >= 'A' && *s <= 'Z') *s = (char)(*s - 'A' + 'a'); }
+/* A character as a search compares it: lower case in the letters mods_tab_model.c's MtUpperChar knows and accented Greek,
+ * the final sigma as any other. */
+static uint32_t LfLowerGreek(uint32_t v)
+{
+    static const uint16_t kGreek[][2] = {{0x386, 0x3AC}, {0x388, 0x3AD}, {0x389, 0x3AE}, {0x38A, 0x3AF}, {0x38C, 0x3CC}, {0x38E, 0x3CD}, {0x38F, 0x3CE}, {0x3C2, 0x3C3}};
+    for (size_t i = 0; i < sizeof kGreek / sizeof kGreek[0]; i++) if (kGreek[i][0] == v) return kGreek[i][1];
+    return v;
+}
+
+static uint32_t LfLowerChar(uint32_t v)
+{
+    if (v < 0x80) return v >= 'A' && v <= 'Z' ? v + 32 : v;
+    if (v == 0x178) return 0xFF;
+    if (v >= 0x100 && v <= 0x17F) return v != 0x17F && MtUpperExtendedA(v + 1) == v ? v + 1 : v;
+    if (LfLowerGreek(v) != v) return LfLowerGreek(v);
+    if (v >= 0x400 && v <= 0x40F) return v + 80;
+    return v < 0x4FF && MtUpperChar(v + 32) == v ? v + 32 : v;
+}
+
+/* In place: a letter and its lower case take the same bytes here. */
+static void LfLower(char* s)
+{
+    for (uint32_t v; *s;)
+    {
+        const int n = MtUtf8((const unsigned char*)s, &v);
+        if (n == 1 || n == 2) MtEncode(LfLowerChar(v), s);
+        s += n ? n : 1;
+    }
+}
 
 static const char* LfText(uint32_t id)
 {
@@ -243,12 +271,42 @@ static void LfStratagemTraits(uint32_t type, char* out, size_t size)
     for (uint32_t i = 0; i < count; i++) LfAppend(out, size, ItTextOfId(ids[i]));
 }
 
-/* "#text" searches the category, "@text" the traits, anything else the name. text and the row's fields are lower case. */
+/* One of a filter's parts: "#text" searches the category, "@text" the traits, anything else the name. */
+static int LfPartMatches(const char* part, const char* name, const char* category, const char* traits)
+{
+    if (part[0] == '#') return strstr(category, part + 1) != NULL;
+    if (part[0] == '@') return strstr(traits, part + 1) != NULL;
+    return strstr(name, part) != NULL;
+}
+
+/* The next of a filter's parts, split at "|", without the spaces at a "|"; where the rest starts, NULL after the last. */
+static const char* LfPart(const char* text, char out[LF_TEXT_MAX])
+{
+    const char* bar = strchr(text, '|');
+    size_t n = bar != NULL ? (size_t)(bar - text) : strlen(text);
+    while (bar != NULL && n > 0 && text[n - 1] == ' ') n--;
+    snprintf(out, LF_TEXT_MAX, "%.*s", (int)n, text);
+    if (bar != NULL) do bar++; while (*bar == ' ');
+    return bar;
+}
+
+/* Whether a row is one the filter asks for: one of its parts matches, and none of those after a "!". A part with no text
+ * yet (the player is typing) asks nothing. text and the row's fields are lower case. */
 static int LfMatches(const char* text, const char* name, const char* category, const char* traits)
 {
-    if (text[0] == '#') return strstr(category, text + 1) != NULL;
-    if (text[0] == '@') return strstr(traits, text + 1) != NULL;
-    return strstr(name, text) != NULL;
+    int asked = 0, found = 0;
+    while (text != NULL)
+    {
+        char part[LF_TEXT_MAX];
+        text = LfPart(text, part);
+        const int out = part[0] == '!';
+        const char* what = part + out;
+        if (what[0] == 0 || ((what[0] == '#' || what[0] == '@') && what[1] == 0)) continue;
+        const int hit = LfPartMatches(what, name, category, traits);
+        if (out && hit) return 0;
+        if (!out) asked = 1, found |= hit;
+    }
+    return !asked || found;
 }
 
 /* Whether a row is kept by every rule, and (*match) whether every filter matches it. Under g_lfLock, shared. */
@@ -291,6 +349,7 @@ static void LfGridBuildRows(uintptr_t grid, uint32_t type)
     {
         ReleaseSRWLockShared(&g_lfLock);
         g_lfBuild(grid, type);
+        g_lfState[0] = (HfListState){sizeof(HfListState), 1, type, 0, 0, 0}; /* not counted, as the other lists */
         return;
     }
     const uintptr_t rows = table + (uintptr_t)first * 0x20u;
@@ -823,7 +882,8 @@ static int ApiAddListRule(HfMod* mod, uint32_t list, HfListRule rule, void* user
 }
 
 /* SDK 38, set_list_filter: text every listed row's name must contain, any case; NULL or "" takes the mod's away.
- * SDK 44: "#text" is text the row's category must contain instead; SDK 50: "@text", its traits. */
+ * SDK 44: "#text" is text the row's category must contain instead; SDK 50: "@text", its traits. SDK 124: "|" between
+ * texts, one of which it must match, and "!" before one it must not. */
 static int ApiSetListFilter(HfMod* mod, uint32_t list, const char* text)
 {
     if (!LfListOk(mod, list, "set_list_filter")) return 1;
@@ -870,7 +930,7 @@ static void LfOwnBand(HfMod* mod, uint32_t list, HfListState* out)
 static uint32_t ApiListState(HfMod* mod, uint32_t list, HfListState* state)
 {
     const uint32_t size = state ? state->size : 0;
-    if (size < offsetof(HfListState, band_x) || list < HF_LIST_ARMORY_WEAPONS || list > LF_LISTS || g_lfState[list - 1].size == 0) return 0;
+    if (size < offsetof(HfListState, band_x) || list < HF_LIST_ARMORY_WEAPONS || list > LF_LISTS || g_lfOpened[list - 1] == 0) return 0;
     HfListState out = g_lfState[list - 1];
     LfOwnBand(mod, list, &out);
     out.opened = g_lfOpened[list - 1];
@@ -888,12 +948,12 @@ static int ApiSetListBand(HfMod* mod, uint32_t list, float height)
     LfBand* b = NULL;
     for (uint32_t i = 0; i < g_lfBandCount && b == NULL; i++) if (g_lfBands[i].mod == mod && g_lfBands[i].list == list) b = &g_lfBands[i];
     if (b == NULL && g_lfBandCount < sizeof g_lfBands / sizeof g_lfBands[0]) b = &g_lfBands[g_lfBandCount++], b->mod = mod, b->list = list;
-    const int first = b != NULL && b->height == 0 && height > 0;
+    const int changed = b != NULL && b->height != height;
     if (b != NULL) b->height = height;
     ReleaseSRWLockExclusive(&g_lfLock);
     if (b == NULL) { ApiLog(mod, "set_list_band: no room for more bands"); return 1; }
     LfStartTick();
-    if (first && !g_lfState[list - 1].open) InterlockedExchange(&g_lfRebuild[list - 1], 1); /* so list_state has a build */
+    if (changed) InterlockedExchange(&g_lfRebuild[list - 1], 1); /* the column takes its visible height as it is built */
     return 0;
 }
 

@@ -12,6 +12,7 @@
 #define WN_GRAPH_START 16u     /* the scene graph's arrays, after its count */
 #define WN_INVENTORY_ROW 0x30u
 #define WN_INVENTORY_PACK 0xCu
+#define WN_OFFSET_MAX 10.0f    /* m, a part from where its model has it */
 #define WN_AVATARS 0xF8u       /* AvatarManager: entities to indexes */
 #define WN_LOOKS 0x1B8u        /* AvatarManager: bytes a Helldiver of the block below */
 #define WN_FIRST_PERSON (0x546A70u + 0x70u)
@@ -19,7 +20,7 @@
 #define WN_PIECE_TYPES 3
 #define WN_PIECE_TYPE 0x28u
 
-typedef struct WnPart { uint32_t joint, bone; char name[WN_NAME]; } WnPart;
+typedef struct WnPart { uint32_t joint, bone; float offset[3]; char name[WN_NAME]; } WnPart;
 typedef struct WnDef { HfMod* mod; uint64_t item; uint32_t count, hide, off, serial; WnPart* parts; } WnDef;
 typedef struct WnWearer { uint32_t avatar, body, item, def, serial; } WnWearer; /* two units, the definition's index and serial */
 typedef struct WnRest { float axes[9], place[3]; } WnRest;
@@ -149,13 +150,14 @@ static int WnOnAPart(const WnFit* fit, const WnGraph* g, int32_t joint)
     return 0;
 }
 
-/* A part's joint in the model: NULL, or why it can't be posed. */
-static const char* WnFitJoint(uint32_t item, const WnGraph* g, uint32_t name, WnFitPart* out, WnRest* joint)
+/* A part's joint in the model, its rest place moved by the part's offset: NULL, or why it can't be posed. */
+static const char* WnFitJoint(uint32_t item, const WnGraph* g, const WnPart* part, WnFitPart* out, WnRest* joint)
 {
-    out->joint = WnRestNode(item, g, name, joint);
+    out->joint = WnRestNode(item, g, part->joint, joint);
     if (out->joint < 0) return "the model has no such joint";
     out->parent = WnParent(g, out->joint);
     if (out->parent < 0) return "the joint is the model's root";
+    for (int k = 0; k < 3; k++) joint->place[k] += part->offset[k];
     return SafeRead(g->local + 64u * (uintptr_t)out->joint, &out->rest, sizeof out->rest) ? "the model's rest pose does not read" : NULL;
 }
 
@@ -190,7 +192,7 @@ static const char* WnFitAll(WnFit* fit, const WnWearer* w, const WnDef* def, uin
     for (uint32_t i = 0; i < def->count; i++)
     {
         WnFitPart part = {0};
-        const char* why = WnFitJoint(w->item, &item, def->parts[i].joint, &part, &joint);
+        const char* why = WnFitJoint(w->item, &item, &def->parts[i], &part, &joint);
         if (!why) { if (worn) why = WnFitBone(w->body, &body, def->parts[i].bone, &back, &joint, &part); fit->part[fit->count++] = part; }
         if (why && !first) { first = why; *bad = i; }
     }
@@ -416,29 +418,45 @@ static void WnTick(HfMod* mod, float dt, void* user)
 
 /* ---- the calls ------------------------------------------------------------------------------------------------------ */
 
+/* A part as this HellForge has it; what a mod built before a field leaves out is 0. */
+static HfWornPart WnPartOf(const HfWornDef* def, uint32_t i)
+{
+    HfWornPart part = {0};
+    memcpy(&part, (const uint8_t*)def->parts + (size_t)i * def->part_size, def->part_size < sizeof part ? def->part_size : sizeof part);
+    return part;
+}
+
+static int WnOffsetFits(const float offset[3])
+{
+    for (int k = 0; k < 3; k++) if (!(fabsf(offset[k]) <= WN_OFFSET_MAX)) return 0; /* NaN too */
+    return 1;
+}
+
 /* Why a definition can't be taken, or NULL. */
 static const char* WnWhyNot(const HfWornDef* def)
 {
-    if (def == NULL || def->size < sizeof *def || def->part_size < sizeof(HfWornPart)) return "its size or part_size is not set";
+    if (def == NULL || def->size < sizeof *def || def->part_size < offsetof(HfWornPart, offset)) return "its size or part_size is not set";
     if (def->item == 0 || def->parts == NULL || def->part_count == 0 || def->part_count > HF_WORN_MAX_PARTS) return "it needs an item and 1 to 64 parts";
     if (def->hide & ~HF_HIDE_HELMET || def->off > HF_WORN_OFF_FOLD) return "this HellForge does not know its hide or off";
     for (uint32_t i = 0; i < def->part_count; i++)
     {
-        const HfWornPart* p = (const HfWornPart*)((const uint8_t*)def->parts + (size_t)i * def->part_size);
-        if (p->joint == NULL || p->joint[0] == 0 || strlen(p->joint) >= WN_NAME || p->bone == 0) return "a part has no joint or no bone, or too long a name";
-        if (p->mode != HF_PART_FOLLOW) return "this HellForge does not know a part's mode";
+        const HfWornPart p = WnPartOf(def, i);
+        if (p.joint == NULL || p.joint[0] == 0 || strlen(p.joint) >= WN_NAME || p.bone == 0) return "a part has no joint or no bone, or too long a name";
+        if (p.mode != HF_PART_FOLLOW) return "this HellForge does not know a part's mode";
+        if (!WnOffsetFits(p.offset)) return "a part's offset is over 10 m";
     }
     if (g_jpState < 0) return "joint poses are off (modloader.log says why)";
     return NULL;
 }
 
-/* The definition kept; NULL or why not. Under the lock. */
+/* The definition kept; NULL or why not. A mod's new version takes a place of its own beside the old one's, which goes
+ * with that version. Under the lock. */
 static const char* WnKeep(HfMod* mod, const HfWornDef* def, uint32_t* id)
 {
     uint32_t at = g_wnDefCount;
     for (uint32_t i = 0; i < g_wnDefCount; i++)
     {
-        if (g_wnDefs[i].mod && g_wnDefs[i].item == def->item) return "the item has its parts already";
+        if (g_wnDefs[i].mod && g_wnDefs[i].item == def->item && !SlotWaits(g_wnDefs[i].mod, mod)) return "the item has its parts already";
         if (!g_wnDefs[i].mod && at == g_wnDefCount) at = i;
     }
     if (at >= WN_DEFS) return "all 64 places are taken";
@@ -446,9 +464,9 @@ static const char* WnKeep(HfMod* mod, const HfWornDef* def, uint32_t* id)
     if (parts == NULL) return "out of memory";
     for (uint32_t i = 0; i < def->part_count; i++)
     {
-        const HfWornPart* p = (const HfWornPart*)((const uint8_t*)def->parts + (size_t)i * def->part_size);
-        parts[i] = (WnPart){.joint = WcIdString32(p->joint), .bone = p->bone};
-        memcpy(parts[i].name, p->joint, strlen(p->joint));
+        const HfWornPart p = WnPartOf(def, i);
+        parts[i] = (WnPart){.joint = WcIdString32(p.joint), .bone = p.bone, .offset = {p.offset[0], p.offset[1], p.offset[2]}};
+        memcpy(parts[i].name, p.joint, strlen(p.joint));
     }
     g_wnDefs[at] = (WnDef){mod, def->item, def->part_count, def->hide, def->off, ++g_wnSerial, parts};
     if (at == g_wnDefCount) g_wnDefCount++;

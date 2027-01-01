@@ -35,7 +35,32 @@ static void LbtOpen(uintptr_t o)
     for (uint32_t i = 0; i < LBT_OTHERS; i++) LbtList()[i] = LbGameBox(o, i) + LB_BOX_IMAGE;
     LbtList()[LBT_OTHERS] = LbBoxAt(0) + LB_BOX_IMAGE;
     *LbtCount() = LBT_OTHERS + 1;
-    g_lbO = o, g_lbShown = 1, g_lbSlot = 1, g_lbtClosed = g_lbtFreed = 0;
+    g_lbO = o, g_lbShown = 1, g_lbSlots[0] = 1, g_lbtClosed = g_lbtFreed = 0;
+}
+
+/* Six boxes of ours beside the game's three: left and right through all, up and down by rows. */
+static void LbtMoves(void)
+{
+    g_lbCount = HF_LOADOUT_EXTRA;
+    const uint32_t columns = LbColumns(), last = 2 + g_lbCount;
+    assert(LbMove(0, 3) == 0 && LbMove(last, 4) == last && LbMove(2, 4) == 3 && LbMove(3, 3) == 2);
+    for (uint32_t i = 0; i <= last; i++)
+    {
+        const uint32_t down = LbMove(i, 2), up = LbMove(i, 1);
+        assert(down <= last && (down == i) == (i / columns == last / columns) && (up == i) == (i < columns));
+        if (i + columns <= last) assert(down == i + columns && LbMove(down, 1) == i);
+    }
+    g_lbCount = 1;
+    assert(LbMove(2, 4) == 3 || LbMove(1, 2) == 3); /* the one box can be reached */
+}
+
+/* Two rows of ours take two preview slots, but never the last one free. */
+static void LbtSlots(uint8_t* renderer)
+{
+    for (uint32_t i = 0; i < LB_SLOTS; i++) *(uint32_t*)(renderer + 0x728u + i * 0x718u) = i < LB_SLOTS - 2;
+    assert(LbSlotsFree((uintptr_t)renderer) == 2);
+    assert(LbTakeSlot((uintptr_t)renderer) == LB_SLOTS - 2 && LbSlotsFree((uintptr_t)renderer) == 1);
+    assert(LbTakeSlot((uintptr_t)renderer) == LB_SLOTS - 1 && LbTakeSlot((uintptr_t)renderer) == LB_NONE);
 }
 
 static void LoadoutBoxesCloseFixture(void)
@@ -49,9 +74,15 @@ static void LoadoutBoxesCloseFixture(void)
     const uint32_t countWas = g_lbCount;
     g_game = (uintptr_t)game, g_lbCount = 1, g_lbClose = LbtClose;
 
+    LbtMoves();
+    uint8_t* renderer = calloc(1, 0x10000);
+    assert(renderer);
+    LbtSlots(renderer);
+    free(renderer);
+
     LbtOpen(o);
     LbCloseDetour(o);
-    assert(g_lbtClosed == 1 && g_lbtFreed == 1 && *LbtCount() == LBT_OTHERS && !g_lbShown && g_lbSlot == LB_NONE);
+    assert(g_lbtClosed == 1 && g_lbtFreed == 1 && *LbtCount() == LBT_OTHERS && !g_lbShown && g_lbSlots[0] == LB_NONE);
     LbCloseDetour(o); /* nothing left to let go of */
     assert(g_lbtClosed == 2 && g_lbtFreed == 1 && *LbtCount() == LBT_OTHERS);
 
@@ -60,7 +91,7 @@ static void LoadoutBoxesCloseFixture(void)
     assert(g_lbtClosed == 101 && g_lbtFreed == 0 && *LbtCount() == LBT_OTHERS + 1);
 
     g_game = gameWas, g_lbCount = countWas, g_lbClose = NULL;
-    g_lbO = 0, g_lbShown = 0, g_lbParked = 0, g_lbSlot = LB_NONE;
+    g_lbO = 0, g_lbShown = 0, g_lbParked = 0, g_lbSlots[0] = LB_NONE;
     VirtualFree(game, 0, MEM_RELEASE);
     puts("PASS loadout boxes: our image leaves the game's list when the Armory closes");
 }

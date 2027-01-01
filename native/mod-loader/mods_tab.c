@@ -752,7 +752,7 @@ static void MtPollRows(MtView* view)
 static void MtMaintainView(MtView* view)
 {
     uint32_t current = MtGet32(view->content + MT_CURRENT_CATEGORY);
-    if (view->revision != (int)g_optionCount) MtRefreshView(view);
+    if (view->revision != (int)g_optionLists) MtRefreshView(view);
     else if (view->hasPage && current == (uint32_t)view->page.index)
     {
         if (!MtPageIntact(view)) (void)MtBuildPage(view, current);

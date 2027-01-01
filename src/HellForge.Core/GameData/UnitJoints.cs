@@ -22,7 +22,8 @@ public static class UnitJoints
 
     // Each joint named moved to its position in the unit's own space (metres, +X right, +Y forward, +Z up). Returns
     // how many joints moved, those below the named ones included.
-    public static int Move(byte[] m, IReadOnlyDictionary<string, double[]> moves, IReadOnlyDictionary<string, string>? hang = null)
+    public static int Move(byte[] m, IReadOnlyDictionary<string, double[]> moves, IReadOnlyDictionary<string, string>? hang = null,
+        IReadOnlyDictionary<string, double[]>? turns = null)
     {
         if (m.Length < 0x38) throw new InvalidDataException("the unit is too short to hold a scene graph.");
         var graph = (int)U32(m, 0x34);
@@ -46,7 +47,11 @@ public static class UnitJoints
             for (var i = j; g.Parent[i] != i && depth < n; i = g.Parent[i]) depth++;
             return depth;
         }
-        foreach (var (name, to) in moves.OrderBy(move => Depth(Find(m, g, move.Key)))) MoveOne(m, g, name, to, moved);
+        foreach (var name in moves.Keys.Union(turns?.Keys ?? []).OrderBy(name => Depth(Find(m, g, name))))
+        {
+            if (moves.TryGetValue(name, out var to)) MoveOne(m, g, name, to, moved);
+            if (turns != null && turns.TryGetValue(name, out var degrees)) TurnOne(m, g, name, degrees, moved);
+        }
         return moved.Count;
     }
 
@@ -91,6 +96,47 @@ public static class UnitJoints
         var r = new double[3, 3];
         for (var a = 0; a < 3; a++)
             for (var b = 0; b < 3; b++) r[a, b] = F32(m, at + 16 * a + 4 * b);
+        return r;
+    }
+
+    // The joint turned about the unit's X, then Y, then Z axis (degrees), with everything below it: each world row and
+    // the offsets from the joint by the turn, and the joint's own local rows solved against its parent.
+    static void TurnOne(byte[] m, Graph g, string name, double[] degrees, HashSet<int> moved)
+    {
+        var j = Find(m, g, name);
+        var turn = Turn(degrees);
+        double[] Turned(int at) => [.. Enumerable.Range(0, 3).Select(c => F32(m, at) * turn[0, c] + F32(m, at + 4) * turn[1, c] + F32(m, at + 8) * turn[2, c])];
+        double[] pivot = [.. Enumerable.Range(0, 3).Select(k => (double)F32(m, g.World + 64 * j + 48 + 4 * k))];
+        foreach (var i in Enumerable.Range(0, g.Count).Where(i => Below(g.Parent, i, j)))
+        {
+            var w = g.World + 64 * i;
+            for (var k = 0; k < 3; k++) W32(m, w + 48 + 4 * k, F32(m, w + 48 + 4 * k) - pivot[k]);
+            for (var row = 0; row < 4; row++)
+            {
+                var v = Turned(w + 16 * row);
+                for (var k = 0; k < 3; k++) W32(m, w + 16 * row + 4 * k, v[k] + (row == 3 ? pivot[k] : 0));
+            }
+            moved.Add(i);
+        }
+        var parent = Rotation(m, g.World + 64 * g.Parent[j]);
+        var world = Rotation(m, g.World + 64 * j);
+        for (var a = 0; a < 3; a++)
+        {
+            var row = Solve(parent, [world[a, 0], world[a, 1], world[a, 2]]) ?? throw new InvalidDataException($"the parent of {name} has a rotation that cannot be inverted.");
+            for (var b = 0; b < 3; b++) W32(m, g.Local + 64 * j + 12 * a + 4 * b, row[b]);
+        }
+    }
+
+    // The turn about X, then Y, then Z, for row vectors.
+    static double[,] Turn(double[] degrees)
+    {
+        var r = new double[,] { { 1, 0, 0 }, { 0, 1, 0 }, { 0, 0, 1 } };
+        for (var axis = 0; axis < 3; axis++)
+        {
+            var (s, c) = Math.SinCos(degrees[axis] * Math.PI / 180);
+            int p = (axis + 1) % 3, q = (axis + 2) % 3;
+            for (var row = 0; row < 3; row++) (r[row, p], r[row, q]) = (r[row, p] * c - r[row, q] * s, r[row, p] * s + r[row, q] * c);
+        }
         return r;
     }
 

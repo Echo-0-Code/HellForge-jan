@@ -57,9 +57,13 @@ public sealed record CopyResource(string Where, ulong Type, ulong From, string N
     // Joints whose move the base's clips follow ({"at": [x, y, z], "clips": true}): a turret's elevation, which its
     // aim clip would otherwise hold at the base's pivot.
     public IReadOnlySet<string>? ClipJoints { get; init; }
+    // Joints turned about the unit's X, Y and Z axes ("rot", degrees), with everything below them.
+    public IReadOnlyDictionary<string, double[]>? JointTurns { get; init; }
     // Pieces of its own meshes left out: those a cut box holds, and with keep boxes those none of them holds (UnitRig.Cut).
     public IReadOnlyList<UnitRig.Box>? Cut { get; init; }
     public IReadOnlyList<UnitRig.Box>? Keep { get; init; }
+    // Edits of its slots and meshes, as an edit of a game unit makes them (EditResource).
+    public EditResource? Unit { get; init; }
 }
 // A unit copy's own geometry: an OBJ in the mod folder (UnitMesh), scaled, Y-up or the game's Z-up; with UnitSpace its
 // coordinates are the unit's own (the frame its joints and attach points are in), otherwise its render mesh's.
@@ -83,11 +87,15 @@ public sealed record EditResource(string Where, ulong Type, ulong Id, IReadOnlyL
     public IReadOnlyList<UnitRig.Entry>? Rig { get; init; }
     public IReadOnlyList<UnitRig.Box>? Erase { get; init; }
     public IReadOnlyList<UnitTiles.Entry>? Tiles { get; init; }
+    // A texture edit's layers of the game's own replaced, by number: a PNG in the mod folder each.
+    public IReadOnlyDictionary<int, string>? Replaced { get; init; }
     public bool EditsMeshes => Rig != null || Erase != null || Tiles != null;
 }
-public sealed record XamlInsert(string After, string Text);
+public enum XamlPlace { After, Before, Replace }
+public sealed record XamlInsert(string Anchor, string Text, XamlPlace Place = XamlPlace.After);
 public sealed record StageEdit(int At, byte[] Digest, IReadOnlyList<(int Offset, byte[] Bytes)> Set);
-public sealed record BytesEdit(int At, byte[] Expect, byte[] Set);
+// Main: in the resource's main part instead of its GPU part.
+public sealed record BytesEdit(int At, byte[] Expect, byte[] Set, bool Main = false);
 public sealed record GpuPin(int? Size, byte[]? Sha256);
 public sealed record IconResource(string Where, string Name, string Png, string Prepare) : DataResource(Where);
 // A compiled shader in a named host (mappings/shader-hosts.json), under the mod's name; Mesh for a host that draws one.
@@ -113,7 +121,8 @@ public sealed record SoundCurve(string Parameter, string Property, IReadOnlyList
 public sealed record Replacement(ulong From, ulong To, IReadOnlyList<int>? At);
 // Colour curve keys recoloured by a preset or towards a colour; Keys, if given, is how many keys must change. Any: every
 // key at least 2 bright (a green gas, a white smoke), not only the warm ones.
-public sealed record CurveEdit(string? Preset, double[]? Colour, int? Keys, bool Any = false);
+// Brightness: a factor on the colours, after the recolouring if there is one.
+public sealed record CurveEdit(string? Preset, double[]? Colour, int? Keys, bool Any = false, double Brightness = 1);
 
 public static partial class DataSpecs
 {
@@ -442,7 +451,8 @@ public static partial class DataSpecs
     }
 
     // "clips": {"file": "<glb, default the model>", "replace": {"<game clip id>": "<glb animation>"},
-    //           "add": {"<event>": {"clip": "<glb animation>", "loop": false, "hold": false, "blend": 0.2}}}
+    //           "add": {"<event>": {"clip": "<glb animation>", "loop": false, "hold": false, "blend": 0.2,
+    //           "then": "<event>", "joints": ["<joint>"]}}}
     static ClipsSpec? ModelClips(JsonElement e, string at, string? folder, ICollection<string> inputs)
     {
         if (!e.TryGetProperty("clips", out var c)) return null;
@@ -478,10 +488,14 @@ public static partial class DataSpecs
     static ExtraClip AddedClip(string name, JsonElement v, string at)
     {
         if (name == GameData.ModelClips.Off) throw new InvalidDataException($"{at}: that event already ends an added clip.");
-        Fields(v, at, "clip", "loop", "blend", "hold");
+        Fields(v, at, "clip", "loop", "blend", "hold", "then", "joints");
         var blend = !v.TryGetProperty("blend", out var b) ? 0.2 : b.ValueKind == JsonValueKind.Number && b.GetDouble() is >= 0 and <= 10 ? b.GetDouble()
             : throw new InvalidDataException($"{at}.blend is 0 to 10 seconds.");
-        return new(name, AnimationName(Property(v, "clip", at), $"{at}.clip"), Flag(v, "loop", at), (float)blend, Flag(v, "hold", at));
+        var joints = !v.TryGetProperty("joints", out _) ? null
+            : Items(v, "joints", at).Select(j => j.ValueKind == JsonValueKind.String && j.GetString() is { Length: > 0 } s ? s : throw new InvalidDataException($"{at}.joints lists joints by name.")).ToList();
+        if (joints is { Count: 0 }) throw new InvalidDataException($"{at}.joints lists nothing.");
+        return new(name, AnimationName(Property(v, "clip", at), $"{at}.clip"), Flag(v, "loop", at), (float)blend, Flag(v, "hold", at))
+            { Then = v.TryGetProperty("then", out _) ? Text(v, "then", at) : null, Joints = joints };
     }
 
     static string AnimationName(JsonElement v, string at) =>
@@ -529,7 +543,8 @@ public static partial class DataSpecs
     // A copy, its edits read in the spec's order.
     static CopyResource ReadCopy(JsonElement e, string at, string? folder, ISet<string> inputs)
     {
-        Fields(e, at, "type", "copy", "name", "expect", "replace", "curves", "colours", "textures", "lut", "mesh", "shader", "source", "physics", "joints", "cut", "keep");
+        Fields(e, at, "type", "copy", "name", "expect", "replace", "curves", "colours", "textures", "lut", "mesh", "shader", "source", "physics", "joints", "cut", "keep",
+            "rig", "erase", "tiles", "slots");
         var type = Type(e, at);
         var expect = ReadExpect(e, at);
         var replace = ReadReplace(e, at);
@@ -542,19 +557,32 @@ public static partial class DataSpecs
         var cut = ReadBoxes(e, "cut", at, type);
         var keep = ReadBoxes(e, "keep", at, type);
         if ((cut != null || keep != null) && mesh != null) throw new InvalidDataException($"{at}: cut and keep are for the unit's own meshes, not a mesh of yours.");
+        var unit = ReadUnitEdits(e, at, type);
+        if (unit != null && mesh != null) throw new InvalidDataException($"{at}: rig, erase, tiles and slots are for the unit's own meshes, not a mesh of yours.");
         var (steam, build) = Source(e, at);
         var physics = ReadPhysics(e, at, type, folder, inputs);
         var joints = ReadJoints(e, at, type);
         return new CopyResource(at, type, Id(Property(e, "copy", at), at), Name(e, at), expect, replace, curves, colours, lut, mesh, textures, shaders)
             { Steam = steam, Build = build, Physics = physics, Joints = joints?.Item1, JointParents = joints is { Item2.Count: > 0 } j ? j.Item2 : null,
-              ClipJoints = joints is { Item3.Count: > 0 } c ? c.Item3 : null, Cut = cut, Keep = keep };
+              ClipJoints = joints is { Item3.Count: > 0 } c ? c.Item3 : null, JointTurns = joints is { Item4.Count: > 0 } t ? t.Item4 : null,
+              Cut = cut, Keep = keep, Unit = unit };
+    }
+
+    // What an edit of a game unit takes, on a copy: "slots", and "rig", "erase" and "tiles".
+    static EditResource? ReadUnitEdits(JsonElement e, string at, ulong type)
+    {
+        var slots = e.TryGetProperty("slots", out var slotSpec) ? Slots(slotSpec, at) : null;
+        var meshes = new[] { "rig", "erase", "tiles" }.Any(f => e.TryGetProperty(f, out _));
+        if (slots == null && !meshes) return null;
+        if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: slots, rig, erase and tiles are for a unit.");
+        return (meshes ? MeshEdits(e, at, 0) : new EditResource(at, type, 0, [], [], null)) with { Slots = slots };
     }
 
     // "cut" or "keep": [{ "in", "box": [x0, y0, z0, x1, y1, z1] }], boxes in a joint's frame (UnitRig.Cut).
     static List<UnitRig.Box>? ReadBoxes(JsonElement e, string field, string at, ulong type)
     {
         if (!e.TryGetProperty(field, out _)) return null;
-        if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: {field} is for a unit {(field == "erase" ? "edit" : "copy")}.");
+        if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: {field} is for a unit{(field == "erase" ? "" : " copy")}.");
         var boxes = new List<UnitRig.Box>();
         var i = 0;
         foreach (var item in Items(e, field, at))
@@ -640,19 +668,28 @@ public static partial class DataSpecs
         return replace;
     }
 
+    static double Brightness(JsonElement e, string at) =>
+        !e.TryGetProperty("brightness", out var by) ? 1 : by.ValueKind == JsonValueKind.Number && by.GetDouble() is > 0 and <= 100 ? by.GetDouble()
+            : throw new InvalidDataException($"{at}: brightness is a factor above 0 and at most 100.");
+
+    static int? CurveKeys(JsonElement e, string at) =>
+        !e.TryGetProperty("keys", out var k) ? null : k.ValueKind == JsonValueKind.Number && k.TryGetInt32(out var n) && n > 0 ? n
+            : throw new InvalidDataException($"{at}: keys is a positive count.");
+
     static CurveEdit? ReadCurves(JsonElement e, string at)
     {
         if (!e.TryGetProperty("curves", out var curveSpec)) return null;
-        Fields(curveSpec, $"{at}.curves", "preset", "colour", "keys", "match");
+        Fields(curveSpec, $"{at}.curves", "preset", "colour", "keys", "match", "brightness");
         var preset = curveSpec.TryGetProperty("preset", out _) ? Text(curveSpec, "preset", $"{at}.curves") : null;
         var colour = curveSpec.TryGetProperty("colour", out var c) ? Colour(c, $"{at}.curves") : null;
-        if ((preset == null) == (colour == null)) throw new InvalidDataException($"{at}.curves: give a preset or a colour.");
+        var brightness = Brightness(curveSpec, $"{at}.curves");
+        if (preset != null ? colour != null : colour == null && brightness == 1) throw new InvalidDataException($"{at}.curves: give a preset or a colour, a brightness, or both.");
         if (preset != null && preset != WarmToBlue) throw new InvalidDataException($"{at}.curves: the preset is \"{WarmToBlue}\".");
         if (colour != null && colour.Max() <= 0) throw new InvalidDataException($"{at}.curves: the colour cannot be black.");
-        int? keys = curveSpec.TryGetProperty("keys", out var k) ? (k.ValueKind == JsonValueKind.Number && k.TryGetInt32(out var n) && n > 0 ? n : throw new InvalidDataException($"{at}.curves: keys is a positive count.")) : null;
-        var match = curveSpec.TryGetProperty("match", out _) ? Text(curveSpec, "match", $"{at}.curves") : "warm";
+        var keys = CurveKeys(curveSpec, $"{at}.curves");
+        var match = curveSpec.TryGetProperty("match", out _) ? Text(curveSpec, "match", $"{at}.curves") : preset == null && colour == null ? "any" : "warm";
         if (match is not ("warm" or "any")) throw new InvalidDataException($"{at}.curves: match is \"warm\" or \"any\".");
-        return new(preset, colour, keys, match == "any");
+        return new(preset, colour, keys, match == "any", brightness);
     }
 
     // {slot: texture}: a slot by name (base_data) or 0x<8 hex digits>, a texture by resource name or 0x id.
@@ -682,7 +719,7 @@ public static partial class DataSpecs
     static ResourceEdits.LutRecolour? ReadLut(JsonElement e, string at)
     {
         if (!e.TryGetProperty("lut", out var lutSpec)) return null;
-        Fields(lutSpec, $"{at}.lut", "zonesFrom", "columns", "rows");
+        Fields(lutSpec, $"{at}.lut", "zonesFrom", "tint", "columns", "rows");
         int? zonesFrom = lutSpec.TryGetProperty("zonesFrom", out var z) ? (z.ValueKind == JsonValueKind.Number && z.TryGetInt32(out var row) && row >= 0 ? row : throw new InvalidDataException($"{at}.lut: zonesFrom is a row number.")) : null;
         var layers = new Dictionary<(int Row, int Column), string>();
         var columns = lutSpec.TryGetProperty("columns", out var cs) ? Cells(cs, $"{at}.lut.columns", -1, layers) : [];
@@ -693,7 +730,8 @@ public static partial class DataSpecs
                 var y = Index(item.Name, $"{at}.lut.rows");
                 rows[y] = Cells(item.Value, $"{at}.lut.rows", y, layers);
             }
-        return new(zonesFrom, columns, rows, layers.Count > 0 ? layers : null);
+        var tint = lutSpec.TryGetProperty("tint", out var ts) ? Object(ts, $"{at}.lut.tint").ToDictionary(t => Index(t.Name, $"{at}.lut.tint"), t => Colour(t.Value, $"{at}.lut.tint")) : null;
+        return new(zonesFrom, columns, rows, layers.Count > 0 ? layers : null) { Tint = tint };
     }
 
     static MeshFile? ReadMesh(JsonElement e, string at, ulong type, string? folder, ISet<string> inputs)
@@ -755,32 +793,35 @@ public static partial class DataSpecs
     }
 
     // "joints": {"attach_driver": [x, y, z], "#cf12eb4f": [x, y, z], "l_rear_rotation": {"at": [x, y, z], "parent": "boss"}}:
-    // rest positions in the unit's own space (metres), and for a joint given as an object, optionally a new parent.
-    static (Dictionary<string, double[]>, Dictionary<string, string>, HashSet<string>)? ReadJoints(JsonElement e, string at, ulong type)
+    // rest positions in the unit's own space (metres), and for a joint given as an object, optionally a new parent and a
+    // turn ("rot", degrees); with a turn alone it stays where it is.
+    static (Dictionary<string, double[]>, Dictionary<string, string>, HashSet<string>, Dictionary<string, double[]>)? ReadJoints(JsonElement e, string at, ulong type)
     {
         if (!e.TryGetProperty("joints", out var spec)) return null;
         if (type != ResourceTypes.Unit) throw new InvalidDataException($"{at}: joints is for a unit copy.");
         var joints = new Dictionary<string, double[]>();
         var parents = new Dictionary<string, string>();
         var clips = new HashSet<string>();
+        var turns = new Dictionary<string, double[]>();
         foreach (var joint in Object(spec, $"{at}.joints"))
         {
             var where = $"{at}.joints.{joint.Name}";
             if (joint.Name.Length is 0 or > 100) throw new InvalidDataException($"{where}: a joint's name, or # and its 8-digit hash.");
-            var (xyz, parent, follow) = ReadJoint(joint.Value, where);
-            joints[joint.Name] = xyz;
+            var (xyz, parent, follow, turn) = ReadJoint(joint.Value, where);
+            if (xyz != null) joints[joint.Name] = xyz;
+            if (turn != null) turns[joint.Name] = turn;
             if (parent != null) parents[joint.Name] = parent;
             if (follow) clips.Add(joint.Name);
         }
-        if (joints.Count == 0) throw new InvalidDataException($"{at}.joints names no joint.");
-        return (joints, parents, clips);
+        if (joints.Count + turns.Count == 0) throw new InvalidDataException($"{at}.joints names no joint.");
+        return (joints, parents, clips, turns);
     }
 
-    // One joint: [x, y, z], or {"at": [x, y, z], "parent": "<joint>", "clips": true}.
-    static (double[], string?, bool) ReadJoint(JsonElement v, string where)
+    // One joint: [x, y, z], or {"at": [x, y, z], "parent": "<joint>", "clips": true} or {"rot": [x, y, z]}, or both.
+    static (double[]? At, string? Parent, bool Clips, double[]? Turn) ReadJoint(JsonElement v, string where)
     {
-        if (v.ValueKind != JsonValueKind.Object) return (Position(v, where), null, false);
-        Fields(v, where, "at", "parent", "clips");
+        if (v.ValueKind != JsonValueKind.Object) return (Position(v, where), null, false, null);
+        Fields(v, where, "at", "parent", "clips", "rot");
         var follow = false;
         if (v.TryGetProperty("clips", out var clips))
             follow = clips.ValueKind switch { JsonValueKind.True => true, JsonValueKind.False => false, _ => throw new InvalidDataException($"{where}.clips: true or false.") };
@@ -790,8 +831,17 @@ public static partial class DataSpecs
             name = parent.ValueKind == JsonValueKind.String ? parent.GetString() : null;
             if (name is not { Length: > 0 and <= 100 }) throw new InvalidDataException($"{where}.parent: a joint's name, or # and its 8-digit hash.");
         }
-        if (!v.TryGetProperty("at", out var position)) throw new InvalidDataException($"{where}: at [x, y, z] is required.");
-        return (Position(position, where), name, follow);
+        var turn = v.TryGetProperty("rot", out var rot) ? Turn(rot, where) : null;
+        if (follow && turn != null) throw new InvalidDataException($"{where}: the base's clips follow a move (clips), not a turn (rot).");
+        if (v.TryGetProperty("at", out var position)) return (Position(position, where), name, follow, turn);
+        return turn != null && name == null && !follow ? (null, null, false, turn) : throw new InvalidDataException($"{where}: at [x, y, z] is required, or rot alone.");
+    }
+
+    static double[] Turn(JsonElement v, string where)
+    {
+        var degrees = v.ValueKind == JsonValueKind.Array ? v.EnumerateArray().Select(x => x.ValueKind == JsonValueKind.Number ? x.GetDouble() : double.NaN).ToArray() : [];
+        return degrees.Length == 3 && degrees.All(x => Math.Abs(x) <= 360) ? degrees
+            : throw new InvalidDataException($"{where}: rot is [x, y, z] in degrees about the unit's axes, each within 360.");
     }
 
     static double[] Position(JsonElement v, string where)
@@ -881,13 +931,13 @@ public static partial class DataSpecs
     // pinned by the game's own bytes there, so another game build or a wrong offset is refused before anything is written.
     static EditResource ReadEdit(JsonElement e, string at, string? folder, ISet<string> inputs)
     {
-        Fields(e, at, "type", "edit", "gpu", "stages", "bytes", "layers", "slots", "insert", "rig", "erase", "tiles", "source");
-        string[][] kinds = [["layers"], ["slots"], ["insert"], ["rig", "erase", "tiles"]];
+        Fields(e, at, "type", "edit", "gpu", "stages", "bytes", "layers", "replace", "slots", "insert", "rig", "erase", "tiles", "source");
+        string[][] kinds = [["layers", "replace"], ["slots"], ["insert"], ["rig", "erase", "tiles"]];
         if (kinds.Count(k => k.Any(f => e.TryGetProperty(f, out _))) > 1)
-            throw new InvalidDataException($"{at}: layers, slots, insert, and rig with erase and tiles are each an edit of their own.");
+            throw new InvalidDataException($"{at}: layers with replace, slots, insert, and rig with erase and tiles are each an edit of their own.");
         var mod = EditSource(e, at);
-        if (e.TryGetProperty("layers", out var layerSpec)) return ReadLayers(e, layerSpec, at, folder, inputs) with { Mod = mod };
-        if (e.TryGetProperty("slots", out var slotSpec)) return ReadSlots(e, slotSpec, at) with { Mod = mod };
+        if (kinds[0].Any(f => e.TryGetProperty(f, out _))) return ReadLayers(e, at, folder, inputs) with { Mod = mod };
+        if (e.TryGetProperty("slots", out _)) return ReadSlots(e, at) with { Mod = mod };
         if (e.TryGetProperty("insert", out var insertSpec)) return ReadXaml(e, insertSpec, at) with { Mod = mod };
         if (kinds[3].Any(f => e.TryGetProperty(f, out _))) return ReadRig(e, at) with { Mod = mod };
         var stages = e.TryGetProperty("stages", out _) ? ReadStages(e, at) : [];
@@ -906,30 +956,42 @@ public static partial class DataSpecs
         return ModCatalog.IsModId(id) ? id : throw new InvalidDataException($"{at}.source: mod is a mod's id, such as \"author.mod-name\".");
     }
 
-    // "layers": PNGs in the mod folder added after a game array texture's own layers (TextureImage.AppendLayers).
-    static EditResource ReadLayers(JsonElement e, JsonElement layerSpec, string at, string? folder, ISet<string> inputs)
+    // "layers": PNGs in the mod folder added after a game array texture's own layers, and "replace":
+    // {"<layer>": "<png>"}, layers of its own replaced, 0 in a texture that is no array (TextureImage.EditLayers).
+    static EditResource ReadLayers(JsonElement e, string at, string? folder, ISet<string> inputs)
     {
         if (e.TryGetProperty("stages", out _) || e.TryGetProperty("bytes", out _) || e.TryGetProperty("gpu", out _))
-            throw new InvalidDataException($"{at}: layers is an edit of its own, without stages, bytes or gpu.");
-        if (Type(e, at) != ResourceTypes.Texture) throw new InvalidDataException($"{at}: layers is for a texture edit.");
-        var pngs = (layerSpec.ValueKind == JsonValueKind.Array ? layerSpec.EnumerateArray().ToList() : [])
-            .Select(p => p.ValueKind == JsonValueKind.String ? p.GetString()!.Replace('\\', '/') : "").ToList();
-        if (pngs.Count == 0 || pngs.Any(p => !InModFolder(p) || !p.EndsWith(".png", StringComparison.OrdinalIgnoreCase)))
-            throw new InvalidDataException($"{at}: layers is a list of .png files in the mod folder, one per added layer.");
-        foreach (var png in pngs)
+            throw new InvalidDataException($"{at}: layers and replace are an edit of their own, without stages, bytes or gpu.");
+        if (Type(e, at) != ResourceTypes.Texture) throw new InvalidDataException($"{at}: layers and replace are for a texture edit.");
+        string Png(JsonElement p, string where)
         {
+            var png = p.ValueKind == JsonValueKind.String ? p.GetString()!.Replace('\\', '/') : "";
+            if (!InModFolder(png) || !png.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{where} names .png files in the mod folder, one per layer.");
             if (folder != null && !File.Exists(Path.Combine(folder, png))) throw new InvalidDataException($"{at}: {png} is missing.");
             inputs.Add(png);
+            return png;
         }
-        return new EditResource(at, ResourceTypes.Texture, Id(Property(e, "edit", at), at), [], [], null, pngs);
+        var pngs = e.TryGetProperty("layers", out _) ? Items(e, "layers", at).Select(p => Png(p, $"{at}.layers")).ToList() : null;
+        var replaced = e.TryGetProperty("replace", out var r) ? Object(r, $"{at}.replace").ToDictionary(p => Layer(p.Name, $"{at}.replace"), p => Png(p.Value, $"{at}.replace")) : null;
+        if (pngs is { Count: 0 } || replaced is { Count: 0 }) throw new InvalidDataException($"{at}: layers and replace name at least one .png file.");
+        return new EditResource(at, ResourceTypes.Texture, Id(Property(e, "edit", at), at), [], [], null, pngs) { Replaced = replaced };
     }
 
-    // "slots": {from: to}, each a material slot by name or 0x<8 hex digits>.
-    static EditResource ReadSlots(JsonElement e, JsonElement slotSpec, string at)
+    static int Layer(string text, string at) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var layer) && layer < 2048 ? layer
+            : throw new InvalidDataException($"{at}: {text} is not a layer's number.");
+
+    static EditResource ReadSlots(JsonElement e, string at)
     {
         if (e.TryGetProperty("stages", out _) || e.TryGetProperty("bytes", out _) || e.TryGetProperty("gpu", out _))
             throw new InvalidDataException($"{at}: slots is an edit of its own, without stages, bytes or gpu.");
-        if (Type(e, at) != ResourceTypes.Unit) throw new InvalidDataException($"{at}: slots is for a unit edit.");
+        if (Type(e, at) != ResourceTypes.Unit) throw new InvalidDataException($"{at}: slots is for a unit.");
+        return new EditResource(at, ResourceTypes.Unit, Id(Property(e, "edit", at), at), [], [], null, Slots: Slots(Property(e, "slots", at), at));
+    }
+
+    // "slots": {from: to}, each a material slot by name or 0x<8 hex digits>.
+    static Dictionary<uint, uint> Slots(JsonElement slotSpec, string at)
+    {
         var slots = new Dictionary<uint, uint>();
         foreach (var item in Object(slotSpec, $"{at}.slots"))
         {
@@ -939,10 +1001,10 @@ public static partial class DataSpecs
         }
         if (slots.Count == 0) throw new InvalidDataException($"{at}: slots is empty.");
         if (slots.Values.Distinct().Count() != slots.Count) throw new InvalidDataException($"{at}: two slots take one id.");
-        return new EditResource(at, ResourceTypes.Unit, Id(Property(e, "edit", at), at), [], [], null, Slots: slots);
+        return slots;
     }
 
-    // "insert": [{"after": "<text in the view>", "text": "<XAML>"}], applied in order.
+    // "insert": [{"after", "before" or "replace": "<text in the view>", "text": "<XAML>"}], applied in order.
     static EditResource ReadXaml(JsonElement e, JsonElement insertSpec, string at)
     {
         if (e.TryGetProperty("stages", out _) || e.TryGetProperty("bytes", out _) || e.TryGetProperty("gpu", out _))
@@ -953,15 +1015,22 @@ public static partial class DataSpecs
         for (var i = 0; i < items.Count; i++)
         {
             var where = $"{at}.insert[{i}]";
-            if (items[i].ValueKind != JsonValueKind.Object) throw new InvalidDataException($"{where}: an insert is {{\"after\": ..., \"text\": ...}}.");
-            Fields(items[i], where, "after", "text");
-            var after = Text(items[i], "after", where);
-            var text = Text(items[i], "text", where);
-            if (after.Length == 0 || text.Length == 0) throw new InvalidDataException($"{where}: after and text are not empty.");
-            inserts.Add(new XamlInsert(after, text));
+            if (items[i].ValueKind != JsonValueKind.Object) throw new InvalidDataException($"{where}: an insert is {{\"after\", \"before\" or \"replace\": ..., \"text\": ...}}.");
+            inserts.Add(ReadInsert(items[i], where));
         }
         if (inserts.Count == 0) throw new InvalidDataException($"{at}: insert is a list of {{\"after\": ..., \"text\": ...}}.");
         return new EditResource(at, ResourceTypes.Xaml, Id(Property(e, "edit", at), at), [], [], null, Xaml: inserts);
+    }
+
+    static XamlInsert ReadInsert(JsonElement item, string where)
+    {
+        Fields(item, where, "after", "before", "replace", "text");
+        var places = Enum.GetValues<XamlPlace>().Where(p => item.TryGetProperty(p.ToString().ToLowerInvariant(), out _)).ToList();
+        if (places.Count != 1) throw new InvalidDataException($"{where}: give one of after, before and replace.");
+        var anchor = Text(item, places[0].ToString().ToLowerInvariant(), where);
+        var text = Text(item, "text", where);
+        if (anchor.Length == 0 || (text.Length == 0 && places[0] != XamlPlace.Replace)) throw new InvalidDataException($"{where}: the view's text and the new text are not empty.");
+        return new(anchor, text, places[0]);
     }
 
     static uint Slot(string text, string at) =>
@@ -975,12 +1044,17 @@ public static partial class DataSpecs
     {
         if (e.TryGetProperty("stages", out _) || e.TryGetProperty("bytes", out _) || e.TryGetProperty("gpu", out _))
             throw new InvalidDataException($"{at}: rig, erase and tiles are an edit of their own, without stages, bytes or gpu.");
-        if (Type(e, at) != ResourceTypes.Unit) throw new InvalidDataException($"{at}: rig, erase and tiles are for a unit edit.");
+        if (Type(e, at) != ResourceTypes.Unit) throw new InvalidDataException($"{at}: rig, erase and tiles are for a unit.");
+        return MeshEdits(e, at, Id(Property(e, "edit", at), at));
+    }
+
+    static EditResource MeshEdits(JsonElement e, string at, ulong id)
+    {
         var entries = new List<UnitRig.Entry>();
         var i = 0;
         var erase = e.TryGetProperty("erase", out _) ? ReadBoxes(e, "erase", at, ResourceTypes.Unit) : null;
         var tiles = e.TryGetProperty("tiles", out _) ? ReadTiles(e, at) : null;
-        var edit = new EditResource(at, ResourceTypes.Unit, Id(Property(e, "edit", at), at), [], [], null) { Erase = erase, Tiles = tiles };
+        var edit = new EditResource(at, ResourceTypes.Unit, id, [], [], null) { Erase = erase, Tiles = tiles };
         if (!e.TryGetProperty("rig", out _)) return edit;
         foreach (var item in Items(e, "rig", at))
         {
@@ -1053,7 +1127,7 @@ public static partial class DataSpecs
         return stages;
     }
 
-    // "bytes": [{ "at", "expect", "set" }]: expect is what the game has there, set the same number of bytes in its place.
+    // "bytes": [{ "at", "expect", "set", "part" }], part "gpu" (the default) or "main": expect is what the game has there, set the same number of bytes in its place.
     static List<BytesEdit> ReadBytes(JsonElement e, string at)
     {
         var bytes = new List<BytesEdit>();
@@ -1061,16 +1135,18 @@ public static partial class DataSpecs
         foreach (var item in Items(e, "bytes", at))
         {
             var where = $"{at}.bytes[{b++}]";
-            Fields(item, where, "at", "expect", "set");
+            Fields(item, where, "at", "expect", "set", "part");
+            var part = item.TryGetProperty("part", out _) ? Text(item, "part", where) : "gpu";
+            if (part is not ("gpu" or "main")) throw new InvalidDataException($"{where}: part is \"gpu\" or \"main\".");
             var expect = HexBytes(Text(item, "expect", where), $"{where}.expect");
             var set = HexBytes(Text(item, "set", where), $"{where}.set");
             if (expect.Length != set.Length) throw new InvalidDataException($"{where}: expect has {expect.Length} bytes and set {set.Length}: they must be as long.");
-            bytes.Add(new(Offset(Text(item, "at", where), where), expect, set));
+            bytes.Add(new(Offset(Text(item, "at", where), where), expect, set, part == "main"));
         }
         if (bytes.Count == 0) throw new InvalidDataException($"{at}: bytes lists nothing.");
-        var sorted = bytes.Select((x, i) => (x.At, x.Set.Length, Index: i)).OrderBy(x => x.At).ToList();
+        var sorted = bytes.Select((x, i) => (x.At, x.Set.Length, x.Main, Index: i)).OrderBy(x => x.Main).ThenBy(x => x.At).ToList();
         for (var i = 1; i < sorted.Count; i++)
-            if (sorted[i - 1].At + sorted[i - 1].Length > sorted[i].At)
+            if (sorted[i - 1].Main == sorted[i].Main && sorted[i - 1].At + sorted[i - 1].Length > sorted[i].At)
                 throw new InvalidDataException($"{at}: bytes[{sorted[i - 1].Index}] and bytes[{sorted[i].Index}] both write 0x{sorted[i].At:X}.");
         return bytes;
     }
