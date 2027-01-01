@@ -28,7 +28,6 @@ static const SummonSite kSummons[] = {
 /* 0x11C8230: mov r11, rsp; push rbp; push rsi; lea rbp, [r11-0x9A8]; sub rsp, 0xA98 */
 static const uint8_t kSummonSpawnPin[] = {0x4C, 0x8B, 0xDC, 0x55, 0x56, 0x49, 0x8D, 0xAB, 0x58, 0xF6, 0xFF, 0xFF, 0x48, 0x81, 0xEC, 0x98, 0x0A, 0x00, 0x00};
 
-static int JournalPut(uintptr_t address, const uint8_t* bytes, size_t size); /* live_code.c */
 
 typedef struct { uint32_t family, count; } SummonRow;
 static SummonRow g_summonRows[SUM_SITES];

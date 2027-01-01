@@ -65,12 +65,6 @@ static void (*g_packageRequest)(uintptr_t system, const uint64_t* ids, uint32_t 
 static uintptr_t PackagesGame(void) { return g_packagesGame ? g_packagesGame : ApiModuleBase("game.dll", NULL); }
 static uintptr_t PackagesExe(void) { return g_packagesExe ? g_packagesExe : (uintptr_t)GetModuleHandleW(NULL); }
 
-static int PinMatches(uintptr_t at, const uint8_t* pin, size_t size)
-{
-    uint8_t bytes[512];
-    return at != 0 && size <= sizeof bytes && !HookedCode(at, bytes, size) && !memcmp(bytes, pin, size); /* a hook in front is no change */
-}
-
 static int PackagesProve(char* why, size_t whySize)
 {
     if (g_packagesProven) return 1;

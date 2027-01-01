@@ -64,7 +64,6 @@ static EspGen g_esp;    /* the game thread's only */
 static uint64_t g_espTheirs[ESP_LIST_MAX];
 static uint8_t g_espRecord[ESP_RECORD];
 
-static int JournalPut(uintptr_t address, const uint8_t* bytes, size_t size); /* live_code.c */
 
 /* The package table's slots as reviewed: 1, with their functions; 0 when a slot was swapped (a mod's own). */
 static int EspTable(uintptr_t fns[ESP_SLOTS])

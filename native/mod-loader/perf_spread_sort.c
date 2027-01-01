@@ -1,7 +1,7 @@
 /* SpreadLocations (op 0x8B, game.dll 0xF7C310) sorts every candidate of the map by its squared distance to a location,
  * once per location, with the game's quicksort (0xC04470) calling the comparator (0xF7A5A0) through a pointer each time.
  * That sort runs here with the comparison inlined, in the same steps, so even equal distances end in the game's order.
- * Included by hellforge_modloader.c after render_guards.c: PinMatches (packages.c), HookedCode and LoaderHook (hooks.c). */
+ * Included by hellforge_modloader.c after render_guards.c: PinMatches (pin_sets.c), HookedCode and LoaderHook (hooks.c). */
 
 #define PS_SORT 0xC04470u      /* (base, count, width, compare): every qsort of game.dll */
 #define PS_SORT_SIZE 0x32Au    /* to its ret; the replica below is this function */

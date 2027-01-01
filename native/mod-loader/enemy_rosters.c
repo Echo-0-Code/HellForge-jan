@@ -66,7 +66,6 @@ static ULONGLONG g_erSince, g_erPairsReportedAt;
 static volatile LONG g_erPairsFull;
 static LONG g_erPairsFullReported;
 
-static int JournalPut(uintptr_t address, const uint8_t* bytes, size_t size); /* live_code.c */
 
 static ErEnemy* ErEnemyAt(int i) { return (ErEnemy*)(g_erEnemyStore.base + (size_t)i * sizeof(ErEnemy)); }
 static ErSwap* ErSwapAt(int i) { return (ErSwap*)(g_erSwapStore.base + (size_t)i * sizeof(ErSwap)); }

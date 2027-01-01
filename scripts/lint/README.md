@@ -15,6 +15,7 @@ Linux and macOS, with `python3`.
 | `structure.py` | Tokens, functions and metrics of C#, C and C++ |
 | `lint-config.json` | What is linted (below) |
 | `held_mods.py` | A check of its own: every place in the mod loader that keeps a mod lets it go (`features.c`), or says why not |
+| `module_headers.py` | The same for the mod loader's module headers (`Interface of ...`): they declare all that other files use |
 | `lint-baseline.json` | Known violations, with their measured values |
 | `tests/` | `test_structure.py` and `test_lint.py` |
 

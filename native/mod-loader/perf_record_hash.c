@@ -2,7 +2,7 @@
  * empty key, multiplier) hashes a handle as handle x 1. Destructibles get consecutive handles, so they fill one run of
  * slots and every miss walks the whole run (11 of 14.4 ms a frame on a full 16 km map). Its setup now stores
  * 0x9E3779B1, an odd number: the low bits stay a one-to-one map, so the run is spread across the table. Included by
- * hellforge_modloader.c after render_guards.c: PinMatches (packages.c), ApiWrite, PerfFixOn, Note, g_build. */
+ * hellforge_modloader.c after render_guards.c: PinMatches (pin_sets.c), ApiWrite, PerfFixOn, Note, g_build. */
 
 #define RH_SITE 0x13DF88Cu          /* mov dword [rbx+0xc5f58], 1: the setup's store, the field's only writer */
 #define RH_SITE_IMM (RH_SITE + 6u)

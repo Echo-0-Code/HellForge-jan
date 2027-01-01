@@ -3,7 +3,7 @@
  * 0xF31010..0xF3113F): quadratic in the item's records. A grid of the records' boxes, one per job, gives the loop only
  * the records near the candidate, in index order. The loop's own test still runs on each, so the same records reach
  * the rest of the test in the same order. Included by hellforge_modloader.c after render_guards.c: AllocateNearGame
- * (damage.c), PinMatches (packages.c), HookedCode (hooks.c), JournalPut (live_code.c), PerfFixOn, Note, g_build. */
+ * (damage.c), PinMatches (pin_sets.c), HookedCode (hooks.c), JournalPut (live_code.c), PerfFixOn, Note, g_build. */
 
 #define OG_FUNCTION 0xF30B60u
 #define OG_FUNCTION_SIZE 0x70Cu

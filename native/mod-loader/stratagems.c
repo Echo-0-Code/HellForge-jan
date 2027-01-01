@@ -693,8 +693,6 @@ static void StratagemsInstalled(uint8_t* table, uintptr_t game, uint32_t count, 
             g_stratagems[i].stable, (unsigned long long)(g_stratagems[i].icon ? g_stratagems[i].icon : *(uint64_t*)(g_stratagems[i].row + 0xB0)));
 }
 
-static void LiveEntomb(int kind, uint32_t index); /* live_content.c */
-
 /* A stratagem whose base cannot be copied is left out alone, so the other mods' stratagems still go in: its type keeps
  * a whole row (a pickable game row's copy, so nothing reads a half-built one) and it is a tombstone, in no catalogue.
  * 0 when the game has no row to stand in. */

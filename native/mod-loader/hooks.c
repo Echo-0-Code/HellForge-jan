@@ -324,6 +324,13 @@ static void HookNoteRva(uintptr_t target)
     }
 }
 
+/* A hook's jump and the bytes it moved are its first 16. */
+static int HookCovers(uint32_t rva, uint32_t size)
+{
+    for (LONG i = 0; i < g_hookedCount; i++) if (rva < g_hookedRvas[i] + 16 && g_hookedRvas[i] < rva + size) return 1;
+    return 0;
+}
+
 /* A function's first hook: its chain made (its stubs, the link) and the function patched. NULL with *why. Under
  * g_hookLock. */
 static HookTarget* HookFirst(uintptr_t target, const HookLink* link, char* why, size_t whySize)

@@ -2,7 +2,7 @@
  * director picks a family's enemy by weight at the mission's level (0x953150); with no weighted row it returns -1, and
  * its callers hand the spawn (0x953580) a null enemy, which reads it unchecked. Roster edits that empty a family are
  * refused (director.c); for writes that skip that check, these guard the spawn, the spawner queue and the three pick
- * sites that read a -1's row. Included by director.c: AllocateNearGame (damage.c), PinMatches (packages.c), JournalPut
+ * sites that read a -1's row. Included by director.c: AllocateNearGame (damage.c), PinMatches (pin_sets.c), JournalPut
  * (live_code.c), LoaderHook and HookRemove (hooks.c). */
 
 /* The spawn: (director, enemy row, position, count, then six on the stack). Every path reads the row (0x952FF0's cap
@@ -52,7 +52,6 @@ static const uint32_t kSgPickSites[][2] = {{0x802000u, 0x801FFAu}, {0x8694EAu, 0
 #define SG_PICK_SITES (sizeof kSgPickSites / sizeof kSgPickSites[0])
 #define SG_PICK_CAVE 0x80
 
-static int JournalPut(uintptr_t address, const uint8_t* bytes, size_t size); /* live_code.c */
 
 static void* g_sgSpawnOriginal; /* the next in the spawn's hook chain */
 static uint8_t* g_sgDetour;

@@ -37,6 +37,8 @@ jobs:
         run: python scripts/lint/lint.py check --warnings-as-errors
       - name: scripts/lint/held_mods.py (every feature lets a removed mod go)
         run: python scripts/lint/held_mods.py
+      - name: scripts/lint/module_headers.py (a module header says all that other files use)
+        run: python scripts/lint/module_headers.py
 
   # Docs and code comments (scripts/docs-lint/README.md): page types and prose sizes against the baseline, Markdown
   # structure, links, and Vale's word checks. The tool versions are pinned; update them here and in the README.

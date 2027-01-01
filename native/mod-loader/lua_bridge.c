@@ -269,12 +269,7 @@ HF_LUA_API int hellforge_lua_rewrites(uint32_t rva, uint32_t size)
     #undef SITES
     for (int i = 0; i < S_COUNT; i++) if (Overlaps(kBhvSites[i].ja, 6, rva, size)) return 1;
     if (Overlaps(ABL_JA, 6, rva, size) || Overlaps(REG_ENTITY_LOADER, 16, rva, size) || Overlaps(REG_ARMORY_BUILDER, 16, rva, size)) return 1;
-    for (LONG i = 0; i < g_hookedCount; i++) if (Overlaps(g_hookedRvas[i], 16, rva, size)) return 1; /* a hook's jump and the bytes it moved */
-    int written = 0; /* every range it wrote (ApiWrite, pointer swaps, far hooks) */
-    AcquireSRWLockShared(&g_rewriteLock);
-    for (int i = 0; i < g_rewriteCount && !written; i++) written = Overlaps(g_rewriteRva[i], g_rewriteSize[i], rva, size);
-    ReleaseSRWLockShared(&g_rewriteLock);
-    return written;
+    return HookCovers(rva, size) || GameRewritten(rva, size);
 }
 
 HF_LUA_API uint32_t hellforge_lua_game_state(void) { return ApiGameState(NULL); }
