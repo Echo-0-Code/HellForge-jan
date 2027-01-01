@@ -91,6 +91,26 @@ static class RegisteredItemsTests
         check(goldFirst["rewards"]!.AsArray().Any(r => (int)r!["type"]! == 1 && (uint)r["id32"]! == RegisteredItems.WeaponChild(Fixed, Gold)),
             "An attachment whose base has no catalogue child is not a mastery reward.");
 
+        // An attachment on the game's own Liberator: in that weapon's run, the game's cards unmoved, a level 1 reward of
+        // its mastery package; a weapon the catalogue lacks is passed over, and a weapon takes 10 of mods' at most
+        const uint Muzzle = 0x0D140000;
+        File.WriteAllText(file, $$"""{"format":1,"items":[],"attachments":[""" + string.Join(",", Enumerable.Range(0, 11).Select(i =>
+            $$"""{"mixId":{{Muzzle + i}},"copyOf":3441477456,"weapons":[{{Liberator}},3735928559]}""")) + "]}");
+        catalogue = (JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!;
+        at = catalogue.Select((item, index) => (item, index)).First(x => (uint)x.item!["mixId"]! == Liberator).index;
+        var liberatorRun = catalogue.Skip(at + 1).TakeWhile(i => (uint?)i!["parentId"] == Liberator).Select(i => (uint)i!["mixId"]!).ToList();
+        check(liberatorRun.SequenceEqual([.. baseChildren, .. Enumerable.Range(0, 10).Select(i => RegisteredItems.WeaponChild(Muzzle + (uint)i, Liberator))]),
+            "Attachments on a vanilla weapon do not follow its own cards, 10 at most.");
+        check(catalogue.Count == fixtures["/Progression/items"].GetArrayLength() + 10, "An attachment is on a weapon the catalogue lacks.");
+        packages = (JsonArray)JsonNode.Parse(items.Apply("/Progression/ProgressionPackages", fixtures["/Progression/ProgressionPackages"]).GetRawText())!;
+        check(packages.OfType<JsonObject>().Single(p => (int)p["type"]! == 2 && ((JsonArray)p["requiredItems"]!).Any(r => (uint)r! == Liberator))["levels"]!
+            .AsArray().OfType<JsonObject>().First(l => (int)l["level"]! == 1)["rewards"]!.AsArray()
+            .Count(r => (uint)r!["id32"]! == RegisteredItems.WeaponChild(Muzzle, Liberator)) == 1, "A vanilla weapon's mastery does not reward a mod's attachment.");
+        var owned = JsonSerializer.SerializeToElement(new { items = new object[] { new { mixId = Liberator, amount = 1, isDiscovered = true } } });
+        foreach (var (profile, has) in new[] { (held, false), (owned, true) })
+            check(JsonNode.Parse(items.Apply("/Progression/inventory", profile).GetRawText())!["items"]!.AsArray()
+                .Any(i => (uint)i!["mixId"]! == RegisteredItems.WeaponChild(Muzzle, Liberator)) == has, "A mod's attachment on a vanilla weapon is not held with the weapon alone.");
+
         // Mods may add 1,024 attachments, each a catalogue item on each of its weapons: those past the game's 4,096 items
         // stay out whole and are logged once each, so the catalogue never passes what the game keeps (it would drop the
         // tail unsaid), and only the kept ones are held.
@@ -268,11 +288,13 @@ static class RegisteredItemsTests
         var items = new RegisteredItems(file) { Source = path => fixtures.TryGetValue(path, out var body) ? body : null, Log = _ => { } };
         var entries = ((JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
         var packages = ((JsonArray)JsonNode.Parse(items.Apply("/Progression/ProgressionPackages", fixtures["/Progression/ProgressionPackages"]).GetRawText())!).OfType<JsonObject>().ToList();
+        check(items.GamePaints[0] == RegisteredItems.DefaultPaint && items.GamePaints.ToHashSet().SetEquals([2163992125, 3171207820, 2489864848, 1561483157, 2193826825,
+            1184973026, 1744913886, 2406718068, 3320985152, 2532555742, 3096671213, 1535866827]), "The game's paints are not read from the catalogue: an attachment is among them, or a paint is not.");
         foreach (var weapon in new[] { Stim, Copy })
         {
             var at = entries.FindIndex(e => (uint?)e["mixId"] == weapon && e["parentId"] == null);
             var run = entries.Skip(at + 1).TakeWhile(e => (uint?)e["parentId"] == weapon).ToList();
-            var paints = RegisteredItems.GamePaints.Select(p => RegisteredItems.WeaponChild(p, weapon)).ToList();
+            var paints = items.GamePaints.Select(p => RegisteredItems.WeaponChild(p, weapon)).ToList();
             check(at >= 0 && paints.All(m => run.Any(e => (uint?)e["mixId"] == m && (uint?)e["itemId"] == RegisteredItems.Attachment(m, weapon))),
                 $"Weapon {weapon} lacks the game paints as children in its run.");
             var package = packages.SingleOrDefault(p => (uint?)p["id32"] == RegisteredItems.PaintPackage(weapon));
@@ -291,7 +313,7 @@ static class RegisteredItemsTests
             "The paint package is not at level 1.");
         var held = JsonSerializer.SerializeToElement(new { items = new object[] { new { mixId = Stim, amount = 1, isDiscovered = true } } });
         var inventory = JsonNode.Parse(items.Apply("/Progression/inventory", held).GetRawText())!["items"]!.AsArray().Select(i => (uint)i!["mixId"]!).ToList();
-        check(RegisteredItems.GamePaints.All(p => inventory.Contains(RegisteredItems.WeaponChild(p, Stim)) && inventory.Contains(RegisteredItems.WeaponChild(p, Copy))) &&
+        check(items.GamePaints.All(p => inventory.Contains(RegisteredItems.WeaponChild(p, Stim)) && inventory.Contains(RegisteredItems.WeaponChild(p, Copy))) &&
             inventory.Contains(RegisteredItems.WeaponChild(Tiger, Copy)), "The paints are not held with their weapons.");
 
         // Within the game's own caps (no "capacity") only a weapon a mod's pattern names is painted, said once: the copy
@@ -336,14 +358,14 @@ static class RegisteredItemsTests
         var items = new RegisteredItems(file) { Source = path => fixtures.TryGetValue(path, out var body) ? body : null, Log = log.Add };
         var entries = ((JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
         var at = entries.FindIndex(e => (uint?)e["mixId"] == StalwartItem);
-        var paints = RegisteredItems.GamePaints.Select(p => RegisteredItems.WeaponChild(p, Stalwart)).ToList();
+        var paints = items.GamePaints.Select(p => RegisteredItems.WeaponChild(p, Stalwart)).ToList();
         var after = entries.Skip(at + 1).Take(paints.Count).ToList();
         check(at > 0 && after.Select(e => (uint)e["mixId"]!).ToHashSet().SetEquals(paints) && after.All(e => (uint?)e["parentId"] == StalwartItem) &&
             (at + 2 + paints.Count == entries.Count || entries[at + 2 + paints.Count]["parentId"] == null),
             "The Stalwart's paints and its pattern are not its children right after it, before the next stratagem.");
         var amr = entries.FindIndex(e => (uint?)e["itemId"] == Amr && (uint?)e["progressionCategory"] == 10);
         var amrParent = amr < 0 ? null : (uint?)entries[amr]["parentId"];
-        var amrPaints = RegisteredItems.GamePaints.Select(p => RegisteredItems.WeaponChild(p, Amr)).ToList();
+        var amrPaints = items.GamePaints.Select(p => RegisteredItems.WeaponChild(p, Amr)).ToList();
         var amrRun = amr < 0 ? [] : entries.Skip(amr + 1).Take(amrPaints.Count).ToList();
         check(amr > 0 && amrParent != null && entries.FindIndex(e => (uint?)e["mixId"] == amrParent) is var top && top >= 0 &&
             entries.Skip(top + 1).Take(amr - top - 1).All(e => (uint?)e["parentId"] == amrParent) &&
@@ -362,7 +384,7 @@ static class RegisteredItemsTests
         var stalwartRewards = packages.OfType<JsonObject>().Where(p => (uint?)p["id32"] == RegisteredItems.PaintPackage(Stalwart))
             .SelectMany(p => p["levels"]!.AsArray()).SelectMany(l => l!["rewards"]!.AsArray()).Select(r => (uint)r!["id32"]!).ToList();
         var tiger = RegisteredItems.WeaponChild(Tiger, Stalwart);
-        check(stalwartRewards.Count == RegisteredItems.GamePaints.Length && stalwartRewards.Contains(tiger) &&
+        check(stalwartRewards.Count == items.GamePaints.Count && stalwartRewards.Contains(tiger) &&
             entries.FindIndex(e => (uint?)e["mixId"] == tiger) == at + 1 + paints.Count && entries[at + 1 + paints.Count]["parentId"] is { } tigerParent &&
             (uint)tigerParent == StalwartItem, "The Stalwart's pattern is not a reward of its paint package right after its paints.");
         var amrTiger = RegisteredItems.WeaponChild(Tiger, Amr);
@@ -385,7 +407,7 @@ static class RegisteredItemsTests
         var items = new RegisteredItems(file) { Source = path => fixtures.TryGetValue(path, out var body) ? body : null, Log = _ => { } };
         var entries = ((JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
         var at = entries.FindIndex(e => (uint?)e["mixId"] == Drumfire);
-        var paints = RegisteredItems.GamePaints.Select(p => RegisteredItems.WeaponChild(p, Drumfire)).Append(RegisteredItems.WeaponChild(Tiger, Drumfire)).ToList();
+        var paints = items.GamePaints.Select(p => RegisteredItems.WeaponChild(p, Drumfire)).Append(RegisteredItems.WeaponChild(Tiger, Drumfire)).ToList();
         var run = at < 0 ? [] : entries.Skip(at + 1).Take(paints.Count).ToList();
         check(at > 0 && entries[at]["parentId"] == null && (uint?)entries[at]["itemId"] == Drumfire &&
             run.Select(e => (uint)e["mixId"]!).ToHashSet().SetEquals(paints) && run.All(e => (uint?)e["parentId"] == Drumfire),
@@ -411,7 +433,7 @@ static class RegisteredItemsTests
         var items = new RegisteredItems(file) { Source = path => fixtures.TryGetValue(path, out var body) ? body : null, Log = log.Add };
         var entries = ((JsonArray)JsonNode.Parse(items.Apply("/Progression/items", fixtures["/Progression/items"]).GetRawText())!).OfType<JsonObject>().ToList();
         var at = entries.FindIndex(e => (uint?)e["mixId"] == Copy);
-        var paints = RegisteredItems.GamePaints.Select(p => RegisteredItems.WeaponChild(p, Copy)).ToList();
+        var paints = items.GamePaints.Select(p => RegisteredItems.WeaponChild(p, Copy)).ToList();
         var run = at < 0 ? [] : entries.Skip(at + 1).Take(paints.Count).ToList();
         check(at > 0 && entries[at]["parentId"] == null && (uint?)entries[at]["itemId"] == Copy &&
             run.Select(e => (uint)e["mixId"]!).ToHashSet().SetEquals(paints) && run.All(e => (uint?)e["parentId"] == Copy),

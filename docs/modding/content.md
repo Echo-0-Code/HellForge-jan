@@ -359,9 +359,9 @@ lists the mod weapons of the newest session.
 
 ### Attachments of your own
 
-`hf->add_attachment(mod, &attachment)` (SDK 17) adds an attachment to weapons your mods added. It copies a vanilla
-customization item: its slot, its stat changes and its look in the armory. It returns the new item's id, or 0 with
-the reason in the mod's log. Call it from `hellforge_mod_init`, after `add_weapon`.
+`hf->add_attachment(mod, &attachment)` (SDK 17) adds an attachment to your mods' weapons and, from SDK 125, the game's own.
+It copies a vanilla customization item: slot, stat changes and look. It returns the new item's id, or 0 with the reason
+in the mod's log. Call it from `hellforge_mod_init`, after `add_weapon`.
 
 ```c
 static const uint32_t weapons[] = {0}; /* filled with add_weapon's id */
@@ -380,7 +380,7 @@ drum.weapon_count = 1;
 | `name` | unique, prefixed with your name and mod; the item's id is its thin hash |
 | `unit` | a magazine's, muzzle's or optic's model from your mod's data, drawn at the weapon's `attach_` joint; 0 keeps the base's |
 | `name_text`, `description` | its text in the armory; NULL keeps the base's |
-| `weapons`, `weapon_count` | the weapons offering it: 1 to 16 ids `add_weapon` returned |
+| `weapons`, `weapon_count` | 1 to 16 weapons: ids `add_weapon` returned or, from SDK 125, vanilla ones |
 | `set` (SDK 25) | values of its own: `HfSet` entries ended by `{{0}}`, up to 16 (`HF_ATTACHMENT_SETS`); NULL keeps the base's |
 
 - The player holds it on each of its weapons from the start; it has no level or price.

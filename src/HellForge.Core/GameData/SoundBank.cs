@@ -22,13 +22,17 @@ public static class SoundBank
     const byte MakeUpGain = 0x05, AttenuationId = 0x4B, LoopId = 0x4A; // Loop: a count, 0 forever (FRV engine loops)
     // RTPC targets (v154 AkRTPC_ParameterID, as the FRV engine layer's vehicle_rpm curves): 0 volume, 1 pitch.
     const byte RtpcVolume = 0, RtpcPitch = 1;
-    const byte SoundType = 2, ActionType = 3, EventType = 4, MixerType = 7, AttenuationType = 14;
+    const byte SoundType = 2, ActionType = 3, EventType = 4, RandomType = 5, MixerType = 7, AttenuationType = 14;
 
     // Stops: other sounds of the bank that this sound's event stops before it plays (a charge's release ends the charge).
     // SDK 69: Loop plays it until stopped; Plays, other sounds of the bank its event plays with it (and its stop event
     // stops); Curves, its pitch or volume along game parameters (vehicle_rpm, vehicle_groundspeed, hf_engine_power ...).
     public sealed record Sound(string Event, byte[] Wav, double Gain, IReadOnlyList<string>? Stops = null, bool Loop = false,
-        IReadOnlyList<string>? Plays = null, IReadOnlyList<SoundCurve>? Curves = null);
+        IReadOnlyList<string>? Plays = null, IReadOnlyList<SoundCurve>? Curves = null)
+    {
+        // More WAVs for the same event (SDK 125): each play picks one of them all at random, never the last one again.
+        public IReadOnlyList<byte[]> Others { get; init; } = [];
+    }
 
     // The event that stops a sound: its name plus this. hf_wwise_id("yourname_charge_stop") stops "yourname_charge".
     public const string StopSuffix = "_stop";
@@ -59,10 +63,10 @@ public static class SoundBank
         var media = new List<(uint Id, byte[] Data)>();
         foreach (var s in sounds)
         {
-            var wem = Wem(s.Wav, s.Event);
-            var source = Id(s.Event + "/media");
-            media.Add((source, wem));
-            objects.Insert(objects.Count - 1, (SoundType, Id(s.Event + "/sound"), SoundObject(source, wem, mixerId, s.Gain, s.Loop, Curves(s))));
+            if (s.Others.Count == 0) { AddSound(s, s.Wav, "", mixerId); continue; }
+            var (random, several) = (Id(s.Event + "/sound"), new List<uint>());
+            foreach (var wav in s.Others.Prepend(s.Wav)) several.Add(AddSound(s, wav, $"/{several.Count}", random));
+            objects.Insert(objects.Count - 1, (RandomType, random, RandomObject(several, mixerId)));
         }
         foreach (var s in sounds) objects.Add((ActionType, Id(s.Event + "/play"), PlayAction(Id(s.Event + "/sound"), bankId)));
         foreach (var s in sounds) objects.Add((ActionType, Id(s.Event + "/stop"), StopAction(Id(s.Event + "/sound"))));
@@ -81,6 +85,15 @@ public static class SoundBank
         var ids = objects.Select(o => o.Id).ToList();
         if (ids.Distinct().Count() != ids.Count) throw new InvalidDataException("two of the bank's objects have the same id; rename an event.");
         return (Container(path, bankId, media, objects), Dependency(path));
+
+        // One WAV's media and sound under parent, before the mixer: a bank lists children before their parents.
+        uint AddSound(Sound s, byte[] wav, string which, uint parent)
+        {
+            var (id, source, wem) = (Id(s.Event + "/sound" + which), Id(s.Event + "/media" + which), Wem(wav, s.Event));
+            media.Add((source, wem));
+            objects.Insert(objects.Count - 1, (SoundType, id, SoundObject(source, wem, parent, s.Gain, s.Loop, Curves(s, which))));
+            return id;
+        }
     }
 
     // A sound's stops or plays name other sounds of the same bank.
@@ -133,14 +146,42 @@ public static class SoundBank
         o.Write(U32(CacheId(wem)));
         o.Write(U32((uint)wem.Length));
         o.WriteByte(0);
-        o.Write([0, 0, 0, 0]); // no effects, no metadata
-        o.Write(U32(0)); // the parent's bus
-        o.Write(U32(parent));
-        o.WriteByte(0);
         // props: ids, then their values (Loop's is an integer count, 0 forever)
         var props = new List<(byte Id, byte[] Value)>();
         if (gain != 0) props.Add((MakeUpGain, BitConverter.GetBytes((float)gain)));
         if (loop) props.Add((LoopId, U32(0)));
+        o.Write(NodeParams(parent, props, curves));
+        return o.ToArray();
+    }
+
+    // A random container (v154 CAkRanSeqCntr): every play takes one child, all of one weight, and not the last one
+    // again on any game object (global, since a shot's object is often new). Its children carry the gain and curves.
+    static byte[] RandomObject(IReadOnlyList<uint> children, uint parent)
+    {
+        using var o = new MemoryStream();
+        o.Write(NodeParams(parent, [], null));
+        foreach (ushort loop in new ushort[] { 1, 0, 0 }) o.Write(BitConverter.GetBytes(loop)); // one pass, no spread
+        foreach (var ms in new[] { 1000f, 0f, 0f }) o.Write(BitConverter.GetBytes(ms));         // transition time: unused
+        o.Write(BitConverter.GetBytes((ushort)1)); // the last one is not repeated
+        o.Write([0, 0, 0, RandomFlags]); // no transition, normal random, random (1: sequence)
+        o.Write(U32((uint)children.Count));
+        foreach (var child in children) o.Write(U32(child));
+        o.Write(BitConverter.GetBytes((ushort)children.Count));
+        foreach (var child in children) { o.Write(U32(child)); o.Write(U32(RandomWeight)); }
+        return o.ToArray();
+    }
+
+    const byte RandomFlags = 0x12;    // 2: a new playlist each play, 0x10: global
+    const uint RandomWeight = 50000;  // Wwise's 50, in thousandths
+
+    // A sound's or a container's NodeBaseParams: its parent's bus, effects and positioning.
+    static byte[] NodeParams(uint parent, IReadOnlyList<(byte Id, byte[] Value)> props, byte[]? curves)
+    {
+        using var o = new MemoryStream();
+        o.Write([0, 0, 0, 0]); // no effects, no metadata
+        o.Write(U32(0)); // the parent's bus
+        o.Write(U32(parent));
+        o.WriteByte(0);
         o.WriteByte((byte)props.Count);
         foreach (var p in props) o.WriteByte(p.Id);
         foreach (var p in props) o.Write(p.Value);
@@ -154,7 +195,7 @@ public static class SoundBank
 
     // A sound's RTPC curves (v154, as the FRV engine layer's): game parameter id, type 0 (game parameter), accumulation
     // 2 (additive), the property (var-int), curve id, scaling 0 (none: cents, dB as given), the points {x, y, linear 4}.
-    static byte[]? Curves(Sound s)
+    static byte[]? Curves(Sound s, string which)
     {
         if (s.Curves is not { Count: > 0 } curves) return null;
         using var o = new MemoryStream();
@@ -166,7 +207,7 @@ public static class SoundBank
             o.WriteByte(0);
             o.WriteByte(2);
             o.WriteByte(c.Property == "pitch" ? RtpcPitch : RtpcVolume);
-            o.Write(U32(Id($"{s.Event}/curve/{i}")));
+            o.Write(U32(Id($"{s.Event}/curve{which}/{i}")));
             o.WriteByte(0);
             o.Write(BitConverter.GetBytes((ushort)c.Points.Count));
             foreach (var (x, y) in c.Points) { o.Write(BitConverter.GetBytes((float)x)); o.Write(BitConverter.GetBytes((float)y)); o.Write(U32(4)); }

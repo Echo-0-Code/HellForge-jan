@@ -12,8 +12,20 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
-- **Mods can change one unit's speed, brakes, turning or camera while it is out** (`mover_set` and `mover_get`, SDK 125,
+- **Mods can change one unit's speed, brakes, turning or camera while it is out** (`mover_set` and `mover_get`, SDK 126,
   [one unit's values](docs/modding/mover-values.md)). One call covers what nine set one value each for before.
+- **Mods can set picks in all three weapon configs** (`set_item_pick_template`, SDK 125,
+  [patterns](docs/modding/patterns.md#picks-on-any-item)), not only in the one shown.
+- **Mods can add their own Armory categories** (`add_armory_page`, SDK 125, [menus](docs/modding/ui.md)), such as MELEE,
+  each with a page of its own tabs.
+- **Mod screens get typed text and the mouse's side buttons** (`HfInput.text`, `HF_MOUSE_X1`, `HF_MOUSE_X2`, SDK 125,
+  [screens](docs/modding/overlay.md#hfinput)), in the player's keyboard layout.
+- **Mods' attachments fit the game's own weapons too** (`add_attachment`, SDK 125,
+  [attachments](docs/modding/content.md#attachments-of-your-own)), 10 on each, 40 with the raised catalogue.
+- **One sound event can pick from several WAVs** (`"wav"` takes a list, SDK 125, [sounds](docs/modding/data.md#sounds)),
+  so repeated shots do not sound the same.
+- **Paints as data can copy Urban Camo, Night Solid and Venus Solid by name**
+  ([paints](docs/modding/patterns.md)), besides Arctic Camo.
 - **AI units of any faction can fight for their own side, each order can have its own distances** (`ai_order_ex`) **and
   mods hear every comms wheel item** (`HF_ORDER_OTHER`; SDK 124, [orders for AI units](docs/modding/ai.md)).
 - **Status effects can fill from damage by element or kind** (SDK 124, [status effects](docs/modding/status-effects.md)),

@@ -26,7 +26,8 @@ void Log(const char* format, ...)
     va_end(a);
 }
 int Hook(void*, void*, void**) { return 1; }
-bool ScreenKey(UINT) { return false; }
+static UINT g_screenKey; /* the key that opens a screen, 0 none */
+bool ScreenKey(UINT key) { return g_screenKey != 0 && key == g_screenKey; }
 int CapturingScreen() { return g_captured ? 1 : 0; }
 HCURSOR GameCursor() { return g_offered; }
 static bool g_boxScreenOpen = true;
@@ -179,7 +180,8 @@ int main()
     SendMessageW(g_window, WM_LBUTTONUP, 0, MAKELPARAM(15, 15));
     Capture(false);
     SendMessageW(g_window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(40, 40));
-    Check(g_gameButtons == buttons + 5, "a modal screen opened by the click ends the box's press");
+    /* a modal screen leaves every release to the game (CapturedMessage), this one too */
+    Check(g_gameButtons == buttons + 6, "a modal screen opened by the click ends the box's press");
     SendMessageW(g_window, WM_LBUTTONUP, 0, MAKELPARAM(40, 40));
 
     puts("  -- a modal screen the player can walk under (HF_SCREEN_WALK)");
@@ -210,6 +212,28 @@ int main()
     raw.data.keyboard.Flags = RI_KEY_BREAK;
     Check(KeepRelease(&raw), "raw input: its release does");
     g_walk = 0;
+    Capture(false);
+
+    puts("  -- typed text and the side buttons");
+    Capture(true);
+    TakeInput(&in, true, false, 64, 64, 1);
+    g_screenKey = 'M';
+    SendMessageW(g_window, WM_KEYDOWN, 'M', 1);
+    SendMessageW(g_window, WM_CHAR, 'm', 1);
+    g_screenKey = 0;
+    SendMessageW(g_window, WM_KEYDOWN, 'A', 1);
+    for (wchar_t unit : {L'a', L'\b', (wchar_t)0xE4, (wchar_t)0xD83D, (wchar_t)0xDE00, (wchar_t)0xDE00, L'z'}) SendMessageW(g_window, WM_CHAR, unit, 1);
+    SendMessageW(g_window, WM_XBUTTONDOWN, MAKEWPARAM(0, XBUTTON2), MAKELPARAM(40, 41));
+    TakeInput(&in, true, false, 64, 64, 1);
+    Check(strcmp(in.text, "a\xC3\xA4\xF0\x9F\x98\x80z") == 0, "the text is UTF-8, without the key that opened a screen, Backspace or half a pair");
+    Check(in.pressed == HF_MOUSE_X2 && in.down == HF_MOUSE_X2 && in.y == 41, "a side button is pressed where the mouse is");
+    SendMessageW(g_window, WM_XBUTTONUP, MAKEWPARAM(0, XBUTTON2), MAKELPARAM(40, 41));
+    for (int i = 0; i < 20; i++) SendMessageW(g_window, WM_CHAR, 0xE4, 1);
+    TakeInput(&in, true, false, 64, 64, 1);
+    Check(in.released == HF_MOUSE_X2 && in.down == 0, "and released");
+    Check(strlen(in.text) == 30, "a full text ends at a whole character");
+    TakeInput(&in, true, false, 64, 64, 1);
+    Check(in.text[0] == 0, "the next frame starts empty");
     Capture(false);
 
     printf(g_failures ? "FAIL %d check(s)\n" : "PASS\n", g_failures);

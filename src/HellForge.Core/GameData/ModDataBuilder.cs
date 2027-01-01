@@ -283,13 +283,19 @@ public static class ModDataBuilder
         {
             var mixerBank = Read(new(ResourceTypes.WwiseBank, sounds.MixerBank), "game").Main;
             (byte[] Bank, byte[] Dependency) built;
-            try { built = SoundBank.Build(sounds.Name, [.. sounds.Sounds.Select(s => new SoundBank.Sound(s.Event, File.ReadAllBytes(Path.Combine(modFolder, s.Wav)), s.Gain, s.Stops, s.Loop, s.Plays, s.Curves))], mixerBank, sounds.Mixer); }
+            try { built = SoundBank.Build(sounds.Name, [.. sounds.Sounds.Select(Sound)], mixerBank, sounds.Mixer); }
             catch (InvalidDataException error) { throw new InvalidDataException($"{sounds.Where}: {error.Message}"); }
             foreach (var (type, data) in new[] { (ResourceTypes.WwiseBank, built.Bank), (ResourceTypes.WwiseDependency, built.Dependency) })
             {
                 var key = new ResourceKey(type, Hash(sounds.Name));
                 AddResource(resources, sounds.Where, key, new(data, [], []));
                 added.Add(key);
+            }
+
+            SoundBank.Sound Sound(SoundFile s)
+            {
+                var wavs = s.Wavs.Select(w => File.ReadAllBytes(Path.Combine(modFolder, w))).ToList();
+                return new(s.Event, wavs[0], s.Gain, s.Stops, s.Loop, s.Plays, s.Curves) { Others = wavs[1..] };
             }
         }
 

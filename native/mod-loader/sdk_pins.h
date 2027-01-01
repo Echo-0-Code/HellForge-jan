@@ -271,6 +271,7 @@ static const SdkPin kSdkPins[] = {
     {"WbShowSpawn", "game.dll", 0x13050B0u, "48 89 6C 24 20 56 48 81 EC D0 00 00 00"},
     {"WbSpentUpdate", "game.dll", 0x194A700u, "48 89 5C 24 10 55 56 57 48 81 EC 90 00 00 00"},
     {"WeaponEquip", "game.dll", 0x1035370u, "40 53 57 41 56 48 81 EC 80 00 00 00 48 8B 05 8D 6C 60 01 48 33 C4 48 89 44 24 58"},
+    {"WeaponTemplate", "game.dll", 0x10355F0u, "40 56 57 41 54 41 56 41 57 48 83 EC 50 48 8B 05 0C 6A 60 01 48 33 C4 48 89 44 24 48 45 32 FF"},
     {"WebErrorCall", "helldivers2.exe", 0x30D274u, "4C 8B 15 2D 39 05 02 41 8B D9 41 8B F8 48 8B F2 0F B6 E9 4D 85 D2 74 3D"},
     {"WebErrorSet", "helldivers2.exe", 0x30D610u, "48 89 0D 91 35 05 02"},
     {"WpPackages", "game.dll", 0x1752AA0u, "48 89 5C 24 18 55 56 57 41 56 41 57 48 81 EC 90 00 00 00"},
@@ -419,7 +420,8 @@ static const SdkPin kSdkPins[] = {
 #define SDK_PIN_WbShowSpawn 139
 #define SDK_PIN_WbSpentUpdate 140
 #define SDK_PIN_WeaponEquip 141
-#define SDK_PIN_WebErrorCall 142
-#define SDK_PIN_WebErrorSet 143
-#define SDK_PIN_WpPackages 144
-#define SDK_PIN_WpPreview 145
+#define SDK_PIN_WeaponTemplate 142
+#define SDK_PIN_WebErrorCall 143
+#define SDK_PIN_WebErrorSet 144
+#define SDK_PIN_WpPackages 145
+#define SDK_PIN_WpPreview 146
