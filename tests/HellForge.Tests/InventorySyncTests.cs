@@ -30,6 +30,8 @@ static class InventorySyncTests
             check(InventorySync.HasSnapshot(expected), "An inventory without progression is not a snapshot.");
         });
 
+        test("The sync's certificate authority is trusted for the game's API and no other name", () => CaptureAuthority(check));
+
         test("Sync Inventory finds its capture only in the platform's installation folder", () =>
         {
             var install = Path.Combine(root, "sync-proxy");
@@ -77,6 +79,17 @@ static class InventorySyncTests
 
         test("The launcher installs the capture helper through pkexec and reports cancel, denial and fallbacks", () =>
             HelperInstaller(root, check));
+
+        test("The scripts that run as root are the ones built into HellForge", () =>
+        {
+            var install = Path.Combine(root, "capture-scripts");
+            var linux = Directory.CreateDirectory(Path.Combine(install, "app", "linux")).FullName;
+            check(LinuxCapture.ChangedHelperScript(install) == "allow-capture.sh", "A missing script passes.");
+            foreach (var name in new[] { "allow-capture.sh", "capture-helper.sh" }) File.Copy(Path.Combine(Directory.GetCurrentDirectory(), "linux", name), Path.Combine(linux, name));
+            check(LinuxCapture.ChangedHelperScript(install) == null, "The shipped scripts are refused.");
+            File.AppendAllText(Path.Combine(linux, "capture-helper.sh"), "true\n");
+            check(LinuxCapture.ChangedHelperScript(install) == "capture-helper.sh", "A changed script passes.");
+        });
 
         test("allow-capture.sh names the pkexec caller from PKEXEC_UID", () => HelperInstallerUser(check));
 
@@ -1781,6 +1794,33 @@ static class InventorySyncTests
                 machine.DeleteSubKeyTree(SignerPublicKey.RegistryKeyPath, throwOnMissingSubKey: false);
             (SnapshotSigner.KeyName, SignerPublicKey.RegistryKeyPath, SignerPublicKey.ForTests) = (savedName, savedPath, savedKey);
         }
+    }
+
+    static void CaptureAuthority(Action<bool, string> check)
+    {
+        using var caKey = RSA.Create(2048);
+        var caRequest = new CertificateRequest(CaptureAccess.CertificateSubject, caKey, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        caRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
+        caRequest.CertificateExtensions.Add(CaptureAccess.OnlyFor(CaptureUpstreamPins.ApiHost));
+        using var ca = caRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+        string Trusts(string name)
+        {
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest("CN=" + name, key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            var names = new SubjectAlternativeNameBuilder();
+            names.AddDnsName(name);
+            request.CertificateExtensions.Add(names.Build());
+            request.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+            using var leaf = request.Create(ca, DateTimeOffset.UtcNow.AddHours(-1), DateTimeOffset.UtcNow.AddHours(1), [1, 2, 3, 4]);
+            using var chain = new X509Chain();
+            chain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+            chain.ChainPolicy.CustomTrustStore.Add(ca);
+            chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
+            return chain.Build(leaf) ? "trusted" : string.Join(", ", chain.ChainStatus.Select(s => s.Status));
+        }
+        check(Trusts(CaptureUpstreamPins.ApiHost) == "trusted", "The API's certificate from the sync is refused: " + Trusts(CaptureUpstreamPins.ApiHost));
+        check(Trusts("example.com") != "trusted", "The sync's authority can vouch for another site.");
     }
 
     static void UpstreamPins(Action<bool, string> check)

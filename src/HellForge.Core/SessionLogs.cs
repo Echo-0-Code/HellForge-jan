@@ -100,17 +100,18 @@ public static partial class SessionLogs
 
     // A session's logs zipped to send to whoever helps (the launcher's Save logs to Desktop, HellForge.Cli logs --export).
     // Text files and names in it do not name the PC (Privacy), whoever wrote them (a mod's own log, the game's console
-    // logs); other files (a crash dump) go in as they are. A running session still has its logs open, so each file is
+    // logs); other files go in as they are. A crash dump stays out unless dumps says so: it is the game's memory, which cannot
+    // be scrubbed, and the crash report asks for it with a warning. A running session still has its logs open, so each file is
     // read with shared access, and one in use is left out (Skipped). The game's console logs are copied into the run
     // (engine-logs) when it ends: while it runs, or if that copy failed, the ones the game wrote since the session started
     // come from gameLogs (the installation's userdata/logs). installLogs (the installation's logs folder) adds the start
     // logs: a start after this session may have stopped before it had a folder of its own.
-    public static Exported Export(string run, string? gameLogs, string target, string? installLogs = null)
+    public static Exported Export(string run, string? gameLogs, string target, string? installLogs = null, bool dumps = false)
     {
         int written, skipped;
         using (var zip = System.IO.Compression.ZipFile.Open(target, System.IO.Compression.ZipArchiveMode.Create))
         {
-            (written, skipped) = AddTo(zip, run, gameLogs, new(Privacy.Current.ApplyBytes, Privacy.Scrub, "", Dumps: true));
+            (written, skipped) = AddTo(zip, run, gameLogs, new(Privacy.Current.ApplyBytes, Privacy.Scrub, "", dumps));
             if (installLogs != null)
             {
                 var start = AddStartLogs(zip, installLogs);

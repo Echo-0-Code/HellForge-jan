@@ -323,13 +323,13 @@ static void Quick()
 /* The setting that keeps a lobby out, turned on from the browser: Play with strangers only after its warning
  * (confirmStrangers, then TurnOnStrangers), edited stats at once. */
 const char* const STRANGER_WARNING = "Strangers' games send yours data you cannot check: a modified game can lie about its mods, and a flaw in "
-    "the game's network code could let it run code on your PC. Turn this on only if you accept that risk. It stays on for this session only: "
-    "the launcher's Settings > MULTIPLAYER keeps your choice.";
+    "the game's network code could let it run code on your PC. Turn this on only if you accept that risk. You do that in HellForge's "
+    "launcher, under Settings > MULTIPLAYER: nothing in the game can do it for you.";
 
 /* What turning co-op over Steam relays on opens (Linux), before the player says yes. */
 const char* const RELAYS_QUESTION = "Joining other players goes through Valve's Steam relays, which this session can't reach yet. Turning co-op "
     "over Steam relays on lets this session's network reach Valve's relay servers and nothing else: UDP to them only, while every "
-    "other address stays blocked. The launcher keeps it on (Settings > MULTIPLAYER).";
+    "other address stays blocked. The launcher asks you to confirm, then keeps it on (Settings > MULTIPLAYER).";
 
 static void Fix(const HfBrowseLobby* l)
 {
@@ -349,8 +349,7 @@ static void TurnOnStrangers()
 {
     g_lobbies.confirmStrangers = false;
     if (!g_host.api->browse_ask(g_host.mod, HF_BROWSE_ALLOW_STRANGERS, nullptr)) { Toast("The session's backend is not connected", ERROR_); return; }
-    g_host.api->log(g_host.mod, "editor: lobby browser: the player turned Play with strangers on for this session, after its warning");
-    Toast("Play with strangers is on for this session: strangers' lobbies can be joined.", OK);
+    Toast("Turn on Play with strangers in HellForge's launcher (Settings > MULTIPLAYER), then REFRESH.", OK);
     g_lobbies.askedAt = Now();
     Sound(sounds::APPLY);
 }

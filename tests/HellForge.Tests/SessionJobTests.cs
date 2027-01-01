@@ -123,9 +123,11 @@ static class SessionJobTests
         {
             var run = Directory.CreateDirectory(Path.Combine(root, "processes-export", new string('d', 32))).FullName;
             File.WriteAllText(Path.Combine(run, "session.log"), "x");
+            File.WriteAllText(Path.Combine(run, "crash.dmp"), "memory");
             var zip = Path.Combine(root, "processes-export", "logs.zip");
             HellForge.Core.SessionLogs.Export(run, null, zip);
             using var archive = System.IO.Compression.ZipFile.OpenRead(zip);
+            check(!archive.Entries.Any(e => e.FullName.EndsWith(".dmp", StringComparison.Ordinal)), "The saved logs hold a crash dump nobody asked for.");
             var entry = archive.Entries.SingleOrDefault(e => e.FullName == new string('d', 32) + "/" + HellForge.Core.SessionLogs.ProcessesFile);
             check(entry != null, "No process list in: " + string.Join(", ", archive.Entries.Select(e => e.FullName)));
             using var reader = new StreamReader(entry!.Open());

@@ -146,7 +146,7 @@ password. Steam then hands HellForge a sign-in token, and HellForge keeps it so 
 
 - **Where.** `<ApplicationData>/HellForge/steam-login.json` (`~/.config/HellForge` on Linux, `%APPDATA%\HellForge` on
   Windows), with the account name and the token only. On Linux the file and its folder are readable by your user only.
-  It is written whole or not at all.
+  On Windows a sandboxed game cannot read it, nor the asset migrator's. It is written whole or not at all.
 - **What is tried.** That sign-in first, then the asset migrator's saved one if it has one
   (`<ApplicationData>/hellforge-migrator/steam-login.json`, read only: HellForge never changes or deletes it), then the
   QR code.

@@ -63,9 +63,20 @@ static HANDLE g_paidGuardWake;
 static volatile LONG g_paidGuardThread;  /* 1 once the worker runs */
 static char g_paidGuardProblem[160];     /* the last failure, logged once per kind */
 
-/* The plan's line naming the backend's port. 1 when it was one. */
+/* The header with the session's key, which the backend's own routes ask for (the plan's backend_key); empty without one. */
+static wchar_t g_backendKeyHeader[96];
+
+static void BackendKeyLine(const char* key)
+{
+    g_backendKeyHeader[0] = 0;
+    if (strlen(key) == 64 && strspn(key, "0123456789abcdef") == 64)
+        _snwprintf(g_backendKeyHeader, sizeof g_backendKeyHeader / sizeof g_backendKeyHeader[0], L"X-HellForge-Key: %hs\r\n", key);
+}
+
+/* The plan's lines naming the backend's port and key. 1 when it was one. */
 static int PaidGuardPlanLine(char** f, int n)
 {
+    if (n == 2 && strcmp(f[0], "backend_key") == 0) { BackendKeyLine(f[1]); return 1; }
     if (n != 2 || strcmp(f[0], "backend_port") != 0) return 0;
     int port = atoi(f[1]);
     g_paidGuardPort = port > 0 && port <= 65535 ? port : 0;
@@ -184,7 +195,7 @@ static DWORD PaidGuardStatus(const PgHttp* http, HINTERNET call)
 {
     DWORD status = 0, size = sizeof status;
     if (!http->timeouts(call, 2000, 2000, 5000, 5000) ||
-        !http->send(call, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !http->receive(call, NULL))
+        !http->send(call, g_backendKeyHeader[0] ? g_backendKeyHeader : WINHTTP_NO_ADDITIONAL_HEADERS, g_backendKeyHeader[0] ? (DWORD)-1 : 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0) || !http->receive(call, NULL))
         return 0;
     if (!http->query(call, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &size,
             WINHTTP_NO_HEADER_INDEX))

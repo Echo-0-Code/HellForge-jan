@@ -809,13 +809,14 @@ public static class ModArchives
         }
     }
 
-    // No entry may land outside destination: no absolute or parent paths. label names the zip in a refusal.
+    // No entry may land outside destination: no absolute or parent paths. At most OtherArchives' files and bytes, as for a
+    // .rar or .7z: a few kilobytes of zip can unpack to more than the drive holds. label names the zip in a refusal.
     static void Extract(string archive, string destination, string label)
     {
         using var zip = ZipFile.OpenRead(archive);
         var root = Path.GetFullPath(destination) + Path.DirectorySeparatorChar;
         Directory.CreateDirectory(destination);
-        foreach (var entry in zip.Entries)
+        foreach (var entry in OtherArchives.Within(zip, label))
         {
             var name = entry.FullName.Replace('\\', '/');
             if (name.StartsWith('/') || name.Contains(':') || name.Split('/').Any(part => part == ".."))

@@ -688,11 +688,13 @@ public static class SyncedStore
         {
             cancel.ThrowIfCancellationRequested();
             // A mod that ships a recipe for its game patch files (ModAssets) has them rebuilt from this PC's game first, so
-            // it is checked as it loads; the host sent the recipe, never the game's bytes.
+            // it is checked as it loads; the host sent the recipe, never the game's bytes. The recipe itself is checked
+            // before that, so nothing is built for a mod that would be refused anyway.
             if (AssetMigration.ModAssets.HasRecipe(partial))
             {
+                Verify(expected, partial, verified ?? VerifiedMods.Contains, profile ?? EntityProfile.Current);
                 var install = new InstallLayout(Path.GetDirectoryName(Path.GetFullPath(modsFolder))!);
-                var problems = AssetMigration.ModAssets.Prepare([partial], () => AssetMigration.GameBuilds.Local(install));
+                var problems = AssetMigration.ModAssets.Prepare([partial], () => AssetMigration.GameBuilds.Local(install), cancel: cancel);
                 if (problems.Count > 0) throw new InvalidDataException($"{expected.Id}: {problems[0].Reason}.");
             }
             cancel.ThrowIfCancellationRequested();

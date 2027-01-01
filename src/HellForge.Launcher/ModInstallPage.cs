@@ -7,7 +7,8 @@ using HellForge.Core;
 namespace HellForge.Launcher;
 
 // ADD MODS and REMOVE on the Mods page (ModInstaller): mods are added from their zips, or a folder mod by its
-// hellforge-mod.json, one or more at once; one replacing an installed mod (the same id) waits for a confirmation, and
+// hellforge-mod.json, one or more at once; one replacing an installed mod (the same id), or with code or data HellForge has
+// not checked, waits for a confirmation, and
 // REMOVE asks before deleting a mod's files. Neither runs while a session has the mods loaded.
 public partial class MainWindow
 {
@@ -42,7 +43,7 @@ public partial class MainWindow
             SetModsBusy(null);
             return;
         }
-        if (mods.Any(m => m.Replaces != null))
+        if (mods.Any(m => m.Replaces != null || m.Caution != null))
         {
             pendingAdd = mods;
             pendingAddProblems = problems;
@@ -82,7 +83,7 @@ public partial class MainWindow
         else RefreshMods();
     }
 
-    // Above the list while adding waits: the mods that replace installed ones, and the files that were not mods.
+    // Above the list while adding waits: the mods that replace installed ones or run unchecked code, and the files that were not mods.
     void AddPendingCard()
     {
         if (modsBusy != null)
@@ -98,11 +99,14 @@ public partial class MainWindow
         var panel = new StackPanel { Spacing = 6 };
         panel.Children.Add(new TextBlock { Text = "ADD MODS", Classes = { "h2" }, Margin = new(0) });
         foreach (var mod in pendingAdd)
+        {
             panel.Children.Add(new TextBlock
             {
                 TextWrapping = TextWrapping.Wrap, Foreground = mod.Replaces != null ? Orange : Light,
                 Text = $"{mod.Name} {mod.Version} ({mod.Id})" + (mod.Replaces != null ? $": replaces the installed one, whose files are deleted ({mod.Replaces})" : "")
             });
+            if (mod.Caution is { } caution) panel.Children.Add(new TextBlock { Text = caution, TextWrapping = TextWrapping.Wrap, Foreground = Orange });
+        }
         foreach (var problem in pendingAddProblems)
             panel.Children.Add(new TextBlock { Text = "Not a mod: " + problem, TextWrapping = TextWrapping.Wrap, Foreground = Red });
         var add = new Button { Content = "Add", Classes = { "primary" }, IsEnabled = !modsLocked };

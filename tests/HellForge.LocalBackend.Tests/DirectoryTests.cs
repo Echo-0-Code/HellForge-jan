@@ -400,9 +400,8 @@ static class DirectoryTests
         var editedStats = false;
         bool Allow(string what)
         {
-            if (what == "strangers") strangers.AllowForSession();
-            else editedStats = true;
-            return true;
+            if (what == "strangers") return strangers.Allowed;
+            return editedStats = true;
         }
         Func<Task<string?>> turnOn = () => Task.FromResult<string?>("not set up");
         var browser = new LiveBrowse(browse, live, logged.Enqueue, Allow, () => turnOn());
@@ -455,10 +454,15 @@ static class DirectoryTests
         check(editedStats && !ModSettings.Read(modsFolder).ShowEditedStats && shown.Last().StartsWith("browsestate\t4\tready\t", StringComparison.Ordinal),
             "Showing edited-stats lobbies from the game holds for this session, is not saved, and lists again: " + string.Join(" | ", shown));
         var allowed = await Game("browseask\tallow\tstrangers");
-        check(strangers.Allowed && ModSettings.PlayWithStrangers(modsFolder) == null && !ModSettings.Read(modsFolder).StrangersWarned &&
-            allowed.Last().StartsWith("browsestate\t5\tready\t", StringComparison.Ordinal) && logged.Any(l => l.Contains("Play with strangers is on for this session")),
-            "Play with strangers turned on from the game (any mod can ask) holds for this session only: nothing is saved: " + string.Join(" | ", allowed));
-        check(!new StrangerSetting(modsFolder, sandboxed: false).Allowed, "The next session's setting is the player's own: off without a choice, unsandboxed.");
+        check(!strangers.Allowed && ModSettings.PlayWithStrangers(modsFolder) == null && allowed.SequenceEqual(["browsestate\t4\tfailed\t2\t" + LiveBrowse.StrangersInLauncher]) &&
+            System.Text.Encoding.UTF8.GetByteCount(LiveBrowse.StrangersInLauncher) <= LiveBrowse.MessageBytes,
+            "The game (any mod can ask) turned Play with strangers on, or does not say where to: " + string.Join(" | ", allowed));
+        ModSettings.SetPlayWithStrangers(modsFolder, true);
+        var waitedForIt = System.Diagnostics.Stopwatch.StartNew();
+        while (!strangers.Allowed && waitedForIt.Elapsed < TimeSpan.FromSeconds(5)) await Task.Delay(50);
+        allowed = await Game("browseask\tallow\tstrangers");
+        check(strangers.Allowed && allowed.Last().StartsWith("browsestate\t5\tready\t", StringComparison.Ordinal),
+            "Once the player turned it on in the launcher, the running session has it: " + string.Join(" | ", allowed));
         // A list the game refuses ends in "failed", not SEARCHING: the old list stays.
         refuseLobbies = true;
         var failed = await Game("browseask\trefresh\t-");

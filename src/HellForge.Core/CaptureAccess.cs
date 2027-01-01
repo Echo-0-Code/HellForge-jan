@@ -1,3 +1,5 @@
+using System.Formats.Asn1;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.RegularExpressions;
 
 namespace HellForge.Core;
@@ -8,6 +10,18 @@ namespace HellForge.Core;
 // HellForge.Core.
 public static class CaptureAccess
 {
+    // Name constraints (RFC 5280 4.2.1.10) for the sync's own certificate authority: the one host it answers for. Its key
+    // is gone when the sync ends, but even one stolen meanwhile could not stand in for another site.
+    public static X509Extension OnlyFor(string host)
+    {
+        var writer = new AsnWriter(AsnEncodingRules.DER);
+        using (writer.PushSequence())
+        using (writer.PushSequence(new Asn1Tag(TagClass.ContextSpecific, 0))) // permittedSubtrees
+        using (writer.PushSequence()) // one GeneralSubtree
+            writer.WriteCharacterString(UniversalTagNumber.IA5String, host, new Asn1Tag(TagClass.ContextSpecific, 2)); // dNSName
+        return new X509Extension("2.5.29.30", writer.Encode(), critical: true);
+    }
+
     // The launcher looks for the same temporary root that the capture creates and removes.
     public const string CertificateSubject = "CN=HellForge Capture CA, O=HellForge";
 

@@ -8,6 +8,8 @@
     <EmbeddedResource Include="supported-languages.json" />
     <EmbeddedResource Include="entity-profile.json" LogicalName="HellForge.Core.entity-profile.json" />
     <EmbeddedResource Include="stats-schema.json" LogicalName="HellForge.Core.stats-schema.json" />
+    <EmbeddedResource Include="../../linux/allow-capture.sh" LogicalName="HellForge.Core.allow-capture.sh" />
+    <EmbeddedResource Include="../../linux/capture-helper.sh" LogicalName="HellForge.Core.capture-helper.sh" />
     <EmbeddedResource Include="../../data/verified-mods.json" LogicalName="HellForge.Core.verified-mods.json" />
     <EmbeddedResource Include="../../data/paid-items.json" LogicalName="HellForge.Core.paid-items.json" />
     <EmbeddedResource Include="../../data/planets.json" LogicalName="HellForge.Core.planets.json" />

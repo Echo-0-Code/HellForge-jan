@@ -62,7 +62,8 @@ public partial class MainWindow
             // the same zip as HellForge.Cli logs --export: scrubbed of the PC's names (SessionLogs.Export)
             var gameLogs = paths.InstallRoot != null ? Path.Combine(paths.InstallRoot, "userdata", "logs") : null;
             var skipped = HellForge.Core.SessionLogs.Export(run, gameLogs, target, installLogs).Skipped;
-            Append("Saved the latest session's logs to " + target + (skipped > 0 ? $" ({skipped} files in use were left out)" : ""), Green);
+            Append("Saved the latest session's logs to " + target + (skipped > 0 ? $" ({skipped} files in use were left out)" : "") +
+                (HellForge.Core.CrashReport.Dump(run) != null ? ". The crash dump is not in it: Save crash report can add it." : ""), Green);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

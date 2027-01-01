@@ -18,6 +18,8 @@ public static class ModInstaller
     public sealed record Candidate(string Source, bool IsZip, string Id, string Name, string Version, string? Replaces)
     {
         public string? InstalledFolder { get; init; }
+        // What the player should know before it is added, when it runs code or carries unchecked data and is not verified.
+        public string? Caution { get; init; }
     }
 
     // Reads each chosen file (a .zip, .rar or .7z, or a hellforge-mod.json for its folder) without changing anything. A file that is
@@ -54,11 +56,11 @@ public static class ModInstaller
             throw new InvalidDataException("it is in this installation's mods folder already.");
         if (isZip && ZipHoldsPack(path)) (isZip, isOther) = (false, true); // a zipped pack goes in as a folder
         if (isOther) source = Unpack(install, path); // a folder from here on, copied like one
-        var mod = isZip ? ReadZip(install, path) : ParseAny(source);
+        var (mod, caution) = isZip ? ReadZip(install, path) : ParseAny(source);
         if (chosen.Any(m => m.Id == mod.Id)) throw new InvalidDataException($"{mod.Id} is chosen twice.");
         var current = installed.FirstOrDefault(m => m.Id == mod.Id);
         var replaces = current == null ? null : InstalledPath(install, current);
-        return new(source, isZip, mod.Id, mod.Name, mod.Version, replaces) { InstalledFolder = current?.Folder };
+        return new(source, isZip, mod.Id, mod.Name, mod.Version, replaces) { InstalledFolder = current?.Folder, Caution = caution };
     }
 
     // Puts the mod into mods/ (in place of the copy it replaces); returns where it went.
@@ -155,7 +157,7 @@ public static class ModInstaller
         else if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
     }
 
-    static ModManifest ReadZip(InstallLayout install, string zip)
+    static (ModManifest Mod, string? Caution) ReadZip(InstallLayout install, string zip)
     {
         var staging = Path.Combine(install.Temp, "mod-inspect-" + Guid.NewGuid().ToString("N")[..8]);
         try
@@ -166,10 +168,24 @@ public static class ModInstaller
         finally { if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true); }
     }
 
-    static ModManifest ParseAny(string folder) =>
-        ModCatalog.ManifestIn(folder) != null ? ModCatalog.Parse(folder, EntityProfile.Current)
-        : CosmeticPacks.IsPack(folder) ? CosmeticPacks.Parse(folder, CosmeticPacks.Choice.Default)
-        : throw new InvalidDataException($"there is no {ModCatalog.ManifestName}, and it is not a cosmetic pack.");
+    static (ModManifest Mod, string? Caution) ParseAny(string folder)
+    {
+        var mod = ModCatalog.ManifestIn(folder) != null ? ModCatalog.Parse(folder, EntityProfile.Current)
+            : CosmeticPacks.IsPack(folder) ? CosmeticPacks.Parse(folder, CosmeticPacks.Choice.Default)
+            : throw new InvalidDataException($"there is no {ModCatalog.ManifestName}, and it is not a cosmetic pack.");
+        return (mod, CautionFor(mod));
+    }
+
+    // The same classes and verified list as a mod a co-op host offers (ModSets).
+    internal static string? CautionFor(ModManifest mod, Func<string, string, bool>? verified = null)
+    {
+        var kind = ModSets.ClassOf(mod);
+        if (!ModSets.NeedsVerified(kind) || (verified ?? VerifiedMods.Contains)(mod.Id, ModSets.ContentHash(mod))) return null;
+        return kind == ModClass.Raw
+            ? "Carries data HellForge cannot check. It can break your game, or through a flaw in the game run code on your PC. Only add it if you trust where it comes from."
+            : "Runs its own code on your PC, and HellForge has not checked this version. It can read your files, and without the sandbox also change them or " +
+              "install programs. Only add it if you trust where it comes from.";
+    }
 
     // A .rar or .7z (OtherArchives), or a zipped pack (ModArchives), unpacked into the installation's temp as a folder to
     // copy: its files, under the archive's name when they sit at its root.

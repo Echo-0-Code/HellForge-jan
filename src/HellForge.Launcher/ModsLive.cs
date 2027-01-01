@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using HellForge.Core;
 
 namespace HellForge.Launcher;
 
@@ -39,7 +40,10 @@ public partial class MainWindow
             do
             {
                 liveAgain = false;
-                using var reply = await LiveHttp.PostAsync(liveBackend + "/hellforge/live-mods", new StringContent("{}", Encoding.UTF8, "application/json"));
+                using var ask = new HttpRequestMessage(HttpMethod.Post, liveBackend + "/hellforge/live-mods") { Content = new StringContent("{}", Encoding.UTF8, "application/json") };
+                if (runDirectory is { } run && SessionFiles.ReadJson(Path.Combine(run, "backend", "ready.json")) is { } ready && SessionFiles.Text(ready, "key") is { Length: > 0 } key)
+                    ask.Headers.TryAddWithoutValidation(BackendKey.Header, key);
+                using var reply = await LiveHttp.SendAsync(ask);
                 var answer = JsonNode.Parse(await reply.Content.ReadAsStringAsync()) as JsonObject;
                 if (!reply.IsSuccessStatusCode || answer == null)
                 {

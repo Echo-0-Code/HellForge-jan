@@ -514,8 +514,9 @@ reach a host:
 - this machine's Public lobby is not listed;
 - a join the game starts itself (an invitation, a friend's game) gets a notice.
 
-The in-game lobby browser asks before a join, and **yes turns it on in the running session**. If it cannot open (no
-pasta, no relay list, a session started without HellForge's launcher), the browser says why. The switch is saved, so
+The in-game lobby browser asks before a join. Confirm in the launcher, and the next yes **turns it on in the running
+session**. If it cannot open (no
+pasta, no relay list, a session started without HellForge's launcher), the browser says why. It is saved, so
 STOP, then PLAY, and the next session starts with it. How the relays are opened, and what stays refused, is in
 [co-op over Steam relays](linux-isolation.md#co-op-over-steam-relays).
 

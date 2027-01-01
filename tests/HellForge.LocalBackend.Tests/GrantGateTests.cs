@@ -62,6 +62,22 @@ static class GrantGateTests
         check(!inventory.Contains(store), "A paid id saved in a mod weapon's heldItems (profile.json) was served.");
         check(inventory.All(filter.IsAllowed), "An unlock-all profile was served paid items without a snapshot: " +
             string.Join(",", inventory.Where(id => !filter.IsAllowed(id)).Take(5)));
+        // a session's backend asks for the session's key on HellForge's own routes, never on the game's
+        var key = HellForge.Core.BackendKey.New();
+        await using var keyed = LocalBackend.Create(new BackendSettings(0, Path.Combine(folder, "backend-keyed"), LoginMode.LocalSession)
+            { StartupFixtures = true, Profile = profile, RegisteredItems = registered, Key = key });
+        await keyed.StartAsync();
+        using (var caller = new HttpClient(new HttpClientHandler { UseProxy = false }) { BaseAddress = new Uri(keyed.Urls.Single()), Timeout = TimeSpan.FromSeconds(30) })
+        {
+            check((await caller.GetAsync("/hellforge/paid-guard")).StatusCode == System.Net.HttpStatusCode.Forbidden && (await caller.GetAsync("/Progression/inventory")).IsSuccessStatusCode,
+                "A caller without the session's key reached HellForge's routes, or the game was refused its own.");
+            caller.DefaultRequestHeaders.Add(HellForge.Core.BackendKey.Header, HellForge.Core.BackendKey.New());
+            check((await caller.GetAsync("/HellForge/v1/lobbies")).StatusCode == System.Net.HttpStatusCode.Forbidden, "Another session's key was taken.");
+            caller.DefaultRequestHeaders.Remove(HellForge.Core.BackendKey.Header);
+            caller.DefaultRequestHeaders.Add(HellForge.Core.BackendKey.Header, key);
+            check((await caller.GetAsync("/hellforge/paid-guard")).IsSuccessStatusCode, "The session's key was refused.");
+        }
+        check(HellForge.Core.BackendKey.PlanLine(key) == "backend_key\t" + key + "\n" && HellForge.Core.BackendKey.PlanLine("x\ny") == "", "The plan's line with the key.");
         // The loader's paid-item guard takes back what this list names, so nothing served may be on it.
         var refused = (await Get("/hellforge/paid-guard"))["refused"]!.AsArray().Select(i => (uint)i!).ToList();
         check(refused.SequenceEqual(refused.Order().Distinct()), "The paid guard's list is not sorted and distinct.");

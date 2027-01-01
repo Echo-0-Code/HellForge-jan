@@ -429,6 +429,18 @@ On `dev`, since 0.5.0-beta.
 - **What other players' games send is now checked before it is used.** Shared stat changes must name a stat HellForge
   knows, with a value it can hold. Only a craft's pilot or owner can steer, fire or move it on your machine, and only a
   player's own game gives orders in their name. A host's mission reward is limited to one very good mission's worth.
+- **A mod in a sandboxed game can no longer read your saved Steam sign-in**, which the asset kit keeps for its fetches
+  (Windows).
+- **Adding a mod that runs code says so first.** Add mods shows when a mod runs its own code, or carries data HellForge
+  cannot check, and adds it once you confirm.
+- **Nothing in the game can turn on Play with strangers or co-op over Steam relays by itself.** You do that in the
+  launcher, which a running session follows.
+- **A mod can no longer fill your drive.** Zips and asset recipes have a size limit, and a mod from a host is checked
+  before its files are rebuilt.
+- **A mod is always built with HellForge's own compiler**, never with one the mod brings, and only from the files friends
+  compare it by.
+- **Save logs leaves the crash dump out**, since it holds the game's memory. Save crash report still offers it.
+- **Sync Inventory's temporary certificate is valid for the game's server only.**
 - **A walker's foot no longer hangs in the air for a moment as it steps down a steep drop**: its body now comes down
   quickly when a foot can't reach the ground.
 - **A helicopter that lands with cargo on its line no longer destroys it.** The load goes aside, and the craft comes
@@ -871,6 +883,9 @@ On `dev`, since 0.5.0-beta.
 
 ### For launcher developers
 
+- **Calls to the running session need its key.** Send `"key"` from the session's `ready.json` as `X-HellForge-Key` to
+  every `/hellforge/` route ([the lobby browser API](docs/external-launchers.md#the-lobby-browser-api)). `mod-add` now
+  reports a `caution` for a mod that runs code HellForge has not checked.
 - **`mods` lists each mod's dependency problems.** `dependencyProblems` gives each unmet `requires`, `loadAfter` or
   `loadBefore` with its kind, the other mods, the page's text and a `fixOrder` for `mod-order`
   ([external launchers](docs/external-launchers.md#mod-dependencies)) (#632).

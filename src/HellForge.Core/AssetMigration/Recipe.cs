@@ -131,7 +131,8 @@ public static class RecipeRebuilder
         {
             if (file.Size > Array.MaxLength) throw new InvalidDataException($"{file.Path}: {file.Size:N0} bytes is too big to rebuild in memory.");
             return current = new MemoryStream();
-        }, file => each(file, current!.ToArray()), log, cacheBytes);
+        }, file => each(file, current!.ToArray()), cacheBytes);
+        log?.Invoke($"Rebuilt {recipe.Files.Count} files from {recipe.Sources.Count} game resource parts in the given game folders.");
     }
 
     // Rebuilds the files one at a time into the streams open gives (Stream.Null to only check them), each checked
@@ -140,7 +141,7 @@ public static class RecipeRebuilder
     // untrusted input) or a file that does not match stops the rebuild there, with that file incomplete: write to a
     // staging folder. done is told of each file once it matches.
     public static void Write(Recipe recipe, Stream literals, IReadOnlyList<IGameResources> games, Func<RecipeFile, Stream> open,
-        Action<RecipeFile>? done = null, Action<string>? log = null, long cacheBytes = 256L << 20)
+        Action<RecipeFile>? done = null, long cacheBytes = 256L << 20, CancellationToken cancel = default)
     {
         var sources = new SourceCache(recipe, games, cacheBytes);
         var buffer = new byte[1 << 20];
@@ -149,7 +150,7 @@ public static class RecipeRebuilder
         {
             using (var output = open(file))
             {
-                var writer = new FileWriter(file, output, hash, buffer);
+                var writer = new FileWriter(file, output, hash, buffer) { Cancel = cancel };
                 foreach (var op in file.Ops) writer.Write(op, sources, literals);
                 if (writer.At != file.Size) throw writer.Bad($"the recipe makes {writer.At:N0} bytes, not {file.Size:N0}.");
             }
@@ -157,7 +158,6 @@ public static class RecipeRebuilder
             if (sha != file.Sha256) throw new InvalidDataException($"{file.Path}: rebuilt file does not match the original ({sha} != {file.Sha256}).");
             done?.Invoke(file);
         }
-        log?.Invoke($"Rebuilt {recipe.Files.Count} files from {recipe.Sources.Count} game resource parts in the given game folders.");
     }
 
     // As much of each file as the given builds make (open gives its stream; each is made its full size): a copy whose
@@ -165,7 +165,7 @@ public static class RecipeRebuilder
     // out, by file (none for a whole one); nothing is checked against the files' SHA-256, which the caller does once the
     // gaps are filled from elsewhere (mod sync: the host's own rebuilt files).
     public static Dictionary<string, List<(long Start, long Length)>> WriteWhatCan(Recipe recipe, Stream literals, IReadOnlyList<IGameResources> games,
-        Func<RecipeFile, Stream> open, long cacheBytes = 256L << 20)
+        Func<RecipeFile, Stream> open, long cacheBytes = 256L << 20, CancellationToken cancel = default)
     {
         var sources = new SourceCache(recipe, games, cacheBytes);
         var buffer = new byte[1 << 20];
@@ -232,11 +232,13 @@ public static class RecipeRebuilder
         public long At { get; private set; }
         // Where copies whose source is missing go (WriteWhatCan): their range is skipped, not an error.
         public List<(long Start, long Length)>? Gaps { get; init; }
+        public CancellationToken Cancel { get; init; }
 
         public InvalidDataException Bad(string what) => new($"{file.Path}: {what}");
 
         void Put(ReadOnlySpan<byte> bytes)
         {
+            Cancel.ThrowIfCancellationRequested();
             output.Write(bytes);
             hash.AppendData(bytes);
             At += bytes.Length;
