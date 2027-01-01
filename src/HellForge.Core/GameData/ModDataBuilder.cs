@@ -19,7 +19,8 @@ public static class ModDataBuilder
     // 7: meshes that are drawn and cast the shadow in one (a tank gun's nearest LOD) take the mod's geometry too
     // 8: meshes of one vertex stream share equal vertices
     // 9: every mod's edits of a game resource in each of their copies; a model plays the animations its unit's header names
-    public const int Version = 9;
+    // 10: one edit of each other mod in a copy, not each of its archives' edits
+    public const int Version = 10;
 
     // Where a physics resource names its unit (after the type hash at +0): the havok layer files physics by the name at
     // +0x08, not the archive's, and a unit finds its bodies by its own name there (exe 0x7EDE60, 0x788E90); +0x38 and
@@ -122,7 +123,7 @@ public static class ModDataBuilder
         void AddEdit(Dictionary<ResourceKey, ResourceParts> resources, EditResource edit, IReadOnlyList<string> archives)
         {
             var key = new ResourceKey(edit.Type, edit.Id);
-            AddResource(resources, edit.Where, key, EditedByAll(edit, EditBase(key, From(edit), archives), modFolder, layers, notes));
+            AddResource(resources, edit.Where, key, EditedByAll(edit, EditBase(key, From(edit), archives), modFolder, layers, archives, notes));
         }
         // An edit of a game resource starts from the copy in the archive its patch replaces it in: packages carry their own
         // copies, and the first in name order (Find) can be an older one (a view with the resource keys of an earlier build,
@@ -423,15 +424,14 @@ public static class ModDataBuilder
     // A game resource with every mod's edits of it, in load order: whichever mod's copy the game loads holds them all. This
     // mod's stand in any case. Another's that does not fit on those before it (both change one place) is left out, with a
     // note; where this mod's does not fit on the others, its own stands alone and the later mod's copy wins.
-    static ResourceParts EditedByAll(EditResource edit, ResourceParts game, string modFolder, LayerStack layers, List<string>? notes)
+    static ResourceParts EditedByAll(EditResource edit, ResourceParts game, string modFolder, LayerStack layers, IReadOnlyList<string> archives, List<string>? notes)
     {
-        var all = layers.EditsOf(new(edit.Type, edit.Id));
+        var all = layers.EditsIn(new(edit.Type, edit.Id), archives);
         ResourceParts Alone() => Edited(edit, game, modFolder, layers.For(edit.Id), layers.Self);
         if (edit.Mod != null || all.All(e => e.Mod == layers.Self)) return Alone();
         var made = game;
-        // this mod's own edit where its first one stands; added layers alone are the stack's, below
-        var first = all.FirstOrDefault(e => e.Mod == layers.Self);
-        var steps = all.Where(e => e.Mod != layers.Self || ReferenceEquals(e, first)).Select(e => (e.Mod, e.Folder, Edit: ReferenceEquals(e, first) ? edit : e.Resource))
+        // added layers alone are the stack's, below
+        var steps = all.Select(e => (e.Mod, e.Folder, Edit: e.Mod == layers.Self ? edit : e.Resource))
             .Where(s => s.Edit.Layers == null || s.Edit.Replaced != null);
         foreach (var (mod, folder, step) in steps)
         {

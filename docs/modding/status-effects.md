@@ -152,9 +152,12 @@ the same handle.
 
 ## Co-op
 
-Statuses resolve on the entity's owner, so the meters, feeds and damage run there. With `HF_EFFECT_SHARED_LOOK` each
-level change goes to the other players by the entity's network id. Their games show the look and call `on_level`
-with `remote` 1; gameplay stays on the owner. The other players need the same mod.
+Statuses resolve on the entity's owner, so the meters and feeds run there. With `HF_EFFECT_SHARED_LOOK` each level
+change goes to the other players by the entity's network id. Their games show the look and call `on_level` with
+`remote` 1. The other players need the same mod.
+
+A player's hit counts on that player's own game. So an effect with `damage_taken` needs `HF_EFFECT_SHARED_LOOK`, or the
+other players' hits stay unchanged.
 
 A level another game sent is taken over by the game that simulates the entity, as when its owner leaves. Its meter
 starts where that level starts, holds for `hold_s`, then decays and is shared from there.

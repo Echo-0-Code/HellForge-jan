@@ -54,7 +54,7 @@ public static partial class ModSettings
         // DefaultDisabled keeps the default pack's switches for the way back.
         public string? Modpack { get; set; }
         public HashSet<string>? DefaultDisabled { get; set; }
-        // The mods installed when the default pack was left: one installed later starts off in it (Modpacks.cs).
+        // The mods the default pack has seen: one installed while another pack is on starts off in it (Modpacks.cs).
         public HashSet<string>? DefaultKnown { get; set; }
     }
 
@@ -88,11 +88,11 @@ public static partial class ModSettings
         new("forgeCreditChance", ReadForgeCredits, s => s.ForgeCreditChance),
         Switch("importDone", s => s.ImportDone, (s, on) => s.ImportDone = on),
         new("modpack", ReadModpackName, s => s.Modpack),
-        // The two below count only under a named pack, whose row is read first.
+        // Counts only under a named pack, whose row is read first.
         new("defaultDisabled", (value, s) => { if (s.Modpack != null) AddTexts(value, s.DefaultDisabled!); },
             s => s.Modpack != null ? SortedTexts(s.DefaultDisabled ?? []) : null),
-        new("defaultKnown", (value, s) => { if (s.Modpack != null && value.ValueKind == JsonValueKind.Array) AddTexts(value, s.DefaultKnown = new(StringComparer.Ordinal)); },
-            s => s.Modpack != null && s.DefaultKnown != null ? SortedTexts(s.DefaultKnown) : null)
+        new("defaultKnown", (value, s) => { if (value.ValueKind == JsonValueKind.Array) AddTexts(value, s.DefaultKnown = new(StringComparer.Ordinal)); },
+            s => s.DefaultKnown != null ? SortedTexts(s.DefaultKnown) : null)
     ];
 
     static Setting Ids(string key, Func<State, HashSet<string>> ids) => new(key, (value, s) => AddTexts(value, ids(s)), s => SortedTexts(ids(s)));

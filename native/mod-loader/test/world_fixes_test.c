@@ -101,6 +101,13 @@ static void WorldStatusFixture(void)
     event[4] = 3; SeDamage(event);
     assert(g_seQueued == queued + 1);
     g_seQueued = queued;
+    /* a feed that names the hit only as what it must arrive with still listens to hits */
+    g_se[count].def.feeds[0] = (HfEffectFeed){1, HF_FEED_DAMAGE_KIND(2), 0.5f};
+    assert(SeWantsDamage());
+    /* a level from another machine scales the damage here too: this machine may be the shooter's */
+    g_se[count].def.levels[0].damage_taken = 0.5f;
+    const SeTarget theirs = {.entity = 0x77, .slots = {{.effect = (uint32_t)count + 1, .level = 1, .remote = 1}}};
+    assert(SeDamageScale(&theirs) == 0.5f);
     /* an entity that goes ends its level; find_entities knows who has it */
     SeTarget* t = &g_seTargets[SE_TARGETS - 1];
     const SeTarget kept = *t;
@@ -141,6 +148,22 @@ static void WorldReadsFixture(void)
     h->used = 0;
 }
 
+/* A mission's level shape set in a live update: the running version's stays until that one is out; a refused one drops. */
+static void WorldShape(HfMod* old, HfMod* newer)
+{
+    const HfLevelShape first = {.size = 1}, second = {.size = 2};
+    HfLevelShape now = {0}, wait = {0};
+    HfMod *nowMod = NULL, *waitMod = NULL;
+    LsSet(old, &first, &now, &nowMod, &wait, &waitMod);
+    LsSet(newer, &second, &now, &nowMod, &wait, &waitMod);
+    assert(nowMod == old && now.size == 1 && waitMod == newer);
+    LsDrop(newer, &now, &nowMod, &wait, &waitMod);
+    assert(nowMod == old && waitMod == NULL);
+    LsSet(newer, &second, &now, &nowMod, &wait, &waitMod);
+    LsDrop(old, &now, &nowMod, &wait, &waitMod);
+    assert(nowMod == newer && now.size == 2 && waitMod == NULL);
+}
+
 static void WorldBossFixture(void)
 {
     HfMod* const old = &g_mods[0];
@@ -156,6 +179,26 @@ static void WorldBossFixture(void)
     d.highest = 9;
     assert(ApiAddBossMission(old, &d) == handle && g_bossCount == count + 1);
     assert(g_bosses[count].row == 75 && g_bosses[count].id == 0x99 && g_bosses[count].state == 0 && g_bosses[count].highest == 9);
+    /* another faction's: a row of its own, since the old faction's operations list the first one */
+    BossForget(old);
+    d.faction = HF_BOSS_AUTOMATONS;
+    assert(ApiAddBossMission(old, &d) == handle && g_bosses[count].row == 0 && g_bosses[count].id == 0 && g_bosses[count].state == 0);
+    /* a live update's mission waits, and its boss_mission_offer with it */
+    HfMod* const newer = &g_mods[1];
+    char id[sizeof newer->id];
+    memcpy(id, newer->id, sizeof id);
+    strcpy(newer->id, old->id);
+    const DWORD thread = g_gameThread;
+    g_gameThread = GetCurrentThreadId();
+    g_liveSetup = newer;
+    assert(ApiAddBossMission(newer, &d) == handle && g_bosses[count].mod == old && ApiBossMissionOffer(newer, handle, 0) == 1);
+    assert(!g_bosses[count].hidden && g_bosses[count].next->hidden);
+    WorldShape(old, newer);
+    g_liveSetup = NULL;
+    g_gameThread = thread;
+    BossForget(old);
+    assert(g_bosses[count].mod == newer && g_bosses[count].hidden);
+    memcpy(newer->id, id, sizeof id);
     g_bosses[count] = kept;
     g_bossCount = count;
 }

@@ -272,9 +272,11 @@ static class DataBuilderTests
 
                 // two mods' edits of one view: each mod's copy has both, and one that does not fit is left out of the other's
                 var other = Directory.CreateDirectory(Path.Combine(views, "other")).FullName;
-                DataSpec Edits(string at, string insert)
+                DataSpec Edits(string at, params string[] inserts)
                 {
-                    File.WriteAllText(Path.Combine(at, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["2222222222222222"],"resources":[{"type":"xaml","edit":"0x4849","insert":[""" + insert + "]}]}]}");
+                    // the last edit in the archive both mods replace the view in, any before it in the other one
+                    var patches = inserts.Select((insert, i) => $$$"""{"archives":["{{{(i == inserts.Length - 1 ? "2222222222222222" : "1111111111111111")}}}"],"resources":[{"type":"xaml","edit":"0x4849","insert":[{{{insert}}}]}]}""");
+                    File.WriteAllText(Path.Combine(at, DataSpecs.FileName), $$"""{"format":1,"patches":[{{string.Join(",", patches)}}]}""");
                     return DataSpecs.Load(at)!;
                 }
                 string Both(DataSpec a, DataSpec b, string self, List<string> notes)
@@ -294,6 +296,10 @@ static class DataBuilderTests
                 second = Edits(other, """{"replace":"<I/>","text":"<K/>"}""");
                 check(Both(first, second, "a", notes) == "<T Key=\"Icon.New\"><K/><J/></T>" && notes.Count == 0, "A replaced element did not keep the other mod's insert.");
                 check(Both(second, first, "b", notes) == "<T Key=\"Icon.New\"><I/><J/></T>" && notes.Count == 1, "An edit that does not fit on another mod's does not stand alone, with a note.");
+                // a mod that edits the view in both its archives: the other's copy takes one of the two, that of its own archive
+                second = Edits(other, """{"after":"<I/>","text":"<L/>"}""", """{"before":"<I/>","text":"<H/>"}""");
+                notes.Clear();
+                check(Both(first, second, "a", notes) == "<T Key=\"Icon.New\"><H/><I/><J/></T>" && notes.Count == 0, "A mod's edits of a view's two copies are both in another mod's.");
             }
             File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """{"format":1,"patches":[{"archives":["1111111111111111"],"resources":[{"type":"unit","copy":"0x1","name":"test/mod/u","cut":[""" +
                 """{"in":"0x4A182741","box":[-1,-2,-3,1,2,3]}],"keep":[{"in":"root","box":[0,0,0,1,1,1]}]}]}]}""");

@@ -12,7 +12,8 @@ public sealed class LayerStack
     public sealed record Layer(string Mod, string Folder, string Png);
 
     // One of a mod's edits of a game resource: several mods' stand in each of their copies of it, in load order.
-    public sealed record Edit(string Mod, string Folder, EditResource Resource);
+    // Archives: those its patch replaces the resource in.
+    public sealed record Edit(string Mod, string Folder, EditResource Resource, IReadOnlyList<string> Archives);
 
     readonly Dictionary<ulong, List<Layer>> byTexture;
     readonly Dictionary<ResourceKey, List<Edit>> edits;
@@ -30,10 +31,10 @@ public sealed class LayerStack
     {
         var stack = new LayerStack([], [], "");
         foreach (var (mod, folder, spec) in mods)
-            foreach (var edit in GameEdits(spec))
+            foreach (var (edit, archives) in GameEdits(spec))
             {
                 if (!stack.edits.TryGetValue(new(edit.Type, edit.Id), out var list)) stack.edits[new(edit.Type, edit.Id)] = list = [];
-                list.Add(new(mod, folder, edit));
+                list.Add(new(mod, folder, edit, archives));
                 if (edit.Layers != null) stack.AddLayers(mod, folder, edit.Id, edit.Layers);
             }
         return stack;
@@ -46,26 +47,33 @@ public sealed class LayerStack
             if (!layers.Any(l => l.Mod == mod && l.Png == png)) layers.Add(new(mod, folder, png));
     }
 
-    static IEnumerable<EditResource> GameEdits(DataSpec spec) => spec.Patches.Where(p => p.Mod == null).SelectMany(p => p.Resources).OfType<EditResource>();
+    static IEnumerable<(EditResource Edit, IReadOnlyList<string> Archives)> GameEdits(DataSpec spec) =>
+        spec.Patches.Where(p => p.Mod == null).SelectMany(p => p.Resources.OfType<EditResource>().Select(e => (e, p.Archives)));
 
     // The game resources a spec edits: its copies of them depend on the other mods' edits of the same ones.
-    public static IReadOnlySet<ResourceKey> Edited(DataSpec spec) => GameEdits(spec).Select(e => new ResourceKey(e.Type, e.Id)).ToHashSet();
+    public static IReadOnlySet<ResourceKey> Edited(DataSpec spec) => GameEdits(spec).Select(e => new ResourceKey(e.Edit.Type, e.Edit.Id)).ToHashSet();
 
     // Every mod's edits of a game resource, in load order.
     public IReadOnlyList<Edit> EditsOf(ResourceKey key) => edits.TryGetValue(key, out var list) ? list : [];
+
+    // One edit of each mod, in load order: a mod that replaces the resource in several archives edits it in each patch, and a
+    // copy takes the edit made for one of its own archives, else the mod's first.
+    public IReadOnlyList<Edit> EditsIn(ResourceKey key, IReadOnlyList<string> archives) =>
+        [.. EditsOf(key).GroupBy(e => e.Mod, StringComparer.Ordinal).Select(g => g.FirstOrDefault(e => e.Archives.Intersect(archives).Any()) ?? g.First())];
 
     // For the data cache key: the other mods that edit a resource this spec edits, by their specs and input files.
     public string EditStamp(DataSpec spec)
     {
         var text = new StringBuilder();
         foreach (var key in Edited(spec).OrderBy(k => k.Type).ThenBy(k => k.Name).Where(k => EditsOf(k).Any(e => e.Mod != Self)))
-            foreach (var mod in EditsOf(key).DistinctBy(e => e.Mod))
-                text.Append("edits ").Append(key).Append(' ').Append(mod.Mod).Append(' ').Append(mod.Mod == Self ? "" : FolderStamp(mod)).Append('\n');
+            foreach (var mod in EditsOf(key).GroupBy(e => e.Mod, StringComparer.Ordinal))
+                text.Append("edits ").Append(key).Append(' ').Append(mod.Key).Append(' ').Append(mod.Key == Self ? "" : FolderStamp([.. mod])).Append('\n');
         return text.ToString();
     }
 
     // The mod's spec and the PNGs its edits replace layers with (added ones are in Stamp).
-    static string FolderStamp(Edit edit) => string.Join(' ', (edit.Resource.Replaced?.Values ?? []).Prepend(DataSpecs.FileName).Distinct().Select(f => FileHash(Path.Combine(edit.Folder, f))));
+    static string FolderStamp(IReadOnlyList<Edit> edits) =>
+        string.Join(' ', edits.SelectMany(e => e.Resource.Replaced?.Values ?? []).Prepend(DataSpecs.FileName).Distinct().Select(f => FileHash(Path.Combine(edits[0].Folder, f))));
 
     static string FileHash(string path)
     {
