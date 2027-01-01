@@ -266,7 +266,9 @@ API_PLACE(set_item_pick_template, 2096);
 API_PLACE(add_armory_page, 2104);
 API_PLACE(mover_set, 2112);
 API_PLACE(mover_get, 2120);
-_Static_assert(sizeof(HfApi) == 2128, "a call of HfApi is not in mappings/api.json: run sdk-headers");
+API_PLACE(entity_unit, 2128);
+API_PLACE(key_held, 2136);
+_Static_assert(sizeof(HfApi) == 2144, "a call of HfApi is not in mappings/api.json: run sdk-headers");
 #undef API_PLACE
 static const HfApi kApi = {
     .version = HF_MOD_SDK_VERSION,
@@ -536,5 +538,7 @@ static const HfApi kApi = {
     .add_armory_page = ApiAddArmoryPage,
     .mover_set = ApiMoverSet,
     .mover_get = ApiMoverGet,
+    .entity_unit = ApiEntityUnit,
+    .key_held = ApiKeyHeld,
 };
 static void ApiInit(void) { g_api = kApi; }

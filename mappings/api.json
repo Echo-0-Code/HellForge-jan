@@ -267,6 +267,8 @@
     {"name": "set_item_pick_template", "sdk": 125},
     {"name": "add_armory_page", "sdk": 125},
     {"name": "mover_set", "sdk": 126},
-    {"name": "mover_get", "sdk": 126}
+    {"name": "mover_get", "sdk": 126},
+    {"name": "entity_unit", "sdk": 126},
+    {"name": "key_held", "sdk": 126}
   ]
 }

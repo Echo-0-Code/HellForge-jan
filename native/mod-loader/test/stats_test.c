@@ -5526,6 +5526,8 @@ int main(int argc, char** argv)
     strcpy(g_mods[0].id, "a"); strcpy(g_mods[1].id, "b");
     g_modCount = 2;
     PinSetsFixture();
+    EntityUnitFixture();
+    PlayerKeysFixture();
     FieldsFixture();
     GrowableLimitsFixture();
     LiveFixture();
@@ -5864,6 +5866,7 @@ int main(int argc, char** argv)
         assert(big != NULL && (big < g_nearArena || big >= g_nearArena + NEAR_ARENA_BYTES) && g_nearUsed == 0x4000);
         VirtualFree(big, 0, MEM_RELEASE);
     }
+    RoleHeadingsFixture();
     StratagemCategoriesFixture();
     VanillaStratagemPlacementFixture();
     NamedStratagemPlacementFixture();

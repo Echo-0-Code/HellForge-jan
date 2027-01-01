@@ -518,6 +518,8 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `add_armory_page`: `uint32_t (HfMod* mod, const char* label)`. add_armory_page (ui.md): a category of your own on the Armory's overview, such as MELEE, opening a page with only your tabs. Returns the kind add_armory_tab takes as its list, or 0 (logged). The same label is the same page for every mod. The categories have room for three, SKINS among them. Call it from hellforge_mod_init.
 - `mover_set`: `int (HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float value)`. SDK 126, mover_set (mover-values.md): one spawned unit's value of an HF_MOVER_ property from now on, or with HF_MOVER_OWN its def's again. part: a gun value's gun, from 1 (0: every gun of it); else 0. Call it on every machine, as it is not sent (only the nozzles are). Game thread. 0 done, 1 refused.
 - `mover_get`: `int (HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float* value)`. mover_get: that value as it is now. Any thread. 1 read, 0 no such unit here, or none of its kind.
+- `entity_unit`: `uint32_t (HfMod* mod, uint32_t entity)`. entity_unit (world.md): an entity's unit, or 0 when either is gone. Ask each time you use it: a kept unit can be gone a frame later, and the engine crashes on one. Game thread (0 elsewhere).
+- `key_held`: `int (HfMod* mod, uint32_t key, uint32_t when)`. key_held (ui.md): 1 while the player holds a key (a Windows VK_ code, mouse buttons too) and means it for the game. when: HF_KEY_FREE, _MAP or _ANY. Any thread.
 
 ## Functions
 

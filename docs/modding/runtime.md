@@ -27,6 +27,7 @@ action for what you need yet, [hooks](hooks.md) reach the game's functions direc
 - [Actions](#actions)
 - [Live edits](#live-edits)
 - [Packages](#packages)
+- [Keys of your own](#keys-of-your-own)
 - [The session, the player and other mods](#the-session-the-player-and-other-mods)
 - [Where to go next](#where-to-go-next)
 
@@ -329,6 +330,12 @@ static void StratagemBounce(HfMod* mod, HfEvent event, void* user)
 `get_live` returns `now` (what the record holds) and `base`: the value without the Local Stats mod and live edits,
 which is another mod's (named in `out.mod`), else the game's.
 
+For one number, `hf_number` does it in a line, with the value to use when the field cannot be read:
+
+```c
+float health = (float)hf_number(mod, HF_ENTITY_GATLING_SENTRY, Health, health, 600);
+```
+
 ### Fields `set_live` cannot reach
 
 - `set_stat` (SDK 9) and `get_stat` (SDK 6) reach attachments' and default magazines' entity deltas, and boosters'
@@ -428,6 +435,20 @@ if (api->size >= offsetof(HfApi, set_weapon_package) + sizeof(void*))
 - The Armory loads both to show the weapon. Every machine loads them for each player who has the weapon.
 - `set_weapon_packages(mod, weapon, packages, count)` (SDK 124) takes up to 4, for effects or sounds in packages of their
   own. The first holds the weapon's model.
+
+## Keys of your own
+
+`key_held(mod, key, when)` (SDK 126) is 1 while the player holds a key and means it for the game. The key is a Windows
+`VK_` code, or a letter such as `'H'`. Reading keys from Windows yourself also catches what the player types in the chat.
+
+| `when` | The key counts |
+|---|---|
+| `HF_KEY_FREE` (0) | with no chat, map, menu or mod screen open |
+| `HF_KEY_MAP` | with the map open too, for keys that drive or fly |
+| `HF_KEY_ANY` | whenever the game's window is in front |
+
+It says "held", so keep the last answer to act once a press. Your own screens get their keys from
+[`HfInput`](overlay.md#hfinput) instead.
 
 ## The session, the player and other mods
 

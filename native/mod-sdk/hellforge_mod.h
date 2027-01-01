@@ -372,6 +372,11 @@ typedef struct HfStratagemCategory
     const char* title;        /* heading players see; required, UTF-8, under 192 bytes */
     int32_t sort_order;       /* lower comes first; 0 is the default */
 } HfStratagemCategory;
+/* SDK 126: HellForge's own role headings, instead of a handle of add_stratagem_category: HfStratagem.selection_category,
+ * place_stratagem and place_mod_stratagem take them. Every mod that names one shares it (content.md). */
+enum { HF_HEADING_EAGLES = 0x10001, HF_HEADING_ORBITAL_STRIKES, HF_HEADING_ORBITAL_BARRAGES, HF_HEADING_GUNS, HF_HEADING_ANTI_TANK,
+    HF_HEADING_LAUNCHERS, HF_HEADING_ENERGY, HF_HEADING_MELEE, HF_HEADING_BACKPACKS, HF_HEADING_GUARD_DOGS, HF_HEADING_VEHICLES,
+    HF_HEADING_SENTRIES, HF_HEADING_EMPLACEMENTS, HF_HEADING_MINES };
 
 typedef struct HfStratagem
 {
@@ -601,6 +606,10 @@ typedef struct HfPassives
     int held;                         /* an override is held */
     char status[160];                 /* how it goes: "held", "solo only: ...", "waiting: ...", a refusal */
 } HfPassives;
+
+/* SDK 126, key_held's when: nothing of the game's open over it (no chat, map, menu or mod screen), the map may be open
+ * (driving keys), or whenever the game's window is in front. */
+enum { HF_KEY_FREE, HF_KEY_MAP, HF_KEY_ANY };
 
 /* A field as get_live reads it. The base is the field without the Local Stats mod's change (mods/zz.local.stats, the
  * editors' save file) and without live edits: another mod's value, else the game's own. */
@@ -1915,6 +1924,12 @@ typedef struct HfApi
     int (*mover_set)(HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float value);
     /* mover_get: that value as it is now. Any thread. 1 read, 0 no such unit here, or none of its kind. */
     int (*mover_get)(HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float* value);
+    /* entity_unit (world.md): an entity's unit, or 0 when either is gone. Ask each time you use it: a kept unit can be
+     * gone a frame later, and the engine crashes on one. Game thread (0 elsewhere). */
+    uint32_t (*entity_unit)(HfMod* mod, uint32_t entity);
+    /* key_held (runtime.md): 1 while the player holds a key (a Windows VK_ code, mouse buttons too) and means it for the
+     * game. when: HF_KEY_FREE, _MAP or _ANY. Any thread. */
+    int (*key_held)(HfMod* mod, uint32_t key, uint32_t when);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
@@ -1924,6 +1939,15 @@ typedef struct HfApi
  * The records of entities a mod added are writable. A vanilla entity's are the game's read-only data: read them, and
  * change them with hf_set or edit_entity (writing through the pointer crashes the game). */
 #define hf_record(mod, entity, T) ((T*)HF_API(mod)->record((mod), (entity), T##_INFO, (uint32_t)sizeof(T)))
+
+/* A number of the running game (get_live, SDK 17), or `otherwise` when it cannot be read:
+ *     float health = (float)hf_number(mod, HF_ENTITY_GATLING_SENTRY, Health, health, 600); */
+static inline double hf_number_(HfMod* mod, HfRef target, HfField field, double otherwise)
+{
+    HfLiveValue v;
+    return HF_API(mod)->get_live(mod, target, &field, &v) ? v.now.number : otherwise;
+}
+#define hf_number(mod, target, C, f, otherwise) hf_number_((mod), (target), HF_LITERAL(HfField) HF_FIELD(C, f), (otherwise))
 
 /* Deferred edits in code, the calls behind definition blocks:
  *     hf_copy(mod, turret, HF_ENTITY_GATLING_SENTRY, ProjectileWeapon, fire_rate);

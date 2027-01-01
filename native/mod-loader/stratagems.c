@@ -277,15 +277,8 @@ static void StratagemLooks(const HfStratagem* def, Stratagem* s)
 /* Its selection category and order and its editor page, when the mod's HfStratagem has them; 1 if refused (logged). */
 static int StratagemEditor(HfMod* mod, const char* name, const HfStratagem* def, Stratagem* s)
 {
-    if (def->size >= offsetof(HfStratagem, selection_category) + sizeof def->selection_category)
-    {
-        if (def->selection_category > g_stratagemCategoryCount)
-        {
-            ApiLog(mod, "add_stratagem(%s): selection_category is not a registered category handle", name);
-            return 1;
-        }
-        s->selectionCategory = def->selection_category;
-    }
+    if (def->size >= offsetof(HfStratagem, selection_category) + sizeof def->selection_category && def->selection_category != 0 &&
+        !(s->selectionCategory = StratagemHeading(mod, name, def->selection_category))) return 1;
     if (def->size >= offsetof(HfStratagem, selection_order) + sizeof def->selection_order)
         s->selectionOrder = def->selection_order;
     if (def->size >= offsetof(HfStratagem, editor_entities) + sizeof def->editor_entities)
