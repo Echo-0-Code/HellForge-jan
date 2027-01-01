@@ -3930,7 +3930,7 @@ typedef void (*HfFn_ApplyDamage)(void* health, uint32_t target, uint32_t kind, u
 | `dealer` | `uint32_t` | the dealer's network id (DamageEvent +0x10) |
 | `owner` | `uint32_t` | the owner's network id (DamageEvent +0x14) |
 | `creditor` | `uint64_t` | the peer the damage is credited to (DamageEvent +0x18) |
-| `amount` | `int32_t` | the damage (DamageEvent +0x2C), before armour and multipliers |
+| `amount` | `int32_t` | the damage (DamageEvent +0x2C), after armour and before multipliers |
 | `s9` | `uint32_t` | not reviewed: pass it on (DamageEvent +0x30) |
 | `s10` | `float` | not reviewed: pass it on (DamageEvent +0x34) |
 | `position` | `float*` | 3 floats: the hit position (DamageEvent +0x50) |

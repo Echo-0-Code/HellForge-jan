@@ -3206,7 +3206,7 @@
         {"name": "dealer", "type": "uint32_t", "meaning": "the dealer's network id (DamageEvent +0x10)"},
         {"name": "owner", "type": "uint32_t", "meaning": "the owner's network id (DamageEvent +0x14)"},
         {"name": "creditor", "type": "uint64_t", "meaning": "the peer the damage is credited to (DamageEvent +0x18)"},
-        {"name": "amount", "type": "int32_t", "meaning": "the damage (DamageEvent +0x2C), before armour and multipliers"},
+        {"name": "amount", "type": "int32_t", "meaning": "the damage (DamageEvent +0x2C), after armour and before multipliers"},
         {"name": "s9", "type": "uint32_t", "meaning": "not reviewed: pass it on (DamageEvent +0x30)"},
         {"name": "s10", "type": "float", "meaning": "not reviewed: pass it on (DamageEvent +0x34)"},
         {"name": "position", "type": "float*", "meaning": "3 floats: the hit position (DamageEvent +0x50)"},

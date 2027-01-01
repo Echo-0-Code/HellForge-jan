@@ -676,7 +676,7 @@ typedef struct HfNotice
 #define HF_ON_PLAYER_SPAWN 4   /* HfPlayerEvent: a player is on the ground (dropped in, or reinforced) */
 #define HF_ON_PLAYER_DOWN 5    /* HfPlayerEvent: a player died and waits to be reinforced */
 #define HF_ON_DAMAGE 6         /* HfDamageEvent: damage this machine's game applies (its own hits; another machine's
-                                * targets get theirs from that machine), before armour and multipliers */
+                                * targets get theirs from that machine), after armour, before multipliers */
 #define HF_ON_STRATAGEM 7      /* HfStratagemEvent: a stratagem's beacon activates (on the thrower's machine) */
 #define HF_ON_KILL 8           /* HfKillEvent: something was killed (on the victim's owner; the kill also reaches the others) */
 #define HF_ON_SPAWN 9          /* HfSpawnEvent: an entity was spawned in this machine's world (remote spawns too) */
@@ -860,7 +860,7 @@ typedef struct HfBugholeEvent
     uint32_t has_position;
 } HfBugholeEvent;
 /* Damage before it applies, on the machine applying it (HF_ON_DAMAGE's moment, the same fields). The one event a listener
- * may write to: set damage.amount (before armour and multipliers; -1 kills), or cancel (1: none of its amount applies;
+ * may write to: set damage.amount (after armour, before multipliers; -1 kills), or cancel (1: none of its amount applies;
  * the hit's other effects, a status or a push, may still). Listeners see the value earlier ones left. */
 typedef struct HfDamagePreEvent
 {

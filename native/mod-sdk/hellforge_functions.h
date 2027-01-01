@@ -2683,7 +2683,7 @@ static inline int hf_hook_EntityAttribute(HfMod* mod, HfFn_EntityAttribute detou
  *   dealer    the dealer's network id (DamageEvent +0x10)
  *   owner     the owner's network id (DamageEvent +0x14)
  *   creditor  the peer the damage is credited to (DamageEvent +0x18)
- *   amount    the damage (DamageEvent +0x2C), before armour and multipliers
+ *   amount    the damage (DamageEvent +0x2C), after armour and before multipliers
  *   s9        not reviewed: pass it on (DamageEvent +0x30)
  *   s10       not reviewed: pass it on (DamageEvent +0x34)
  *   position  3 floats: the hit position (DamageEvent +0x50)

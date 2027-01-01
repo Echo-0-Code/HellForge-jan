@@ -152,7 +152,7 @@ HellForge:
 | `modify_shots`'s `on_shot` callback | HellForge changes the shots itself, with no call into Lua |
 | The mission timer freeze followed by clients | HD2Runtime's lobby sync is off on HellForge; the host's timer is the mission's |
 
-`entity_damaged` from HellForge's damage hook carries the hit as the game queues it, before armour and multipliers.
+`entity_damaged` from HellForge's damage hook carries the hit as the game queues it, after armour and before multipliers.
 HD2Runtime's own source measured the health lost.
 
 ## How HD2Runtime's fields map
