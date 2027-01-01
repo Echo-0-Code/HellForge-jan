@@ -119,7 +119,8 @@ static float LsHeightOf(uint64_t resource)
 }
 
 typedef uint8_t (*LsCanGetFn)(uint64_t type, uint64_t name);
-typedef uint64_t (*LsResourceFn)(uint64_t type, uint64_t name);
+/* resource_data takes the name first, unlike can_get (exe 0x3219D0; game.dll 0xFC4382 calls it so). */
+typedef uint64_t (*LsResourceFn)(uint64_t name, uint64_t type);
 
 /* The height of every registered tree type not yet known. */
 static void LsReadTrees(HfMod* mod, uintptr_t game, LsCanGetFn canGet, LsResourceFn resource)
@@ -132,7 +133,7 @@ static void LsReadTrees(HfMod* mod, uintptr_t game, LsCanGetFn canGet, LsResourc
         uint64_t name = 0;
         if (SafeRead(game + LS_TREE_LIST + (uintptr_t)i * LS_TREE_ENTRY, &name, 8) || name == 0 || LsTreeHeight(name) > 0.0f ||
             !canGet(LS_SPEEDTREE, name)) continue;
-        const float height = LsHeightOf(resource(LS_SPEEDTREE, name));
+        const float height = LsHeightOf(resource(name, LS_SPEEDTREE));
         if (height <= 0.0f) continue;
         g_lsTrees[count].name = name;
         g_lsTrees[count].height = height;

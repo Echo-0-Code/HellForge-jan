@@ -105,6 +105,44 @@ static void LevelShapeProgram(uint32_t flags)
 }
 
 /* Tall trees are thinned by their spot, short ones stay; a mod built before SDK 120 is still read. */
+/* Tree heights come from the engine's resources. Its two calls take their arguments in opposite orders: can_get(type,
+ * name) (exe 0x321930) but resource_data(name, type) (exe 0x3219D0; game.dll 0xFC4382 calls it so). Given the type first,
+ * resource_data looks the tree's name up as a type and reads past the resource manager's type list: a crash. */
+#define LS_FAKE_TREE 0xCEA6D09596540161ull
+static uint8_t g_lsFakeSpeedTree[0x100], g_lsFakeCore[0x580];
+static int g_lsBadLookups;
+
+static uint8_t LsFakeCanGet(uint64_t type, uint64_t name)
+{
+    return type == LS_SPEEDTREE && name == LS_FAKE_TREE;
+}
+
+static uint64_t LsFakeResource(uint64_t name, uint64_t type)
+{
+    if (name != LS_FAKE_TREE || type != LS_SPEEDTREE) { g_lsBadLookups++; return 0; }
+    return (uint64_t)(uintptr_t)g_lsFakeSpeedTree;
+}
+
+static void LevelShapeTreeHeights(void)
+{
+    static HfMod mod;
+    uint8_t* game = (uint8_t*)calloc(1, LS_TREE_COUNT + 4);
+    assert(game != NULL);
+    const uint32_t types = 1;
+    const uint64_t tree = LS_FAKE_TREE, core = (uint64_t)(uintptr_t)g_lsFakeCore;
+    const float middle = 5.0f, half = 7.0f;
+    memcpy(game + LS_TREE_COUNT, &types, 4);
+    memcpy(game + LS_TREE_LIST, &tree, 8);
+    memcpy(g_lsFakeSpeedTree + 0xD8, &core, 8);
+    memcpy(g_lsFakeCore + 0x570, &middle, 4);
+    memcpy(g_lsFakeCore + 0x57C, &half, 4);
+    g_lsTreeCount = 0;
+    LsReadTrees(&mod, (uintptr_t)game, LsFakeCanGet, LsFakeResource);
+    assert(g_lsBadLookups == 0 && LsTreeHeight(LS_FAKE_TREE) == 12.0f);
+    g_lsTreeCount = 0;
+    free(game);
+}
+
 static void LevelShapeTrees(void)
 {
     static uint8_t out[1000 * LS_INSTANCE], again[1000 * LS_INSTANCE];
@@ -254,6 +292,7 @@ static void LevelShapeFixture(void)
     LevelShapeClearKnown();
     LevelShapeClear();
     LevelShapeTrees();
+    LevelShapeTreeHeights();
     LevelShapeArrays(1024.0f); /* the generator's [0, extent) */
     LevelShapeArrays(0.0f);    /* areas below 0: a centred layout */
     LevelShapeProgram(0);
