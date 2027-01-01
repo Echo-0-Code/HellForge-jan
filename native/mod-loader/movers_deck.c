@@ -407,7 +407,7 @@ static int ApiDeckPlace(HfMod* mod, uint32_t entity, uint32_t carrier, uint32_t 
     const char* why = index < HF_DECKS && isfinite(x + y + yaw) ? NULL : "index 0 .. 15, x, y and yaw numbers";
     AcquireSRWLockExclusive(&g_mvLock);
     MvUnit* m = why ? NULL : MvUnitOf(entity);
-    const uint32_t mode = m != NULL ? g_mvDefs[m->def - 1].def.mode : 0;
+    const uint32_t mode = m != NULL ? MvDefOf(m)->def.mode : 0;
     if (!why && (m == NULL || (!MvFlier(mode) && mode != HF_MOVE_HOVER))) why = "not a plane, helicopter or hover of add_mover";
     else if (!why && MvElsewhere(m)) why = "another machine moves it: place it there";
     if (!why)
@@ -428,7 +428,7 @@ static int ApiDeckState(HfMod* mod, uint32_t entity, HfDeckState* state)
     if (g_mvPushThread == GetCurrentThreadId() || state == NULL || state->size < sizeof *state) return 0;
     AcquireSRWLockShared(&g_mvLock);
     const MvUnit* m = MvUnitOf(entity);
-    const int on = m != NULL && m->unit && DkOn(m, &g_mvDefs[m->def - 1].def);
+    const int on = m != NULL && m->unit && DkOn(m, &MvDefOf(m)->def);
     if (on)
     {
         const MvDeck* s = &m->deck;
@@ -448,5 +448,3 @@ static void DkForget(const HfMod* mod)
         DkTidy(&g_dk[i]);
     }
 }
-
-#define DK_API ApiDeckSet, ApiDeckPlace, ApiDeckState

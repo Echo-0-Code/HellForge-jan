@@ -366,8 +366,6 @@ static uint32_t ApiAddDifficulty(HfMod* mod, const HfDifficulty* def)
 #define DIF_UI 0x347CE28u
 static volatile LONG g_difficultyCapPending; /* a live level 11 waits for the override (DifficultyCapTick) */
 
-static int PinMatches(uintptr_t at, const uint8_t* pin, size_t size); /* packages.c */
-
 static int DifficultyCapPins(uintptr_t game)
 {
     return PinMappedAt(SDK_PIN_CapLookup, game) && PinMappedAt(SDK_PIN_CapSite, game);

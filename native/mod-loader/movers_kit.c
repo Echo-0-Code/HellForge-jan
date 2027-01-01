@@ -95,7 +95,7 @@ static void KitInit(MvUnit* m)
     const uint32_t count = (uint32_t)(g_kitGunCount + g_kitZoneCount) + 1;
     if (m->kitSeen == count) return;
     m->kitSeen = count;
-    const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
+    const uint64_t resource = MvDefOf(m)->def.entity;
     for (LONG i = 0; i < g_kitGunCount; i++)
     {
         KitGun* g = &g_kitGuns[i];
@@ -120,9 +120,7 @@ static void KitInit(MvUnit* m)
 static int KitTrigger(uint32_t trigger)
 {
     if (g_overlayModalOpen > 0) return 0;
-    DWORD process = 0;
-    const HWND w = GetForegroundWindow();
-    if (w == NULL || !GetWindowThreadProcessId(w, &process) || process != GetCurrentProcessId()) return 0;
+    if (!PkInFront()) return 0;
     return (GetAsyncKeyState(trigger == HF_TRIGGER_ALT ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
 }
 
@@ -538,7 +536,7 @@ static int ZnBump(MvUnit* m, const KitZone* z, const float hub[3], const HfSight
     const float at[3] = {v[0] + om[1] * r[2] - om[2] * r[1], v[1] + om[2] * r[0] - om[0] * r[2], v[2] + om[0] * r[1] - om[1] * r[0]};
     const float toward = (at[0] * d[0] + at[1] * d[1] + at[2] * d[2]) / l; /* the disc's own speed there, turning included */
     if (toward > z->def.strike_speed) return 0;
-    const float dv = fmaxf(toward, 0) + 1.0f, mass = g_mvDefs[m->def - 1].def.hover.mass;
+    const float dv = fmaxf(toward, 0) + 1.0f, mass = MvDefOf(m)->def.hover.mass;
     const float j[3] = {-d[0] / l * dv * mass, -d[1] / l * dv * mass, -d[2] / l * dv * mass};
     HvPush(m, j, NULL);
     return 1;
@@ -615,7 +613,7 @@ static void ZnRiders(const float w[16], uint32_t riders[3])
  * perched on a ledge starts with its discs over the ground (run 66), and they only cut at speed. */
 static int ZnArmed(MvUnit* m, float dt)
 {
-    const uint32_t mode = g_mvDefs[m->def - 1].def.mode;
+    const uint32_t mode = MvDefOf(m)->def.mode;
     if (MvFlier(mode) && (!m->engaged || m->arrive.phase)) { m->znQuiet = ZN_RELEASE_QUIET; return 0; }
     if (mode == HF_MOVE_HELI && m->flPitch < ZN_SPOOLED) return 0;
     if (m->znQuiet > 0) { m->znQuiet -= dt; return 0; }
@@ -630,7 +628,7 @@ static void ZnStrikes(MvUnit* m, const float w[16], float dt)
     m->znSweep = 0;
     uint32_t riders[3];
     ZnRiders(w, riders);
-    const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
+    const uint64_t resource = MvDefOf(m)->def.entity;
     for (LONG i = 0; i < g_kitZoneCount; i++)
     {
         const KitZone* z = &g_kitZones[i];
@@ -655,7 +653,7 @@ static void KitTick(MvUnit* m, float dt)
     const int joiner = MvRole() == HF_SESSION_JOINER;
     /* A host's copy of a walker a joiner moves fires too: only the host spawns rounds, and the seats come from its own
      * player and the joiners' asks (KitTake), as on a unit the host moves. The joiner's machine counts and asks only. */
-    const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
+    const uint64_t resource = MvDefOf(m)->def.entity;
     for (LONG i = 0; i < g_kitGunCount; i++) if (g_kitGuns[i].def.entity == resource && !g_kitGuns[i].orphan) KitFire(m, &g_kitGuns[i], w, dt, joiner);
 }
 
@@ -910,7 +908,7 @@ static uint32_t ApiFixedGunState(HfMod* mod, uint32_t entity, uint32_t gun, HfFi
     const MvUnit* m = MvUnitOf(entity);
     if (m != NULL)
         for (LONG i = 0; i < g_kitGunCount; i++)
-            if (g_kitGuns[i].def.entity == g_mvDefs[m->def - 1].def.entity && g_kitGuns[i].slot == gun - 1)
+            if (g_kitGuns[i].def.entity == MvDefOf(m)->def.entity && g_kitGuns[i].slot == gun - 1)
             {
                 HfFixedGunState state = KitStateOf(m, &g_kitGuns[i].def, gun - 1);
                 state.size = size;
@@ -933,7 +931,7 @@ static int KitEachGun(HfMod* mod, const char* call, uint32_t entity, uint32_t gu
     for (LONG i = 0; m != NULL && i < g_kitGunCount; i++)
     {
         const KitGun* g = &g_kitGuns[i];
-        if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) continue;
+        if (g->def.entity != MvDefOf(m)->def.entity || (gun && g->slot != gun - 1)) continue;
         fn(m, g, set);
         done = 0;
     }
@@ -992,7 +990,7 @@ static int ApiFixedGunSound(HfMod* mod, uint32_t entity, uint32_t gun)
     for (LONG i = 0; m != NULL && i < g_kitGunCount; i++)
     {
         const KitGun* g = &g_kitGuns[i];
-        if (g->orphan || g->def.entity != g_mvDefs[m->def - 1].def.entity || g->slot != gun - 1) continue;
+        if (g->orphan || g->def.entity != MvDefOf(m)->def.entity || g->slot != gun - 1) continue;
         shot = KitShotSound(m, g);
         rate = m->gunRate[g->slot] > 0 ? m->gunRate[g->slot] : g->def.fire_rate;
     }
@@ -1017,8 +1015,6 @@ static int ApiFixedGunSpread(HfMod* mod, uint32_t entity, uint32_t gun, float de
 {
     return KitGunSetAs(mod, "fixed_gun_spread", entity, gun, &(HfFixedGunSet){.what = HF_GUN_SET_SPREAD, .spread = degrees});
 }
-
-#define MV_HOLD_API ApiFixedGunLock, ApiFixedGunRate, ApiMoverHold /* SDK 66, at the end of the table */
 
 /* SDK 67: the mod's store (a battery, a magazine of its own) sets what is left; firing still counts it down. */
 static int ApiFixedGunSetRounds(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds)
@@ -1099,7 +1095,7 @@ static uint32_t ApiAddDamageZone(HfMod* mod, const HfDamageZoneDef* in)
 static const KitZone* ZnOfSlot(const MvUnit* m, uint32_t slot)
 {
     for (LONG i = 0; i < g_kitZoneCount; i++)
-        if (g_kitZones[i].def.entity == g_mvDefs[m->def - 1].def.entity && g_kitZones[i].slot == slot) return &g_kitZones[i];
+        if (g_kitZones[i].def.entity == MvDefOf(m)->def.entity && g_kitZones[i].slot == slot) return &g_kitZones[i];
     return NULL;
 }
 
@@ -1142,7 +1138,7 @@ static void ZnEffects(MvUnit* m)
 static int ZnRepair(MvUnit* m, uint32_t zone)
 {
     int found = 0;
-    const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
+    const uint64_t resource = MvDefOf(m)->def.entity;
     KitInit(m);
     for (LONG i = 0; i < g_kitZoneCount; i++)
         if (g_kitZones[i].def.entity == resource && (!zone || g_kitZones[i].slot == zone - 1)) { m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health; m->znHalf[g_kitZones[i].slot] = 0; found = 1; }
@@ -1191,5 +1187,3 @@ static void KitForget(const HfMod* mod)
     }
     ZnForget(mod);
 }
-
-#define MV_KIT_API ApiAddFixedGun, ApiFixedGunState, ApiFixedGunRefill, ApiAddDamageZone, ApiZoneState, ApiRepairZones

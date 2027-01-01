@@ -457,7 +457,7 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
 - Points are metres in the mover's frame: x right, y forward, z up.
 - `fixed_gun_state` reads a unit's rounds. `fixed_gun_refill` adds rounds, 0 for full.
 - `fixed_gun_set` (SDK 124) changes a gun while it is out: its rounds, lock, `fire_rate`, `spread`, projectile or shot sound.
-  Gun 0 is every gun. `fixed_gun_lock`, `_rate`, `_spread` and `_set_rounds` set one value each. Host; not saved.
+  Gun 0 is every gun. Host; not saved.
   `fixed_gun_sound` (SDK 93) plays one shot's sound on this machine.
 - SDK 66: `mover_hold(entity, 1)` keeps a mover where it is: every input (driver, mod, AI) reads as none, so it brakes and
   stays. 0 frees it. Host; not `HF_MOVE_GAME`. For a braced walker or a stowed vehicle.
@@ -763,6 +763,8 @@ SDK 54: call `add_mover` again for the same entity, on the game thread, to repla
 - The mode stays: a call with another `mode` is refused.
 - Only the mod that added the mover may change it. Another thread is refused.
 - The mod's log lists what changed, such as `drive.speed 12 -> 14, hover.height 2 -> 3`.
+
+For one unit: [mover-values.md](mover-values.md).
 
 ## What HellForge does each update
 

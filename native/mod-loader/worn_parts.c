@@ -13,6 +13,9 @@
 #define WN_INVENTORY_ROW 0x30u
 #define WN_INVENTORY_PACK 0xCu
 #define WN_OFFSET_MAX 10.0f    /* m, a part from where its model has it */
+#define WN_FOLDED 0.001f       /* the scale of a part folded away */
+#define WN_SPIN_MAX 3600.0f    /* degrees a second */
+#define WN_VIEW_AT_BONE 0.35f  /* m: a view this near the head bone is in the head */
 #define WN_AVATARS 0xF8u       /* AvatarManager: entities to indexes */
 #define WN_LOOKS 0x1B8u        /* AvatarManager: bytes a Helldiver of the block below */
 #define WN_FIRST_PERSON (0x546A70u + 0x70u)
@@ -20,11 +23,12 @@
 #define WN_PIECE_TYPES 3
 #define WN_PIECE_TYPE 0x28u
 
-typedef struct WnPart { uint32_t joint, bone; float offset[3]; char name[WN_NAME]; } WnPart;
+typedef struct WnPart { uint32_t joint, bone, mode; float offset[3], spin; char name[WN_NAME]; } WnPart;
 typedef struct WnDef { HfMod* mod; uint64_t item; uint32_t count, hide, off, serial; WnPart* parts; } WnDef;
-typedef struct WnWearer { uint32_t avatar, body, item, def, serial; } WnWearer; /* two units, the definition's index and serial */
+typedef struct WnWearer { uint32_t avatar, body, item, def, serial, local; } WnWearer; /* two units, the definition's index and
+ * serial; local: this machine's player */
 typedef struct WnRest { float axes[9], place[3]; } WnRest;
-typedef struct WnFitPart { int32_t bone, joint, parent; WnRest on; /* on its bone */ HfJointPose rest; } WnFitPart;
+typedef struct WnFitPart { int32_t bone, joint, parent; uint32_t mode; float spin; WnRest on; /* on its bone */ HfJointPose rest; } WnFitPart;
 /* How one item's parts sit on one Helldiver, from their rest poses. */
 typedef struct WnFit { WnWearer worn; uint32_t count, off; int fits; WnFitPart part[HF_WORN_MAX_PARTS]; } WnFit;
 typedef struct WnGraph { uintptr_t local, world, parents, names; uint32_t count; } WnGraph;
@@ -193,6 +197,8 @@ static const char* WnFitAll(WnFit* fit, const WnWearer* w, const WnDef* def, uin
     {
         WnFitPart part = {0};
         const char* why = WnFitJoint(w->item, &item, &def->parts[i], &part, &joint);
+        part.mode = def->parts[i].mode;
+        part.spin = def->parts[i].spin;
         if (!why) { if (worn) why = WnFitBone(w->body, &body, def->parts[i].bone, &back, &joint, &part); fit->part[fit->count++] = part; }
         if (why && !first) { first = why; *bad = i; }
     }
@@ -223,8 +229,39 @@ static int WnWorld(uint32_t unit, int32_t node, WnRest* out)
     return m != NULL && !SafeRead((uintptr_t)m, copy, sizeof copy) && WnRestOf(copy, out);
 }
 
+/* The pose turned by `turn` radians about its own z axis. */
+static void WnSpin(WnRest* pose, float turn)
+{
+    const float c = cosf(turn), s = sinf(turn);
+    for (int k = 0; k < 3; k++)
+    {
+        const float x = pose->axes[k], y = pose->axes[3 + k];
+        pose->axes[k] = c * x + s * y;
+        pose->axes[3 + k] = c * y - s * x;
+    }
+}
+
+/* This frame, for every wearer: where the view is (view[3] 0: not known) and the seconds the spinning parts turn by. */
+typedef struct WnNow { float view[4]; double seconds; } WnNow;
+
+static WnNow WnThisFrame(void)
+{
+    WnNow now = {{0}, 0};
+    float pose[16];
+    LARGE_INTEGER count, rate;
+    if (TcamViewAnyThread(pose)) { memcpy(now.view, pose + 12, 3 * sizeof(float)); now.view[3] = 1; }
+    if (QueryPerformanceFrequency(&rate) && rate.QuadPart && QueryPerformanceCounter(&count)) now.seconds = (double)count.QuadPart / (double)rate.QuadPart;
+    return now;
+}
+
+static int WnViewAt(const WnNow* now, const WnRest* bone)
+{
+    const float d[3] = {now->view[0] - bone->place[0], now->view[1] - bone->place[1], now->view[2] - bone->place[2]};
+    return now->view[3] != 0 && d[0] * d[0] + d[1] * d[1] + d[2] * d[2] < WN_VIEW_AT_BONE * WN_VIEW_AT_BONE;
+}
+
 /* The parts placed on the bones as they are now. */
-static void WnPlace(const WnFit* fit)
+static void WnPlace(const WnFit* fit, const WnNow* now, int local)
 {
     for (uint32_t i = 0; i < fit->count; i++)
     {
@@ -232,8 +269,10 @@ static void WnPlace(const WnFit* fit)
         WnRest bone, parent;
         if (!WnWorld(fit->worn.body, p->bone, &bone) || !WnWorld(fit->worn.item, p->parent, &parent)) continue;
         WnRest at = WnOut(&p->on, &bone);
+        if (p->spin != 0) WnSpin(&at, (float)fmod(now->seconds * p->spin, 360.0) * MV_DEG);
         at = WnInto(&at, &parent);
-        HfJointPose pose = {.scale = {1, 1, 1}};
+        const float scale = local && p->mode == HF_PART_HELMET && WnViewAt(now, &bone) ? WN_FOLDED : 1.0f;
+        HfJointPose pose = {.scale = {scale, scale, scale}};
         memcpy(pose.axes, at.axes, sizeof pose.axes);
         memcpy(pose.position, at.place, sizeof pose.position);
         g_tcamSetPose(fit->worn.item, p->joint, (const float*)&pose);
@@ -246,7 +285,7 @@ static void WnLeave(const WnFit* fit, int fold)
     for (uint32_t i = 0; i < fit->count; i++)
     {
         HfJointPose pose = fit->part[i].rest;
-        for (int k = 0; k < 3 && fold; k++) pose.scale[k] = 0.001f;
+        for (int k = 0; k < 3 && fold; k++) pose.scale[k] = WN_FOLDED;
         g_tcamSetPose(fit->worn.item, fit->part[i].joint, (const float*)&pose);
     }
 }
@@ -284,13 +323,13 @@ static void WnLeaveTakenOff(uintptr_t world)
 
 /* The parts placed and the item updated. Its root may only now catch up with the bone it hangs on; the parts were placed
  * under the old one then, and are placed again. */
-static void WnPlaceOn(const WnFit* fit, uintptr_t world)
+static void WnPlaceOn(const WnFit* fit, uintptr_t world, const WnNow* now, int local)
 {
     WnRest before, after;
     for (int turn = 0; turn < 2; turn++)
     {
         const int read = WnWorld(fit->worn.item, fit->part[0].parent, &before);
-        WnPlace(fit);
+        WnPlace(fit, now, local);
         JpUpdateTree(world, fit->worn.item);
         if (!read || !WnWorld(fit->worn.item, fit->part[0].parent, &after) || WnNear(&before, &after)) return;
     }
@@ -304,12 +343,13 @@ static void WnFrame(void)
     if (!world || !JpCode()) return;
     AcquireSRWLockShared(&g_wnLock);
     WnLeaveTakenOff(world);
+    const WnNow now = WnThisFrame();
     for (uint32_t w = 0; w < g_wnWearerCount; w++)
     {
         if (!WnAlive(g_wnWearers[w].body) || !WnAlive(g_wnWearers[w].item)) continue;
         const WnFit* fit = WnFitFor(&g_wnWearers[w], world);
         if (fit == NULL || !fit->fits) continue;
-        WnPlaceOn(fit, world);
+        WnPlaceOn(fit, world, &now, (int)g_wnWearers[w].local);
     }
     ReleaseSRWLockShared(&g_wnLock);
 }
@@ -356,6 +396,15 @@ static uint32_t WnScan(uintptr_t game, WnWearer out[WN_WEARERS])
         if (w.item && WnDefined(resource, &w) && (w.body = WnUnitOf(game, pair[0], NULL)) != 0) out[count++] = w;
     }
     return count;
+}
+
+/* Marks the wearer who is this machine's player. */
+static void WnLocal(uintptr_t game, WnWearer* wearers, uint32_t count)
+{
+    EvpPlayer players[EVT_MAX_PLAYERS];
+    const int n = count ? EvpPlayers(game, players) : 0;
+    for (int i = 0; i < n; i++)
+        for (uint32_t w = 0; w < count && players[i].local; w++) wearers[w].local |= players[i].avatar == wearers[w].avatar;
 }
 
 /* A Helldiver's index in the AvatarManager, whose address goes in *avatars; -1 for none. */
@@ -410,6 +459,7 @@ static void WnTick(HfMod* mod, float dt, void* user)
     g_wnSince = 0;
     AcquireSRWLockExclusive(&g_wnLock);
     const uint32_t count = WnScan(game, now);
+    WnLocal(game, now, count);
     memcpy(g_wnWearers, now, sizeof now[0] * count);
     g_wnWearerCount = count;
     ReleaseSRWLockExclusive(&g_wnLock);
@@ -432,6 +482,14 @@ static int WnOffsetFits(const float offset[3])
     return 1;
 }
 
+static const char* WnWhyNotPart(const HfWornPart* p)
+{
+    if (p->joint == NULL || p->joint[0] == 0 || strlen(p->joint) >= WN_NAME || p->bone == 0) return "a part has no joint or no bone, or too long a name";
+    if (p->mode > HF_PART_HELMET) return "this HellForge does not know a part's mode";
+    if (!WnOffsetFits(p->offset)) return "a part's offset is over 10 m";
+    return fabsf(p->spin) <= WN_SPIN_MAX ? NULL : "a part's spin is over 3600 degrees a second"; /* NaN too */
+}
+
 /* Why a definition can't be taken, or NULL. */
 static const char* WnWhyNot(const HfWornDef* def)
 {
@@ -441,9 +499,8 @@ static const char* WnWhyNot(const HfWornDef* def)
     for (uint32_t i = 0; i < def->part_count; i++)
     {
         const HfWornPart p = WnPartOf(def, i);
-        if (p.joint == NULL || p.joint[0] == 0 || strlen(p.joint) >= WN_NAME || p.bone == 0) return "a part has no joint or no bone, or too long a name";
-        if (p.mode != HF_PART_FOLLOW) return "this HellForge does not know a part's mode";
-        if (!WnOffsetFits(p.offset)) return "a part's offset is over 10 m";
+        const char* why = WnWhyNotPart(&p);
+        if (why) return why;
     }
     if (g_jpState < 0) return "joint poses are off (modloader.log says why)";
     return NULL;
@@ -465,7 +522,8 @@ static const char* WnKeep(HfMod* mod, const HfWornDef* def, uint32_t* id)
     for (uint32_t i = 0; i < def->part_count; i++)
     {
         const HfWornPart p = WnPartOf(def, i);
-        parts[i] = (WnPart){.joint = WcIdString32(p.joint), .bone = p.bone, .offset = {p.offset[0], p.offset[1], p.offset[2]}};
+        parts[i] = (WnPart){.joint = WcIdString32(p.joint), .bone = p.bone, .mode = p.mode, .spin = p.spin,
+            .offset = {p.offset[0], p.offset[1], p.offset[2]}};
         memcpy(parts[i].name, p.joint, strlen(p.joint));
     }
     g_wnDefs[at] = (WnDef){mod, def->item, def->part_count, def->hide, def->off, ++g_wnSerial, parts};
@@ -549,6 +607,3 @@ static uint32_t ApiFindPlayers(HfMod* mod, HfPlayer* out, uint32_t capacity, uin
     }
     return n;
 }
-
-/* The table's entries of SDK 98 (ApiInit). */
-#define WN_API ApiFindPlayers, ApiAddWorn

@@ -137,13 +137,11 @@ static int ModGone(const HfMod* mod) { return mod != NULL && mod->removing; }
 /* Numbered content a live set-up registers (live_content.c): the kinds numbered in call order, where a registration's
  * entry goes (the array's next one, or a stand-in for the entry of a mod the change takes out; NULL when the change's
  * numbering refuses it), and which entries a mod taken out left (tomb) or the change takes out (gone). */
-enum { LC_STRATAGEM, LC_PROJECTILE, LC_DAMAGE, LC_BEHAVIOUR, LC_ABILITY, LC_KINDS, LC_WEAPON = LC_KINDS }; /* weapons: tombs only */
-static void* LiveEntry(int kind, HfMod* mod, const char* name, uint32_t* index);
-static int LiveTomb(int kind, uint32_t index);
-static int LiveGone(int kind, uint32_t index);
-static void LiveRefuse(HfMod* mod, const char* kind, const char* name, const char* why);
-/* Where content installs write game memory: ApiWrite at boot, a live change's batch (live_content.c LivePut). */
-typedef int (*PutFn)(uintptr_t address, const void* bytes, size_t size);
+#include "content_rows.h"
+#include "features.h"
+#include "game_memory.h"
+#include "hooks.h"
+#include "pin_sets.h"
 static uintptr_t g_region;
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static int g_hooksReady;
@@ -169,67 +167,7 @@ static HfApi g_api;
 
 #include "index_rows.c"
 
-/* Every range of game.dll HellForge has written (the Lua bridge's hellforge_lua_rewrites): its rva and size, a range
- * that touches the last one joined to it. A Lua runtime proving game code against reviewed bytes asks for them. A mod's
- * own writes (HfApi.write, g_modWriting) are not HellForge's: a pin over one reads as the difference it is. */
-#define REWRITE_MAX 16384
-static uint32_t g_rewriteRva[REWRITE_MAX], g_rewriteSize[REWRITE_MAX];
-static int g_rewriteCount;
-static SRWLOCK g_rewriteLock = SRWLOCK_INIT;
-static _Thread_local int g_modWriting;
-static void NoteRewrite(uintptr_t address, size_t size)
-{
-    HMODULE game = GetModuleHandleA("game.dll");
-    if (game == NULL || size == 0 || g_modWriting) return;
-    IMAGE_NT_HEADERS64* nt = (IMAGE_NT_HEADERS64*)((uint8_t*)game + ((IMAGE_DOS_HEADER*)game)->e_lfanew);
-    uintptr_t base = (uintptr_t)game;
-    if (address < base || address + size > base + nt->OptionalHeader.SizeOfImage) return;
-    uint32_t rva = (uint32_t)(address - base);
-    AcquireSRWLockExclusive(&g_rewriteLock);
-    int last = g_rewriteCount - 1;
-    if (last >= 0 && rva <= g_rewriteRva[last] + g_rewriteSize[last] && rva + size >= g_rewriteRva[last])
-    {
-        uint32_t start = rva < g_rewriteRva[last] ? rva : g_rewriteRva[last];
-        uint32_t end = rva + (uint32_t)size > g_rewriteRva[last] + g_rewriteSize[last] ? rva + (uint32_t)size : g_rewriteRva[last] + g_rewriteSize[last];
-        g_rewriteRva[last] = start;
-        g_rewriteSize[last] = end - start;
-    }
-    else if (g_rewriteCount < REWRITE_MAX) { g_rewriteRva[g_rewriteCount] = rva; g_rewriteSize[g_rewriteCount++] = (uint32_t)size; }
-    ReleaseSRWLockExclusive(&g_rewriteLock);
-}
-
-/* A live change's install of a boot-time patch (live_content.c, the difficulty's): that thread's writes are queued for the
- * change's freeze instead. */
-static volatile DWORD g_writeQueueThread;
-static int (*g_writeQueue)(uintptr_t address, const void* data, size_t size);
-
-static int ApiWrite(uintptr_t address, const void* data, size_t size)
-{
-    if (g_writeQueueThread != 0 && g_writeQueueThread == GetCurrentThreadId()) return g_writeQueue(address, data, size);
-    DWORD previous;
-    if (!VirtualProtect((void*)address, size, PAGE_EXECUTE_READWRITE, &previous)) return 1;
-    memcpy((void*)address, data, size);
-    VirtualProtect((void*)address, size, previous, &previous);
-    FlushInstructionCache(GetCurrentProcess(), (void*)address, size);
-    NoteRewrite(address, size);
-    RecordPatch(address, data, size);
-    return 0;
-}
-
-static int ApiWriteU32If(HfMod* mod, uintptr_t address, uint32_t expect, uint32_t value)
-{
-    uint32_t current;
-    if (address == 0 || SafeRead(address, &current, 4)) return 1;
-    if (current == value) return 0;
-    if (current != expect)
-    {
-        ApiLog(mod, "left alone: 0x%llx holds %u, expected %u", (unsigned long long)address, current, expect);
-        return 1;
-    }
-    if (ApiWrite(address, &value, 4)) return 1;
-    ApiLog(mod, "0x%llx: %u -> %u", (unsigned long long)address, expect, value);
-    return 0;
-}
+#include "game_writes.c" /* ApiWrite: every write into the game, and what HellForge wrote */
 
 static uintptr_t ApiModuleBase(const char* module, size_t* size)
 {
@@ -500,6 +438,7 @@ static void ChannelInstall(uintptr_t game);
 #include "table_growth.c" /* the component tables the registry grows */
 #include "registry_fired.c" /* what a weapon fires: its beam or arc type, its spray damage */
 #include "registry_load.c" /* the registry at work when the entity data loads */
+#include "content_rows.c" /* before the kinds: damage.c and on */
 #include "damage.c"
 #include "beam_arc.c"
 #include "explosions.c"
@@ -791,42 +730,12 @@ static void WatchEntityDelta(void)
         Fire(g_statsAllocations[delta] ? HF_EVENT_ENTITY_DELTA_READY : HF_EVENT_ENTITY_DELTA_UNAVAILABLE);
 }
 
-/* The stats passes over the game's tables, and the per-player shots. */
+/* The stats passes over the game's tables. */
 static void WatchStats(void)
 {
     if ((g_statCount || g_statsProbeCount) && !(g_statsTablesDone[0] && g_statsTablesDone[1] && g_statsTablesDone[2]) && g_fired[HF_EVENT_GAME_LOADED])
         StatsTablesReady(ApiModuleBase("game.dll", NULL));
     if (g_fired[HF_EVENT_PROJECTILES_READY]) { StatsExtraReady(); WatchEntityDelta(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallBoosters(); StatsBoostersReady(); StatsMeleeReady(); WatchEnemyRosters(); StatsDirectorReady(); SummonsTick(); EnemyLimitsTick(); DeathExplosionsTick(); SpawnGuardsWatch(); VehicleBoxWatch(); EdgeBatchWatch(); MotionGridWatch(); AiQueryChunksWatch(); EdgeJoinLateWatch(); SteerLodWatch(); ShotsTick(); RoundsTick(); DeploysTick(); }
-}
-
-static void WatchInstalls(void)
-{
-    if (g_fired[HF_EVENT_GAME_LOADED] && g_tickState == 0) TickInstall();
-    if (g_fired[HF_EVENT_GAME_LOADED]) PerfCorpseFreezeWatch();
-    HeapTrimInstall(); ArmoryHoldInstall();
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallLoadoutPreview(); InstallPreviewFit(); InstallTips(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallForgeCreditsColour(); InstallForgeCreditsRoll(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) InstallLockedWarbonds();
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallModWarbonds(); CustomizeListInstall(); CustomizeGuardsWatch(); ContactGuardWatch(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallTerminal(); InstallTerminalCamera(); JointPosesInstall(); JpHandOverInstall(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { ShieldBlockInstall(); EventsInstall(); RearmInstall(); ExplosionCoverInstall(); }
-    ExplosionCoverReport();
-    AiPathBudgetWatch();
-    if (g_fired[HF_EVENT_GAME_LOADED]) PerfSpreadSortInstall();
-    EarlyStampPackagesInstall();
-    RenderGuardsWatch(); /* from the start: the shader build runs before the game has loaded */
-    WindowHangWatch(); /* crash_notes.c, from the start too: a hang before the first game update */
-    if (g_fired[HF_EVENT_GAME_LOADED]) OverlapGridWatch();
-    PerfSpeedTreeWatch();
-    RenderJobCopiesWatch(); /* from the start too: the render jobs run from the first frame */
-    RenderVersionRehashWatch();
-    PerfScatterCamerasWatch();
-    TreeLimitsWatch();
-    SpanRescueInstall();
-    if (g_fired[HF_EVENT_GAME_LOADED]) ChannelInstall(ApiModuleBase("game.dll", NULL));
-    FnHooksTick(); /* functions.c: hooks by name waiting for their code */
-    if (g_fired[HF_EVENT_GAME_LOADED] && g_abilityState == 0) InstallAbilities(ApiModuleBase("game.dll", NULL));
 }
 
 /* Once the added network types exist; code still being decoded gets 20 s. */
@@ -945,7 +854,7 @@ static DWORD WINAPI Watch(void* parameter)
         WatchStratagems();
         WatchDifficulty();
         WatchStats();
-        WatchInstalls();
+        FeaturesWatch();
         WatchNetSwitch();
         WatchReaper();
         if (g_fired[HF_EVENT_ENTITIES_READY]) PassivesTick(ApiModuleBase("game.dll", NULL));
@@ -1108,6 +1017,7 @@ static int ReadPlan(const wchar_t* path)
 #include "netapply.c" /* after live.c: the co-op role */
 #include "lua_bridge.c"
 #include "live_mods.c" /* after lua_bridge.c: it adds mods under the bridge's lock; after netapply.c: live weapons extend its switch */
+#include "player_keys.c" /* SDK 126: after overlay.c (its modal screens, the game's window) and event_polls.c */
 #include "world_calls.c" /* SDK 21: after channel.c (its live pipe lines), actions.c and event_polls.c (their reads) */
 #include "boss_missions.c" /* SDK 117: after world_calls.c (WcGameThread) */
 #include "netreap.c"
@@ -1134,6 +1044,7 @@ static void NoteLoadFailure(const HfMod* mod, DWORD loadError)
 }
 
 #include "api_init.h" /* after all functions exposed to code mods */
+#include "features.c" /* after every feature */
 
 /* One mod of the plan set up: its log opened, then a code mod's DLL loaded and its hellforge_mod_init called. */
 static void SetupMod(HfMod* mod)

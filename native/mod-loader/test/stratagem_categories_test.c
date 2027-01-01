@@ -319,3 +319,19 @@ static void NamedStratagemPlacementFixture(void)
     g_stratagemCount = g_stratagemCategoryCount = 0; g_stratagemState = 0;
     puts("PASS named stratagem placement: by name, own heading wins, conflicts, absent and late calls, picker order");
 }
+
+/* A role heading is registered by the first stratagem that names it, and is the one the Stratagem Layout mod registers. */
+static void RoleHeadingsFixture(void)
+{
+    HfMod a = {0}, b = {0}; strcpy(a.id, "test.a"); strcpy(b.id, "test.b");
+    const uint32_t count = g_stratagemCategoryCount;
+    g_stratagemCategoryCount = 0;
+    const uint32_t vehicles = StratagemHeading(&a, "test", HF_HEADING_VEHICLES);
+    assert(vehicles == 1 && !strcmp(g_stratagemCategories[0].title, "Vehicles & Exosuits") && g_stratagemCategories[0].order == -700000);
+    HfStratagemCategory same = {sizeof same, "jan.stratagem-layout:vehicles", "Vehicles & Exosuits", -700000};
+    assert(ApiAddStratagemCategory(&b, &same) == vehicles && StratagemHeading(&b, "test", HF_HEADING_VEHICLES) == vehicles);
+    assert(StratagemHeading(&b, "test", vehicles) == vehicles && StratagemHeading(&b, "test", HF_HEADING_MINES) == 2);
+    assert(!StratagemHeading(&a, "test", 0) && !StratagemHeading(&a, "test", 3) && !StratagemHeading(&a, "test", HF_HEADING_MINES + 1));
+    memset(g_stratagemCategories, 0, sizeof g_stratagemCategories);
+    g_stratagemCategoryCount = count;
+}

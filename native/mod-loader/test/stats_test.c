@@ -4109,9 +4109,9 @@ static void AttachmentsFixture(uint32_t slot, uint32_t member)
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, ATT_TABLE + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     uint8_t* state = (uint8_t*)VirtualAlloc(NULL, ATT_DELTAS + 0x100, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     assert(game && state);
-    memcpy(game + ATT_ITEM_LOOKUP, kAttItemPin, sizeof kAttItemPin);
-    memcpy(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin);
-    memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); memcpy(game + PAT_PACKAGE_READER, kPatReaderPin, sizeof kPatReaderPin);
+    PinPlant(SDK_PIN_AttItem, game);
+    PinPlant(SDK_PIN_AttDelta, game);
+    memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); PinPlant(SDK_PIN_PatReader, game);
     uintptr_t at = (uintptr_t)state; memcpy(game + REG_STATE_GLOBAL, &at, 8);
     /* The model's add_path selects the deltas but does not name its Unit. Include an unrelated ammunition setting
      * and a paint without deltas. */
@@ -4305,9 +4305,9 @@ static void AttachmentCapFixture(void)
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, ATT_TABLE + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     uint8_t* state = (uint8_t*)VirtualAlloc(NULL, ATT_DELTAS + 0x100, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     assert(game && state);
-    memcpy(game + ATT_ITEM_LOOKUP, kAttItemPin, sizeof kAttItemPin);
-    memcpy(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin);
-    memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); memcpy(game + PAT_PACKAGE_READER, kPatReaderPin, sizeof kPatReaderPin);
+    PinPlant(SDK_PIN_AttItem, game);
+    PinPlant(SDK_PIN_AttDelta, game);
+    memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); PinPlant(SDK_PIN_PatReader, game);
     uintptr_t at = (uintptr_t)state; memcpy(game + REG_STATE_GLOBAL, &at, 8);
     /* the game's item: a magazine (slot 5) whose deltas write its unit into the Customization record */
     static uint8_t items[ATT_ITEM];
@@ -4430,9 +4430,9 @@ static void AttachmentExtrasFixture(void)
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, ATT_TABLE + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     uint8_t* state = (uint8_t*)VirtualAlloc(NULL, ATT_DELTAS + 0x100, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     assert(game && state);
-    memcpy(game + ATT_ITEM_LOOKUP, kAttItemPin, sizeof kAttItemPin);
-    memcpy(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin);
-    memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); memcpy(game + PAT_PACKAGE_READER, kPatReaderPin, sizeof kPatReaderPin);
+    PinPlant(SDK_PIN_AttItem, game);
+    PinPlant(SDK_PIN_AttDelta, game);
+    memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); PinPlant(SDK_PIN_PatReader, game);
     uintptr_t at = (uintptr_t)state; memcpy(game + REG_STATE_GLOBAL, &at, 8);
     static uint8_t items[ATT_ITEM];
     static struct { uint8_t* items; uint32_t count; uint32_t pad; } block;
@@ -4529,9 +4529,9 @@ static void PatternsFixture(void)
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, PAT_COLLECTIONS + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     uint8_t* state = (uint8_t*)VirtualAlloc(NULL, ATT_DELTAS + 0x100, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     assert(game && state);
-    memcpy(game + ATT_ITEM_LOOKUP, kAttItemPin, sizeof kAttItemPin);
-    memcpy(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin);
-    memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); memcpy(game + PAT_PACKAGE_READER, kPatReaderPin, sizeof kPatReaderPin);
+    PinPlant(SDK_PIN_AttItem, game);
+    PinPlant(SDK_PIN_AttDelta, game);
+    memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); PinPlant(SDK_PIN_PatReader, game);
     PinPlant(SDK_PIN_PatSkin, game);
     memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin);
     uintptr_t at = (uintptr_t)state; memcpy(game + REG_STATE_GLOBAL, &at, 8);
@@ -4999,6 +4999,11 @@ static void RowCopyFixture(void)
     assert(!memcmp(g_copyRows[3] + spec->offset, g_copyRows[1] + spec->offset, spec->size) && !memcmp(g_copyRows[3], followerOwn, spec->offset));
     assert(ApiCopyRow(mod, "ExplosionSettings", spec->row, 0, spec->offset, spec->size) == HF_APPLIES_NOW); /* its own back */
     assert(!memcmp(g_copyRows[0], own, 152) && !memcmp(g_copyRows[3], followerOwn, 152) && g_rowCopyCount == 0);
+    assert(ApiCopyRow(mod, "ExplosionSettings", spec->row, donor, spec->offset, spec->size) == HF_APPLIES_NOW);
+    FeaturesLeave(&g_mods[1]); /* another mod leaves: the copy stays */
+    assert(g_rowCopyCount == 2 && memcmp(g_copyRows[0], own, 152)); /* with the row that follows it */
+    FeaturesLeave(mod); /* its own mod is taken out */
+    assert(!memcmp(g_copyRows[0], own, 152) && !memcmp(g_copyRows[3], followerOwn, 152) && g_rowCopyCount == 0);
     g_rowCopyCount = 0; g_rowCopiesWaiting = 0; g_tableRow = TableRowOf;
     g_heldCount = 0; g_packagesProven = 0; g_tickState = 0; g_packagesGame = 0; g_packageState = NULL; g_packageRequest = NULL;
     memset(g_mountResident, 0, sizeof g_mountResident);
@@ -5394,6 +5399,7 @@ static void FieldWatchCapFixture(void)
 #include "paid_guard_test.c" /* after live_content_test.c: its fake catalogue */
 #include "currency_test.c" /* after paid_guard_test.c: its fake item table */
 #include "explosions_test.c"
+#include "content_rows_test.c" /* after live_content_test.c (ContentGame, ContentCommit) */
 #include "boosters_test.c"
 #include "beam_arc_test.c"
 
@@ -5417,10 +5423,10 @@ static void NamedStatsFixture(void)
     g_statsTablesDone[1] = 0; StatsApplyTable(1, (uintptr_t)game);
     assert(g_stats[0].applied && *(uint32_t*)(modRow + 4) == 77);
     /* by name: numbered once the mods have set up */
-    g_damageCount = 1; memset(&g_damages[0], 0, sizeof g_damages[0]);
-    strcpy(g_damages[0].name, "you.mod:burn"); g_damages[0].id = DMG_VANILLA + 2;
-    g_explosionCount = 1; memset(&g_explosions[0], 0, sizeof g_explosions[0]);
-    strcpy(g_explosions[0].name, "you.mod:blast"); g_explosions[0].type = EXP_VANILLA + 5;
+    g_damageCount = 3; memset(g_damages, 0, 3 * sizeof g_damages[0]);
+    strcpy(g_damages[2].name, "you.mod:burn"); g_damages[2].id = DMG_VANILLA + 2;
+    g_explosionCount = 6; memset(g_explosions, 0, 6 * sizeof g_explosions[0]);
+    strcpy(g_explosions[5].name, "you.mod:blast"); g_explosions[5].type = EXP_VANILLA + 5;
     char row[] = "stat	you.mod	DamageInfo	-	0000000000000000	@you.mod:burn	8	i32	00000058	-	0	1	1	you.mod:burn durable_damage";
     char ref[] = "stat	you.mod	ProjectileSettings	-	0000000000000000	276	144	u32	@e=you.mod:blast	-	0	1	1	276 terminal.impact.explosion";
     char lost[] = "stat	you.mod	DamageInfo	-	0000000000000000	@you.mod:gone	4	i32	00000001	-	0	1	1	you.mod:gone standard_damage";
@@ -5520,6 +5526,8 @@ int main(int argc, char** argv)
     strcpy(g_mods[0].id, "a"); strcpy(g_mods[1].id, "b");
     g_modCount = 2;
     PinSetsFixture();
+    EntityUnitFixture();
+    PlayerKeysFixture();
     FieldsFixture();
     GrowableLimitsFixture();
     LiveFixture();
@@ -5546,6 +5554,8 @@ int main(int argc, char** argv)
     WeaponPackagesFixture();
     StratagemCapFixture();
     ExplosionsFixture();
+    ContentKindsFixture();
+    LiveRowsFixture();
     ExplosionsWidthFixture();
     BoostersFixture();
     ExplosionCoverFixture();
@@ -5856,6 +5866,7 @@ int main(int argc, char** argv)
         assert(big != NULL && (big < g_nearArena || big >= g_nearArena + NEAR_ARENA_BYTES) && g_nearUsed == 0x4000);
         VirtualFree(big, 0, MEM_RELEASE);
     }
+    RoleHeadingsFixture();
     StratagemCategoriesFixture();
     VanillaStratagemPlacementFixture();
     NamedStratagemPlacementFixture();

@@ -3,6 +3,20 @@
 #define SDK_PINS_BUILD "25480438"
 #define AQ_JOIN 0xFDB1F0u
 #define AQ_RUN_JOB 0xA40F0u
+#define ATT_DELTA_LOOKUP 0x5154C0u
+#define ATT_ITEM_LOOKUP 0x11F46F0u
+#define AT_ARMORY_INPUT 0x1457A10u
+#define AT_ARMORY_OPEN 0x1457350u
+#define AT_ARMORY_SELECT 0x14570B0u
+#define AT_LAYOUT 0x17AC4B0u
+#define AT_LOADOUT_SELECT 0x1470D90u
+#define AT_SET 0x17AAC50u
+#define AT_TITLE 0x17AB370u
+#define BOSS_ENTITY_OF 0xFD9980u
+#define BOSS_LINK 0x5D2550u
+#define BOSS_SETTINGS 0x4FA880u
+#define BOSS_UNIT_OF 0xFD98C0u
+#define BOSS_WALK 0x5DDC70u
 #define CF_SETTLED 0x23C675Cu
 #define CL_BUILD 0x1493770u
 #define CL_CLOSE 0x1493100u
@@ -37,11 +51,33 @@
 #define JP_LOCAL_POSE 0x1FC520u
 #define JP_NODE 0x1FE5E0u
 #define JP_WORLD_POSE 0x1FD220u
+#define LB_CLOSE 0x18E1DC0u
+#define LB_CONSTRUCT 0x18E18F0u
+#define LB_HIDE 0x18E3110u
+#define LB_HIGHLIGHT 0x18E1150u
+#define LB_NAV 0x18E2DE0u
+#define LB_SELECT 0x18E2F90u
+#define LB_SETUP 0x18E1FF0u
+#define LB_UPDATE 0x1456BB0u
+#define LG_OWNER 0xFD9980u
+#define LG_SMASH 0x13E2930u
+#define LG_SMASH_PROP 0x13E2BA0u
+#define LG_STANDS 0x13E1850u
+#define LG_STANDS_PROP 0x13E1960u
+#define LG_YIELDS 0x13E2530u
+#define LG_YIELDS_PROP 0x13E2660u
 #define LOADOUT_PREVIEW_QUERY 0x18E9D50u
+#define LS_CLEAN_UP 0xF6FEB0u
+#define LS_OBJECTIVES 0xF736C0u
 #define LS_PUSH 0x11F5010u
+#define LS_RENDER_CASE 0xC16257u
+#define LS_RENDER_INIT 0xF49940u
+#define LS_SPAWN 0x137B6C0u
 #define MG_INIT 0x134A870u
 #define OG_ENTER 0xF31004u
 #define OG_STEP 0xF31130u
+#define PAT_PACKAGE_LOOKUP 0xFD25A0u
+#define PAT_PACKAGE_READER 0x1268A2Fu
 #define PAT_SKIN_LOOKUP 0x11F4260u
 #define RG_POOL_RETRY 0x623FB0u
 #define RJC_RECORD 0x6FD1B0u
@@ -62,6 +98,8 @@
 #define SHOT_PELLET 0x615940u
 #define SHOT_SITE 0x614081u
 #define SL_STEER 0x7D9FA0u
+#define SP_PACKAGES 0x1753080u
+#define SP_RELEASE 0x1369100u
 #define SREARM_COOLDOWN_START 0x135C2C0u
 #define SREARM_USES_FOR 0x879550u
 #define SR_MAP_DEFAULT 0x667850u
@@ -88,6 +126,8 @@
 #define WB_PANEL_STATE 0x196E22Du
 #define WB_SHOW_SPAWN 0x13050B0u
 #define WB_SPENT_UPDATE 0x194A700u
+#define WP_PACKAGES 0x1752AA0u
+#define WP_PREVIEW 0x139A220u
 static const SdkPin kSdkPins[] = {
     {"ArmoryGridBuild", "game.dll", 0x18D7360u, "48 89 4C 24 08 53 55 56 57 41 55 41 56 41 57 48 83 EC 60"},
     {"ArmoryKindCheck", "game.dll", 0x18D7911u, "83 B8 80 00 00 00 20"},
@@ -96,6 +136,8 @@ static const SdkPin kSdkPins[] = {
     {"ArmoryTabSelect", "game.dll", 0x14570B0u, "48 89 5C 24 18 57 48 83 EC 20 80 79 34 00"},
     {"ArmourGridBuild", "game.dll", 0x18D7D50u, "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55"},
     {"ArmourKitOf", "game.dll", 0x11D9C80u, "85 C9 74 5C 48 8B 05"},
+    {"AttDelta", "game.dll", 0x5154C0u, "48 89 5C 24 08 48 8B 05 CC 6A F5 02 33 D2 45 33 C0 4C 8B D9 48 8B 98 98 2E F1 00 48 8B C1"},
+    {"AttItem", "game.dll", 0x11F46F0u, "48 89 5C 24 08 48 89 7C 24 10 8B 3D 98 93 29 02 45 33 D2 85 FF 74 3B 4C"},
     {"CapLookup", "game.dll", 0x12E7990u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 85 D2 4C 8B D1 B9 78 20 01 00 B8 28 60 00 00 0F 45 C1 44 8B F2 49 03 C2 33 D2"},
     {"CapSite", "game.dll", 0x11EBBA7u, "48 8B 0D 4A 12 29 02 BA 01 00 00 00 E8 D8 BD 0F 00 48 85 C0 74 09 83 78 0C 06 75 03 8B 78 10 3B FB 0F 42 DF"},
     {"ClBuild", "game.dll", 0x1493770u, "40 53 41 56 41 57 48 81 EC 20 01 00 00"},
@@ -127,6 +169,11 @@ static const SdkPin kSdkPins[] = {
     {"LoadoutPreviewFallback", "game.dll", 0x18EA73Bu, "48 8B 44 24 78 48 8D 4D 90 44 8B 44 24 60 45 8B CB B2 01 48 89 44 24 20 E8 F8 F5 FF FF"},
     {"LogSinkCall", "helldivers2.exe", 0x30D2F4u, "48 83 3D 4C 37 05 02 00"},
     {"LogSinkSet", "helldivers2.exe", 0x30D5F0u, "48 89 0D 51 34 05 02"},
+    {"LsCase", "game.dll", 0xC16257u, "80 3F 00 74 14 4D 8B C7 48 8D 4E 08 48 8B D6 E8 45 37 33 00"},
+    {"LsCleanUp", "game.dll", 0xF6FEB0u, "48 89 5C 24 20 55 48 83 EC 20 48 8B 99 C8 02 00 00 48 8B A9 20 02 00 00 8B 83 08 71 1A 01 85 C0 74 75 48 89 74 24 30 48 81 C3"},
+    {"LsInit", "game.dll", 0xF49940u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B 81 D8 00 00 00 49 8B F8 48 8B F2 48 8B E9"},
+    {"LsObjectives", "game.dll", 0xF736C0u, "48 89 4C 24 08 53 55 56 57 41 55 41 56 41 57 48 83 EC 10 4C 8B 99 C8 02 00 00 33 FF 4D 8B F1 49 8B E8 4C 8B FA 4C 8B E9"},
+    {"LsSpawn", "game.dll", 0x137B6C0u, "48 8B C4 53 55 56 57 41 54 41 55 41 57 48 81 EC 00 01 00 00 4C 8B BC 24 70 01 00 00 41 8B F8"},
     {"MarkerRingAdd", "game.dll", 0x13D11C5u, "48 83 C6 10 8D 78 FF 8B C7 83 E7 7F 83 E0 7F 48 6B C0 58 48 03 F0 0F 84 5D 05 00 00 4C 8B 4D 4F 8B 45 47 89 06 89 5E 20 F2 41 0F 10 01 41 8B 41 08 F2 0F 11 46 04 89 46 0C 44 89 7E 14"},
     {"MarkerRingAnswer", "game.dll", 0x13D114Eu, "0F BA E2 09 0F 92 C0 84 C8 0F 84 E1 05 00 00 0F BA EA 08 C7 44 33 24 00 00 00 C1 0F BA F2 09 89 54 33 2C"},
     {"MarkerRingPinger", "game.dll", 0x13D1229u, "44 89 6E 18 66 0F 5A C0 8B CB C7 46 1C 00 43 00 00 44 89 7E 28 4C 89 7D 9F 48"},
@@ -151,6 +198,7 @@ static const SdkPin kSdkPins[] = {
     {"MenuSetVisible", "game.dll", 0x144CFB0u, "48 83 EC 28 44 8B 01 4C 8B D1 41 8B C0 45 8B C8"},
     {"OgEnter", "game.dll", 0xF31004u, "0F 1F 40 00 0F 1F 84 00 00 00 00 00"},
     {"OgStep", "game.dll", 0xF31130u, "FF C7 41 3B FF 0F 83 BD 00 00 00"},
+    {"PatReader", "game.dll", 0x1268A2Fu, "44 8B 05 E2 0D 53 02 44 8B 15 EB 0D 53 02 4D 0F AF D1 41 8D 70 FF 45 85 C0 74 42 4C 8B 1D"},
     {"PatSkin", "game.dll", 0x11F4260u, "48 89 5C 24 08 44 8B 1D 8C A1 29 02 45 33 C0 8B DA 45 8B C8 45 85 DB 74"},
     {"PathAgentAsk", "game.dll", 0x5B35D9u, "48 8B 05 ?? ?? ?? ?? FF 50 30 48 8B 05 ?? ?? ?? ?? 48 8D 53 0C 8B 4B 08 FF 50 68"},
     {"PathAgentCreate", "game.dll", 0x5B3297u, "48 8B 05 ?? ?? ?? ?? 8B 0E 48 8B 10 FF D2 89 44 3B 08 41 8D 56 20 8B C8 45 8D 46 30 48 8B 05 ?? ?? ?? ?? FF 50 58 48 8B 05 ?? ?? ?? ?? 8B 94 3B 9C 00 00 00 8B 4C 3B 08 FF 50 40 48 8B 05 ?? ?? ?? ?? F3 0F 10 8C 3B 94 00 00 00 8B 4C 3B 08 FF 50 48 48 8B 05 ?? ?? ?? ?? F3 0F 10 8C 3B 98 00 00 00 8B 4C 3B 08 FF 50 38 48 8B 05 ?? ?? ?? ?? BA 88 13 00 00 8B 4C 3B 08"},
@@ -189,6 +237,8 @@ static const SdkPin kSdkPins[] = {
     {"ShotFunction", "game.dll", 0x615B23u, "41 8B 85 40 02 00 00 85 C0 44 0F 45 E0 49 8B 85 48 02 00 00 48 85 C0 48 0F 45 D8 48 8B 46 68 8B 54 24 40 48 8B 0C D0 8B 41 08 3B 05 CD E0 E6 02"},
     {"ShotPellet", "game.dll", 0x615940u, "4C 8B DC 55 53 56 57 41 55 41 56 41 57 49 8D AB A8 F5 FF FF 48 81 EC 20 0B 00 00 41 0F 29 73 B8 41 0F 29 7B A8 48 8B 05 A4 66 02 02 48 33 C4 48"},
     {"ShotSite", "game.dll", 0x614081u, "80 7C 24 60 00 48 8B 4C 24 78 4C 8B 75 B0 C6 41 11 00 0F 84 14 03 00 00 49 8B 4E 68 41 8B C4 48 8B 0C C1 E8 57 10 F0 FF 8B 8D 18 03 00 00 4C 8D"},
+    {"Sp", "game.dll", 0x1753080u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 33 FF"},
+    {"SpRelease", "game.dll", 0x1369100u, "4C 8B DC 55 53 41 57 49 8D 6B 88 48 81 EC 60 01 00 00 48 8B 05 F7 2E 2D 01 48 33 C4 48 89 45 40 83 BA E4 09 00 00 00 48 8B DA 4C 8B F9"},
     {"StandInRecord", "game.dll", 0x4FFFF0u, "48 85 C9 74 71 48 8B 05 9C BF F6 02"},
     {"StateHook", "game.dll", 0x1969E1Du, "80 78 64 00 74 08 41 B8 04 00 00 00"},
     {"TcamRenderWorld", "helldivers2.exe", 0x318150u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 60 4C 8B 9C 24 98 00"},
@@ -224,6 +274,8 @@ static const SdkPin kSdkPins[] = {
     {"WeaponTemplate", "game.dll", 0x10355F0u, "40 56 57 41 54 41 56 41 57 48 83 EC 50 48 8B 05 0C 6A 60 01 48 33 C4 48 89 44 24 48 45 32 FF"},
     {"WebErrorCall", "helldivers2.exe", 0x30D274u, "4C 8B 15 2D 39 05 02 41 8B D9 41 8B F8 48 8B F2 0F B6 E9 4D 85 D2 74 3D"},
     {"WebErrorSet", "helldivers2.exe", 0x30D610u, "48 89 0D 91 35 05 02"},
+    {"WpPackages", "game.dll", 0x1752AA0u, "48 89 5C 24 18 55 56 57 41 56 41 57 48 81 EC 90 00 00 00"},
+    {"WpPreview", "game.dll", 0x139A220u, "48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 40 EC FF FF B8 C0 14 00 00"},
     {0},
 };
 #define SDK_PIN_ArmoryGridBuild 0
@@ -233,591 +285,143 @@ static const SdkPin kSdkPins[] = {
 #define SDK_PIN_ArmoryTabSelect 4
 #define SDK_PIN_ArmourGridBuild 5
 #define SDK_PIN_ArmourKitOf 6
-#define SDK_PIN_CapLookup 7
-#define SDK_PIN_CapSite 8
-#define SDK_PIN_ClBuild 9
-#define SDK_PIN_ClClose 10
-#define SDK_PIN_ClHandoff 11
-#define SDK_PIN_ClMark 12
-#define SDK_PIN_ClSetPick 13
-#define SDK_PIN_CustomizationPackage 14
-#define SDK_PIN_DeployPost 15
-#define SDK_PIN_DesertionBorder 16
-#define SDK_PIN_DesertionRadius 17
-#define SDK_PIN_EntityPackageRecord 18
-#define SDK_PIN_ErBudget 19
-#define SDK_PIN_EsSelect 20
-#define SDK_PIN_EtSpawn 21
-#define SDK_PIN_FirstPersonBlock 22
-#define SDK_PIN_FirstPersonStore 23
-#define SDK_PIN_ForgeCreditsRoll 24
-#define SDK_PIN_HelmetPieces 25
-#define SDK_PIN_HotCanGet 26
-#define SDK_PIN_HotClear 27
-#define SDK_PIN_HotLoad 28
-#define SDK_PIN_HotOverride 29
-#define SDK_PIN_ItemStratagemType 30
-#define SDK_PIN_ListAddCard 31
-#define SDK_PIN_ListClear 32
-#define SDK_PIN_LoadoutPreviewEmpty 33
-#define SDK_PIN_LoadoutPreviewEntry 34
-#define SDK_PIN_LoadoutPreviewFallback 35
-#define SDK_PIN_LogSinkCall 36
-#define SDK_PIN_LogSinkSet 37
-#define SDK_PIN_MarkerRingAdd 38
-#define SDK_PIN_MarkerRingAnswer 39
-#define SDK_PIN_MarkerRingPinger 40
-#define SDK_PIN_MarkerRingShown 41
-#define SDK_PIN_MenuClearArgs 42
-#define SDK_PIN_MenuFinishAccess 43
-#define SDK_PIN_MenuFinishSimple 44
-#define SDK_PIN_MenuHideDescription 45
-#define SDK_PIN_MenuOptionsVisual 46
-#define SDK_PIN_MenuRowInit 47
-#define SDK_PIN_MenuRowRelease 48
-#define SDK_PIN_MenuRowReset 49
-#define SDK_PIN_MenuScrollExtent 50
-#define SDK_PIN_MenuScrollReset 51
-#define SDK_PIN_MenuScrollThumb 52
-#define SDK_PIN_MenuSelectCategory 53
-#define SDK_PIN_MenuSetChoice 54
-#define SDK_PIN_MenuSetContentHidden 55
-#define SDK_PIN_MenuSetSlider 56
-#define SDK_PIN_MenuSetStringArg 57
-#define SDK_PIN_MenuSetTabLabels 58
-#define SDK_PIN_MenuSetVisible 59
-#define SDK_PIN_OgEnter 60
-#define SDK_PIN_OgStep 61
-#define SDK_PIN_PatSkin 62
-#define SDK_PIN_PathAgentAsk 63
-#define SDK_PIN_PathAgentCreate 64
-#define SDK_PIN_PathAgentDestroy 65
-#define SDK_PIN_PathAgentPosition 66
-#define SDK_PIN_PathAgentRoute 67
-#define SDK_PIN_PickerBoundMov 68
-#define SDK_PIN_PickerGroupRead 69
-#define SDK_PIN_PickerGroupTexts 70
-#define SDK_PIN_PickerHeldArgs 71
-#define SDK_PIN_PreviewBlend 72
-#define SDK_PIN_PreviewDespawn 73
-#define SDK_PIN_PreviewPageClose 74
-#define SDK_PIN_PreviewPickItem 75
-#define SDK_PIN_PreviewUpdate 76
-#define SDK_PIN_PreviewZeroRefit 77
-#define SDK_PIN_RgPoolRetry 78
-#define SDK_PIN_RoundCall 79
-#define SDK_PIN_RpcDispatch 80
-#define SDK_PIN_RpcSend 81
-#define SDK_PIN_SbCut 82
-#define SDK_PIN_SbEnable 83
-#define SDK_PIN_SbMove 84
-#define SDK_PIN_SbPlay 85
-#define SDK_PIN_SbRemove 86
-#define SDK_PIN_SceneHandOver 87
-#define SDK_PIN_SceneHandOverUnits 88
-#define SDK_PIN_SceneTableEntry 89
-#define SDK_PIN_SceneTableSize 90
-#define SDK_PIN_SeaterAddLoad 91
-#define SDK_PIN_SeaterGotoNode 92
-#define SDK_PIN_SeaterGroundTest 93
-#define SDK_PIN_SeaterStepNode 94
-#define SDK_PIN_ShieldBlock 95
-#define SDK_PIN_ShotFire 96
-#define SDK_PIN_ShotFunction 97
-#define SDK_PIN_ShotPellet 98
-#define SDK_PIN_ShotSite 99
-#define SDK_PIN_StandInRecord 100
-#define SDK_PIN_StateHook 101
-#define SDK_PIN_TcamRenderWorld 102
-#define SDK_PIN_TerminalOpenEntry 103
-#define SDK_PIN_ThumbBoxQuery 104
-#define SDK_PIN_ThumbCamera 105
-#define SDK_PIN_Tick 106
-#define SDK_PIN_TipsNext 107
-#define SDK_PIN_TipsPick 108
-#define SDK_PIN_TraitsCardBuild 109
-#define SDK_PIN_TraitsItemList 110
-#define SDK_PIN_TraitsKeysLea 111
-#define SDK_PIN_UnitGraphArrays 112
-#define SDK_PIN_UnitLinkStores 113
-#define SDK_PIN_UnitResourceGraph 114
-#define SDK_PIN_UnitResourceLoad 115
-#define SDK_PIN_VbBox 116
-#define SDK_PIN_VbMotion 117
-#define SDK_PIN_VbSite 118
-#define SDK_PIN_VbSteer 119
-#define SDK_PIN_VisibilityGet 120
-#define SDK_PIN_WbButtonDear 121
-#define SDK_PIN_WbCellState 122
-#define SDK_PIN_WbDear 123
-#define SDK_PIN_WbFinishBuy 124
-#define SDK_PIN_WbMvvm 125
-#define SDK_PIN_WbPagerInput 126
-#define SDK_PIN_WbPagerUpdate 127
-#define SDK_PIN_WbPanelState 128
-#define SDK_PIN_WbShowSpawn 129
-#define SDK_PIN_WbSpentUpdate 130
-#define SDK_PIN_WeaponEquip 131
-#define SDK_PIN_WeaponTemplate 132
-#define SDK_PIN_WebErrorCall 133
-#define SDK_PIN_WebErrorSet 134
-/* The sets' pins, one set after the other. */
-static const SdkPin kSdkSetPins[] = {
-    {"helldivers2.exe+0x799DF0", "helldivers2.exe", 0x799DF0u, "8B EA"},
-    {"helldivers2.exe+0x799E62", "helldivers2.exe", 0x799E62u, "B8 FF FF FF FF"},
-    {"game.dll+0x11AE1DA", "game.dll", 0x11AE1DAu, "41 8D 50 06"},
-    {"the step's drive", "helldivers2.exe", 0xBD198Cu, "F3 0F 10 8B 7C 04 00 00 48 8B CB E8 04 EB FF FF"},
-    {"the step's wait clock", "helldivers2.exe", 0xBD1916u, "48 8D 8B 80 04 00 00 E8 0E E7 06 00"},
-    {"the wait clock's sums", "helldivers2.exe", 0xC40030u, "41 80 78 01 00 74 0B 0F 28 C1 F3 0F 58 01 F3 0F"},
-    {"the wait clock's sums", "helldivers2.exe", 0xC40040u, "11 01 41 80 38 00 74 0A F3 0F 58 49 04 F3 0F 11"},
-    {"the wait clock's commit", "helldivers2.exe", 0xC400A0u, "C7 41 04 00 00 00 00 C3"},
-    {"the wait clock's start", "helldivers2.exe", 0xC400B0u, "8B 01 89 41 04 C7 01 00 00 00 00 C3"},
-    {"the AI world's create", "helldivers2.exe", 0x7D7D4Cu, "48 C1 E6 07"},
-    {"the AI world's create", "helldivers2.exe", 0x7D7DC3u, "48 89 BC 1E A0 D4 90 01"},
-    {"the AI world's budget", "helldivers2.exe", 0x7D81B5u, "F3 41 0F 10 4E 1C 48 8B CF E8 AD 91 3F 00"},
-    {"the AI world's budget", "helldivers2.exe", 0xBD1370u, "F3 0F 11 89 7C 04 00 00 C3"},
-    {"the AI world's destroy", "helldivers2.exe", 0x7D83CEu, "49 C1 E5 07"},
-    {"the AI world's destroy", "helldivers2.exe", 0x7D85A3u, "4B 89 9C 2C A0 D4 90 01"},
-    {"the game's AI settings", "game.dll", 0xAB1AE6u, "F3 0F 10 05 EA 4A 91 01 F3 0F 11 85 AC 04 00 00"},
-    {"the game's AI settings", "game.dll", 0xAB1B1Bu, "4C 8D 85 90 04 00 00"},
-    {"the game's AI budget", "game.dll", 0x23C65D8u, "6F 12 03 3B"},
-    {"the raycast task", "game.dll", 0x175C5C0u, "48 89 74 24 10 48 89 7C 24 18 41 56 48 83 EC 40 41 8B 31 4D 8B F1 48 8B 3D 03 12 D2 01 41 3B 71 04 0F 83 B2 00 00 00 48 89 5C 24 50 0F 1F 40 00 8B DE 4C 8D 47 1C 48 C1 E3 06 48 8D 57 10 4C 03 C3 48 03 D3 83 7C 3B 40 00 F3 0F 10 5C 3B 28 8B 4C 3B 3C 75 2C 48 8B 05 0C 9D BC 01 4C 8B 4C 3B 08 44 8B 54 3B 38 4C 8B 58 68 8B 44 3B 2C 89 44 24 30 4C 89 4C 24 28 44 89 54 24 20 41 FF D3 EB 1B 48 8B 05 F0 9C BC 01 4C 8B 88 28 01 00 00 48 8B 44 3B 08 48 89 44 24 20 41 FF D1 89 44 3B 34 8B 4C 3B 2C 3B C1 0F 42 C8 FF C6 89 4C 3B 30 41 3B 76 04 0F 82 77 FF FF FF 48 8B 5C 24 50 33 C0 41 C7 46 08 01 00 00 00 48 8B 74 24 58 48 8B 7C 24 60 48 83 C4 40 41 5E C3 48 8B 74 24 58 33 C0 48 8B 7C 24 60 41 C7 41 08 01 00 00 00 48 83 C4 40 41 5E C3"},
-    {"the navmesh raycast task", "game.dll", 0x175CD40u, "48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 40 41 8B 39 4D 8B F1 48 8B 35 73 0A D2 01 41 3B 79 04 0F 83 22 01 00 00 48 89 5C 24 50 48 89 6C 24 58 33 ED 0F 1F 40 00 66 0F 1F 84 00 00 00 00 00 8B C7 48 8D 5E 08 48 6B C8 38 48 03 D9 8B 43 34 85 C0 75 38 48 8B 05 95 95 BC 01 48 89 6C 24 38 48 89 6C 24 30 48 89 5C 24 28 4C 8B 48 28 8B 43 30 48 8D 53 10 F3 0F 10 5B 28 4C 8D 43 1C 8B 0E 89 44 24 20 41 FF D1 E9 89 00 00 00 83 F8 01 75 36 48 8B 05 58 95 BC 01 4C 8D 43 1C F3 0F 10 43 2C 48 8D 53 10 F3 0F 10 5B 28 8B 0E 4C 8B 48 30 8B 43 30 48 89 5C 24 30 89 44 24 28 F3 0F 11 44 24 20 41 FF D1 EB 4E 83 F8 02 75 1B 48 8B 05 1D 95 BC 01 48 89 6C 24 38 48 89 5C 24 30 89 6C 24 28 4C 8B 48 38 EB 87 83 F8 03 75 2C 48 8B 05 FD 94 BC 01 4C 8D 43 1C F3 0F 10 5B 2C 48 8D 53 10 8B 0E 48 89 5C 24 28 4C 8B 48 18 8B 43 30 89 44 24 20 41 FF D1 89 43 0C FF C7 41 3B 7E 04 0F 82 1C FF FF FF 48 8B 6C 24 58 33 C0 48 8B 5C 24 50 41 C7 46 08 01 00 00 00 48 8B 74 24 60 48 8B 7C 24 68 48 83 C4 40 41 5E C3 48 8B 74 24 60 33 C0 48 8B 7C 24 68 41 C7 41 08 01 00 00 00 48 83 C4 40 41 5E C3"},
-    {"the overlap task", "game.dll", 0x175B800u, "48 8B C4 48 89 68 18 56 57 41 56 48 81 EC 80 00 00 00 48 8B 2D BF 1F D2 01 49 8B F1 41 8B 39 44 8B B5 68 00 04 00 41 3B 79 04 0F 83 16 01 00 00 48 89 58 08 4C 89 78 10 45 33 FF 0F 1F 44 00 00 8B DF 48 C1 E3 07 48 03 DD 4C 89 7C 24 40 F3 0F 10 43 5C 0F 2E 05 86 28 07 02 4C 89 7C 24 48 48 8B 43 08 48 89 44 24 68 48 8D 43 10 48 89 44 24 50 48 8D 43 50 48 89 44 24 58 48 8D 43 5C 4C 89 7C 24 60 7A 22 75 20 F3 0F 10 40 04 0F 2E 05 51 28 07 02 7A 12 75 10 F3 0F 10 40 08 0F 2E 05 45 28 07 02 7A 02 74 05 48 89 44 24 60 8B 43 6C 8B 4B 70 85 C9 44 0F B6 4B 7C 44 0F B6 43 7B 0F B6 53 7A 89 44 24 74 41 8B C7 0F 45 C1 41 8B CE 89 44 24 70 48 8B 05 4E AA BC 01 4C 8B 90 80 00 00 00 0F B7 43 74 89 44 24 38 48 8B 03 48 89 44 24 30 48 8D 44 24 40 48 89 44 24 28 8B 43 68 89 44 24 20 41 FF D2 B9 FF FF 00 00 3B C1 66 0F 42 C8 66 89 4B 78 0F B7 4B 74 3B C1 66 0F 42 C8 FF C7 66 89 4B 76 3B 7E 04 0F 82 13 FF FF FF 4C 8B BC 24 A8 00 00 00 48 8B 9C 24 A0 00 00 00 C7 46 08 01 00 00 00 EB 08 41 C7 41 08 01 00 00 00 48 8B AC 24 B0 00 00 00 33 C0 48 81 C4 80 00 00 00 41 5E 5F 5E C3"},
-    {"the edge gather task", "game.dll", 0x134A530u, "48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20"},
-    {"the edge gather task", "game.dll", 0x134A594u, "3B 77 04 72 C7 48 8B 5C 24 30 33 C0 C7 47 08 01 00 00 00 48 8B 6C 24 38 48 8B 74 24 40 48 83 C4 20 5F C3 48 8B 6C 24 38 33 C0 48 8B 74 24 40 41 C7 41 08 01 00 00 00 48 83 C4 20 5F C3"},
-    {"the join: game: the world update's wait for the query jobs (entity manager)", "game.dll", 0xFDB1F0u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 4C 8B 71 10 BE 18 00 00 00 48 8B E9 8B FE 49 8D 9E 10 00 04 00 0F 1F 00 8B 03 85 C0 75 1D 66 66 0F 1F 84 00 00 00 00 00 48 8B 05 B1 B1 34 02 FF 90 E0 00 00 00 8B 03 85 C0 74 ED 48 83 C3 0C 48 83 EF 01 75 D3 45 33 FF 45 89 3E 48 8B 5D 18 48 81 C3 3C 20 01 00 66 90 8B 03 85 C0 75 1D 66 66 0F 1F 84 00 00 00 00 00 48 8B 05 71 B1 34 02 FF 90 E0 00 00 00 8B 03 85 C0 74 ED 48 83 C3 24 48 83 EE 01 75 D3 48 8B 75 20 BF 08 00 00 00 48 8D 9E 10 E0 00 00 0F 1F 00 8B 03 85 C0 75 1D 66 66 0F 1F 84 00 00 00 00 00 48 8B 05 31 B1 34 02 FF 90 E0 00 00 00 8B 03 85 C0 74 ED 48 83 C3 0C 48 83 EF 01 75 D3 44 89 7E 04 41 8B CF 4C 8B 45 28 49 8D 90 0C 00 04 00 90 8B 02 85 C0 74 FA FF C1 48 83 C2 0C 83 F9 08 72 EF 45 89 B8 00 00 04 00 BF 0C 00 00 00"},
-    {"the join", "game.dll", 0xFDB330u, "48 8B 35 E9 1B 4A 02 44 38 BE 01 4D 13 00 74 4B 48 8D 9E B0 4C 13 00 BF 04 00 00 00 0F 1F 40 00 8B 03 85 C0 75 1D 66 66 0F 1F 84 00 00 00 00 00 48 8B 05 81 B0 34 02 FF 90 E0 00 00 00 8B 03 85 C0 74 ED 48 83 C3 18 48 83 EF 01 75 D3 44 89 BE 9C 10 13 00 44 88 BE 00 4D 13 00 48 8B 5C 24 40 48 8B 6C 24 48 48 8B 74 24 50 48 83 C4 20 41 5F 41 5E 5F C3"},
-    {"the raycast kick", "game.dll", 0xAB5650u, "B8 AB AA AA AA 4D 8D 86 10 A6 97 07 41 F7 A6 00 A6 93 07 45 8B D7 49 8B C0 8B DA B9 18 00 00 00 C1 EB 04 FF C3 66 66 66 0F 1F 84 00 00 00 00 00 44 89 28 48 8D 40 0C 49 2B CD 75 F4 45 8B CF 45 8B DF 45 3B 96 00 A6 93 07 73 4D 45 89 58 F8 8B CB 41 8B 86 00 A6 93 07 41 2B C2 41 8B D1 3B C3 0F 42 C8 41 FF C1 44 03 D1 41 8D 04 0B 44 03 DB 41 89 40 FC 48 8D 8A C1 F4 F2 00 45 89 38 48 8D 0C 4A 49 83 C0 0C 49 8D 0C 8E 48 89 8C D5 10 04 00 00 41 83 F9 18 72 AA 45 85 C9 74 38 48 8B 05 F4 0C 87 02 4C 8D 05 ED 1B 85 01 4C 89 7C 24 30 48 8D 95 10 04 00 00 44 89 4C 24 28 48 8D 0D AD 6E CA 00 45 33 C9 44 89 6C 24 20 4C 8B 90 88 00 00 00 41 FF D2"},
-    {"the navmesh raycast kick", "game.dll", 0xAB5725u, "45 8B 96 6C A7 97 07 4D 8D 86 78 87 98 07 41 C1 EA 03 45 8B CF 41 FF C2 49 8B C0 B9 08 00 00 00 66 66 66 0F 1F 84 00 00 00 00 00 44 89 28 48 8D 40 0C 49 2B CD 75 F4 41 8B FF 45 8B DF 41 8B DF 45 3B 8E 6C A7 97 07 73 52 41 89 58 F8 41 8B CA 41 8B 86 6C A7 97 07 41 2B C1 41 3B C2 0F 42 C8 44 03 C9 8D 04 0B 41 03 DA 41 89 40 FC 41 8B C3 41 FF C3 45 89 38 49 83 C0 0C 48 8D 90 EE 10 F3 00 48 8D 14 50 8B C7 FF C7 49 8D 14 96 48 89 94 C5 30 03 00 00 41 83 FB 08 72 A5 85 FF 74 37 48 8B 05 1D 0C 87 02 4C 8D 05 FE 1A 85 01 4C 89 7C 24 30 48 8D 95 30 03 00 00 89 7C 24 28 48 8D 0D 57 75 CA 00 45 33 C9 44 89 6C 24 20 4C 8B 90 88 00 00 00 41 FF D2"},
-    {"the overlap kick", "game.dll", 0xAB5807u, "45 8B 9E 58 AB 9D 07 4D 8D 86 64 AB 9D 07 41 C1 EB 03 45 8B D7 41 FF C3 49 8B C0 B9 08 00 00 00 66 0F 1F 84 00 00 00 00 00 44 89 28 48 8D 40 0C 49 2B CD 75 F4 45 8B CF 41 8B DF 45 3B 96 58 AB 9D 07 73 4E 41 89 58 F8 41 8B CB 41 8B 86 58 AB 9D 07 41 2B C2 41 8B D1 41 3B C3 0F 42 C8 41 FF C1 44 03 D1 8D 04 0B 41 03 DB 41 89 40 FC 48 8D 0C 55 D7 6A E7 01 48 03 CA 45 89 38 49 83 C0 0C 49 8D 0C 8E 48 89 8C D5 70 03 00 00 41 83 F9 08 72 A9 45 85 C9 74 38 48 8B 0D 43 0B 87 02 4C 8D 05 6C 19 85 01 4C 89 7C 24 30 48 8D 95 70 03 00 00 44 89 4C 24 28 45 33 C9 44 89 6C 24 20 4C 8B 91 88 00 00 00 48 8D 0D 2D 5F CA 00 41 FF D2"},
-    {"the edge gather kick", "game.dll", 0xAB5928u, "41 2B C2 41 8B D1 3B C3 0F 42 C8 41 FF C1 44 03 D1 42 8D 04 19 44 03 DB 41 89 40 FC 48 8D 8A FA 80 F4 00 45 89 38 48 8D 0C 4A 49 83 C0 0C 49 8D 0C 8E 48 89 8C D5 B0 03 00 00 41 83 F9 0C 72 AA 45 85 C9 74 38 48 8B 05 74 0A 87 02 4C 8D 05 AD 24 81 01 4C 89 7C 24 30 48 8D 95 B0 03 00 00 44 89 4C 24 28 48 8D 0D 9D 4B 89 00 45 33 C9 44 89 6C 24 20 4C 8B 90 88 00 00 00 41 FF D2"},
-    {"the job runner: exe: ThreadApi::run_job (function, data, name, ?, priority, count, ?)", "helldivers2.exe", 0xA40F0u, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 44 89 4C 24 20 55 41 54 41 55 41 56 41 57 48 8D AC 24 40 F8 FF FF 48 81 EC C0 08 00 00 48 8B 05 95 B7 96 01 40 32 F6 44 8B 95 10 08 00 00 4D 8B F8 8B 9D 18 08 00 00 4C 8B EA 4C 8B E1 48 8B 80 18 03 00 00 48 89 44 24 30 41 83 EA 01 74 2C 41 83"},
-    {"service set", "game.dll", 0x13F2A6Bu, "48 8D 81 E8 60 50 01 48 89 05 87 AA 07 02"},
-    {"ring base", "game.dll", 0x13BE690u, "48 8D 59 24 4D 89 7B 18 44 0F 28 C1 41 BF 20 00 00 00"},
-    {"ring entry", "game.dll", 0x13BE6B0u, "44 39 63 FC 0F 84 6F 01 00 00 8B 4B F4 85 C9 0F 84 58 01 00 00 48 8B 05 3C 7C F6 01 4C 8B 40 18 49 8B 80 20 07 00 00 FF D0 84 C0 0F 84 3C 01 00 00 8B 43 FC 83 F8 01 75"},
-    {"ring next", "game.dll", 0x13BE829u, "48 83 C3 40 49 83 EF 01 0F 85 79 FE"},
-    {"settle test", "game.dll", 0x13BE930u, "48 8B 05 D9 79 F6 01 4C 8D 44 24 60 8B 0F BA 05 00 00 00 4C 8B 08 41 FF D1 85 C0 41 8B DC 48 8B 05 B3 79 F6 01 0F 9F C3 33 D2 48 8B 48 18 48 8B 81 88 00 00 00 8B 0F FF D0"},
-    {"freeze calls", "game.dll", 0x13BE9C3u, "85 DB 74 3B 44 38 67 38 75 19 48 8B 05 64 79 F6 01 45 33 C0 8B 94 24 98 00 00 00 48 8B 4C 24 60 FF 50 08 48 8B 05 0B 7A F6 01 41 B8 03 00 00 00 8B 94 24 A0 00 00 00 48 8B 4C 24 70 FF 50 48"},
-    {"settled: 0.1 m^2: the most a settled corpse moves in a second", "game.dll", 0x23C675Cu, "CD CC CC 3D"},
-    {"pose count", "game.dll", 0x7AAB38u, "41 39 75 10"},
-    {"pose entry", "game.dll", 0x7AABC0u, "49 8B 5D 38 44 8B E6 4C 89 65 A0 48 8B 04 F3 48 8B C8 48 89 45 90 E8 B5 33 D5 FF 4D 8B 75 50 48 8B F8 4D 8B 7D 48 48 8B 0D 9B BA B7 02 48 89 44 24 70 49 69 C4 B0 01 00 00 48 89 45 A8 4C 03 F0 49 69 C4 B8 2B 00 00 48 89 45 B0 4C 03 F8 48 8B 45 90 8B 50 08 E8 36 C4 17 00 84 C0 0F 84 79 09 00 00 41 80 BF A4 2B 00 00 00"},
-    {"entity unit", "game.dll", 0x13C01C7u, "F6 40 14 01 74 58 0F B6 84 24 B8 00 00 00 44 8B C1 F3 0F 10 84 24 B0 00 00 00 48 8B CE 44 8B 4A 0C"},
-    {"alive", "helldivers2.exe", 0x1FEEB0u, "48 83 EC 28 E8 07 EA E9 FF 48 85 C0 0F 95 C0 48 83 C4 28 C3"},
-    {"position", "helldivers2.exe", 0x1FD190u, "40 53 48 83 EC 20 48 63 DA E8 22 07 EA FF 48 8B C8 4C 8B 00 41 FF 90 E8 00 00 00 48 8B CB 48 C1 E1 06"},
-    {"handles", "helldivers2.exe", 0x7E1C20u, "48 89 5C 24 20 55 48 83 EC 20 8B C1 4D 8B D0 25 FF FF 3F 00 8B EA 4C 8D 0C 40 48 8B 05 FF 3E FE 01 42 F7 44 C8 04 00 00 00 40 4A 8D 1C C8 0F 84 05 03 00 00 8B 03 25 FF FF FF 3F 3B C1 0F 85 F6 02 00 00"},
-    {"handles end", "helldivers2.exe", 0x7E1F3Du, "41 89 4A 54 8B 4B 04 C1 E9 1B 83 E1 07 41 89 4A 58"},
-    {"actors", "helldivers2.exe", 0x77F4F0u, "44 89 44 24 18 89 54 24 10 48 89 4C 24 08 53 56 57 48 81 EC B0 00 00 00 41 8B F8 8B DA 48 8B F1 E8 3B 80 01 00 33 C0 89 84 24 E8 00 00 00 85 DB 0F 84 78 03 00 00"},
-    {"level", "helldivers2.exe", 0x7A3D00u, "85 D2 0F 84 E0 00 00 00 53 55 56 41 56 48 83 EC 28 48 89 7C 24 50 33 DB 4C 89 64 24 58 8B EA 4C 89 6C 24 60 4C 8B F1 4C 89 7C 24 20 48 8B F9 44 8D 63 01 49 63 F0 44 8D 6B 02 4C 8D 3D CF 6E 01 02 44 8B 07 41 8B C0 41 8B D0 48 C1 E8 1E 48 8D 04 40 49 8B 0C C7 23 51 28 39 51 24 76 5F 44 85 41 34 74 59 8B 41 1C 4C 8B 11 8B C8 C1 E9 10 44 0F B7 C8 44 0F AF CA 0F B6 D1 41 03 D1 46 39 04 12 75 3A C1 E8 18 41 8D 0C 01 49 03 CA 74 2E FE 44 0E 48"},
-    {"the level's generating state", "game.dll", 0xF73F8Cu, "48 8B 8B 18 F7 00 00 0F B6 51 08 84 D2 0F 85 25 01 00 00 48 8B 8B A8 02 00 00 0F B6 91 EA B0 19 00 48 8B 8B A8 02 00 00 84 D2 0F 84 D4 00 00 00"},
-    {"the level's main-thread step", "game.dll", 0xF74090u, "8B 91 04 B0 19 00 48 69 C2 B0 19 00 00 F6 84 08 98 19 00 00 02 74 09 33 D2 E8 92 20 FB FF EB 14"},
-    {"the level's end", "game.dll", 0xF74430u, "0F 85 F5 00 00 00 48 8B 83 38 02 00 00 44 39 60 10 0F 85 E4 00 00 00 48 8B CB E8 11 BB FF FF 44 89 A3 E4 01 00 00 E9 D0 00 00 00"},
-    {"the generation's release", "game.dll", 0xF6FF7Fu, "48 8B A9 C8 02 00 00"},
-    {"the generation's release of its stamp packages", "game.dll", 0xF70B58u, "48 8B 05 A9 57 3B 02 8B 95 F4 70 1A 01 48 8B 48 10 48 8B 81 08 03 00 00 48 8D 8D 20 72 75 00 FF D0"},
-    {"the step's records and context", "game.dll", 0xF26165u, "4C 8D B1 04 B0 19 00 41 8B 36 44 8B E2 48 8B F9 FF 10 44 8B 8F 00 B0 19 00 48 8D AF F0 B0 19 00 4D 8B C6 44 89 64 24 28 48 8D 97 08 B0 19 00 48 89 6C 24 20 48 8B CF 48 8B D8 E8 AC E7 CE FF"},
-    {"the generation dispatcher", "game.dll", 0xC149A7u, "4D 8B F0 89 45 C8 4C 8B FA 48 8B 05 D9 19 71 02 4C 8B E1 89 5D CC 4C 89 45 80 48 89 55 A8 48 89 4D D0 FF 10 41 8B 16 48 69 F2 B0 19 00 00 48 89 45 D8 49 03 F4 48 89 74 24 60"},
-    {"the dispatcher's op 0x1F", "game.dll", 0xC1A040u, "E7 54 C1 00"},
-    {"the dispatcher's op 0x2B", "game.dll", 0xC1A070u, "E0 57 C1 00"},
-    {"the dispatcher's op 0x1F", "game.dll", 0xC15507u, "48 8D 4E 08 4D 8B C7 E8 CD B0 32 00 E9 04 49 00 00"},
-    {"the dispatcher's op 0x2B", "game.dll", 0xC15800u, "48 8D 4E 08 4D 8B C7 48 8B D6 E8 B1 F4 31 00 E9 08 46 00 00"},
-    {"the stamp planning (op 0x2B)", "game.dll", 0xF34CC0u, "48 89 5C 24 10 48 89 4C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 83 EC 60 48 8B 81 70 01 00 00 4D 8B E0 BF 08 00 00 00 4C 8B FA 44 8B C7 8B 28 48 8B 81 70 02 00 00 8D 57 38 44 8B 28 48 8B 81 48 02 00 00 48 89 44 24 48 48 8B 81 90 02"},
-    {"QueueStampPackages: (pass, record, context): the list into [pass+0x30], its count into [[pass+0x38]]", "game.dll", 0xF405E0u, "48 8B C4 4C 89 40 18 48 89 50 10 48 89 48 08 55 53 57 41 57 48 8D 68 A1 48 81 EC 88 00 00 00 48 8B 79 30 48 89 70 D8 4C 89 60 D0 4C 89 70 C0 4D 8B F0 48 8B 41 10 48 89 7D D7 44 8B 20 48 8B 01 48 89 45 F7 48 8B 41 38 44 89 65 7F 44 8B 38 48 8B 41 08 48 8B 10 49 8B 40 18 44 8B 8A D0 02 00 00 33 D2 4C 8B 80 D0 02 00 00"},
-    {"QueueStampPackages", "game.dll", 0xF40706u, "D1 EB 0B D8 FF C3 8B D3 48 C1 E2 03 E8 B9 B1 7F 00 4C 8B C0 48 89 45 FF"},
-    {"QueueStampPackages", "game.dll", 0xF40897u, "4C 8B 5D DF 33 C9 41 8B 96 D0 00 00 00"},
-    {"QueueStampPackages", "game.dll", 0xF40DC0u, "4C 8B 75 77"},
-    {"QueueStampPackages", "game.dll", 0xF40DE3u, "48 8B 45 67 4C 8B 74 24 68 4C 8B 64 24 78 48 8B B4 24 80 00 00 00 48 8B 40 38 44 89 38 45 85 FF 74 29 41 8B DF 0F 1F 84 00 00 00 00 00 48 8B 05 F1 54 3E 02 48 8B 0F 48 8B 50 10 FF 92 F0 02 00 00 48 8D 7F 08 48 83 EB 01 75 E2 48 81 C4 88 00 00 00 41 5F 5F 5B 5D C3"},
-    {"the generation arena", "game.dll", 0x173B8D0u, "40 56 41 56 48 83 EC 38 4D 8B F0 48 8B F1 48 85 D2 0F 84 61 01 00 00 48 89 6C 24 60 48 8D 6A FF 49 03 E8 4C"},
-    {"the generation arena", "game.dll", 0x173B920u, "44 39 7E 0C 7C 0D 48 8B 05 BB AA BE 01 FF 90 D8 00 00 00 48 8B 0E 4C 8B 01 48 8B 41 10 49 8D 14 28 48 3B D0 77 1A 49 8B C0 F0 48 0F B1 11"},
-    {"the package load", "helldivers2.exe", 0x320DD0u, "48 8B D1 48 8B 0D 2E F4 6E 01 48 8B 89 00 04 00 00 E9 8A 28 2E 00"},
-    {"the package load", "helldivers2.exe", 0x603746u, "48 8B D3 49 8B CD E8 AF B0 00 00 84 C0 74 22 48 8D 4C 24 58 E8 A1 F8 FB FF 48 8B D0 45 84 E4 0F 84 BD 00 00 00 48 8D 0D 6E 95 08 01 E8 69 DF FB FF 41 8B 8E 20 32 00 00 8B D1 8D 41 01 25 FF 01 00 00 41 89 86 20 32 00 00 48 8D 04 49 49 8D 0C C6 48 8D 04 52 48 89 99 18 02 00 00 41 C6 84 C6 28 02 00 00 01 48 89 A9 20 02 00 00"},
-    {"the package release", "helldivers2.exe", 0x321050u, "85 D2 0F 84 38 02 00 00 41 57 48 83 EC 40 48 89 5C 24 50 4C 8B F9 48 89 6C 24 58 48 89 74 24 38 48 89 7C 24 30 4C 89 64 24 28 4C 89 74 24 20 44 8B E2 0F 1F 40 00 66 66 0F 1F 84 00 00 00 00 00 48 8B 05 71 F1 6E 01 49"},
-    {"the package check", "helldivers2.exe", 0x321330u, "48 83 EC 28 48 8B 05 CD EE 6E 01 48 8B D1 48 8B 88 00 04 00 00 48 8B 89 08 02 00 00 E8 2F C7 2E 00 4C 8B C8 48 85 C0 75 07 33 C0 48 83 C4 28 C3 45 8B 41 18 33 C0 45 85 C0 74 16 4D 8B 49 20 90 49 8B 14 C1 83 7A 1C 04 75 DF FF C0 41 3B C0 72 EF B8 01 00 00 00 48 83 C4 28 C3"},
-    {"the package queue's length", "helldivers2.exe", 0x321770u, "48 8B 05 91 EA 6E 01 48 8B 88 00 04 00 00 44 8B 81 20 32 00 00 8B 91 1C 32 00 00 41 8B C8 2B CA 44 3B C2 8D 81 00 02 00 00 0F 43 C1 C3"},
-    {"the edge pass's loop: the edge pass: (component)", "game.dll", 0x59CB50u, "4C 8B DC 55 56 57 49 8D 6B 88 48 81 EC 60 01 00 00 48 8B 05 A8 F4 09 02 48 33 C4 48 89 45 B0 33 FF 48 8B F1 39 B9 90 48 00 00 0F 86 2A 03 00 00 49 89 5B 10 41 0F 29 7B C8 F3 0F 10 3D 7F A8 E2 01 4D 89 73 18 41 0F 29 73 D8 45 0F 29 43 B8 45 0F 29 4B A8 45 0F 29 53 98 45 0F 29 5B 88 45 0F 29 A3 78 FF FF FF 45 0F 29 AB 68 FF FF FF 45 0F 29 B3 58 FF FF FF 45 0F 29 BB 48 FF FF FF 66 90 44 8B CF 49 69 D9 A4 00 00 00 48 03 9E D0 48 00 00 8B 53 54 83 FA FF 0F 84 47 02 00 00 8B C2 0F B7 D2 C1 E8 10 FF C8 4C 69 F0 86 04 00 00 49 83 C6 03 4C 03 F2 4E 8D 34 F6 4D 85 F6 0F 84 22 02 00 00"},
-    {"the edge pass's batch", "game.dll", 0x59CCC6u, "48 8B 9E 78 48 00 00"},
-    {"the edge pass's append", "game.dll", 0x59CD4Du, "FF 50 20 8B 0B 0F 28 44 24 30 F3 0F 10 54 24 20 45 0F C6 DB E1 F3 44 0F 10 DA 0F C6 C0 93 8D 41 01 45 0F C6 DB C6 48 69 C9 5C 06 00 00 F3 0F 10 C6 F3 44 0F 10 DF 0F C6 C0 39 0F 29 44 24 30 45 0F C6 DB 27 89 03 0F 11 44 19 08"},
-    {"the edge pass's index", "game.dll", 0x59CE28u, "F2 0F 11 44 19 58 8B 03 41 89 46 04 FF C7 3B BE 90 48 00 00 0F 82 8E FD FF FF"},
-    {"the component's set-up", "game.dll", 0x59BBDFu, "48 8B 42 78 48 89 81 78 48 00 00"},
-    {"the component's set-up", "game.dll", 0x5A6343u, "48 8B 47 78 48 89 83 78 48 00 00"},
-    {"the gather job", "game.dll", 0x134A53Fu, "41 8B 31 49 8B F9 48 8B 2D 24 28 13 02 41 3B 71 04 73 65 48 89 5C 24 30 66 0F 1F 84 00 00 00 00 00 8B 4D 04 4C 8D 45 64 8B C6 48 8D 55 08 48 69 D8 5C 06 00 00 48 8B 05 B5 BD FD 01 41 B9 40 00 00 00 4C 03 C3 48 03 D3 4C 8B 50 48 41 FF D2 FF C6 89 44 2B 60"},
-    {"the boundary clip", "game.dll", 0x134CB45u, "F2 41 0F 10 45 00 FF C9 48 8B 35 1C 02 13 02 33 D2 48 69 F9 5C 06 00 00 F3 0F 11 74 24 40 44 0F 28 C6 F2 0F 11 85 A8 00 00 00 4C 8D 66 64 41 B8 00 03 00 00 48 8D 8D 80 01 00 00 4C 03 E7 41 8B DF E8 15 DF D3 00 44 8B 6C 37 60 45 85 ED"},
-    {"the job's task split", "game.dll", 0xAB58DBu, "4D 8D 86 D8 07 A4 07 41 F7 A6 C8 AB 9D 07 45 8B D7 49 8B C0 8B DA B9 0C 00 00 00 C1 EB 03 FF C3 0F 1F 44 00 00 44 89 28 48 8D 40 0C 49 2B CD 75 F4 45 8B CF 45 8B DF 45 3B 96 C8 AB 9D 07 73 4D 45 89 58 F8 8B CB 41 8B 86 C8 AB 9D 07"},
-    {"the job's wait and reset", "game.dll", 0xFDB2FDu, "48 8B 75 38 48 8D 9E 10 5C 06 00 8B 03 85 C0 75 15 66 90 48 8B 05 D1 B0 34 02 FF 90 E0 00 00 00 8B 03 85 C0 74 ED 48 83 C3 0C 48 83 EF 01 75 DB 44 89 3E"},
-    {"the world's batch", "game.dll", 0xAB1F32u, "48 8D 8E C8 AB 9D 07 89 41 04 B8 0C 00 00 00 44 89 B9 98 5C 06 00 48 89 0D 21 AE 9C 02 48 81 C1 10 5C 06 00"},
-    {"the world update's start: game: (world, dt)", "game.dll", 0x571250u, "48 8B C4 48 89 58 18 55 56 57 41 54 41 55 41 56 41 57 48 8D 68 A8 48 81 EC 20 01 00 00 0F 29 70"},
-    {"the world update's join", "game.dll", 0x57194Cu, "48 8B 0D 45 A6 EF 02 E8 98 98 A6 00"},
-    {"the world update's vehicle collision pass", "game.dll", 0x573928u, "48 8D 8F 10 38 EE 00 0F 28 CE E8 59 57 18 00"},
-    {"the world update's steering pass", "game.dll", 0x573D9Au, "44 8B 41 1C E8 FD 61 26 00"},
-    {"the world update's motion pass", "game.dll", 0x573F5Cu, "44 8B 80 8C 48 00 00 E8 D8 B4 02 00"},
-    {"the vehicle collision pass's start: game: VehicleCollisionDamage_Update (component, dt), the clip's first caller", "game.dll", 0x6F9090u, "48 89 5C 24 20 55 56 57 41 56 41 57 48 8D AC 24"},
-    {"the vehicle collision pass's clip", "game.dll", 0x6FAE76u, "85 F8 00 00 00 E8 80 37 EA FF"},
-    {"the vehicle clip's call", "game.dll", 0x59E803u, "20 FF FF FF FF E8 53 C5 DA 00"},
-    {"the job runner's pending task: exe: ThreadApi::maybe_run_pending_task, the join's own way to wait", "helldivers2.exe", 0xA4A40u, "48 8B 05 71 AE 96 01 BA 02 00 00 00 48 8B 88 18 03 00 00 E9 A8"},
-    {"game.dll+0x9514D6", "game.dll", 0x9514D6u, "48 8B 0D 33 58 9D 02 03 81 C0 36 00 00 48 8B 0D 2E 58 9D 02 03 41 1C 83 F8 64 76 07 80 7C 24 51 00 74 70"},
-    {"game.dll+0x952F3A", "game.dll", 0x952F3Au, "8B 8B C0 36 00 00 2B 8B 20 06 00 00 2B 8B 1C 06 00 00 48 8B 05 C5 3D 9D 02 03 48 1C 83 F9 46 7D B0 48 8B 05 76 35 9D 02 81 78 0C C0 01 00 00 73 A0"},
-    {"game.dll+0x572C35", "game.dll", 0x572C35u, "48 8B 05 B4 A2 F0 02 48 8B 88 A8 B3 00 00 48 85 C9 74 09 48 3B 88 98 B3 00 00 75 1D 8B 87 D4 E9 75 00 83 C0 64 39 87 E4 E9 75 00 72 0C 48 8D 8F 80 D3 75 00 E8 C2 93 4B 00"},
-    {"game.dll+0xA2C08A", "game.dll", 0xA2C08Au, "8B 99 54 16 00 00 F3 0F 59 1D A4 AA 99 01 83 C3 6E"},
-    {"game.dll+0xA2C0BC", "game.dll", 0xA2C0BCu, "F3 0F 10 2D 98 BD 99 01"},
-    {"0.6f", "game.dll", 0x23C6B3Cu, "9A 99 19 3F"},
-    {"22500.0f: 22500.0, shared with other code: the read moves, the constant stays", "game.dll", 0x23C7E5Cu, "00 C8 AF 46"},
-    {"game.dll+0x526646", "game.dll", 0x526646u, "48 8B 1D 03 FF DF 02"},
-    {"game.dll+0x526691", "game.dll", 0x526691u, "FF 43 0C"},
-    {"game.dll+0x5266F0", "game.dll", 0x5266F0u, "4F 89 94 C1 30 40 00 00"},
-    {"game.dll+0x88330B", "game.dll", 0x88330Bu, "41 89 84 B6 30 60 00 00"},
-    {"game.dll+0x13E1B64", "game.dll", 0x13E1B64u, "4C 8B 1D BD B9 08 02"},
-    {"game.dll+0x13E1BE3", "game.dll", 0x13E1BE3u, "41 0F B6 84 83 7F 5F 0C 00"},
-    {"game.dll+0x13E2161", "game.dll", 0x13E2161u, "8B 9C 96 78 5F 0C 00"},
-    {"helldivers2.exe+0x9D8CF", "helldivers2.exe", 0x9D8CFu, "48 8B 35 1A 28 97 01"},
-    {"helldivers2.exe+0x9D909", "helldivers2.exe", 0x9D909u, "48 8B 86 88 00 00 00"},
-    {"game.dll+0x4A441A", "game.dll", 0x4A441Au, "4C 8B 15 67 22 E8 02"},
-    {"game.dll+0x4A445A", "game.dll", 0x4A445Au, "49 8B BA 30 10 00 00"},
-    {"game.dll+0x4A44AA", "game.dll", 0x4A44AAu, "48 69 C1 B8 01 00 00"},
-    {"game.dll+0x4A44B1", "game.dll", 0x4A44B1u, "49 03 82 58 10 00 00"},
-    {"game.dll+0x91D646", "game.dll", 0x91D646u, "48 03 AF 60 10 00 00"},
-    {"game.dll+0x91D69E", "game.dll", 0x91D69Eu, "41 89 45 14"},
-    {"game.dll+0x91CF8B", "game.dll", 0x91CF8Bu, "41 89 9C 30 9C 01 00 00"},
-    {"game.dll+0x62C71A", "game.dll", 0x62C71Au, "48 8B 0D 47 9D CF 02"},
-    {"game.dll+0x62C724", "game.dll", 0x62C724u, "44 8B 91 84 00 00 00"},
-    {"game.dll+0xACC66C", "game.dll", 0xACC66Cu, "42 8B 94 30 A8 03 00 00"},
-    {"game.dll+0xFD9BA4", "game.dll", 0xFD9BA4u, "4C 8B 1D ED 23 49 02"},
-    {"game.dll+0xFD9BF9", "game.dll", 0xFD9BF9u, "49 8B BB C8 2E F2 00"},
-    {"game.dll+0xFD9C50", "game.dll", 0xFD9C50u, "48 8D 80 E4 65 1E 00"},
-    {"game.dll+0x12A874A", "game.dll", 0x12A874Au, "48 8B 05 9F 47 1D 02"},
-    {"game.dll+0x12A8751", "game.dll", 0x12A8751u, "48 3B 88 98 B3 00 00"},
-    {"game.dll+0x62CD3F", "game.dll", 0x62CD3Fu, "48 8B 35 9A 9D CF 02"},
-    {"game.dll+0x62CD70", "game.dll", 0x62CD70u, "48 05 57 16 00 00"},
-    {"game.dll+0x62CDA2", "game.dll", 0x62CDA2u, "4C 8B 4E 18"},
-    {"game.dll+0x62CDE3", "game.dll", 0x62CDE3u, "83 FA 10"},
-    {"game.dll+0x6303AA", "game.dll", 0x6303AAu, "49 81 C5 48 01 00 00"},
-    {"game.dll+0x6303B1", "game.dll", 0x6303B1u, "41 83 FC 40"},
-    {"game.dll+0x62C78C", "game.dll", 0x62C78Cu, "49 8B BB 58 7D 03 00"},
-    {"game.dll+0x9AAF53", "game.dll", 0x9AAF53u, "48 8B 0D C6 B4 97 02"},
-    {"game.dll+0x785E3A", "game.dll", 0x785E3Au, "4C 8B 59 30"},
-    {"game.dll+0x785E9B", "game.dll", 0x785E9Bu, "48 8B 45 60"},
-    {"game.dll+0x785EA3", "game.dll", 0x785EA3u, "4D 69 CE D0 01 00 00"},
-    {"game.dll+0x785EBA", "game.dll", 0x785EBAu, "41 89 3C 02"},
-    {"game.dll+0xA96062", "game.dll", 0xA96062u, "48 8B 0D CF 06 89 02"},
-    {"game.dll+0x9AAA9D", "game.dll", 0x9AAA9Du, "4C 8B 59 28"},
-    {"game.dll+0x9AAB0A", "game.dll", 0x9AAB0Au, "4D 8B 7D 50"},
-    {"game.dll+0x9AAC0F", "game.dll", 0x9AAC0Fu, "41 89 6F 1C"},
-    {"game.dll+0xFD9D50", "game.dll", 0xFD9D50u, "4C 8B 15 41 22 49 02"},
-    {"game.dll+0xFD9D83", "game.dll", 0xFD9D83u, "49 8B 9A B0 AE F1 00"},
-    {"game.dll+0xFD9DDB", "game.dll", 0xFD9DDBu, "48 8D 80 E3 65 1E 00"},
-    {"helldivers2.exe+0x86A97", "helldivers2.exe", 0x86A97u, "48 89 05 1A CB A8 01"},
-    {"helldivers2.exe+0x604755", "helldivers2.exe", 0x604755u, "48 8B 83 88 00 00 00"},
-    {"ProduceDamage", "game.dll", 0x129DD30u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 41 54 41 55 41 56 41 57"},
-    {"r14 = CombatQueues", "game.dll", 0x129DD77u, "4C 8B 35 BA F1 1D 02"},
-    {"r8 = the explosion system", "game.dll", 0x129E71Cu, "4C 8B 05 35 EE 1C 02"},
-    {"its line-of-sight count", "game.dll", 0x129E733u, "45 8B 88 28 98 00 00"},
-    {"256 at most", "game.dll", 0x129E781u, "41 81 F9 00 01 00 00"},
-    {"0xB0 each", "game.dll", 0x129E78Eu, "49 69 D1 B0 00 00 00"},
-    {"+0x70: a damage event", "game.dll", 0x129E7A9u, "42 C6 84 02 A0 98 00 00 01"},
-    {"the knockback count", "game.dll", 0x129EBE9u, "41 8B 8E 30 11 20 00"},
-    {"4096 at most", "game.dll", 0x129EC00u, "81 F9 00 10 00 00"},
-    {"0x40 each", "game.dll", 0x129EC1Bu, "48 C1 E7 06"},
-    {"+4: the hit's target", "game.dll", 0x129EC2Eu, "41 8B 47 20 42 89 84 37 24 51 15 00"},
-    {"ExplosionGather", "game.dll", 0x13C6180u, "4C 8B DC 55 53 56 41 54 49 8D AB F8 F6 FF FF"},
-    {"the gather decides the kicked ones", "game.dll", 0x13C6651u, "44 39 A6 2C 98 00 00"},
-    {"check(entry, +0xA4)", "game.dll", 0x13C6686u, "44 8B 83 A4 00 00 00 E8 BE 03 00 00"},
-    {"else check(entry, +0xA8)", "game.dll", 0x13C6696u, "44 8B 83 A8 00 00 00"},
-    {"the line-of-sight check of one queued entry and ray", "game.dll", 0x13C6A50u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 20 57 41 54 41 55 41 56 41 57"},
-    {"the drain reads the knockbacks there", "game.dll", 0x12A74CCu, "49 8D B5 50 51 15 00"},
-    {"game.dll+0x12A781D", "game.dll", 0x12A781Du, "49 8D 95 20 51 15 00"},
-    {"game.dll+0x91EA17", "game.dll", 0x91EA17u, "41 F6 44 24 14 01"},
-    {"game.dll+0x91EA3C", "game.dll", 0x91EA3Cu, "E8 0F 86 00 00"},
-    {"game.dll+0x91EA86", "game.dll", 0x91EA86u, "0F 4C C8"},
-    {"game.dll+0x4A441A", "game.dll", 0x4A441Au, "4C 8B 15 67 22 E8 02"},
-    {"game.dll+0x91D694", "game.dll", 0x91D694u, "8B 45 14"},
-    {"helldivers2.exe+0x1FE590", "helldivers2.exe", 0x1FE590u, "40 53 48 83 EC 20 8B DA E8 23 F3 E9 FF 48 8B C8 4C 8B 00 41 FF 90 E8 00 00 00 33 C9 44 8B 40 10"},
-    {"helldivers2.exe+0x1FE5E0", "helldivers2.exe", 0x1FE5E0u, "40 53 48 83 EC 20 8B DA E8 D3 F2 E9 FF 48 8B C8 4C 8B 00 41 FF 90 E8 00 00 00 48 8B D0 33 C0 44"},
-    {"helldivers2.exe+0x1FEEB0", "helldivers2.exe", 0x1FEEB0u, "48 83 EC 28 E8 07 EA E9 FF 48 85 C0 0F 95 C0 48 83 C4 28 C3"},
-    {"helldivers2.exe+0x1FD220", "helldivers2.exe", 0x1FD220u, "40 53 48 83 EC 20 48 63 DA E8 92 06 EA FF 48 8B C8 4C 8B 00 41 FF 90 E8 00 00 00 48 8B CB 48 C1"},
-    {"helldivers2.exe+0x1FC520", "helldivers2.exe", 0x1FC520u, "40 53 48 83 EC 20 48 63 DA E8 92 13 EA FF 48 8B C8 4C 8B 00 41 FF 90 E8 00 00 00 48 8B CB 48 C1"},
-    {"game.dll+0x129C716", "game.dll", 0x129C716u, "41 83 79 04 FF"},
-    {"game.dll+0x129C72E", "game.dll", 0x129C72Eu, "41 B8 00 00 00 10"},
-    {"game.dll+0x129C748", "game.dll", 0x129C748u, "3D FF 7F 00 00"},
-    {"game.dll+0x6B51AF", "game.dll", 0x6B51AFu, "4C 8B 1D 7A 12 C7 02"},
-    {"game.dll+0x6B5229", "game.dll", 0x6B5229u, "49 8B 43 38"},
-    {"game.dll+0x65B2FD", "game.dll", 0x65B2FDu, "3B 15 1D 89 E2 02"},
-    {"game.dll+0x65B303", "game.dll", 0x65B303u, "41 8B F0"},
-    {"game.dll+0x65B306", "game.dll", 0x65B306u, "4C 8B 3D 7B B3 CC 02"},
-    {"game.dll+0x65B30D", "game.dll", 0x65B30Du, "8B DA"},
-    {"game.dll+0x65B3BC", "game.dll", 0x65B3BCu, "42 89 94 8D F8 00 00 00"},
-    {"game.dll+0x1368D29", "game.dll", 0x1368D29u, "48 8D 81 10 54 04 00 48 8B FA 48 8B E9 39 58 08 74 10 44 8B 0A 44 39 08 75 08 8B 4A 04 39 48 04 74 3F 41 FF C0 48 83 C0 6C 41 83 F8 40 72 DE"},
-    {"a loaded copy's load type +0x9E4", "game.dll", 0x1369120u, "83 BA E4 09 00 00 00"},
-    {"the record's copy +0xA28", "game.dll", 0x1364C60u, "BE 0C 14 00 00 00 75 35 48 8D 8E 28 0A 00 00"},
-    {"the shared stratagems: +0x45410, 64 of 0x6C, their state +8", "game.dll", 0xAC5695u, "39 9F 0C FD 02 00 76 28 0F 1F 00 8B C3 48 8B CF 48 69 D0 F0 09 00 00 48 81 C2 10 FD 02 00 48 03 D7"},
-    {"the PlayerHistory system", "game.dll", 0x1361F69u, "48 8B 35 E0 AE 11 02"},
-    {"game.dll+0x1362043", "game.dll", 0x1362043u, "39 9E 00 D2 02 00 76 36 0F 1F 44 00 00 8B C3 48 69 D0 90 16 00 00 48 03 D6 48 39 2A 75 16 48 8D 4F 08 48 83 C2 38 41 B8 F0 09 00 00 E8 7C 68 D3 00"},
-    {"count, stride, peer, loadout and its size", "game.dll", 0x11F5010u, "B8 18 14 00 00 E8 A6 F5 F0 00 48 2B E0 4C 8B 0D 2C 7E 28 02 33 C0 45 8B 81 00 D2 02 00 45 85 C0 0F 84 B9 00 00 00 48 8B 0D B3 7E 28 02 4C 8B 91 98 B3 00 00"},
-    {"the armory commit's push: no arguments, the local peer", "game.dll", 0x1751350u, "48 89 5C 24 08 57 48 83 EC 20 8B 01 48 8B F9 48 8B 1D 72 BA D2 01 33 D2 41 B8 00 01 00 00 89 43 40 8B 41 60 89 43 44 8B 81 C0 00 00 00 89 43 48 0F 10 81 20 01 00 00 0F 11 83 4C 01 00 00 0F 10"},
-    {"the profile's weapons", "game.dll", 0x17513B2u, "48 8D 4B 4C 89 83 74 01 00 00 E8 DF 96 93 00 8B 87 88 07 00 00 41 B8 20 00 00 00 41 3B C0 44 0F 42 C0 45 85 C0 74 41 48 8D 53 50 48 8D 8F 8C 01 00 00"},
-    {"the profile's pairs, the slots and their count", "game.dll", 0x1752408u, "C7 03 09 53 03 AA C7 43 60 98 7F 97 A7 C7 83 C0 00 00 00 A8 6E 37 BE"},
-    {"the default weapons", "game.dll", 0x175088Fu, "80 3D F6 EC D3 01 00 48 89 4C 24 30 0F 85 8D 0A 00 00 48 89 AC 24 68 14 00 00 48 8B 2D 48 C6 D2 01 83 BD F8 DC 0D 00 0C"},
-    {"the login's state", "game.dll", 0x11E8315u, "3B BE 88 07 00 00 72 11 41 8B 04 24 3B F8 0F 83 C6 01 00 00 48 8B 44 24 70 48 8D 0C 7F 48 C1 E1 04 48 03 CE 41 3B 3C 24 72 21 48 8B 44 24 70 0F"},
-    {"game.dll+0x94F265", "game.dll", 0x94F265u, "41 80 BC 86 4E 19 05 00 00"},
-    {"game.dll+0x94F26E", "game.dll", 0x94F26Eu, "0F 85 5F 0B 00 00"},
-    {"game.dll+0x94F295", "game.dll", 0x94F295u, "F3 43 0F 11 84 AE 48 19 05 00"},
-    {"game.dll+0x95F389", "game.dll", 0x95F389u, "44 88 BC 8E 4E 19 05 00"},
-    {"game.dll+0x95F8B3", "game.dll", 0x95F8B3u, "8B 81 7C 06 00 00"},
-    {"game.dll+0x95F8F6", "game.dll", 0x95F8F6u, "48 8B 84 DE B0 06 00 00"},
-    {"the grid's set-up: the grid's set-up: (grid, cell size in xmm1)", "game.dll", 0x134A870u, "48 89 5C 24 08 F3 0F 11 89 28 24 00 00 48 8D 81 00 08 00 00 41 B9 00 01 00 00 48 89 81 00 24 00 00 33 DB 44 89 89 08 24 00 00 44 8B D3 C7 81 0C 24 00 00 FF FF FF FF 4C 8B C1 C7 81 10 24 00 00 02 00 00 00 4C 8D 99 00 10 00 00 0F 1F 44 00 00 49 8B 80 00 24 00 00 41 8B D2 41 FF C2 48 89 1C D0 49 8B 88 00 24 00 00 41 8B 80 0C 24 00 00 89 04 D1 45 3B 90 08 24 00 00 72 D5 F3 0F 10 05 7D C4 07 01 49 8D 43 0C F3 0F 5E C1 4D 89 98 18 24 00 00 41 89 98 24 24 00 00 F3 41 0F 11 80 20 24 00 00 0F 1F 40 00 66 66 0F 1F 84 00 00 00 00 00 C7 00 FF FF FF FF 48 8D 40 14 49 83 E9 01 75 F0 48 8B 5C 24 08 C3"},
-    {"the grid's insert", "game.dll", 0x1735280u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 55 41 56 41 57 48 83 EC 30 8B 69 24 33 F6 44 8B 51 08 4C 8B EA 0F 29 74 24 20 4C 8B F1 44 8B C5 44 8B CE 45 85 D2 74 3B 48 8B 51 18 44 8B 59 0C 66 66 66 0F 1F 84 00 00 00 00 00 41 8D 48 01 8B C6 41 3B CA 0F 45 C1 44 8B C0 48 8D 04 80 44 39 5C 82 0C 74 0A 41 FF C1 45 3B CA 72 DE EB 04 45 89 46 24 49 8B 5E 18 48 8D 3C AD 00 00 00 00 F2 41 0F 10 45 00 48 03 FD 41 8B 45 08 F2 0F 11 04 BB 89 44 BB 08 F3 41 0F 10 76 20 0F 28 C6 F3 41 0F 59 45 04 0F 5A C0 E8 47 3B 9D 00 F3 41 0F 59 75 00 F2 0F 2C C0 0F 5A C6 44 69 F8 53 B3 C8 25 E8 2E 3B 9D 00 F2 0F 2C C0 69 C8 3F B4 60 1D 41 8B 46 08 FF C8 89 6C BB 10 44 33 F9 44 23 F8 44 89 7C BB 0C 45 8B 4E 08 45 8B 56 10 45 0F AF D7 45 8D 59 FF 45 85 C9 74 34 4D 8B 06 41 8B 46 0C 66 66 66 0F 1F 84 00 00 00 00 00 42 8D 14 16 41 8B CB 48 23 D1 41 39 04 D0 74 09 FF C6 41 3B F1 72 E9 EB 09 45 89 3C D0 41 89 6C D0 04 48 8B 5C 24 50 8B C5 48 8B 6C 24 58 48 8B 74 24 60 48 8B 7C 24 68 0F 28 74 24 20 48 83 C4 30 41 5F 41 5E 41 5D C3"},
-    {"the grid's remove", "game.dll", 0x17350C0u, "48 89 74 24 10 48 89 7C 24 18 41 56 44 8B 51 08 44 8B DA 44 0F AF 59 10 45 33 C9 41 8B F8 44 8B F2 41 8D 72 FF 45 85 D2 0F 84 C2 00 00 00 48 89 5C 24 10 48 8B 19 66 66 0F 1F 84 00 00 00 00 00 43 8D 14 19 8B C6 48 23 D0 39 7C D3 04 4C 8D 04 D3 74 1A 41 FF C1 45 3B CA 72 E5 48 8B 5C 24 10 48 8B 74 24 18 48 8B 7C 24 20 41 5E C3 8B 41 0C 41 89 00 44 0F AF 71 10 8B 51 08 45 03 F1 8D 72 FF 41 8B FE 41 B9 01 00 00 00 23 FE 41 3B D1 76 5A 4C 8B 19 47 8D 04 0E 44 23 C6 4A 8D 1C C5 00 00 00 00 46 8B 14 1B 44 3B 51 0C 74 3E 44 0F AF 51 10 8B C2 2B D7 41 03 D0 23 D6 44 23 D6 41 2B C2 41 03 C0 23 C6 3B D0 77 16 4A 8B 04 1B 8B D7 41 8B F8 49 89 04 D3 48 8B 11 8B 41 0C 89 04 13 8B 51 08 41 FF C1 44 3B CA 72 A6 48 8B 5C 24 10 48 8B 74 24 18 48 8B 7C 24 20 41 5E C3"},
-    {"the grid's move", "game.dll", 0x17353E0u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 30 4C 8B 79 18 49 8B D8 F2 41 0F 10 00 48 8B F1 41 8B 40 08 8B EA 0F 29 74 24 20 4C 8D 34 AD 00 00 00 00 4C 03 F5 F2 43 0F 11 04 B7 43 89 44 B7 08 F3 0F 10 71 20 0F 28 C6 F3 41 0F 59 40 04 0F 5A C0 E8 3A 3A 9D 00 F3 0F 59 33 F2 0F 2C C0 0F 5A C6 69 F8 53 B3 C8 25 E8 24 3A 9D 00 43 8B 54 B7 0C F2 0F 2C C0 69 C8 3F B4 60 1D 8B 46 08 FF C8 33 F9 23 F8 3B FA 74 1A 44 8B C5 48 8B CE E8 45 FC FF FF 44 8B C5 43 89 7C B7 0C 8B D7 E8 76 FD FF FF 48 8B 5C 24 50 48 8B 6C 24 58 48 8B 74 24 60 0F 28 74 24 20 48 83 C4 30 41 5F 41 5E 5F C3"},
-    {"the grid's slot add", "game.dll", 0x1735200u, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 44 8B 49 08 33 C0 44 8B 51 10 41 8B F0 44 0F AF D2 8B FA 41 8D 59 FF 45 85 C9 74 21 4C 8B 19 44 8B 41 0C 8B CB 42 8D 14 10 48 23 D1 45 39 04 D3 49 8D 0C D3 74 19 FF C0 41 3B C1 72 E6 33 C0 48 8B 5C 24 08 48 8B 74 24 10 48 8B 7C 24 18 C3 48 8B 5C 24 08 48 8B C1 89 39 48 8B 7C 24 18 89 71 04 48 8B 74 24 10 C3"},
-    {"the motion grid's insert", "game.dll", 0x134A970u, "48 89 5C 24 08 57 48 83 EC 40 F2 41 0F 10 00 41 8B 40 08 48 63 FA 48 8D 54 24 20 48 69 DF 30 24 00 00 0F 29 74 24 30 0F 28 F3 F2 0F 11 44 24 20 89 44 24 28 48 03 D9 48 8D 8B 00 24 00 00 E8 CD A8 3E 00 8B C8 C1 E7 10 81 C7 00 00 01 00 0B C7 F3 0F 11 34 CB 48 8B 5C 24 50 0F 28 74 24 30 48 83 C4 40 5F C3"},
-    {"the motion grid's remove", "game.dll", 0x134A9E0u, "48 83 EC 28 83 FA FF 74 5C 44 0F B7 C2 C1 EA 10 48 89 5C 24 30 48 89 7C 24 20 8D 42 FF 48 69 F8 30 24 00 00 48 03 F9 4B 8D 0C 80 48 8D 1C 8D 00 00 00 00 48 8B 87 18 24 00 00 48 8D 8F 00 24 00 00 8B 54 18 0C E8 96 A6 3E 00 48 8B 8F 18 24 00 00 8B 87 0C 24 00 00 48 8B 7C 24 20 89 44 19 0C 48 8B 5C 24 30 48 83 C4 28 C3"},
-    {"the clip's grid and radius", "game.dll", 0x134AFDBu, "48 69 F8 30 24 00 00 41 0F B7 C4 49 03 F8 F3 0F 10 97 28 24 00 00 83 F9 01 75 0A F3 0F 10 05 56 C5 07 01 EB 08 F3 0F 10 05 D8 C1 07 01 F3 0F 10 0C C7 41 BC FF"},
-    {"the clip's cells", "game.dll", 0x134B0CAu, "F3 0F 10 87 20 24 00 00 F3 0F 59 C1 0F 5A C0 E8 9A DD DB 00 F2 0F 2C C0 69 D8 3F B4 60 1D 8B 87 08 24 00 00 33 D2 44 8B F0 8D 70 FF 89 5C 24 68 89 74 24 58 44 8D 60 FF 0F 1F 40 00 66 66 0F 1F 84 00 00 00 00 00 F3 0F 10 87 20 24 00 00 F3 41 0F 59 C2 89 55 F4 89 55 E0 0F 5A C0 E8 4D DD DB 00 F3 0F 10 4C 24 54 F3 0F 10 5C 24 20 F2 0F 2C C0 69 C8 53 B3 C8 25 33 CB 23 CE 89 4D E4 33 D2 0F 10 45 E0 48 89 55 F8 0F C6 C0 D2 F3 0F 10 C1 F3 0F 10 8F 28 24 00 00 0F C6 C0 27 F3 41 0F 10 C2 0F C6 C0 39 0F 11 45 C0 44 8B 7D C4 8B 5D C0 0F 11 45 E0 0F 10 45 F0 F3 0F 10 C1 0F 11 45 F0 0F 11 45 D0 EB 61"},
-    {"the clip's probe", "game.dll", 0x134B200u, "4C 8B 45 C0 4C 8B D2 49 C1 E8 20 44 0F AF 87 10 24 00 00 41 3B DE 73 7C 4C 8B 8F 00 24 00 00 44 8B 9F 0C 24 00 00 66 66 0F 1F 84 00 00 00 00 00 41 8B C4 42 8D 0C 03 48 23 C8 41 8B 04 C9 41 3B C3 0F 84 68 03 00 00 41 3B C7 75 3A 41 8B 44 C9 04 48 8D 0C 80 48 8B 87 18 24 00 00 F3 0F 10 0C 88 48 8D 14 88 F3 0F 5C 4D C8 F3 0F 10 42 04 F3 0F 5C 45 CC 41 0F 54 CE 41 0F 54 C6 F3 0F 5F C8 0F 2F 4D D0 76 09 FF C3 41 3B DE 72 A3 EB 03 4C 8B D2 33 D2 FF C3 89 5D C0 4D 85 D2 0F 84 0F 03 00 00 8B 4C 24 48 41 8B 72 10 0F B7 C1 3B F0 0F 84 4B FF FF FF F2 41 0F 10 22 41 8B 42 08 44 0F 28 C4 F3 45 0F 5C C7 F2 0F 11 A5 A8 00 00 00 F3 0F 10 95 AC 00 00 00 F3 44 0F 10 3C F7 44 0F 28"},
-    {"the clip's radius", "game.dll", 0x134B3C0u, "F3 0F 58 44 24 40 F3 0F 5C D1 F3 0F 10 0C C7 F3"},
-    {"the motion pass's insert", "game.dll", 0x59F310u, "00 24 00 00 48 8D 54 24 20 F2 0F 10 00 8B 40 08 F2 0F 11 44 24 20 89 44 24 28 E8 51 5F 19 01 8B C8 40 84 F6 BA 00 00 02 00 F3 0F 11 34 CF B9 00 00 01 00 0F 45 CA 0B C8"},
-    {"the motion start's insert", "game.dll", 0x59E4E2u, "48 8D 8F 00 24 00 00 48 8D 54 24 20 F2 0F 10 00 8B 40 08 F2 0F 11 44 24 20 89 44 24 28 E8 7C 6D 19 01 40 84 F6 8B C8 48 8B 74 24 60 BA 00 00 02 00 F3 0F 11 34 CF B9 00 00 01 00 0F 28 74 24 30 0F 45 CA 48 8B 7C 24 68 0B C8 89 4D"},
-    {"the static mover's insert", "game.dll", 0x550EFBu, "48 8D 8F 18 24 00 00 F2 0F 11 44 24 20 89 44 24 28 E8 6F 43 1E 01 48 8B 6C 24 58 8B C8 0F BA E8 10 F3 0F 11 74 CF 18 48 8B 4E 38 48 8B"},
-    {"the recording: 7 arguments, the 7th at entry rsp+0x38", "helldivers2.exe", 0x6FD1B0u, "45 85 C9 0F 84 0D 09 00 00 48 8B C4 44 89 48 20 48 89 50 10 48 89 48 08 55 56 57 41 56 48 81 EC E8 00 00 00 4C 8B 9C 24 40 01 00 00 33 FF 44 8B"},
-    {"helldivers2.exe+0x6FD1E0", "helldivers2.exe", 0x6FD1E0u, "8C 24 38 01 00"},
-    {"the update pass reads its own job context only", "helldivers2.exe", 0x6C9FF4u, "48 8B 4B 08 44 8B 0C B0 48 8B 81 B0 03 00 00"},
-    {"the job, whole: C = [J+0x70] in rbx and r8 up to the call; after it only X's barrier lists, then the done flag", "helldivers2.exe", 0x6CA0C0u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 54 41 55 41 56 41 57 48 81 EC 80 00 00 00 49 8B 31 4D 8D 71 10 65 48 8B 04 25 58 00 00 00 4D"},
-    {"helldivers2.exe+0x6CA0F0", "helldivers2.exe", 0x6CA0F0u, "8B E9 49 8B 59 70 45 8B 49 0C BF D8 01 00 00 48 8B 08 48 8B 46 38 48 89 74 24 40 C7 44 24 50 40 00 00 00 44 8B 14 0F C7 44 24 54 80 00 00 00 C7"},
-    {"helldivers2.exe+0x6CA120", "helldivers2.exe", 0x6CA120u, "44 24 58 00 01 00 00 48 89 5C 24 48 4E 8B 1C D0 41 F6 C1 40 74 5A 4C 8B 46 68 33 D2 41 8B 8D 94 00 00 00 C7 44 24 60 FF FF FF FF 48 C7 44 24 68"},
-    {"helldivers2.exe+0x6CA150", "helldivers2.exe", 0x6CA150u, "00 00 00 00 49 8B 40 48 0F 10 44 24 60 48 F7 F1 8B C2 48 8D 0C 40 49 8B 40 08 48 8B 4C C8 08 48 8B 01 49 69 CA B0 00 00 00 48 03 48 08 48 89 4C"},
-    {"helldivers2.exe+0x6CA180", "helldivers2.exe", 0x6CA180u, "24 78 0F 10 4C 24 70 41 0F 11 06 41 0F 11 4E 10 45 84 C9 79 6F 4C 8B 4E 68 33 D2 65 48 8B 04 25 58 00 00 00 C7 44 24 60 FF FF FF FF 48 C7 44 24"},
-    {"helldivers2.exe+0x6CA1B0", "helldivers2.exe", 0x6CA1B0u, "68 00 00 00 00 0F 10 44 24 60 48 8B 08 8B 04 39 41 8B 8D 94 00 00 00 4C 69 C0 B0 00 00 00 49 8B 41 48 48 F7 F1 8B C2 48 8D 0C 40 49 8B 41 08 48"},
-    {"helldivers2.exe+0x6CA1E0", "helldivers2.exe", 0x6CA1E0u, "8B 4C C8 08 48 8B 41 08 4C 03 40 08 41 0F 11 46 20 4C 89 44 24 78 0F 10 4C 24 70 41 0F 11 4E 30 45 8B 4D 0C 41 0F BA E1 08 73 6B 4C 8B 4E 68 33"},
-    {"helldivers2.exe+0x6CA210", "helldivers2.exe", 0x6CA210u, "D2 65 48 8B 04 25 58 00 00 00 C7 44 24 60 FF FF FF FF 48 C7 44 24 68 00 00 00 00 0F 10 44 24 60 48 8B 08 8B 04 39 41 8B 8D 94 00 00 00 4C 69 C0"},
-    {"helldivers2.exe+0x6CA240", "helldivers2.exe", 0x6CA240u, "B0 00 00 00 49 8B 41 48 48 F7 F1 8B C2 48 8D 0C 40 49 8B 41 08 48 8B 4C C8 08 48 8B 41 10 4C 03 40 08 4C 89 44 24 78 0F 10 4C 24 70 41 0F 11 46"},
-    {"helldivers2.exe+0x6CA270", "helldivers2.exe", 0x6CA270u, "40 41 0F 11 4E 50 48 8B 83 B0 03 00 00 4C 8B C3 4C 89 98 58 01 00 00 49 8B 85 98 00 00 00 48 89 83 E0 03 00 00 C7 83 14 3D 00 00 FF FF FF FF C6"},
-    {"helldivers2.exe+0x6CA2A0", "helldivers2.exe", 0x6CA2A0u, "83 22 3D 00 00 00 41 0F B6 85 C0 00 00 00 88 83 23 3D 00 00 49 8B 85 A8 00 00 00 49 8B 8D B0 00 00 00 41 8B 95 BC 00 00 00 F3 41 0F 10 85 B8 00"},
-    {"helldivers2.exe+0x6CA2D0", "helldivers2.exe", 0x6CA2D0u, "00 00 48 89 83 E8 03 00 00 49 8D 85 84 00 00 00 48 89 8B F0 03 00 00 F3 0F 11 83 F8 03 00 00 89 93 FC 03 00 00 49 8B D6 45 8B 8D 80 00 00 00 49"},
-    {"helldivers2.exe+0x6CA300", "helldivers2.exe", 0x6CA300u, "8B 8D A0 00 00 00 48 89 44 24 30 41 8B 45 08 89 44 24 28 49 8B 45 78 48 89 44 24 20 E8 8F 2E 03 00 45 33 E4 48 8D 6C 24 50 49 83 C6 08 45 8D 7C"},
-    {"helldivers2.exe+0x6CA330", "helldivers2.exe", 0x6CA330u, "24 60 8B 45 00 41 85 45 0C 0F 84 F0 00 00 00 49 8B 56 10 48 85 D2 75 04 33 DB EB 52 41 83 7E F8 FF 74 05 49 8B 1E EB 46 48 8D 8C 24 C8 00 00 00"},
-    {"helldivers2.exe+0x6CA360", "helldivers2.exe", 0x6CA360u, "E8 DB 47 03 00 49 8B 7E 10 8B 18 48 8D 4F 10 41 89 5E F8 FF 15 3F C3 D2 00 48 8B 47 48 8B CB 81 E1 FF FF 03 00 48 03 C9 48 8B 1C C8 48 8D 4F 10"},
-    {"helldivers2.exe+0x6CA390", "helldivers2.exe", 0x6CA390u, "FF 15 2A C3 D2 00 48 8B 74 24 40 49 89 1E 48 8B 44 24 48 48 8B B8 B0 03 00 00 41 8B 14 3F 85 D2 74 19 48 8B 03 48 8B CB 4D 8B 44 3F 08 FF 90 D0"},
-    {"helldivers2.exe+0x6CA3C0", "helldivers2.exe", 0x6CA3C0u, "00 00 00 41 C7 04 3F 00 00 00 00 49 83 7E 10 00 74 5D 41 83 7E F8 FF 74 56 49 8B 0E 48 8B 01 FF 50 48 48 8B 4E 68 8B D8 48 8B 89 A8 00 00 00 48"},
-    {"helldivers2.exe+0x6CA3F0", "helldivers2.exe", 0x6CA3F0u, "8B 11 FF 92 28 01 00 00 8B D0 85 C0 75 79 85 DB 79 2D 8B CB E8 F7 54 FF FF 48 8B D0 48 8D 0D 75 7E FC 00 E8 C8 72 EF FF 48 8B 15 C1 20 F9 00 41"},
-    {"helldivers2.exe+0x6CA420", "helldivers2.exe", 0x6CA420u, "B1 01 4C 8B C0 B9 03 00 00 00 E8 81 EA EE FF 41 FF C4 49 83 C7 18 48 83 C5 04 49 83 C6 20 41 83 FC 03 0F 82 EA FE FF FF 4C 8D 9C 24 80 00 00 00"},
-    {"helldivers2.exe+0x6CA450", "helldivers2.exe", 0x6CA450u, "90 49 8B 5B 30 33 C0 49 8B 6B 38 49 8B 73 40 41 C7 85 90 00 00 00 01 00 00 00 49 8B E3 41 5F 41 5E 41 5D 41 5C 5F C3 48 8B 4E 68 48 81 C1 A8 00"},
-    {"helldivers2.exe+0x6CA480", "helldivers2.exe", 0x6CA480u, "00 00 E8 49 6A 9C FF 48 8B C8 E8 01 57 FF FF CC"},
-    {"the feeder: the recording jobs depend on the update jobs; only these are released", "helldivers2.exe", 0x6CBE0Bu, "48 8B 46 20 4C 8B 74 24 48 44 8B 08 45 85 C9 74 2D 48 8B 4E 30 4D 8B C6 48 8B 40 08 8B 95 A8 08 00 00 48 89 44 24 20 48 8B 89 F8 00 00 00 E8 12"},
-    {"helldivers2.exe+0x6CBE3B", "helldivers2.exe", 0x6CBE3Bu, "88 F5 FF 85 FF 74 20 4D 8B C5 8B D7 EB 09 85 DB 74 15 4D 8B C6 8B D3 48 8B 4E 30 48 8B 89 F8 00 00 00 E8 6E 8B F5 FF"},
-    {"the dispatch: a fresh context from the pool, stored at C_n+0x3B0", "helldivers2.exe", 0x6CC700u, "48 8D 8F F8 06 00 00 E8 D4 44 FF FF 48 8B 8F 08 07 00 00"},
-    {"helldivers2.exe+0x6CC87B", "helldivers2.exe", 0x6CC87Bu, "49 8B 83 08 07 00 00 41 0F 10 83 60 07 00 00 48 8B 14 C8"},
-    {"helldivers2.exe+0x6CC8BE", "helldivers2.exe", 0x6CC8BEu, "48 89 96 B0 03 00 00"},
-    {"the dispatch: J+0x70 = C_n, the copy into X_n (grown to the table's size first), the done flag cleared", "helldivers2.exe", 0x6CD171u, "4C 89 34 C8 FF 45 38 4D 89 7E 70 49 8B 9F B0 03 00 00 41 8B B1 C8 13 00 00 3B 73 0C 76 12 8B D6 48 8D 4B 08 E8 46 84 00 00 4C 8B 8D 00 4B 00 00"},
-    {"helldivers2.exe+0x6CD1A1", "helldivers2.exe", 0x6CD1A1u, "8B 43 08 45 33 D2 3B C6 73 25 0F 1F 44 00 00 8B 43 08 48 8D 0C 40 48 8B 43 10 44 89 14 C8 4C 89 54 C8 08 FF 43 08 8B 43 08 3B F0 77 E2 3B C6 76"},
-    {"helldivers2.exe+0x6CD1D1", "helldivers2.exe", 0x6CD1D1u, "18 B9 FF FF FF FF 66 0F 1F 84 00 00 00 00 00 01 4B 08 8B 43 08 3B C6 77 F6 45 8B C2 85 C0 74 2F 48 8B 4B 10 41 8B C0 41 FF C0 48 8D 14 40 49 8B"},
-    {"helldivers2.exe+0x6CD201", "helldivers2.exe", 0x6CD201u, "81 D0 13 00 00 0F 10 04 D0 0F 11 04 D1 F2 0F 10 4C D0 10 F2 0F 11 4C D1 10 44 3B 43 08 72 D1 41 8B 81 E0 13 00 00 0F 57 C0 89 43 20 41 8B 81 E4"},
-    {"helldivers2.exe+0x6CD231", "helldivers2.exe", 0x6CD231u, "13 00 00 89 43 24 41 8B 81 E8 13 00 00 89 43 28 41 8B 81 EC 13 00 00 89 43 2C 48 8D 85 00 04 00 00 8B 55 C8 44 8B BD 10 4B 00 00 49 89 86 A0 00"},
-    {"helldivers2.exe+0x6CD261", "helldivers2.exe", 0x6CD261u, "00 00 8B 45 D0 41 89 46 0C 48 8D 0C 52 45 89 7E 08 49 8B 81 70 09 00 00 49 89 06 41 0F 11 46 10 C1 E2 0C 41 0F 11 46 20 41 0F 11 46 30 41 0F 11"},
-    {"helldivers2.exe+0x6CD291", "helldivers2.exe", 0x6CD291u, "46 40 41 0F 11 46 50 41 0F 11 46 60 49 8B 81 D0 05 00 00 45 89 AE 80 00 00 00 48 8D 0C C8 49 89 4E 78 48 8D 8D 20 05 00 00 41 8B 81 C0 13 00 00"},
-    {"helldivers2.exe+0x6CD2C1", "helldivers2.exe", 0x6CD2C1u, "25 FF 0F 00 00 49 89 BE 88 00 00 00 0B C2 48 8D 3D 3A D8 98 FF 41 89 86 84 00 00 00 48 8D 95 30 03 00 00 90 45 89 96 90 00 00 00"},
-    {"the dispatch: the job function 0x6CA0C0, the update pass's data holding C_n, the update pass 0x6C9FD0", "helldivers2.exe", 0x6CD36Fu, "48 8D 05 4A CD FF FF"},
-    {"helldivers2.exe+0x6CD3E4", "helldivers2.exe", 0x6CD3E4u, "49 8B 86 88 00 00 00 48 89 01 49 8B 46 70 48 89 41 08"},
-    {"helldivers2.exe+0x6CD422", "helldivers2.exe", 0x6CD422u, "48 8D 05 A7 CB FF FF"},
-    {"the dispatch: the wait on each done flag, then the copy emptied", "helldivers2.exe", 0x6CD5C5u, "48 8B 5D 40 41 BD 02 00 00 00 8B 45 38 4C 8B A5 00 4B 00 00 4C 8D 34 C3 49 3B DE 74 72 48 8B 33 45 8B CD 49 8B 8C 24 20 05 00 00 48 8D 96 90 00"},
-    {"helldivers2.exe+0x6CD5F5", "helldivers2.exe", 0x6CD5F5u, "00 00 E8 64 9B F5 FF 48 8B BE 88 00 00 00 48 85 FF 74 2F 48 8B CF E8 F0 06 9C FF 48 8B 85 20 05 00 00 4C 8B 48 40 48 8D 05 7E D5 98 FF 4C 3B C8"},
-    {"helldivers2.exe+0x6CD625", "helldivers2.exe", 0x6CD625u, "74 10 45 33 C0 48 8D 8D 20 05 00 00 48 8B D7 41 FF D1 48 8B 46 70 48 8B 88 B0 03 00 00 48 83 C1 08 E8 15 7F 00 00 48 83 C3 08 49 3B DE 75 8E"},
-    {"the resize to 0 with count 0: the block freed through the array's allocator, data and capacity 0: the engine's array resize: to 0, with count 0, it frees the block, data and capacity 0", "helldivers2.exe", 0x6D55E0u, "48 89 5C 24 10 57 48 83 EC 30 48 8B D9 8B FA 3B 51 04 74 68 48 89 74 24 40 3B 39 73 07 8B D7 E8 6C 5B 00 00 33 F6 85 FF 74 35 48 8B 4B 10 4C 8D"},
-    {"helldivers2.exe+0x6D5610", "helldivers2.exe", 0x6D5610u, "04 7F 49 C1 E0 03 44 8D 4E 08 48 8D 54 24 20 4C 8B 11 41 FF 52 30 48 8B 53 08 48 8B 30 8B 03 48 8B CE 4C 8D 04 40 49 C1 E0 03 E8 11 22 B9 00 48"},
-    {"helldivers2.exe+0x6D5640", "helldivers2.exe", 0x6D5640u, "8B 4B 10 45 33 C0 48 8B 53 08 48 8B 01 FF 50 40 48 89 73 08 48 8B 74 24 40 89 7B 04 48 8B 5C 24 48 48 83 C4 30 5F C3"},
-    {"the empty: with count 0 it reads no entry", "helldivers2.exe", 0x6D5560u, "48 83 EC 18 44 8B 01 45 33 D2 41 8B C0 44 89 51 18 2B 41 1C 41 8B D2 C7 41 24 FF FF FF FF 89 41 20 45 85 C0 74 4E"},
-    {"the reader: a copy with used 0 sends the lookup to the device's own table", "helldivers2.exe", 0x6E2230u, "83 79 20 00 44 8B CA 4C 8B C1 48 C7 44 24 08 00 00 00 00 75 62"},
-    {"the dispatch, all of it: rcx the device, five arguments, the batch end its last call: D3D12RenderDevice vtable +0xF0: a batch's commands, then the batch end 0x6F0240", "helldivers2.exe", 0x6CECB0u, "48 89 7C 24 18 4C 89 74 24 20 41 57 48 83 EC 30 4D 8B C8 48 8B F9 44 8B C2 48 8D 91 C8 05 00 00 E8 6B 82 E5 FF 44 8B BF C8 05 00 00 45 85 FF 0F 84 CD 00 00 00 48 89 5C 24 40 8B 5C 24 60 D1 EB 48 89 74 24 48 80 E3 01 8B 74 24 60 83 E6 04 75 18 48 8B 97 58 14 00 00 4C 8D 87 C8 05 00 00 48 8D 4C 24 20 E8 A7 77 21 00 F6 44 24 60 01 8B 8F 30 14 00 00 48 8B 87 68 14 00 00 44 8B 04 C8 74 1D 81 BF C8 05 00 00 00 01 00 00 72 11 44 0F B6 CB 41 8B D7 48 8B CF E8 E4 D3 FF FF EB 0F 44 0F B6 CB 41 8B D7 48 8B CF E8 93 B8 FF FF FF 87 C0 13 00 00 85 F6 C6 87 84 14 00 00 01 48 8B 74 24 48 75 2E 4C 8B 87 58 14 00 00 49 8B 48 08 49 8D 98 E0 00 00 00 4D 8B 80 E8 00 00 00 8B 13 48 8B 01 FF 90 E0 00 00 00 33 D2 48 8B CB E8 5F E3 A4 FF 48 8D 8F 40 13 00 00 E8 93 14 02 00 48 8B 5C"},
-    {"helldivers2.exe+0x6CEDB0", "helldivers2.exe", 0x6CEDB0u, "24 40 48 8B 7C 24 50 4C 8B 74 24 58 48 83 C4 30 41 5F C3"},
-    {"the batch end: the changed ids at pool +0xB0, the versions at pool +0x88", "helldivers2.exe", 0x6F0240u, "48 89 5C 24 10 48 89 6C 24 18 56 57 41 56 48 83 EC 30 44 8B B1 B0 00 00 00 33 DB 48 8B F1 45 85 F6 74 1E 41 3B DE 73 12 48 8B 86 B8 00 00 00 48 8D 0C 5B 83 7C C8 10 00 7D 07 FF C3 41 3B DE 72 E7 4C 89 7C 24 50 41 3B DE 72 06 0F 86 B0 00 00 00 48 8B 86 B8 00 00 00 48 8D 0C 5B 48 8D 14 C8 8B 04 C8 48 8D 8E 88 00 00 00 89 44 24 20 48 8B 42 08 48 8D 54 24 20 48 89 44 24 28 E8 5F 3F 00 00"},
-    {"the rehash: (map, buckets): a new array holding every live entry", "helldivers2.exe", 0x6F60F0u, "40 55 48 8B EC 48 83 EC 50 8B C2 0F 57 C0 48 89 74 24 68 33 F6 89 55 EC 48 89 7C 24 70 48 8B F9 F3 48 0F 2A C0 48 8B 41 10 48 8D 4D D0 48 89 75 D0 48 89 75 D8 48 89 45 E0 89 75 E8 C7 45 F4 FF FF FF FF F3 0F 59 05 55 38 FB 00 F3 0F 58 05 C5 38 FB 00 F3 44 0F 2C C0 41 03 D0 44 89 45 F0 E8 1C 50 FE FF 8B D6 39 75 D0 76 1E 0F 1F 44 00 00 8B C2 FF C2 48 8D 0C 40 48 8B 45 D8 C7 44 C8 10 FE FF FF FF 3B 55 D0 72 E7 83 7F 24 FF 74 2B 90 44 8B 47 24 48 8B 57 08 41 0F BA F0 1F 4B 8D 04 40 8B 4C C2 10 4B 8D 04 40 89 4F 24 C7 44 C2 10 FE FF FF FF 83 7F 24 FF 75 D6 44 8B 07 45 85 C0 74 42 48 89 5C 24 60 66 0F 1F 84 00 00 00 00 00 8B C6 48 8D 0C 40 48 8B 47 08 83 7C C8 10 FE 48 8D 14 C8 74 10 48 8B 5A 08 48 8D 4D D0 E8 3E E0 FF FF 48 89 18 44 8B 07 FF C6 41 3B F0 72 D1 48"},
-    {"helldivers2.exe+0x6F61F0", "helldivers2.exe", 0x6F61F0u, "8B 5C 24 60 8B 45 D0 8B 57 04 8B 4F 18 4C 8B 57 08 4C 8B 4F 10 48 8B 74 24 68 89 07 8B 45 D4 89 47 04 48 8B 45 D8 48 89 47 08 48 8B 45 E0 48 89 47 10 8B 45 E8 89 47 18 8B 45 EC 89 4D E8 8B 4F 1C 89 47 1C 8B 45 F0 89 4D EC 8B 4F 20 89 47 20 8B 45 F4 89 4D F0 8B 4F 24 89 47 24 48 8B 7C 24 70 44 89 45 D0 89 55 D4 4C 89 55 D8 4C 89 4D E0 89 4D F4 85 D2 74 22 45 85 C0 74 0E 0F 1F 40 00 41 83 C0 FF 75 FA 44 89 45 D0 49 8B 01 45 33 C0 49 8B D2 49 8B C9 FF 50 40 48 83 C4 50 5D C3"},
-    {"the insert, which grows a full table through the rehash", "helldivers2.exe", 0x6F4220u, "48 89 5C 24 10 57 48 83 EC 20 83 79 20 00 48 8B FA 48 8B D9 75 52 83 79 24 FF 75 4C E8 AF 0F 00 00 3D FF FF FF 7F 74 0B 8B C0 48 8D 0C 40 E9 2F 01 00 00 48 89 74 24 30 BE 13 00 00 00 0F 1F 00 8B 43 1C 48 8B CB 8D 14 45 01 00 00 00 3B D6 0F 42 D6 E8 79 1E 00 00 48 8B CB E8 81 0B 00 00 84 C0 75 DD 48 8B 74 24 30 44 8B 1F 33 D2 4C 8B 53 08 41 69 C3 95 E9 D1 5B 8B C8 C1 E9 18 33 C8 69 C1 95 E9 D1 5B F7 73 1C 44 8B C2 44 8B CA 48 8D 04 52 48 8D 14 C5 00 00 00 00 42 83 7C 12 10 FE 4A 8D 04 12 75 18 C7 40 10 FF FF FF 7F 8B 07 48 8B 4B 08 89 04 0A FF 43 18 E9 A0 00 00 00 44 3B 18 0F 84 97 00 00 00 66 0F 1F 84 00 00 00 00 00 46 8B 44 12 10 41 81 F8 FF FF FF 7F 74 17 4B 8D 04 40 45 8B C8 48 8D 14 C5 00 00 00 00 46 3B 1C 12 75 DD EB 69 FF 43 18 44 8B 43 24 41 83 F8 FF"},
-    {"helldivers2.exe+0x6F4320", "helldivers2.exe", 0x6F4320u, "74 13 41 0F BA F0 1F 4B 8D 0C 40 41 8B 44 CA 10 89 43 24 EB 1F 8B 43 20 44 8B 03 44 2B C0 FF C8 89 43 20 4B 8D 0C 40 41 C7 44 CA 10 FE FF FF FF 4C 8B 53 08 4B 8D 04 49 45 89 44 C2 10 4B 8D 0C 40 8B 07 48 8D 14 CD 00 00 00 00 48 8B 4B 08 89 04 0A 48 8B 43 08 C7 44 02 10 FF FF FF 7F 4B 8D 0C 40 48 8B 43 08 48 8B 5C 24 38 48 8D 04 C8 48 83 C0 08 48 83 C4 20 5F C3"},
-    {"the rehash's resize", "helldivers2.exe", 0x6DB170u, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 8B 41 04 48 8B D9 8B FA BE FF FF FF FF 3B D0 76 23 48 8D 0C 45 0A 00 00 00 8B C7 48 3B CF 72 0A 48 3B CE 48 8B C1 48 0F 47 C6 8B D0 48 8B CB E8 2D A4 FF FF 8B 03 3B C7 73 23 33 D2 0F 1F 44 00 00 8B 03 48 8D 0C 40 48 8B 43 08 89 14 C8 48 89 54 C8 08 FF 03 8B 03 3B F8 77 E6 3B C7 76 08 66 90 01 33 39 3B 77 FA 48 8B 5C 24 30 48 8B 74 24 38 48 83 C4 20 5F C3"},
-    {"its reallocation", "helldivers2.exe", 0x6D55E0u, "48 89 5C 24 10 57 48 83 EC 30 48 8B D9 8B FA 3B 51 04 74 68 48 89 74 24 40 3B 39 73 07 8B D7 E8 6C 5B 00 00 33 F6 85 FF 74 35 48 8B 4B 10 4C 8D 04 7F 49 C1 E0 03 44 8D 4E 08 48 8D 54 24 20 4C 8B 11 41 FF 52 30 48 8B 53 08 48 8B 30 8B 03 48 8B CE 4C 8D 04 40 49 C1 E0 03 E8 11 22 B9 00 48 8B 4B 10 45 33 C0 48 8B 53 08 48 8B 01 FF 50 40 48 89 73 08 48 8B 74 24 40 89 7B 04 48 8B 5C 24 48 48 83 C4 30 5F C3"},
-    {"the insert's find", "helldivers2.exe", 0x6F51F0u, "83 79 18 00 74 56 44 8B 02 4C 8B 49 08 41 69 C0 95 E9 D1 5B 8B D0 C1 EA 18 33 D0 69 C2 95 E9 D1 5B 33 D2 F7 71 1C 48 8D 0C 52 41 83 7C C9 10 FE 74 2A 81 FA FF FF FF 7F 74 1F 66 0F 1F 44 00 00 8B C2 48 8D 0C 40 45 3B 04 C9 74 0D 41 8B 54 C9 10 81 FA FF FF FF 7F 75 E7 8B C2 C3 B8 FF FF FF 7F C3"},
-    {"its full test", "helldivers2.exe", 0x6F4E00u, "83 79 20 00 75 09 83 79 24 FF 75 03 B0 01 C3 32 C0 C3"},
-    {"the rehash's 0.37 and 1.0", "helldivers2.exe", 0x16A9990u, "A4 70 BD 3E"},
-    {"helldivers2.exe+0x16A9A08", "helldivers2.exe", 0x16A9A08u, "00 00 80 3F"},
-    {"helldivers2.exe+0x667850", "helldivers2.exe", 0x667850u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 4C 8B F2 48 8B F1 BD 00 30 00 20 48 81 FE 00 00 01 00 72 14 48 81 3D 57 95 14 02 00 00 01 00 73 07 BB 00 00 01 00 EB 02 33 DB 83 3D 09 9E CF 01 00 48 8D 3C 33 41 B8 00 30 00 00 41 B9 04 00 00 00 44 0F 45 C5 48 8B D7 33 C9 FF 15 6E F0 D8 00 48 8B D0 48 85 C0 75 19 48 8B 05 AF 13 15 02 48 85 C0 74 09 48 8B CF FF D0 85 C0 75 9E 33 C0 EB 2A 48 8B 0D F6 94 14 02 48 D3 EF F0 0F C1 3D 57 9C CF 01 48 85 DB 74 10 0F B7 C2 48 2B D8 48 03 D3 48 C1 EB 03 49 89 1E 48 8B C2 48 8B 5C 24 30 48 8B 6C 24 38 48 8B 74 24 40 48 8B 7C 24 48 48 83 C4 20 41 5E C3"},
-    {"helldivers2.exe+0x667920", "helldivers2.exe", 0x667920u, "40 53 48 83 EC 20 49 8B D9 4D 85 C9 74 31 4D 85 C0 74 2C 4A 8D 04 C5 00 00 00 00 F7 D8 48 98 48 03 C8 48 81 FB 00 00 01 00 72 14 48 81 3D 8A 94 14 02 00 00 01 00 73 07 48 81 C3 00 00 01 00 48 85 DB B8 00 80 00 00 41 B8 00 40 00 00 44 0F 45 C0 33 C0 48 85 DB 48 0F 45 D0 FF 15 A0 EF D8 00 48 85 DB 74 14 48 8B 0D 4C 94 14 02 48 D3 EB F7 DB F0 0F C1 1D AB 9B CF 01 48 83 C4 20 5B C3"},
-    {"helldivers2.exe+0x6677B9", "helldivers2.exe", 0x6677B9u, "FF 15 A1 14 15 02"},
-    {"helldivers2.exe+0x667AD2", "helldivers2.exe", 0x667AD2u, "FF 15 88 11 15 02"},
-    {"helldivers2.exe+0x667BE2", "helldivers2.exe", 0x667BE2u, "FF 15 78 10 15 02"},
-    {"helldivers2.exe+0x668F51", "helldivers2.exe", 0x668F51u, "FF 15 09 FD 14 02"},
-    {"helldivers2.exe+0x669172", "helldivers2.exe", 0x669172u, "FF 15 E8 FA 14 02"},
-    {"helldivers2.exe+0x669C62", "helldivers2.exe", 0x669C62u, "FF 15 F8 EF 14 02"},
-    {"helldivers2.exe+0x669FC1", "helldivers2.exe", 0x669FC1u, "FF 15 99 EC 14 02"},
-    {"helldivers2.exe+0x667847", "helldivers2.exe", 0x667847u, "48 FF 25 1A 14 15 02"},
-    {"helldivers2.exe+0x667CD9", "helldivers2.exe", 0x667CD9u, "FF 15 89 0F 15 02"},
-    {"helldivers2.exe+0x667D74", "helldivers2.exe", 0x667D74u, "48 FF 25 ED 0E 15 02"},
-    {"helldivers2.exe+0x66A097", "helldivers2.exe", 0x66A097u, "FF 15 CB EB 14 02"},
-    {"helldivers2.exe+0x66A5DE", "helldivers2.exe", 0x66A5DEu, "FF 15 84 E6 14 02"},
-    {"helldivers2.exe+0x66AFFF", "helldivers2.exe", 0x66AFFFu, "FF 15 63 DC 14 02"},
-    {"helldivers2.exe+0x66AA80", "helldivers2.exe", 0x66AA80u, "48 89 4C 24 08 48 83 EC 78 83 3D 34 65 CF 01 00 74 0C E8 99 05 00 00 33 C0 48 83 C4 78 C3 0F 57 C0 48 89 9C 24 90 00 00 00 0F 11 05 B0 E1 14 02 48 8D 05 99 CD FF FF 48 89 B4 24 98 00 00 00 48 89 05 9A E1 14 02 48 8D 4C 24 40 48 8D 05 4E CE FF FF BB 01 00 00 00 48 89 05 8A E1 14 02 89 1D E0 64 CF 01 0F 11 05 85 E1 14 02"},
-    {"helldivers2.exe+0x667E60", "helldivers2.exe", 0x667E60u, "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 41 83 60 28 FB 49 8D 98 80 00 00 00 33 F6 45 89 48 0C 48 8B F9 41 8B C1 49 89 78 40 48 8D 0D 5E 8F 14 02 4C 8B DA 48 8D 14 C1 8B 04 C1 41 89 40 24 0F B7 42 04 41 89 40 08 49 89 30 41 89 70 20 49 89 70 18"},
-    {"helldivers2.exe+0x667F80", "helldivers2.exe", 0x667F80u, "66 90 48 C7 C0 FF FF FF FF 48 87 41 18 48 89 01 48 83 F8 FF 74 EC 8B 41 20 29 41 14 33 C0 89 41 20 48 89 41 18 C3"},
-    {"helldivers2.exe+0x667FB0", "helldivers2.exe", 0x667FB0u, "48 83 39 00 75 0E 8B 41 08 39 41 10 72 06 B8 01 00 00 00 C3 33 C0 C3"},
-    {"helldivers2.exe+0x6697E0", "helldivers2.exe", 0x6697E0u, "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 4C 8B 4A 08 48 8B DA 41 8B F0 48 8B F9 4D 85 C9 0F 84 15 01 00 00 4D 8B 19 4D 85 DB 74 11 49 8B 03 45 33 C0 48 89 02 4D 89 01 E9 8C 00 00 00 41 8B 49 10 4D 8D 99 80 00 00 00 45 8B 51 24 8B C1 49 0F AF C2 4C 03 D8 41 8B 41 08 2B C1 83 F8 01 76 5F 48 8B 0D A8 78 14 02 4B 8D 14 1A 44 8B C0 48 8B C1 4D 0F AF C2 48 D1 E8 4D 03 C3 4C 3B D0 73 14 48 8D 41 FF 48 F7 D0 49 23 C3 48 03 C1 49 3B C0 4C 0F 42 C0 49 8D 0C 12 48 89 13 B8 02 00 00 00 49 3B C8 73 1A 66 66 0F 1F 84 00 00 00 00 00 48 89 0A FF C0 48 8B D1 49 03 CA 49 3B C8 72 F0 45 33 C0 4C 89 02 41 01 41 10 49 83 79 18 00 41 8B 41 10 41 89 41 14 74 2B 0F 1F 80 00 00 00 00 48 C7 C0 FF FF FF FF 49 87 41 18 49 89 01 48 83 F8 FF 74 EC 41 8B 41 20 41 29 41 14 45 89 41 20 4D 89 41 18 49 83 39 00 75 1D 41 8B 49 08 41 39 49 10 72 13 48 8B 4B 08 48 8B 51 48 48 89 53 08 48 FF 87 18 07 00 00 49 8B C3 48 8B 5C 24 30 48 8B 74 24 38 48 83 C4 20 5F C3 44 8B CE 41 B8 01 00 00 00 E8 08 F4 FF FF 48 8B D0 48 85 C0 0F 84 FE 00 00 00 83 62 28 FB 48 8D 05 B1 74 14 02 4C 8D 0C F0 89 72 0C 45 33 C0 48 89 7A 40 41 8B 09 48 8D B2 80 00 00 00 89 4A 24 41 0F B7 41 04 89 42 08 4C 89 02 44 89 42 20 4C 89 42 18 41 0F B7 41 04 83 F8 01 76 5E 45 8B 19 44 8B D0 48 8B 0D 6C 77 14 02 4D 0F AF D3 48 8B C1 4D 8D 0C 33 4C 03 D6 48 D1 E8 4C 3B D8 73 0B 48 8D 04 11 49 3B C2 4C 0F 42 D0 4B 8D 0C 0B 4C 89 0B B8 02 00 00 00 49 3B CA 73 1A 66 66 0F 1F 84 00 00 00 00 00 49 89 09 FF C0 4C 8B C9 49 03 CB 49 3B CA 72 F0 4D 89 01 EB 03 4C 89 03 89 42 10 3B 42 08 73 32"},
-    {"helldivers2.exe+0x6699E0", "helldivers2.exe", 0x6699E0u, "48 8B 43 08 48 85 C0 74 08 48 89 50 50 48 8B 43 08 48 89 42 48 48 89 53 08 8B 42 10 89 42 14 48 8B C6 48 8B 5C 24 30 48 8B 74 24 38 48 83 C4 20 5F C3 48 FF 87 18 07 00 00 8B 42 08 89 42 14 48 8B C6 48 8B 5C 24 30 48 8B 74 24 38 48 83 C4 20 5F C3 48 8B 5C 24 30 48 8B 74 24 38 48 83 C4 20 5F C3"},
-    {"helldivers2.exe+0x669AB0", "helldivers2.exe", 0x669AB0u, "48 81 C2 EF FD FF FF 4C 8B D1 48 C1 EA 09 48 8D 0D 31 73 14 02 83 C2 22 44 0F B7 04 D1 B9 01 00 00 00 45 8B C8 4D 03 C9 49 6B C0 2C F0 42 0F C1 8C 10 C0 0F 00 00 FF C1 42 3B 8C 10 C4 0F 00 00 7E 08 42 89 8C 10 C4 0F 00 00 F0 42 FF 84 10 C8 0F 00 00 4B 8B 44 CA 08 48 85 C0 74 09 48 8B 08 4B 89 4C CA 08 C3 49 FF C1 49 8B CA 4B 8D 14 CA E9 BB FC FF FF"},
-    {"helldivers2.exe+0x66A140", "helldivers2.exe", 0x66A140u, "48 83 39 00 4C 8B CA 4C 8B 41 40"},
-    {"helldivers2.exe+0x66A14B", "helldivers2.exe", 0x66A14Bu, "75 34 8B 41 08 39 41 10 72 2C 89 41 14 8B 41 0C 48 FF C0 48 03 C0 49 8B 14 C0 48 85 D2 74 08 48 89 4A 50 49 8B 14 C0 48 89 51 48 49 89 0C C0 49 FF 88 18 07 00 00 48 8B 01 49 89 01 FF 49 14 8B 41 14 4C 89 09 3B 41 20 0F 85"},
-    {"helldivers2.exe+0x66A195", "helldivers2.exe", 0x66A195u, "90 00 00 00 85 C0 74 18 0F 1F 00 48 C7 C0 FF FF FF FF 48 87 41 18 48 83 F8 FF 74 EF 48 89 41 18 8B 41 0C 48 8B 51 48 48 FF C0 48 03 C0 49 39 0C C0 75 06 49 89 14 C0 EB 11 48 8B 41 50 48 89 50 48 48 85 D2 74 04 48 89 42"},
-    {"helldivers2.exe+0x66A1DE", "helldivers2.exe", 0x66A1DEu, "50 F0 41 FF 88 68 0D 00 00 8B 41 0C 48 83 C0 5C 48 6B D0 2C F0 42 FF 0C 02 41 83 B8 3C 07 00 00 00 75 23 F0 41 FF 80 7C 0D 00 00 8B 41 0C 48 6B D0 2C F0 42 FF 84 02 D8 0F 00 00 48 8B D1 49 8B C8 E9"},
-    {"helldivers2.exe+0x66A220", "helldivers2.exe", 0x66A220u, "3C E6 FF FF E9 57 DA FF FF C3 CC"},
-    {"helldivers2.exe+0x66A230", "helldivers2.exe", 0x66A230u, "83 7A 0C FF 74 13 44 8B 42 2C 41 FF C8 49 83 C0 56 4B 8D 04 80 F0 FF 04 C1 0F 0D 89 10 07 00 00 48 8B 81 10 07 00 00 48 89 02 F0 48 0F B1 91 10 07 00 00 75 EB C3"},
-    {"helldivers2.exe+0x66A280", "helldivers2.exe", 0x66A280u, "48 C7 C0 FF FF FF FF 48 87 41 18 48 83 F8 FF 74 EF 48 89 02 FF 41 20 8B 41 20 48 89 51 18 3B 41 08 75 42 83 79 0C FF 4C 8B 41 40 74 12 8B 51 2C FF CA 48 83 C2 56 48 8D 04 92 F0 41 FF 04 C0 41 0F 0D 88 10 07 00 00 66 0F 1F 84 00 00 00 00 00 49 8B 80 10 07 00 00 48 89 01 F0 49 0F B1 88 10 07 00 00 75 EB C3"},
-    {"helldivers2.exe+0x66A2F0", "helldivers2.exe", 0x66A2F0u, "8B 41 0C 4C 8B CA 4C 6B C0 2C 48 8B 41 40 F0 41 FF 8C 00 C0 0F 00 00 8B 41 0C 4C 6B C0 2C 48 8B 41 40 F0 41 FF 84 00 CC 0F 00 00 F6 41 28 04 74 15 41 8B C1 33 D2 2B C1 83 C0 80 F7 71 24 F7 DA 48 63 C2 4C 03 C8 4C 8B 41 40 65 48 8B 04 25 30 00 00 00 49 39 00 74 7E 41 83 B8 3C 07 00 00 00 75 74 0F 1F 40 00 66 66 0F 1F 84 00 00 00 00 00 48 C7 C0 FF FF FF FF 48 87 41 18 48 83 F8 FF 74 EF 49 89 01 FF 41 20 8B 41 20 4C 89 49 18 3B 41 08 0F 85 22 01 00 00 83 79 0C FF 4C 8B 41 40 74 12 8B 51 2C FF CA 48 83 C2 56 48 8D 04 92 F0 41 FF 04 C0 41 0F 0D 88 10 07 00 00 0F 1F 44 00 00 49 8B 80 10 07 00 00 48 89 01 F0 49 0F B1 88 10 07 00 00 75 EB C3 48 83 39 00"},
-    {"helldivers2.exe+0x66A3CA", "helldivers2.exe", 0x66A3CAu, "75 34 8B 41 08 39 41 10 72 2C 89 41 14 8B 41 0C 48 FF C0 48 03 C0 49 8B 14 C0 48 85 D2 74 08 48 89 4A 50 49 8B 14 C0 48 89 51 48 49 89 0C C0 49 FF 88 18 07 00 00 48 8B 01 49 89 01 FF 49 14 8B 41 14 4C 89 09 3B 41 20 0F 85"},
-    {"helldivers2.exe+0x66A414", "helldivers2.exe", 0x66A414u, "91 00 00 00 85 C0 74 19 0F 1F 40 00 48 C7 C0 FF FF FF FF 48 87 41 18 48 83 F8 FF 74 EF 48 89 41 18 8B 51 0C 48 8B 41 48 48 FF C2 48 03 D2 49 39 0C D0 75 06 49 89 04 D0 EB 11 48 8B 51 50 48 89 42 48 48 85 C0 74 04 48 89 50"},
-    {"helldivers2.exe+0x66A45E", "helldivers2.exe", 0x66A45Eu, "50 F0 41 FF 88 68 0D 00 00 8B 41 0C 48 83 C0 5C 48 6B D0 2C F0 42 FF 0C 02 41 83 B8 3C 07 00 00 00 75 23 F0 41 FF 80 7C 0D 00 00 8B 41 0C 48 6B D0 2C F0 42 FF 84 02 D8 0F 00 00 48 8B D1 49 8B C8 E9"},
-    {"helldivers2.exe+0x66A4A0", "helldivers2.exe", 0x66A4A0u, "BC E3 FF FF E9 D7 D7 FF FF C3"},
-    {"helldivers2.exe+0x6695DD", "helldivers2.exe", 0x6695DDu, "65 48 8B 04 25 58 00 00 00 4C 8B 7C 24 20 48 8B 7C 24 28 48 8B 74 24 50 48 8B 00 B9 50 43 00 00 4C 39 34 08 75 04 48 89 2C 08 F0 FF 0D 76 87 CF 01 65 48 8B 04 25 30 00 00 00 48 3B 05 5A 7C 14 02 74 47 48 8B CD BB 01 00 00 00 33 C0 F0 0F B1 1D D2 81 CF 01 74 33 0F 1F 40 00 0F 1F 84 00 00 00 00 00 48 8B C1 48 FF C1 48 3D 00 04 00 00 76 0B FF 15 8C D2 D8 00 48 8B CD EB 02 F3 90 33 C0 F0 0F B1 1D 9F 81 CF 01 75 D9 48 8B 5C 24 40 49 C7 06 FF FF FF FF 48 8B 05 6E 77 14 02 49 89 86 30 07 00 00 4C 89 35 60 77 14 02 89 2D 76 81 CF 01"},
-    {"helldivers2.exe+0x66B169", "helldivers2.exe", 0x66B169u, "65 48 8B 04 25 58 00 00 00 48 8B D7 48 8B 08 49 89 3C 0E 65 48 8B 04 25 30 00 00 00 8B 0D 39 69 CF 01 48 89 07"},
-    {"helldivers2.exe+0x6302F0", "helldivers2.exe", 0x6302F0u, "40 53 57 48 83 EC 28 65 48 8B 04 25 58 00 00 00 4C 89 74 24 58 41 BE 50 43 00 00 4C 89 7C 24 20 44 0F B6 F9 48 8B 00 4D 8B 34 06"},
-    {"helldivers2.exe+0x6253BF", "helldivers2.exe", 0x6253BFu, "0F B6 43 7D 84 C0 74 B9 33 C9 E8 22 AF 00 00 C6 43 7D 00 EB AC"},
-    {"helldivers2.exe+0x3245FF", "helldivers2.exe", 0x3245FFu, "48 8B 35 02 BC 6E 01 B1 01 48 8B 9E 18 03 00 00 E8 DC BC 30 00 48 8B 83 90 00 00 00 8B 8B 88 00 00 00 48 8D 14 C8 48 3B C2 74 16 66 0F 1F 44 00 00 48 8B 08 48 83 C0 08 C6 41 7D 01 48 3B C2 75 F0"},
-    {"helldivers2.exe+0x99DB30", "helldivers2.exe", 0x99DB30u, "40 53 48 83 EC 20 48 8B D9 48 8B 49 60 48 85 C9 74 06 48 8B 01 FF 50 48 48 8B 4B 58 48 85 C9 74 06 48 8B 01 FF 50 48 48 8B 4B 68 48 85 C9 74 06 48 8B 01 FF 50 48 48 8B 4B 50 48 85 C9 74 0C 48 8B 01 48 83 C4 20 5B 48 FF 60 48 48 83 C4 20 5B C3"},
-    {"helldivers2.exe+0xA26BA0", "helldivers2.exe", 0xA26BA0u, "FF 15 A2 FE 9C 00 48 85 C0 48 0F 44 05 67 E7 F5 00 48 8B C8 E8 77 6F F7 FF"},
-    {"helldivers2.exe+0xA273FA", "helldivers2.exe", 0xA273FAu, "FF 15 48 F6 9C 00 48 85 C0 48 0F 44 05 0D DF F5 00 48 8B C8 E8 1D 67 F7 FF"},
-    {"helldivers2.exe+0xA27C51", "helldivers2.exe", 0xA27C51u, "FF 15 F1 ED 9C 00 48 85 C0 48 0F 44 05 B6 D6 F5 00 48 8B C8 E8 C6 5E F7 FF"},
-    {"helldivers2.exe+0xA283D1", "helldivers2.exe", 0xA283D1u, "FF 15 71 E6 9C 00 48 85 C0 48 0F 44 05 36 CF F5 00 48 8B C8 E8 46 57 F7 FF"},
-    {"helldivers2.exe+0xA28B47", "helldivers2.exe", 0xA28B47u, "FF 15 FB DE 9C 00 48 85 C0 48 0F 44 05 C0 C7 F5 00 48 8B C8 E8 D0 4F F7 FF"},
-    {"helldivers2.exe+0xA29295", "helldivers2.exe", 0xA29295u, "FF 15 AD D7 9C 00 48 85 C0 48 0F 44 05 72 C0 F5 00 48 8B C8 E8 82 48 F7 FF"},
-    {"helldivers2.exe+0xFAFE0", "helldivers2.exe", 0xFAFE0u, "4C 8D 05 D9 7F 01 00 48 83 C1 62 C7 44 24 30 00 00 10 00 C7 44 24 28 02 00 00 00 48 8D 15 2E AF 56 01 4D 8B CE C7 44 24 20 01 00 00 00 48 8D 0C 49 48 03 C9 49 89 04 CE 49 8B 8E 30 11 00 00 48 8B 89 10 03 00 00 E8 E5 52 51 00"},
-    {"helldivers2.exe+0x112FC0", "helldivers2.exe", 0x112FC0u, "E9 4B 0E 00 00"},
-    {"helldivers2.exe+0x113EC0", "helldivers2.exe", 0x113EC0u, "8B 83 9C 13 00 00 48 83 C0 62 48 8D 0C 40 48 03 C9 48 8B 44 CB 10 48 8B 10 48 85 D2 74 2C 48 89 54 CB 10 48 8B CB 44 0F B7 42 0E 4C 03 C2 E8 1D F1 FF FF"},
-    {"helldivers2.exe+0x113010", "helldivers2.exe", 0x113010u, "48 89 5C 24 08 55 56 57 41 56 41 57 48 8B EC 48 83 EC 60 0F B7 7A 0C 4D 8B F8 4C 8B F1 83 FF 2C 0F 87 C2 08 00 00 48 8D 0D C3 CF EE FF 8B 94 B9 64 39 11 00 48 03 D1 FF E2"},
-    {"game.dll+0x129F218", "game.dll", 0x129F218u, "8B 86 34 11 20 00"},
-    {"game.dll+0x129F21E", "game.dll", 0x129F21Eu, "3D 00 10 00 00"},
-    {"the steering pass's start: game: the steering pass (unused, start, end, dt in xmm3)", "game.dll", 0x7D9FA0u, "4C 8B DC 49 89 5B 08 55 56 57 41 54 41 55 41 56 41 57 49 8D AB 78 FD FF FF 48 81 EC 50 03 00 00 48 8B 05 49 20 E6 01 48 33 C4 48 89 85 A0 01 00 00 48 8B 0D 40 CD B4 02 45 8B E8 45 0F 29 B3 38 FF FF FF 44 0F 28 F3 44 89 45 B8 44 8B C2 F3 0F 11 5C 24 60"},
-    {"the steering pass's instance", "game.dll", 0x7DA061u, "8B CA 48 8B 54 24 58 4C 69 E1 84 00 00 00 48 8B 42 48 4C 03 62 58 4C 8B 2C C8 8B C1 48 C1 E0 06 48 03 42 50 48 89 45 90 48 8D 04 89 48 8B 4A 60 48 89 45 A0 48 89 4D 98 80 7C 81 04 00 0F 84 58 14 00 00 41 8B 45 08 8B 15 72 9B CA 02"},
-    {"game.dll+0x18D8BFD", "game.dll", 0x18D8BFDu, "8B 83 B8 00 00 00 42 89 44 8C 54 8B 03 42 89 44 8C 58 8B 83 88 01 00 00 42 89 44 8C 5C"},
-    {"game.dll+0x18D8C28", "game.dll", 0x18D8C28u, "4C 8D 0D B1 FA FF FF 41 8B D7 41 B8 14 00 00 00 41 8B EF 48 8D 4C 24 50 E8 EB 55 7E 00"},
-    {"game.dll+0x18D2E80", "game.dll", 0x18D2E80u, "8B D0 48 8B CB E8 76 BD FF FF"},
-    {"RSI is the list through the heading call", "game.dll", 0x18D2B7Du, "48 8B F1"},
-    {"game.dll+0x18D43F2", "game.dll", 0x18D43F2u, "41 89 9C 8A 54 28 09 00"},
-    {"game.dll+0x18D4408", "game.dll", 0x18D4408u, "41 89 84 8A 4C 27 09 00"},
-    {"game.dll+0x18D441E", "game.dll", 0x18D441Eu, "41 89 84 8A D0 27 09 00"},
-    {"game.dll+0x18CEC7F", "game.dll", 0x18CEC7Fu, "48 8D 8B 10 01 00 00"},
-    {"game.dll+0x18CECC7", "game.dll", 0x18CECC7u, "48 8D 83 C8 03 00 00"},
-    {"game.dll+0x143BF90", "game.dll", 0x143BF90u, "48 83 EC 28 4C 8B D9 39 91 10 01 00"},
-    {"game.dll+0x143CAD0", "game.dll", 0x143CAD0u, "48 83 EC 28 4C 8B D1 48 81 C1 10 01"},
-    {"game.dll+0x1372290", "game.dll", 0x1372290u, "4C 8B D1 85 D2 75 09 48 8D 05 D2 91"},
-    {"game.dll+0x136FC20", "game.dll", 0x136FC20u, "48 89 5C 24 08 48 8B D9 85 D2 75 09"},
-    {"game.dll+0x18CEC00", "game.dll", 0x18CEC00u, "85 D2 0F 84 BF 01 00 00 53 48 83 EC 40"},
-    {"sub rsp, 0xF0: the matcher's frame", "game.dll", 0x66D8D8u, "48 81 EC F0 00 00 00"},
-    {"lea r14, [rsp+0xA0]: the buffer after the code's", "game.dll", 0x66DE35u, "4C 8D B4 24 A0 00 00 00"},
-    {"length*4 bytes to rsp+0x70", "game.dll", 0x66DF7Eu, "8B 5A 48 48 8D 4C 24 70 48 8B 52 40 4C 8D 04 9D 00 00 00 00 E8"},
-    {"the same, per candidate", "game.dll", 0x66E161u, "8B 7A 48 48 8D 4C 24 70 48 8B 52 40 44 8B C7 49 C1 E0 02 E8"},
-    {"lea rax, [rsp+0x70]: 0xA106C0's buffer", "game.dll", 0x66DB89u, "48 8D 44 24 70"},
-    {"0xA106C0 reads the row's length and code", "game.dll", 0xA107DDu, "44 8B 43 48 48 8B 53 40"},
-    {"lea rax, [rbp-0x20]: the HUD's 16-direction buffer", "game.dll", 0x1836C82u, "48 8D 45 E0"},
-    {"game.dll+0x18379C9", "game.dll", 0x18379C9u, "48 8D 45 E0"},
-    {"the input keeps at most 16 presses", "game.dll", 0xA903ABu, "41 8B 04 24 83 F8 10 0F 83"},
-    {"the arcade's arrows", "game.dll", 0x17EFB39u, "48 69 C8 58 01 00 00 48 81 C1 30 22 00 00 48 03 CE E8"},
-    {"...10 of them (0x158 bytes each, from +0x2230)", "game.dll", 0x17EFB4Fu, "FF C7 83 FF 0A 72 DD"},
-    {"game.dll+0x135C2C0", "game.dll", 0x135C2C0u, "40 53 41 54 41 57 48 83 EC 40 48 8B D9 45 8B E0 33 C9 4C 8B FA 44 8B 93"},
-    {"the players: [+0x2D200], 0x1690 each", "game.dll", 0x135C2D8u, "00 D2 02 00 45 85 D2 0F 84 D4 02 00 00"},
-    {"the slot's type at +0x1C0", "game.dll", 0x135C32Eu, "8B 94 1F C0 01 00 00"},
-    {"the clock, now at +0x18", "game.dll", 0x135C351u, "48 8B 05 F0 9F FC 01 48 8B 48 18"},
-    {"end = arrival + cooldown", "game.dll", 0x135C413u, "48 03 84 1F E0 01 00 00 48 89 84 1F D8 01 00 00"},
-    {"a use starts it", "game.dll", 0xB9AC82u, "F3 0F 11 7C 24 20 49 8B CE E8"},
-    {"uses(customization, player, type, 0): a slot's count at mission start", "game.dll", 0x879550u, "40 53 55 56 57 41 56 48 81 EC 40 0A 00 00"},
-    {"the loadout's call of it: the customization", "game.dll", 0x66F102u, "48 8B 0D EF 73 CB 02"},
-    {"game.dll+0x9AD94A", "game.dll", 0x9AD94Au, "83 F8 17"},
-    {"game.dll+0xA4385A", "game.dll", 0xA4385Au, "8B 48 24"},
-    {"game.dll+0xA431B1", "game.dll", 0xA431B1u, "42 8B 84 10 88 E8 53 00"},
-    {"game.dll+0xA43301", "game.dll", 0xA43301u, "48 B9 00 02 5B 87 F7 9A 9D 1F"},
-    {"game.dll+0xA4331B", "game.dll", 0xA4331Bu, "48 B8 00 00 01 00 01 00 00 00"},
-    {"push: (forest): hands the forest's extents to every view's limits", "helldivers2.exe", 0x214310u, "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 41 56 41 57 48 83 EC 20 F3 0F 10 81 78 03 00 00 4C 8B F1 0F 2F 81 84 03 00 00"},
-    {"remove head", "helldivers2.exe", 0x215BE9u, "0F B6 BD D8 08 00 00 40 84 FF 0F 84 45 01 00 00 45 8B 8F 60 01 00 00"},
-    {"remove live", "helldivers2.exe", 0x215C1Fu, "41 8B C0 48 6B C8 68 49 8B 87 68 01 00 00 83 7C 01 60 00 7D 0C"},
-    {"remove loop", "helldivers2.exe", 0x215C47u, "4D 8B 97 68 01 00 00 41 8B C0 48 6B C8 68 42 8B 14 11 44 3B E2 8B C2 41 0F 4C C4 44 3B DA 44 8B E0 41 8B C6 41 0F 4F D3 85 DB 44 8B DA 41 8B D6 0F 48 C3 85 C0 8B D8 0F 4F D0"},
-    {"remove size", "helldivers2.exe", 0x215CA9u, "F3 0F 10 1D EF 3C 49 01 49 8B CF F3 41 0F 10 A7 F8 01 00 00"},
-    {"remove store", "helldivers2.exe", 0x215D00u, "0F 14 CA F2 41 0F 11 8F 78 03 00 00 66 0F 6E CA 0F 5B C9 41 89 87 80 03 00 00 8B 44 24 30 F3 0F 58 CB F3 0F 59 CC 0F 14 C1 F2 41 0F 11 87 84 03 00 00 41 89 87 8C 03 00 00 E8 D2 E5 FF FF 44 0F B6 85 C8 08 00 00"},
-    {"move head", "helldivers2.exe", 0x216ACDu, "85 C0 0F 85 3A 01 00 00 48 8B 95 D8 08 00 00 49 8D 9F 60 01 00 00 48 8B CB E8 B5 DC 00 00 41 BB 00 00 00 80 C6 85 C8 08 00 00 01 41 BC FF FF FF 7F 48 8D 54 24 28 48 8B CB 41 8B F3 41 8B FC E8 3F 2E 00 00 4C 8B 54 24 28 44 8B 44 24 30"},
-    {"move loop", "helldivers2.exe", 0x216B2Eu, "4D 8B 4A 08 41 8B F6 41 8B C0 48 6B C8 68 42 8B 14 09 44 3B E2 8B C2 41 0F 4C C4 44 3B DA 44 8B E0 41 8B C6 41 0F 4F D3 85 FF 44 8B DA 41 8B 12 0F 48 C7 85 C0 8B F8 0F 4F F0"},
-    {"move live", "helldivers2.exe", 0x216B72u, "41 8B C0 48 6B C8 68 8B 03 46 39 74 09 60"},
-    {"move size", "helldivers2.exe", 0x216B8Cu, "F3 41 0F 10 9F F8 01 00 00 49 8D 9F 10 01 00 00 66 41 0F 6E CC"},
-    {"move store", "helldivers2.exe", 0x216BD8u, "0F 14 CA F2 41 0F 11 8F 78 03 00 00 66 0F 6E CE 0F 5B C9 41 89 87 80 03 00 00 F3 0F 58 CE F3 0F 59 CB 0F 14 C1 F2 41 0F 11 87 84 03 00 00 41 89 87 8C 03 00 00 EB 24"},
-    {"move call", "helldivers2.exe", 0x216F3Fu, "E8 CC D3 FF FF 80 BD C8 08 00 00 00"},
-    {"cut", "helldivers2.exe", 0x954C1Cu, "44 8B A3 B8 01 00 00 44 8B DA 44 8B AB B4 01 00 00 41 8B F0 45 3B EC 0F 8D 80 00 00 00 44 8B B3 C0 01 00 00 4C 89 BC 24 C0 00 00 00 44 8B BB BC 01 00 00 45 3B FE 7D 5D"},
-    {"setter", "helldivers2.exe", 0x954D70u, "48 89 5C 24 08 57 48 83 EC 50 0F 29 74 24 40 48 8B D9"},
-    {"game.dll+0x4A75DE", "game.dll", 0x4A75DEu, "48 8B 8B C8 48 00 00"},
-    {"game.dll+0x4A75FC", "game.dll", 0x4A75FCu, "49 69 D0 84 00 00 00"},
-    {"game.dll+0x4A7603", "game.dll", 0x4A7603u, "F2 0F 11 04 11"},
-    {0},
-};
-static const SdkPinSet kSdkPinSets[] = {
-    {"ActorLookup", 0, 3, 1}, /* actions.c */
-    {"AiPathBudget", 3, 15, 0}, /* perf_ai_path_budget.c */
-    {"AiQueryChunks", 18, 12, 0}, /* perf_ai_query_chunks.c */
-    {"CorpseFreeze", 30, 16, 0}, /* perf_corpse_freeze.c */
-    {"EarlyStampPackages", 46, 24, 0}, /* perf_early_stamp_packages.c */
-    {"EdgeBatch", 70, 11, 0}, /* enemy_pools.c */
-    {"EdgeJoinLate", 81, 9, 0}, /* perf_edge_join_late.c */
-    {"EnemyLimits", 90, 7, 0}, /* enemy_limits.c */
-    {"EventBugHole", 97, 9, 1}, /* event_polls.c */
-    {"EventHeal", 106, 7, 1}, /* event_polls.c */
-    {"EventPlayers", 113, 8, 1}, /* event_polls.c */
-    {"EventStat", 121, 7, 1}, /* event_polls.c */
-    {"EventWeapon", 128, 14, 1}, /* event_polls.c */
-    {"ExplosionCover", 142, 18, 0}, /* explosion_cover.c */
-    {"HealCode", 160, 5, 1}, /* actions.c */
-    {"JointPoses", 165, 5, 1}, /* joint_poses.c */
-    {"KillCredit", 170, 5, 1}, /* actions.c */
-    {"LimbCode", 175, 5, 1}, /* actions.c */
-    {"LoadoutHolds", 180, 4, 0}, /* loadout_scrub.c */
-    {"LoadoutScrub", 184, 8, 0}, /* loadout_scrub.c */
-    {"MissionTimer", 192, 6, 1}, /* actions.c */
-    {"MotionGrid", 198, 14, 0}, /* perf_motion_grid.c */
-    {"RenderJobCopies", 212, 48, 0}, /* perf_render_job_copies.c */
-    {"RenderVersionRehash", 260, 13, 0}, /* perf_render_version_rehash.c */
-    {"SpanRescue", 273, 39, 0}, /* perf_span_rescue.c */
-    {"SpanRescueHavok", 312, 7, 0}, /* perf_span_rescue.c */
-    {"SpanRescueRenderer", 319, 4, 0}, /* perf_span_rescue.c */
-    {"StatusQueue", 323, 2, 1}, /* actions.c */
-    {"SteerLod", 325, 2, 0}, /* perf_steer_lod.c */
-    {"StratagemCategories", 327, 14, 0}, /* stratagem_categories.c */
-    {"StratagemCodes", 341, 11, 0}, /* stratagem_codes.c */
-    {"StratagemRearm", 352, 8, 0}, /* stratagem_rearm.c */
-    {"SupplyPack", 360, 5, 1}, /* actions.c */
-    {"TreeCellLimits", 365, 14, 0}, /* perf_tree_cell_limits.c */
-    {"Velocity", 379, 3, 1}, /* actions.c */
-    {0},
-};
-#define SDK_PINS_ActorLookup 0
-#define SDK_PINS_AiPathBudget 1
-#define SDK_PINS_AiQueryChunks 2
-#define SDK_PINS_CorpseFreeze 3
-#define SDK_PINS_EarlyStampPackages 4
-#define SDK_PINS_EdgeBatch 5
-#define SDK_PINS_EdgeJoinLate 6
-#define SDK_PINS_EnemyLimits 7
-#define SDK_PINS_EventBugHole 8
-#define SDK_PINS_EventHeal 9
-#define SDK_PINS_EventPlayers 10
-#define SDK_PINS_EventStat 11
-#define SDK_PINS_EventWeapon 12
-#define SDK_PINS_ExplosionCover 13
-#define SDK_PINS_HealCode 14
-#define SDK_PINS_JointPoses 15
-#define SDK_PINS_KillCredit 16
-#define SDK_PINS_LimbCode 17
-#define SDK_PINS_LoadoutHolds 18
-#define SDK_PINS_LoadoutScrub 19
-#define SDK_PINS_MissionTimer 20
-#define SDK_PINS_MotionGrid 21
-#define SDK_PINS_RenderJobCopies 22
-#define SDK_PINS_RenderVersionRehash 23
-#define SDK_PINS_SpanRescue 24
-#define SDK_PINS_SpanRescueHavok 25
-#define SDK_PINS_SpanRescueRenderer 26
-#define SDK_PINS_StatusQueue 27
-#define SDK_PINS_SteerLod 28
-#define SDK_PINS_StratagemCategories 29
-#define SDK_PINS_StratagemCodes 30
-#define SDK_PINS_StratagemRearm 31
-#define SDK_PINS_SupplyPack 32
-#define SDK_PINS_TreeCellLimits 33
-#define SDK_PINS_Velocity 34
-#define SDK_PIN_SETS 35
+#define SDK_PIN_AttDelta 7
+#define SDK_PIN_AttItem 8
+#define SDK_PIN_CapLookup 9
+#define SDK_PIN_CapSite 10
+#define SDK_PIN_ClBuild 11
+#define SDK_PIN_ClClose 12
+#define SDK_PIN_ClHandoff 13
+#define SDK_PIN_ClMark 14
+#define SDK_PIN_ClSetPick 15
+#define SDK_PIN_CustomizationPackage 16
+#define SDK_PIN_DeployPost 17
+#define SDK_PIN_DesertionBorder 18
+#define SDK_PIN_DesertionRadius 19
+#define SDK_PIN_EntityPackageRecord 20
+#define SDK_PIN_ErBudget 21
+#define SDK_PIN_EsSelect 22
+#define SDK_PIN_EtSpawn 23
+#define SDK_PIN_FirstPersonBlock 24
+#define SDK_PIN_FirstPersonStore 25
+#define SDK_PIN_ForgeCreditsRoll 26
+#define SDK_PIN_HelmetPieces 27
+#define SDK_PIN_HotCanGet 28
+#define SDK_PIN_HotClear 29
+#define SDK_PIN_HotLoad 30
+#define SDK_PIN_HotOverride 31
+#define SDK_PIN_ItemStratagemType 32
+#define SDK_PIN_ListAddCard 33
+#define SDK_PIN_ListClear 34
+#define SDK_PIN_LoadoutPreviewEmpty 35
+#define SDK_PIN_LoadoutPreviewEntry 36
+#define SDK_PIN_LoadoutPreviewFallback 37
+#define SDK_PIN_LogSinkCall 38
+#define SDK_PIN_LogSinkSet 39
+#define SDK_PIN_LsCase 40
+#define SDK_PIN_LsCleanUp 41
+#define SDK_PIN_LsInit 42
+#define SDK_PIN_LsObjectives 43
+#define SDK_PIN_LsSpawn 44
+#define SDK_PIN_MarkerRingAdd 45
+#define SDK_PIN_MarkerRingAnswer 46
+#define SDK_PIN_MarkerRingPinger 47
+#define SDK_PIN_MarkerRingShown 48
+#define SDK_PIN_MenuClearArgs 49
+#define SDK_PIN_MenuFinishAccess 50
+#define SDK_PIN_MenuFinishSimple 51
+#define SDK_PIN_MenuHideDescription 52
+#define SDK_PIN_MenuOptionsVisual 53
+#define SDK_PIN_MenuRowInit 54
+#define SDK_PIN_MenuRowRelease 55
+#define SDK_PIN_MenuRowReset 56
+#define SDK_PIN_MenuScrollExtent 57
+#define SDK_PIN_MenuScrollReset 58
+#define SDK_PIN_MenuScrollThumb 59
+#define SDK_PIN_MenuSelectCategory 60
+#define SDK_PIN_MenuSetChoice 61
+#define SDK_PIN_MenuSetContentHidden 62
+#define SDK_PIN_MenuSetSlider 63
+#define SDK_PIN_MenuSetStringArg 64
+#define SDK_PIN_MenuSetTabLabels 65
+#define SDK_PIN_MenuSetVisible 66
+#define SDK_PIN_OgEnter 67
+#define SDK_PIN_OgStep 68
+#define SDK_PIN_PatReader 69
+#define SDK_PIN_PatSkin 70
+#define SDK_PIN_PathAgentAsk 71
+#define SDK_PIN_PathAgentCreate 72
+#define SDK_PIN_PathAgentDestroy 73
+#define SDK_PIN_PathAgentPosition 74
+#define SDK_PIN_PathAgentRoute 75
+#define SDK_PIN_PickerBoundMov 76
+#define SDK_PIN_PickerGroupRead 77
+#define SDK_PIN_PickerGroupTexts 78
+#define SDK_PIN_PickerHeldArgs 79
+#define SDK_PIN_PreviewBlend 80
+#define SDK_PIN_PreviewDespawn 81
+#define SDK_PIN_PreviewPageClose 82
+#define SDK_PIN_PreviewPickItem 83
+#define SDK_PIN_PreviewUpdate 84
+#define SDK_PIN_PreviewZeroRefit 85
+#define SDK_PIN_RgPoolRetry 86
+#define SDK_PIN_RoundCall 87
+#define SDK_PIN_RpcDispatch 88
+#define SDK_PIN_RpcSend 89
+#define SDK_PIN_SbCut 90
+#define SDK_PIN_SbEnable 91
+#define SDK_PIN_SbMove 92
+#define SDK_PIN_SbPlay 93
+#define SDK_PIN_SbRemove 94
+#define SDK_PIN_SceneHandOver 95
+#define SDK_PIN_SceneHandOverUnits 96
+#define SDK_PIN_SceneTableEntry 97
+#define SDK_PIN_SceneTableSize 98
+#define SDK_PIN_SeaterAddLoad 99
+#define SDK_PIN_SeaterGotoNode 100
+#define SDK_PIN_SeaterGroundTest 101
+#define SDK_PIN_SeaterStepNode 102
+#define SDK_PIN_ShieldBlock 103
+#define SDK_PIN_ShotFire 104
+#define SDK_PIN_ShotFunction 105
+#define SDK_PIN_ShotPellet 106
+#define SDK_PIN_ShotSite 107
+#define SDK_PIN_Sp 108
+#define SDK_PIN_SpRelease 109
+#define SDK_PIN_StandInRecord 110
+#define SDK_PIN_StateHook 111
+#define SDK_PIN_TcamRenderWorld 112
+#define SDK_PIN_TerminalOpenEntry 113
+#define SDK_PIN_ThumbBoxQuery 114
+#define SDK_PIN_ThumbCamera 115
+#define SDK_PIN_Tick 116
+#define SDK_PIN_TipsNext 117
+#define SDK_PIN_TipsPick 118
+#define SDK_PIN_TraitsCardBuild 119
+#define SDK_PIN_TraitsItemList 120
+#define SDK_PIN_TraitsKeysLea 121
+#define SDK_PIN_UnitGraphArrays 122
+#define SDK_PIN_UnitLinkStores 123
+#define SDK_PIN_UnitResourceGraph 124
+#define SDK_PIN_UnitResourceLoad 125
+#define SDK_PIN_VbBox 126
+#define SDK_PIN_VbMotion 127
+#define SDK_PIN_VbSite 128
+#define SDK_PIN_VbSteer 129
+#define SDK_PIN_VisibilityGet 130
+#define SDK_PIN_WbButtonDear 131
+#define SDK_PIN_WbCellState 132
+#define SDK_PIN_WbDear 133
+#define SDK_PIN_WbFinishBuy 134
+#define SDK_PIN_WbMvvm 135
+#define SDK_PIN_WbPagerInput 136
+#define SDK_PIN_WbPagerUpdate 137
+#define SDK_PIN_WbPanelState 138
+#define SDK_PIN_WbShowSpawn 139
+#define SDK_PIN_WbSpentUpdate 140
+#define SDK_PIN_WeaponEquip 141
+#define SDK_PIN_WeaponTemplate 142
+#define SDK_PIN_WebErrorCall 143
+#define SDK_PIN_WebErrorSet 144
+#define SDK_PIN_WpPackages 145
+#define SDK_PIN_WpPreview 146

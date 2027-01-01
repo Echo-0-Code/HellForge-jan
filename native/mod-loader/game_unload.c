@@ -32,7 +32,7 @@ static void CALLBACK GameUnloadNotice(ULONG reason, const DllNoticeData* dll, vo
     (void)context;
     if (reason != DLL_UNLOADED || !DllNoticeIs(dll, L"game.dll")) return;
     InterlockedExchange(&g_gameUnloaded, 1);
-    if (strcmp(g_build, SDK_PINS_BUILD) != 0) return;
+    if (!BuildReviewed()) return;
     const uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL), base = (uintptr_t)dll->base;
     if (GameUnloadSink(exe, base, dll->size))
         Note("game.dll unloads: HellForge cleared its log sink in the exe, which the exe's web thread would call after it");

@@ -39,8 +39,15 @@ hf->add_worn(mod, &suit); /* once, from hellforge_mod_init */
 | `hide` | 0 | `HF_HIDE_HELMET` hides the wearer's own helmet while they wear the item |
 | `off` | `HF_WORN_OFF_REST` | Taken off, the parts go back to the model's pose. `HF_WORN_OFF_FOLD` folds them away |
 
-A part has a `joint` (its name in the model, or `#` and its 8-digit id), a `bone` and a `mode`. `HF_PART_FOLLOW` is the
-only mode: the part stays on its bone as the model has it.
+A part has a `joint` (its name in the model, or `#` and its 8-digit id), a `bone` and a `mode`:
+
+| Mode | The part |
+|---|---|
+| `HF_PART_FOLLOW` | Stays on its bone as the model has it |
+| `HF_PART_HELMET` (SDK 127) | The same, and folds away on its wearer's own screen while the view is within 0.35 m of the bone |
+
+`spin` (SDK 127) turns a part about its joint's own +z axis, in degrees a second up to 3600 either way: a radar dish or a
+fan. Each machine turns it by its own clock. Set `"sdk": 127` for the mode or the spin; an older HellForge ignores the spin.
 
 ## The model
 

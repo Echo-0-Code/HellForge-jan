@@ -89,6 +89,32 @@ static uint32_t ApiAddStratagemCategory(HfMod* mod, const HfStratagemCategory* d
     return g_stratagemCategoryCount;
 }
 
+/* SDK 126: HellForge's own role headings, in the order of HF_HEADING_... Their identities and titles are those the
+ * Stratagem Layout mod registers, so mods built either way list under one heading. */
+static const HfStratagemCategory kRoleHeadings[] = {
+#define ROLE(id, title, order) {sizeof(HfStratagemCategory), "jan.stratagem-layout:" id, title, order}
+    ROLE("eagles", "Eagles", -2000000), ROLE("orbital_strikes", "Orbital Strikes", -1900000),
+    ROLE("orbital_barrages", "Orbital Barrages", -1800000), ROLE("guns", "Machine Guns & Rifles", -999900),
+    ROLE("anti_tank", "Anti-Tank", -999800), ROLE("launchers", "Launchers & Explosives", -999700),
+    ROLE("energy", "Energy & Flame", -999600), ROLE("melee", "Melee", -999500), ROLE("backpacks", "Backpacks", -900000),
+    ROLE("guard_dogs", "Guard Dogs", -800000), ROLE("vehicles", "Vehicles & Exosuits", -700000),
+    ROLE("sentries", "Sentries", -600000), ROLE("emplacements", "Emplacements & Shields", -500000), ROLE("mines", "Mines", -400000),
+#undef ROLE
+};
+_Static_assert(HF_HEADING_MINES - HF_HEADING_EAGLES + 1 == sizeof kRoleHeadings / sizeof kRoleHeadings[0], "a role heading for each HF_HEADING_");
+
+static int StratagemRole(uint32_t category) { return category >= HF_HEADING_EAGLES && category <= HF_HEADING_MINES; }
+
+/* A mod's selection_category as a registered handle: a role's heading is registered by the first stratagem under it.
+ * 0 when it is neither, or the heading was refused (logged). */
+static uint32_t StratagemHeading(HfMod* mod, const char* call, uint32_t category)
+{
+    if (StratagemRole(category)) return ApiAddStratagemCategory(mod, &kRoleHeadings[category - HF_HEADING_EAGLES]);
+    if (category != 0 && category <= g_stratagemCategoryCount) return category;
+    ApiLog(mod, "%s: %u is not a registered category handle or an HF_HEADING_", call, category);
+    return 0;
+}
+
 static int StratagemRowsDrawn(void) { return g_stratagemState != 0 || g_fired[HF_EVENT_GAME_LOADED]; }
 
 /* A live set-up (a new version, or switched off and on) may ask again what this mod's earlier load asked: that stays,
@@ -112,8 +138,7 @@ static int VanillaStratagemCall(HfMod* mod, const char* call, uint32_t type)
 static int ApiPlaceStratagem(HfMod* mod, uint32_t type, uint32_t selectionCategory, int32_t selectionOrder)
 {
     if (!VanillaStratagemCall(mod, "place_stratagem", type)) return 1;
-    if (selectionCategory == 0 || selectionCategory > g_stratagemCategoryCount)
-    { ApiLog(mod, "place_stratagem(%u): %u is not a registered category handle", type, selectionCategory); return 1; }
+    if (!(selectionCategory = StratagemHeading(mod, "place_stratagem", selectionCategory))) return 1;
     VanillaPlacement* p = &g_vanillaPlacements[type];
     char what[16];
     snprintf(what, sizeof what, "%u", type);
@@ -159,8 +184,7 @@ static int ApiPlaceModStratagem(HfMod* mod, const char* name, uint32_t selection
     if (mod == NULL) return 1;
     if (name == NULL || !name[0] || strlen(name) >= sizeof g_namedPlacements[0].name)
     { ApiLog(mod, "place_mod_stratagem: it needs a stratagem's name (under 192 bytes)"); return 1; }
-    if (selectionCategory == 0 || selectionCategory > g_stratagemCategoryCount)
-    { ApiLog(mod, "place_mod_stratagem(%s): %u is not a registered category handle", name, selectionCategory); return 1; }
+    if (!(selectionCategory = StratagemHeading(mod, "place_mod_stratagem", selectionCategory))) return 1;
     NamedPlacement* before = NamedPlaceFind(name);
     HfMod* none = NULL;
     const int same = before != NULL && before->handle == selectionCategory && before->order == selectionOrder;

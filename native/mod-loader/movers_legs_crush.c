@@ -16,22 +16,7 @@ typedef uint8_t (*LgStandsFn)(uintptr_t system, uint32_t unit);
 typedef uint8_t (*LgYieldsFn)(uint64_t unused, uint32_t unit, uint32_t force);
 typedef void (*LgSmashFn)(uint64_t unused, uint32_t unit, const float at[3], const float way[3], uint32_t strength, uint8_t force, uint8_t all, uint64_t peer);
 typedef uint32_t* (*LgOwnerFn)(uint32_t* entity, uint32_t unit);
-#define LG_STANDS 0x13E1850u
-#define LG_STANDS_PROP 0x13E1960u
-#define LG_YIELDS 0x13E2530u
-#define LG_YIELDS_PROP 0x13E2660u
-#define LG_SMASH 0x13E2930u
-#define LG_SMASH_PROP 0x13E2BA0u
-#define LG_OWNER 0xFD9980u         /* a unit's entity */
 
-static const ActPin kLgCrushPins[] = {
-    {0, LG_STANDS, "48895c240848896c2410488974241848897c24204c8bc985d27455448b91505f0c00"},
-    {0, LG_STANDS_PROP, "48895c240848896c2410488974241848897c24203b150aeede004c8bc97451448b91685f0c00"},
-    {0, LG_YIELDS, "40534157488b1dedaf08024533d248896c2418458bf8"},
-    {0, LG_YIELDS_PROP, "40534157488b1dbdae08024533d248896c2418458bf8"},
-    {0, LG_SMASH, "48894c240853555657415541574881eca8000000488b3dddab0802"},
-    {0, LG_SMASH_PROP, "48894c240853555657415541574881ec98000000488b3d6da90802"},
-    {0, LG_OWNER, "4883ec084c8bc985d275108b05dbab4a02"}};
 static int g_lgCrush; /* 0 not checked, 1 as reviewed, -1 not */
 
 /* What a ray met: a unit, or an instance (prop 1) of one. */
@@ -57,7 +42,7 @@ static uintptr_t LgCrushSystem(uintptr_t* game)
     *game = ApiModuleBase("game.dll", NULL);
     if (g_lgCrush == 0 && *game)
     {
-        g_lgCrush = ActPins(*game, kLgCrushPins, sizeof kLgCrushPins / sizeof kLgCrushPins[0]) ? 1 : -1;
+        g_lgCrush = PinSetReviewed(SDK_PINS_LegCrush, *game) ? 1 : -1;
         if (g_lgCrush < 0) Note("legs: the game's destruction calls are not the reviewed ones; feet crush nothing");
     }
     return g_lgCrush > 0 && EvpPtr(*game + LG_CRUSH_SYSTEM, &system) ? system : 0;

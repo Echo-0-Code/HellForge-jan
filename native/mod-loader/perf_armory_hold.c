@@ -164,7 +164,7 @@ static int AhPinned(uintptr_t game)
 static const char* AhHook(uintptr_t game, int* wait)
 {
     *wait = 0;
-    if (strcmp(g_build, "25480438") || !game) return "an unsupported build";
+    if (!BuildReviewed() || !game) return "an unsupported build";
     if (g_tickState < 0) return "the game thread's update is not hooked";
     if (!AhPinned(game))
     {

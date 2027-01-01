@@ -946,15 +946,6 @@ static HfContent EntityContent(const Weapon* w, uint32_t size)
         w->title[0] ? w->title : NULL, NULL, 0, NULL, w->designation[0] ? w->designation : NULL};
 }
 
-/* The entry of a kind's list that is the index-th one a mod taken out did not leave (live_content.c), or count when
- * there is none; *index is then what is left of it for the next kind. */
-static uint32_t ContentAt(int kind, uint32_t count, uint32_t* index)
-{
-    for (uint32_t i = 0; i < count; i++)
-        if (!LiveTomb(kind, i) && (*index)-- == 0) return i;
-    return count;
-}
-
 /* An arsenal weapon a mod added, registered: its loadout ids, entities and text of its own. */
 static HfContent WeaponContent(const Weapon* w, uint32_t size)
 {
@@ -968,6 +959,26 @@ static HfContent WeaponContent(const Weapon* w, uint32_t size)
     return c;
 }
 
+/* The index-th installed explosion, beam or arc a mod added. */
+static int AddedRowContent(uint32_t* index, uint32_t size, HfContent* c)
+{
+    const Explosion* e = g_explosionState == 1 ? (const Explosion*)ContentNth(&kExplosionKind, index) : NULL;
+    if (e != NULL)
+    {
+        *c = (HfContent){size, HF_KIND_EXPLOSION, e->type, e->base, e->damage, e->mod->id, e->mod->folder, e->name, NULL, NULL, 0, NULL};
+        return 1;
+    }
+    const ContentKind* kinds[] = {&kBeamKind, &kArcKind};
+    for (int k = 0; k < 2; k++)
+    {
+        const AddedRow* a = *kinds[k]->state == 1 ? (const AddedRow*)ContentNth(kinds[k], index) : NULL;
+        if (a == NULL) continue;
+        *c = (HfContent){size, kinds[k]->handle, a->type, a->base, a->damage, a->mod->id, a->mod->folder, a->name, NULL, NULL, 0, NULL};
+        return 1;
+    }
+    return 0;
+}
+
 /* SDK 7: the index-th piece of mod content: stratagems, then entities, projectiles, damage, (HellForge 2026-10-31)
  * registered arsenal weapons, (SDK 17) explosions, beams and arcs, weapon patterns and (SDK 84) boosters, each new kind last so the others keep their indexes,
  * in the order added (what a mod taken out added is left out). A stratagem without editor entities of its own lists each payload entity a mod
@@ -978,10 +989,9 @@ static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
     uint32_t size = out->size;
     HfContent c = {0};
     #define GIVE() (memcpy(out, &c, size < sizeof c ? size : sizeof c), 1) /* no more than the caller's struct holds */
-    uint32_t at = ContentAt(LC_STRATAGEM, g_stratagemCount, &index);
-    if (at < g_stratagemCount)
+    Stratagem* s = (Stratagem*)ContentNth(&kStratagemKind, &index);
+    if (s != NULL)
     {
-        Stratagem* s = &g_stratagems[at];
         FillEditorEntities(s);
         c = StratagemContent(s, size);
         return GIVE();
@@ -992,19 +1002,19 @@ static int ApiContent(HfMod* mod, uint32_t index, HfContent* out)
             c = EntityContent(&g_weapons[i], size);
             return GIVE();
         }
-    if ((at = ContentAt(LC_PROJECTILE, g_projectileCount, &index)) < g_projectileCount)
+    const Projectile* p = (const Projectile*)ContentNth(&kProjectileKind, &index);
+    if (p != NULL)
     {
-        Projectile* p = &g_projectiles[at];
         c = (HfContent){size, HF_KIND_PROJECTILE, p->type, p->base, p->damage, p->mod->id, p->mod->folder, p->name, p->title, NULL, 0, NULL};
         return GIVE();
     }
-    if ((at = ContentAt(LC_DAMAGE, g_damageCount, &index)) < g_damageCount)
+    const Damage* d = (const Damage*)ContentNth(&kDamageKind, &index);
+    if (d != NULL)
     {
-        Damage* d = &g_damages[at];
         c = (HfContent){size, HF_KIND_DAMAGE, d->id, d->base, 0, d->mod->id, d->mod->folder, d->name, NULL, NULL, 0, NULL};
         return GIVE();
     }
-    /* ContentAt has taken each kind's entries off index already */
+    /* ContentNth has taken each kind's entries off index already */
     for (int i = 0; i < g_weaponCount; i++)
         if (!g_weapons[i].plain && g_weapons[i].state == 1 && !LiveTomb(LC_WEAPON, (uint32_t)i) && index-- == 0)
         {
@@ -1034,26 +1044,6 @@ static uint64_t ModEntityNamed(const char* name, int item)
     return 0;
 }
 
-/* The stratagem type, projectile type or damage id a mod added under this name (not one a mod taken out left); 0 if
- * none. */
-static uint64_t StratagemNamed(const char* name)
-{
-    for (uint32_t i = 0; i < g_stratagemCount; i++) if (!LiveTomb(LC_STRATAGEM, i) && !strcmp(g_stratagems[i].name, name)) return g_stratagems[i].type;
-    return 0;
-}
-
-static uint64_t ProjectileTypeNamed(const char* name)
-{
-    for (uint32_t i = 0; i < g_projectileCount; i++) if (!LiveTomb(LC_PROJECTILE, i) && !strcmp(g_projectiles[i].name, name)) return g_projectiles[i].type;
-    return 0;
-}
-
-static uint64_t DamageNamed(const char* name)
-{
-    for (uint32_t i = 0; i < g_damageCount; i++) if (!LiveTomb(LC_DAMAGE, i) && !strcmp(g_damages[i].name, name)) return g_damages[i].id;
-    return 0;
-}
-
 /* Content by name: vanilla content by its catalog name (mappings/catalog.json), or mod content by its identity
  * ("skyeshade.pelican-support:pelican_gatling", or the full name it was added under). 0 if none. */
 static uint64_t ApiFind(uint32_t kind, const char* name)
@@ -1065,12 +1055,12 @@ static uint64_t ApiFind(uint32_t kind, const char* name)
     {
     case HF_KIND_ENTITY: return ModEntityNamed(name, 0);
     case HF_KIND_ITEM: return ModEntityNamed(name, 1);
-    case HF_KIND_STRATAGEM: return StratagemNamed(name);
-    case HF_KIND_PROJECTILE: return ProjectileTypeNamed(name);
-    case HF_KIND_DAMAGE: return DamageNamed(name);
-    case HF_KIND_EXPLOSION: return ExplosionNamed(name);
-    case HF_KIND_WEAPON_BEAM: return RowNamed(&g_beams, name);
-    case HF_KIND_ARC: return RowNamed(&g_arcs, name);
+    case HF_KIND_STRATAGEM: return ContentNamed(&kStratagemKind, name);
+    case HF_KIND_PROJECTILE: return ContentNamed(&kProjectileKind, name);
+    case HF_KIND_DAMAGE: return ContentNamed(&kDamageKind, name);
+    case HF_KIND_EXPLOSION: return ContentNamed(&kExplosionKind, name);
+    case HF_KIND_WEAPON_BEAM: return ContentNamed(&kBeamKind, name);
+    case HF_KIND_ARC: return ContentNamed(&kArcKind, name);
     case HF_KIND_BOOSTER: return BoosterNamed(name);
     }
     return 0;

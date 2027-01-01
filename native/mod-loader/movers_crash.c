@@ -39,7 +39,7 @@ static void CrBurn(MvUnit* m, float dt)
 {
     if (m->znBurn <= 0 || m->remote || ApiIsAuthority(&g_mvMod, m->entity) == 0) { m->znBurnAge = 0; return; }
     if ((m->znBurnAge += dt) < CR_BURN_S) return;
-    const CrHit hit = {g_mvDefs[m->def - 1].mod, m->entity, 0, 0, -1, m->znBurn * m->znBurnAge, {m->pos[0], m->pos[1], m->pos[2]}};
+    const CrHit hit = {MvDefOf(m)->mod, m->entity, 0, 0, -1, m->znBurn * m->znBurnAge, {m->pos[0], m->pos[1], m->pos[2]}};
     m->znBurnAge = 0;
     CrQueue(&hit);
 }
@@ -114,13 +114,13 @@ static void CrFeel(MvUnit* m, const CrRow* row, float dt)
 {
     float v[3], om[3], w[16];
     g_hvVelocity(m->body, v, om);
-    if (CrSum(&m->crash, g_mvDefs[m->def - 1].def.hover.mass, row->def.safe_speed, v, dt) && ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w)) CrImpact(m, row, w);
+    if (CrSum(&m->crash, MvDefOf(m)->def.hover.mass, row->def.safe_speed, v, dt) && ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w)) CrImpact(m, row, w);
 }
 
 /* Its physics body: wheels never needed one before; a walker or driver whose root HellForge writes has none. */
 static int CrBody(MvUnit* m, const CrRow* row)
 {
-    const int wheels = MvModeOf(g_mvDefs[m->def - 1].def.mode)->body == MV_BODY_WHEELS;
+    const int wheels = MvModeOf(MvDefOf(m)->def.mode)->body == MV_BODY_WHEELS;
     if (wheels && HvReady() && (!m->body || !g_hvResolves(m->body) || g_hvUnit(m->body) != m->unit)) m->body = HvChassis(m);
     if (!m->body && !m->crash.told++) ApiLog(row->mod, "add_mover_crash: unit %u has no physics body to read its impacts from: none count", m->entity);
     return m->body != 0;
@@ -130,7 +130,7 @@ static int CrBody(MvUnit* m, const CrRow* row)
 static void CrTick(MvUnit* m, float dt)
 {
     CrBurn(m, dt);
-    const CrRow* row = g_crCount ? CrRowOf(g_mvDefs[m->def - 1].def.entity) : NULL;
+    const CrRow* row = g_crCount ? CrRowOf(MvDefOf(m)->def.entity) : NULL;
     if (m->driver != HF_DRIVER_NONE && m->driver != HF_DRIVER_ARRIVE) m->crash.armed = 1; /* its delivery may be rough: nothing counts before that */
     if (row != NULL && !MvElsewhere(m) && m->crash.armed && m->status != HF_MOVER_WAITING && CrBody(m, row)) CrFeel(m, row, dt);
     else { m->crash.quiet = CR_QUIET_S; m->crash.window = 0; }

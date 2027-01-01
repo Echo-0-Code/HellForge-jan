@@ -454,6 +454,8 @@ public sealed class SdkMappings
             foreach (var (path, text) in rpcs.Generate()) generated[path] = text;
         if (SdkPins.Load(Path.Combine(repository, "mappings")) is { } pins)
             foreach (var (path, text) in pins.Generate()) generated[path] = text;
+        if (SdkApi.Load(Path.Combine(repository, "mappings")) is { } calls)
+            foreach (var (path, text) in calls.Generate(repository)) generated[path] = text;
         generated[PaidItems.StratagemHeaderFile] = PaidItems.Parse(File.ReadAllText(Path.Combine(repository, "data", "paid-items.json"))).StratagemHeader();
         foreach (var (path, text) in generated)
         {

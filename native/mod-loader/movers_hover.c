@@ -195,7 +195,7 @@ static int HvFirstSurface(HfSight* how, const float from[3], const float to[3], 
 static float HvEye(const MvUnit* m)
 {
     if (m->engaged) return HV_SKIP + HV_REST * m->down;
-    return HV_SKIP + (m->def && g_mvDefs[m->def - 1].def.rest_height > 0 ? HV_DIP : 0);
+    return HV_SKIP + (m->def && MvDefOf(m)->def.rest_height > 0 ? HV_DIP : 0);
 }
 
 /* The surface under p: the ground (rays pass characters, its crew among them, not props), a deck or the water over it, the
@@ -717,7 +717,7 @@ static void HvSeatKeys(MvUnit* m, const float in[3])
     m->seatThrottle = MvClamp(throttle, -1, 1);
     m->seatSteer = MvClamp(-in[0], -1, 1);
     /* On foot, Space is a jump: the lift keys count only while this Helldiver sits in its driver's seat. */
-    m->seatLift = (m->seatAge < HV_LIFT_HOLD_S || (SeatsTaken(m->entity, g_mvDefs[m->def - 1].def.entity) & 1)) && ViewLocalDriver(m) ? HvLiftKeys() : 0;
+    m->seatLift = (m->seatAge < HV_LIFT_HOLD_S || (SeatsTaken(m->entity, MvDefOf(m)->def.entity) & 1)) && ViewLocalDriver(m) ? HvLiftKeys() : 0;
     if (fabsf(throttle) > 0.02f || fabsf(in[0]) > 0.02f || m->seatLift != 0) m->seatAge = 0;
 }
 
@@ -729,7 +729,7 @@ static void HvSeat(uintptr_t record, uintptr_t input, uintptr_t leverAt, float d
     if (!EvpPtr(record, &r) || SafeRead(r + 8, &entity, 4)) return;
     MvUnit* m = MvUnitOf(entity);
     if (m == NULL || SafeRead(input, in, 12)) return;
-    const uint32_t mode = g_mvDefs[m->def - 1].def.mode;
+    const uint32_t mode = MvDefOf(m)->def.mode;
     if (mode == HF_MOVE_GAME) return; /* SDK 64: the game drives it */
     if (mode != HF_MOVE_WHEELS && ViewLocalDriver(m)) ViewGearHud(); /* its driver here sees no gear row */
     if (m->remote) { if (mode != HF_MOVE_WHEELS) HvNoGears(input, leverAt, 0); return; }

@@ -193,6 +193,35 @@ static void WornFollowCheck(void)
     }
 }
 
+/* A spinning part turns about its own z axis on its bone; a helmet folds for its own wearer while the view is at the bone. */
+static void WornModesCheck(HfMod* mod)
+{
+    static const HfWornPart parts[] = {{.joint = "plate", .bone = HF_BONE_CHEST, .spin = 90}, {.joint = "guard", .bone = HF_BONE_L_ELBOW, .mode = HF_PART_HELMET}};
+    const HfWornDef def = {.size = sizeof def, .part_size = sizeof(HfWornPart), .item = 4, .parts = parts, .part_count = 2};
+    const float* guard = g_wt[WT_PACK].set[WT_GUARD];
+    uint32_t id;
+    float still[16], got[16];
+    assert(!WnKeep(mod, &def, &id));
+    WtWear(id - 1); WtFrame();
+    WnFit* fit = &g_wnFits[0];
+    assert(fit->fits && fit->count == 2);
+    WnNow now = {{0, 0, 0, 1}, 4}; /* a whole turn */
+    memcpy(now.view, g_wt[WT_BODY].now[WT_ELBOW] + 12, 12);
+    now.view[1] += 0.3f;
+    WnPlace(fit, &now, 1);
+    WtStands(WT_PACK, WT_PLATE, WT_BOSS, still);
+    assert(guard[12] == WN_FOLDED && g_wt[WT_PACK].set[WT_PLATE][12] == 1);
+    WnPlace(fit, &now, 0); assert(guard[12] == 1); /* another player's */
+    now.view[1] += 0.1f; WnPlace(fit, &now, 1); assert(guard[12] == 1);
+    now.view[1] -= 0.1f; now.view[3] = 0; WnPlace(fit, &now, 1); assert(guard[12] == 1);
+    now.seconds = 5; WnPlace(fit, &now, 1);
+    WtStands(WT_PACK, WT_PLATE, WT_BOSS, got);
+    for (int k = 0; k < 3; k++) /* x to where y was, y to x's far side, z and its place as they were */
+        assert(fabsf(got[k] - still[4 + k]) < 1e-4f && fabsf(got[4 + k] + still[k]) < 1e-4f && fabsf(got[8 + k] - still[8 + k]) < 1e-4f &&
+            fabsf(got[12 + k] - still[12 + k]) < 1e-4f);
+    g_wnWearerCount = 0; WtFrame();
+}
+
 /* Taken off: as the model has it, or folded; a part with no bone, or on another part, folds the item's parts. */
 static void WornOffCheck(uint32_t bad, uint32_t nested, uint32_t folds)
 {
@@ -271,7 +300,11 @@ static void WornDefsCheck(HfMod* mod)
     def.off = 2; assert(WnWhyNot(&def)); def.off = 0;
     def.parts = &part; def.part_count = 1;
     assert(WnWhyNot(&def)); part.bone = HF_BONE_HEAD; assert(!WnWhyNot(&def));
-    part.mode = 1; assert(WnWhyNot(&def)); part.mode = 0;
+    part.mode = HF_PART_HELMET; assert(!WnWhyNot(&def));
+    part.mode = HF_PART_HELMET + 1; assert(WnWhyNot(&def)); part.mode = 0;
+    part.spin = -WN_SPIN_MAX; assert(!WnWhyNot(&def));
+    part.spin = WN_SPIN_MAX * 2; assert(WnWhyNot(&def));
+    part.spin = NAN; assert(WnWhyNot(&def)); part.spin = 0;
     part.joint = "a name that is far too long for any joint of a model"; assert(WnWhyNot(&def)); part.joint = "plate";
     const uint32_t count = g_wnDefCount;
     assert(WnKeep(mod, &def, &id)); /* another mod's item */
@@ -623,6 +656,7 @@ static void WornPartsFixture(void)
     def.item = 1; def.off = HF_WORN_OFF_FOLD; assert(!WnKeep(mod, &def, &id));
     def.item = 2; def.parts = noBone; def.part_count = 2; assert(!WnKeep(mod, &def, &id));
     def.item = 3; def.parts = nested; assert(!WnKeep(mod, &def, &id));
+    WornModesCheck(mod);
     WtWear(0);
     WornFollowCheck();
     WornOffCheck(2, 3, 1);

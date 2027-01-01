@@ -614,6 +614,7 @@ HfStratagem sentry = {sizeof sentry, .base = HF_STRATAGEM_AG16_GATLING_SENTRY, .
   registering the same fully qualified name with an identical definition; a conflicting title or order is refused.
 - A heading's `title` is required, UTF-8, under 192 bytes.
 - There is room for 28 headings across all mods. `selection_category = 0` keeps the vanilla section.
+- SDK 126's role headings, such as `HF_HEADING_VEHICLES`, need no handle and are shared by every mod naming one.
 - Handles are for the session only; never save them.
 
 ### Vanilla stratagems under your headings
@@ -630,13 +631,11 @@ hf->place_stratagem(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, eagles, 2);
 hf->set_stratagem_icon(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, "yourname/your_mod/icons/eagle_airstrike");
 ```
 
-- Both are experimental. Not yet checked in the game: the emptied heading hidden, controller navigation, and the icon
-  on the HUD and beacon.
+- Both are experimental. Not yet checked in the game: hidden empty headings, controllers, the icon on HUD and beacon.
 - Both are for `hellforge_mod_init`, and for the game's own types (1 to 149); a mod's own stratagems take
   `selection_category` and `icon` in `HfStratagem`.
-- A vanilla heading with nothing left under it is hidden. Moving every vanilla stratagem out of Offensive, Supply and
-  Defensive leaves only your headings, in their `sort_order`.
-- Under a heading, `selection_order` decides; equal orders go by type, so vanilla stratagems come before mods' ones.
+- A vanilla heading with nothing left under it is hidden, so moving every vanilla stratagem leaves only your headings.
+- At equal `selection_order`, vanilla stratagems come before mods' ones.
 - Only the listing changes. The HUD, beacon and ping keep the stratagem's colour (its `category`), and saved loadouts
   keep their stratagems.
 - One mod per vanilla stratagem: a second mod's other heading or icon is refused with a line in its log. The same

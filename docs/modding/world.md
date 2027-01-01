@@ -11,6 +11,7 @@ includes.
 ## Contents
 
 - [Before you call](#before-you-call)
+- [An entity's unit](#an-entitys-unit)
 - [An effect every player sees](#an-effect-every-player-sees)
 - [Enemies near a point](#enemies-near-a-point)
 - [The weapon in the armory](#the-weapon-in-the-armory)
@@ -35,12 +36,20 @@ includes.
 - `line_of_sight`, `get_ping` and `set_projectile` run on the game thread only too.
 - `find_enemies`, `find_entities`, `find_projectiles`, `faction_of`, `side_of` and `armory_weapon` may be called from
   any thread.
-- `joint_pose` reads on the game thread or in an `on_pose` or `on_render` callback.
+- `joint_pose` and `entity_unit` read on the game thread or in an `on_pose` or `on_render` callback.
 
 ```c
 #define HAS(hf, call) ((hf)->size >= offsetof(HfApi, call) + sizeof (hf)->call)
 if (!HAS(hf, armory_weapon)) { hf->log(mod, "needs HellForge with SDK 21"); return 0; }
 ```
+
+## An entity's unit
+
+`entity_unit(mod, entity)` (SDK 126) gives the unit that draws an entity, for `joint_pose`, `pose_joint` and the
+engine's own functions. It is 0 when the entity or its unit is gone.
+
+Ask for it in every frame you use it. The engine reads through a unit's handle without a check, so a kept one crashes
+the game in the frame after its entity went, as when a mission ends.
 
 ## An effect every player sees
 

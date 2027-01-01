@@ -85,7 +85,7 @@ static void MmWrite(MmSlot* s, uint32_t entity, const float pos[3], const float 
 /* Whether the mover owns this unit's motion here: once it moves it, asked the first time. */
 static int MmOwned(const MvUnit* m, MmState* st)
 {
-    const MvDef* def = m->entity && m->def ? &g_mvDefs[m->def - 1] : NULL;
+    const MvDef* def = m->entity && m->def ? MvDefOf(m) : NULL;
     if (st->entity != m->entity) { st->entity = m->entity; st->state = 0; }
     if (def == NULL || !m->started || !m->written || m->remote || MvPhysical(def->def.mode)) { st->state = 0; return 0; } /* asked again, from where it then is */
     if (st->state == 0) { st->state = MmFind(m, def) ? 1 : -1; memcpy(st->last, m->put, 12); }

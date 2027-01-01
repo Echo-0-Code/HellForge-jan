@@ -36,35 +36,7 @@
 #define LB_OURS ((LB_BOXES + LB_ROWS - 1u) / LB_ROWS)
 #define LB_NONE 0xFFFFFFFFu
 
-#define LB_CONSTRUCT 0x18E18F0u   /* (O, position, anchor, pivot) */
-#define LB_CLOSE 0x18E1DC0u       /* (O): the Armory screen closes, whatever page it is on */
-#define LB_SETUP 0x18E1FF0u       /* (O): labels, items and preview cells, on each show */
-#define LB_UPDATE 0x1456BB0u      /* (screen, dt) */
-#define LB_NAV 0x18E2DE0u         /* (O, input, cursor) -> 1 moved, 2 confirm */
-#define LB_SELECT 0x18E2F90u      /* (O, index, sound) */
-#define LB_HIDE 0x18E3110u        /* (O, hide) */
-#define LB_HIGHLIGHT 0x18E1150u   /* (box, on): animates the box between 326 and 500 wide */
 #define LB_ANIMATE 0x1451BB0u     /* (widget, from, to, on, ...): a size animation */
-
-static const ActPin kLbPins[] = {
-    {0, LB_CONSTRUCT, "488bc448895810488968184889702057"}, {0, LB_SETUP, "4055535641564157488d6c24c94881ec"},
-    {0, LB_CLOSE, "48895c240848896c2410488974241857"},
-    {0, LB_UPDATE, "40534883ec60488b056b620202488bd9"}, {0, LB_NAV, "48895c24084889742410574883ec2048"},
-    {0, LB_SELECT, "48896c241857415641574883ec208ba9"}, {0, LB_HIDE, "488bc448896818574883ec700fb6ea48"},
-    {0, LB_HIGHLIGHT, "4c8bdc555657498d6ba14881ecb00000"},
-    {0, 0x18E0900u, "48895c24105556574883ec600f297424"}, {0, 0x14476A0u, "48895c241848896c2420488954241056"},
-    {0, 0x144F160u, "4883ec28f30f10412c4c8bc948895424"}, {0, 0x144C5C0u, "40534883ec204c8bca488bd9488b91e0"},
-    {0, 0x144C2C0u, "488b81e00000004532c94c8bc14885c0"}, {0, 0x1447160u, "48895c241848896c2420488954241056"},
-    {0, 0x1446D10u, "8b014c8bc9c1e809a8010f84a3000000"}, {0, 0x14509E0u, "48895c24088b01c1e809a801756f4c8b"},
-    {0, 0x18DE230u, "48895c241048896c2418488974242057"}, {0, 0x18DF2F0u, "48895c240848896c2410488974241857"},
-    {0, 0x178E170u, "48895c2408488974241048897c241855"}, {0, 0x18E10B0u, "48895c2408574883ec20488d99581100"},
-    {0, 0x18DC5D0u, "40534883ec20488bd9e872700600488b"}, {0, 0x178F970u, "48895c24104889742418574883ec204c"},
-    {0, 0x178E020u, "40534883ec20488bd948b90000000004"}, {0, 0x585B80u, "83f90c771d4c8d0574a4a7ff8bc1418b"},
-    {0, 0x18E1600u, "48895c241048896c2418565741574883"}, {0, 0x1327F50u, "48895c24084889742410574883ec2048"},
-    {0, 0x1448AD0u, "40574883ec20f30f104144488bf90f2e"}, {0, 0x1943710u, "4c8b056996b30133c04c8bd1458b8880"},
-    {0, 0x13918E0u, "488bc455574881ecb800000041b8ffff"}, {0, 0x1391890u, "4c8b05e9b40e028bc24869c818070000"},
-    /* the screen update's box loop and the constructor's chain step, as traced */
-    {0, 0x1456D40u, "0f28ce488bcfe885584800"}, {0, 0x18E1D15u, "48c78424a000000000006041"}};
 
 typedef void (*LbConstructFn)(uintptr_t o, uint64_t position, uint64_t anchor, uint64_t pivot);
 typedef void (*LbOFn)(uintptr_t o);
@@ -532,9 +504,9 @@ static int LbHookAll(void)
 static void LbInstall(void)
 {
     const char* why = NULL;
-    if (!g_game || strcmp(g_build, "25480438")) why = "unsupported game build";
+    if (!g_game || !BuildReviewed()) why = "unsupported game build";
     else if (g_atState < 0) why = "menu tabs are off";
-    else if (!ActPins(g_game, kLbPins, sizeof kLbPins / sizeof kLbPins[0])) why = "the overview's code is not the reviewed one";
+    else if (!PinSetReviewed(SDK_PINS_LoadoutBoxes, g_game)) why = "the overview's code is not the reviewed one";
     else if (LbHookAll()) why = "a hook could not be placed";
     g_lbState = why ? -1 : 1;
     if (why) Note("loadout boxes: off: %s; the mods' WEAPONRY boxes are not shown", why);
@@ -642,5 +614,3 @@ static int ApiSetLoadoutLayout(HfMod* mod, const HfLoadoutLayout* layout)
            layout->box_width, layout->box_height, layout->wide_width, layout->gap);
     return 0;
 }
-
-#define LB_API ApiAddLoadoutBox, ApiSetLoadoutLayout

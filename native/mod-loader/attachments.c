@@ -21,28 +21,18 @@
 #define ATT_SLOTS 32u
 #define ATT_DELTAS 0xF12E98u
 #define ATT_ITEM 0x58u
-#define ATT_ITEM_LOOKUP 0x11F46F0u
-#define ATT_DELTA_LOOKUP 0x5154C0u
 #define ATT_CUSTOMIZATION 271u
 #define ATT_UNIT_CUSTOMIZATION 206u
 #define PAT_MAX 128               /* unit patterns (patterns.c) */
 /* The hash_lookup map from an add_path to the package loaded before its deltas apply (patterns.c PatPackagesTick): a
  * weapon loads a package for each of its attachments' add_paths there (0x139A3DE), and one with none loads nothing, so
  * a copy's unit and textures would be missing. Its readers, 0xFD25A0 and 0x12689C0, load the count before the entries. */
-#define PAT_PACKAGE_LOOKUP 0xFD25A0u
-#define PAT_PACKAGE_READER 0x1268A2Fu
 #define PAT_PACKAGES 0x3799810u /* entries*; +8 u32 count (a power of 2); +0x10 u64 the empty key; +0x18 u32 the multiplier */
 #define PAT_COLLECTION_SLOTS 12u  /* the game's unit skin collections */
 _Static_assert(ATT_MAX * 3 + PAT_MAX <= REG_ATTACHMENT_TEXTS, "each attachment's three texts and each unit pattern's one have room (registry.c g_texts)");
 
-static const uint8_t kAttItemPin[24] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x7c, 0x24, 0x10, 0x8b, 0x3d, 0x98, 0x93, 0x29, 0x02,
-    0x45, 0x33, 0xd2, 0x85, 0xff, 0x74, 0x3b, 0x4c};
 static const uint8_t kPatPackagePin[29] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x89, 0x7c, 0x24, 0x10, 0x44, 0x8b, 0x05, 0x67, 0x72, 0x7c,
     0x02, 0x33, 0xd2, 0x44, 0x8b, 0x15, 0x6e, 0x72, 0x7c, 0x02, 0x4c, 0x8b, 0xc9};
-static const uint8_t kPatReaderPin[30] = {0x44, 0x8b, 0x05, 0xe2, 0x0d, 0x53, 0x02, 0x44, 0x8b, 0x15, 0xeb, 0x0d, 0x53, 0x02, 0x4d, 0x0f,
-    0xaf, 0xd1, 0x41, 0x8d, 0x70, 0xff, 0x45, 0x85, 0xc0, 0x74, 0x42, 0x4c, 0x8b, 0x1d};
-static const uint8_t kAttDeltaPin[30] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x48, 0x8b, 0x05, 0xcc, 0x6a, 0xf5, 0x02, 0x33, 0xd2, 0x45, 0x33,
-    0xc0, 0x4c, 0x8b, 0xd9, 0x48, 0x8b, 0x98, 0x98, 0x2e, 0xf1, 0x00, 0x48, 0x8b, 0xc1};
 
 /* A value an attachment's deltas write (HfAttachment.set): a member of one of the weapon's records and its bytes. */
 typedef struct AttWrite { uint32_t component, offset, size; uint8_t bytes[8]; } AttWrite;
@@ -82,6 +72,9 @@ typedef struct Attachment
 } Attachment;
 static Attachment g_attachments[ATT_MAX];
 static int g_attachmentCount;
+static const ContentKind kAttachmentKind = {LC_ATTACHMENT, "attachment", "add_attachment", "attachments and weapon patterns", 0, g_attachments, sizeof(Attachment),
+    offsetof(Attachment, name), sizeof g_attachments[0].name, 0, 0, (uint32_t*)&g_attachmentCount, ATT_MAX, 0, NULL, HF_EVENT_ENTITIES_READY,
+    offsetof(Attachment, copy) + offsetof(DeltaCopy, log), NULL};
 static uint8_t g_attItems[ATT_MAX * ATT_ITEM];
 static struct { uint8_t* items; uint32_t count; uint32_t pad; } g_attBlock = {g_attItems, 0, 0};
 static uint8_t* g_attGrownFrom;   /* the game's delta storage the grown one copies */
@@ -535,8 +528,8 @@ static int AttProven(uintptr_t game)
 {
     if (!g_attProven)
     {
-        g_attProven = PinMatches(game + ATT_ITEM_LOOKUP, kAttItemPin, sizeof kAttItemPin) && PinMatches(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin) &&
-            PinMatches(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin) && PinMatches(game + PAT_PACKAGE_READER, kPatReaderPin, sizeof kPatReaderPin) ? 1 : -1;
+        g_attProven = PinMappedAt(SDK_PIN_AttItem, game) && PinMappedAt(SDK_PIN_AttDelta, game) &&
+            PinMatches(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin) && PinMappedAt(SDK_PIN_PatReader, game) ? 1 : -1;
         if (g_attProven < 0) Note("attachments: the game's item, delta or package lookup is not the reviewed one; no attachments or patterns");
     }
     return g_attProven > 0;
@@ -765,12 +758,15 @@ static int AttachmentSets(HfMod* mod, const char* what, const HfSet* set, AttWri
 /* The SDK 17 HfAttachment ended before `set`: a mod built then passes that size. */
 #define ATT_SDK17_SIZE offsetof(HfAttachment, set)
 
+static int AttIsPart(const void* row) { return !((const Attachment*)row)->pattern; }
+
 static uint32_t ApiAddAttachment(HfMod* mod, const HfAttachment* def)
 {
     if (mod == NULL || def == NULL || def->size < ATT_SDK17_SIZE) { ApiLog(mod, "add_attachment: no attachment, or its size is not set (HfAttachment a = {sizeof a})"); return 0; }
     if (def->name == NULL || def->name[0] == 0 || strlen(def->name) >= sizeof g_attachments[0].name) { ApiLog(mod, "add_attachment: it needs a name (under 96 bytes)"); return 0; }
-    if (g_fired[HF_EVENT_ENTITIES_READY]) { ApiLog(mod, "add_attachment(%s): too late; call it from hellforge_mod_init", def->name); return 0; }
-    if (g_attachmentCount == ATT_MAX) { ApiLog(mod, "add_attachment(%s): mods added %d attachments and weapon patterns already", def->name, ATT_MAX); return 0; }
+    const Attachment* kept = (const Attachment*)LiveReturn(&kAttachmentKind, kAttachmentKind.call, mod, def->name, AttIsPart);
+    if (kept != NULL) return kept->id;
+    if (ContentClosed(&kAttachmentKind, mod, def->name)) return 0;
     Attachment a = {0};
     a.mod = mod;
     a.base = def->base;
@@ -797,7 +793,7 @@ static int PatternContent(uint32_t* index, uint32_t size, HfContent* c)
     for (int i = 0; i < g_attachmentCount; i++)
     {
         const Attachment* a = &g_attachments[i];
-        if (!a->pattern || a->state < 0 || (*index)-- != 0) continue;
+        if (!a->pattern || a->state < 0 || LiveTomb(LC_ATTACHMENT, (uint32_t)i) || (*index)-- != 0) continue;
         *c = (HfContent){size, HF_KIND_WEAPON_PATTERN, a->id, a->base, 0, a->mod->id, a->mod->folder, a->name, a->title[0] ? a->title : NULL};
         c->colours = a->colourCount ? (const float (*)[3])a->colours : NULL;
         c->colour_count = a->colourCount;
@@ -828,7 +824,7 @@ static int AttachmentItems(char* text, int n, int size)
     for (int i = 0; i < g_attachmentCount && n < size - REG_ITEM_ROOM; i++)
     {
         const Attachment* a = &g_attachments[i];
-        if (a->state < 0 || a->pattern) continue;
+        if (a->state < 0 || a->pattern || LiveTomb(LC_ATTACHMENT, (uint32_t)i)) continue;
         char mod[6 * 80 + 1];
         n += snprintf(text + n, size - n, "%s{\"mixId\":%u,\"copyOf\":%u,\"mod\":\"%s\",\"weapons\":[", listed++ ? "," : "", a->id, a->base,
             JsonText(a->mod->id, mod, sizeof mod));

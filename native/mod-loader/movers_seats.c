@@ -67,7 +67,7 @@ static uint32_t SeatsMaskFor(MvUnit* m, uint32_t free, uint32_t closed, int ride
 
 static void SeatsClose(MvUnit* m)
 {
-    const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
+    const uint64_t resource = MvDefOf(m)->def.entity;
     LONG i = 0;
     while (i < g_seatsCount && g_seats[i].entity != resource) i++;
     const uint32_t closed = i < g_seatsCount ? g_seats[i].closed : 0;

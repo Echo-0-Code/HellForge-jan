@@ -76,16 +76,12 @@ static uint32_t g_projectilesIn; /* the new types that went in (all, or PRJ_NARR
 static uint32_t g_projectileCount;
 static int g_projectileState; /* 0 waiting, 1 installed, -1 refused (the build is not as reviewed) */
 static uint8_t* g_projectileTable; /* HellForge's moved list, once installed */
+static const ContentKind kProjectileKind = {LC_PROJECTILE, "projectile", "add_projectile", "projectile types", HF_KIND_PROJECTILE, g_projectiles, sizeof(Projectile),
+    offsetof(Projectile, name), sizeof g_projectiles[0].name, 0, offsetof(Projectile, row), &g_projectileCount, PRJ_MAX_NEW, PRJ_VANILLA, &g_projectileState,
+    HF_EVENT_PROJECTILES_READY, 0, "ProjectileSettings"};
 
 /* The projectile list the game reads now: HellForge's moved copy, else the game's. */
 static uintptr_t ProjectileTable(uintptr_t game) { return g_projectileTable != NULL ? (uintptr_t)g_projectileTable : game + PRJ_TABLE; }
-
-/* The first added type of that name a live change does not take out (live_content.c); NULL none. */
-static const Projectile* ProjectileNamed(const char* name)
-{
-    for (uint32_t i = 0; i < g_projectileCount; i++) if (!LiveGone(LC_PROJECTILE, i) && strcmp(g_projectiles[i].name, name) == 0) return &g_projectiles[i];
-    return NULL;
-}
 
 #define PRJ_TITLE_BYTES 128u
 #define PRJ_MAX_TITLES (4u * PRJ_MAX_NEW)
@@ -152,18 +148,9 @@ static const char* ProjectileTitle(HfMod* mod, const HfProjectile* def)
 
 /* Whether the definition cannot go in; the mod's log says why. live: a mod set up while the game runs; impact and expiry:
  * the explosions it names (0 from an older HfProjectile). */
-static int ProjectileRefused(HfMod* mod, const HfProjectile* def, const char* name, int live, uint32_t impact, uint32_t expiry)
+static int ProjectileRefused(HfMod* mod, const HfProjectile* def, const char* name, uint32_t impact, uint32_t expiry)
 {
-    if (!live && (g_fired[HF_EVENT_PROJECTILES_READY] || g_projectileState != 0))
-    {
-        ApiLog(mod, "add_projectile(%s): too late; call it from hellforge_mod_init", name);
-        return 1;
-    }
-    if (!live && g_projectileCount >= PRJ_MAX_NEW)
-    {
-        ApiLog(mod, "add_projectile(%s): mods added %u new projectile types already (HellForge's room)", name, PRJ_MAX_NEW);
-        return 1;
-    }
+    if (ContentClosed(&kProjectileKind, mod, name)) return 1;
     if (def->base == 0 || def->base >= PRJ_VANILLA || def->visual_from >= PRJ_VANILLA)
     {
         ApiLog(mod, "add_projectile(%s): base %u / visual_from %u is not a vanilla projectile type (1 .. 350)", name, def->base, def->visual_from);
@@ -179,13 +166,7 @@ static int ProjectileRefused(HfMod* mod, const HfProjectile* def, const char* na
         ApiLog(mod, "add_projectile(%s): explosion %u is neither a vanilla type nor one a mod added", name, impact >= EXP_VANILLA + g_explosionCount ? impact : expiry);
         return 1;
     }
-    const Projectile* added = ProjectileNamed(name);
-    if (added != NULL)
-    {
-        ApiLog(mod, "add_projectile(%s): already added by %s", name, added->mod->id);
-        return 1;
-    }
-    return 0;
+    return ContentTaken(&kProjectileKind, mod, name, 0);
 }
 
 static uint32_t ApiAddProjectile(HfMod* mod, const HfProjectile* def)
@@ -196,17 +177,13 @@ static uint32_t ApiAddProjectile(HfMod* mod, const HfProjectile* def)
         return 0;
     }
     char identity[256];
-    const char* name = def->name != NULL && def->name[0] ? Identity(mod, def->name, identity, sizeof identity) : "(unnamed)";
-    int live = g_liveSetup != NULL && g_liveSetup == mod; /* a mod set up while the game runs (live_content.c) */
+    const char* name = ContentName(mod, def->name, identity, sizeof identity);
     uint32_t impact = 0, expiry = 0;
     if (def->size >= offsetof(HfProjectile, expiry_explosion) + sizeof def->expiry_explosion) { impact = def->impact_explosion; expiry = def->expiry_explosion; }
-    if (ProjectileRefused(mod, def, name, live, impact, expiry)) return 0;
-    uint32_t index = g_projectileCount;
-    Projectile* p = live ? (Projectile*)LiveEntry(LC_PROJECTILE, mod, name, &index) : &g_projectiles[index];
+    if (ProjectileRefused(mod, def, name, impact, expiry)) return 0;
+    uint32_t index;
+    Projectile* p = (Projectile*)ContentNew(&kProjectileKind, mod, name, &index);
     if (p == NULL) return 0;
-    memset(p, 0, sizeof *p);
-    p->mod = mod;
-    snprintf(p->name, sizeof p->name, "%s", name);
     p->type = PRJ_VANILLA + index;
     p->base = def->base;
     p->damage = def->damage;
@@ -216,20 +193,13 @@ static uint32_t ApiAddProjectile(HfMod* mod, const HfProjectile* def)
     p->spawnEffect = def->spawn_effect;
     p->title = ProjectileTitle(mod, def);
     if (def->size >= offsetof(HfProjectile, flight_effect) + sizeof def->flight_effect) p->flightEffect = def->flight_effect;
-    MemoryBarrier(); /* the entry is whole before the count shows it */
-    if (index == g_projectileCount) g_projectileCount++;
+    ContentAdded(&kProjectileKind, index);
     ApiLog(mod, "adding projectile %s as type %u: a copy of type %u%s%s", p->name, p->type, p->base,
         p->damage ? ", its own damage" : "", p->visualFrom ? ", the look of another type" : "");
     return p->type;
 }
 
-static uintptr_t ApiProjectileRow(uint32_t type)
-{
-    if (g_projectileState != 1) return 0;
-    for (uint32_t i = 0; i < g_projectileCount; i++)
-        if (g_projectiles[i].type == type && !LiveTomb(LC_PROJECTILE, i)) return (uintptr_t)g_projectiles[i].row;
-    return 0;
-}
+static uintptr_t ApiProjectileRow(uint32_t type) { return ContentRow(&kProjectileKind, type); }
 
 /* For the weapon registry: whether a weapon may be pointed at this projectile type (vanilla, or added and not refused).
  * An added type still pending is allowed: its record names it once the list has moved (ProjectileReadable); if it is

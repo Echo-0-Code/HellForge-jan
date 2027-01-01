@@ -49,14 +49,6 @@ static int ActBytes(uintptr_t at, const char* hex, uint32_t rvaIfGame)
     if (rvaIfGame) return MfPinMatches(at - rvaIfGame, rvaIfGame, want, n);
     return !SafeRead(at, got, n) && !memcmp(got, want, n);
 }
-typedef struct ActPin { int exe; uint32_t rva; const char* hex; } ActPin;
-static int ActPins(uintptr_t game, const ActPin* pins, size_t count)
-{
-    uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
-    for (size_t i = 0; i < count; i++)
-        if (!ActBytes((pins[i].exe ? exe : game) + pins[i].rva, pins[i].hex, pins[i].exe ? 0 : pins[i].rva)) return 0;
-    return 1;
-}
 /* The native at game + rva, once its first bytes are proven; 0 (logged) when they are not the reviewed ones. */
 static uintptr_t ActFunction(HfMod* mod, uintptr_t game, ActNative* n, const char* what)
 {
@@ -446,14 +438,15 @@ static int ActTimerNow(HfMod* mod, uintptr_t game, int frozen)
 }
 
 /* A mod taken out live, on the game thread: the mission timer it froze runs again. */
-static void ActTimerForget(HfMod* mod)
+static void ActTimerForget(const HfMod* mod)
 {
     int host = 0;
     uint32_t mode = 0;
     const uintptr_t game = ApiModuleBase("game.dll", NULL);
-    if (g_actTimerMod != mod) return;
+    HfMod* const holder = (HfMod*)g_actTimerMod;
+    if (holder != mod) return;
     g_actTimerMod = NULL;
-    if (game && ActMission(game, &host, &mode) && host && mode == g_actTimerMode) ActTimerNow(mod, game, 0);
+    if (game && ActMission(game, &host, &mode) && host && mode == g_actTimerMode) ActTimerNow(holder, game, 0);
 }
 
 /* ---- Pelicans ---------------------------------------------------------------------------------------------------- */
@@ -636,6 +629,16 @@ static uint32_t ActAddRule(HfMod* mod, const ActRule* rule, const uint64_t* sour
     }
     ReleaseSRWLockExclusive(&g_actRulesLock);
     return id;
+}
+
+/* A mod taken out: its shot rules. */
+static void ActRulesForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_actRulesLock);
+    int rules = 0;
+    for (int i = 0; i < g_actRuleCount; i++) if (g_actRules[i].mod != mod) g_actRules[rules++] = g_actRules[i];
+    g_actRuleCount = rules;
+    ReleaseSRWLockExclusive(&g_actRulesLock);
 }
 static int InRange(float v, float lo, float hi) { return isfinite(v) && v >= lo && v <= hi; }
 static uint32_t ApiModifyShots(HfMod* mod, const HfShotRule* r)
@@ -1009,6 +1012,16 @@ static int ActDo(const ActCall* c, uint32_t* entity)
     ReleaseSRWLockExclusive(&g_actQueueLock);
     if (!queued) { ApiLog(c->mod, "actions: %d are waiting for the game thread already", ACT_QUEUE); return 0; }
     return HF_ACT_QUEUED;
+}
+
+/* A mod taken out: its queued actions. */
+static void ActionsForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_actQueueLock);
+    int queued = 0;
+    for (int i = 0; i < g_actQueued; i++) if (g_actQueue[i].mod != mod) g_actQueue[queued++] = g_actQueue[i];
+    g_actQueued = queued;
+    ReleaseSRWLockExclusive(&g_actQueueLock);
 }
 
 /* A queued action whose packages are still loading goes back in the queue: its caller only saw "queued" and cannot

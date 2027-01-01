@@ -90,5 +90,3 @@ static void VisForget(const HfMod* mod)
     }
     g_visHeldCount = kept;
 }
-
-#define VIS_API ApiSetVisibility

@@ -117,7 +117,7 @@ static void ExplosionsFixture(void)
     HfContent shown;
     assert(ContentOfKind(HF_KIND_EXPLOSION, EXP_VANILLA, &shown) && shown.base == 7 && shown.link == 11 && !strcmp(shown.name, g_explosions[0].name));
     assert(ContentOfKind(HF_KIND_EXPLOSION, EXP_VANILLA + 1, &shown) && shown.link == 0);
-    assert(ExplosionNamed(g_explosions[1].name) == EXP_VANILLA + 1 && ExplosionNamed("none") == 0);
+    assert(ContentNamed(&kExplosionKind, g_explosions[1].name) == EXP_VANILLA + 1 && ContentNamed(&kExplosionKind, "none") == 0);
 
     /* a projectile's own explosions, and the base's when one is not there */
     static uint8_t rowOf[PRJ_ROW];

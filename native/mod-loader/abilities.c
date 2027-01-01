@@ -159,6 +159,8 @@ static Ability g_abilities[ABL_MAX];
 static uint32_t g_abilityCount;
 static uint8_t* g_ablCountAt; /* the stub's COUNT, once built (a live change raises it: live_content.c) */
 static int g_abilityState; /* 0 waiting, 1 installed, -1 refused */
+static const ContentKind kAbilityKind = {LC_ABILITY, "ability", "add_ability", "abilities", 0, g_abilities, sizeof(Ability), 0, 0, 0, 0,
+    &g_abilityCount, ABL_MAX, ABL_FIRST, &g_abilityState, HF_EVENT_GAME_LOADED, 0, NULL};
 static uintptr_t g_ablGame;
 static ULONGLONG g_abilityFirstTry;
 
@@ -169,21 +171,18 @@ static uint32_t ApiAddAbility(HfMod* mod, const HfAbility* def)
         ApiLog(mod, "add_ability: no ability, or its size is not set (HfAbility a = {sizeof a})");
         return 0;
     }
-    int live = g_liveSetup != NULL && g_liveSetup == mod; /* a mod set up while the game runs (live_content.c) */
-    if (!live && (g_fired[HF_EVENT_GAME_LOADED] || g_abilityState != 0)) { ApiLog(mod, "add_ability: too late; call it from hellforge_mod_init"); return 0; }
-    if (!live && g_abilityCount >= ABL_MAX) { ApiLog(mod, "add_ability: mods added %u abilities already", ABL_MAX); return 0; }
+    if (ContentClosed(&kAbilityKind, mod, NULL)) return 0;
     if (def->base > ABL_VANILLA) { ApiLog(mod, "add_ability: base %u is not a vanilla ability (1 .. %u, or 0 for none)", def->base, ABL_VANILLA); return 0; }
     if (!(def->hold_seconds >= 0.0f && def->hold_seconds <= 600.0f)) { ApiLog(mod, "add_ability: hold_seconds must be 0 to 600"); return 0; }
     uint32_t flags = def->size >= offsetof(HfAbility, flags) + sizeof def->flags ? def->flags : 0;
     if (flags & ~HF_ABILITY_HOLDS_LINKED_LAUNCH) { ApiLog(mod, "add_ability: unknown flags %x", flags & ~HF_ABILITY_HOLDS_LINKED_LAUNCH); return 0; }
     if ((flags & HF_ABILITY_HOLDS_LINKED_LAUNCH) && def->base != 0) { ApiLog(mod, "add_ability: a silo countdown has no base"); return 0; }
-    uint32_t index = g_abilityCount;
-    Ability* a = live ? (Ability*)LiveEntry(LC_ABILITY, mod, NULL, &index) : &g_abilities[index];
+    uint32_t index;
+    Ability* a = (Ability*)ContentNew(&kAbilityKind, mod, NULL, &index);
     if (a == NULL) return 0;
     *a = (Ability){mod, ABL_FIRST + index, def->base, NULL, (uint32_t)(def->hold_seconds * ABL_TICKS + 0.5f),
         def->start_event, def->second_event, def->final_event, def->package, (flags & HF_ABILITY_HOLDS_LINKED_LAUNCH) != 0};
-    MemoryBarrier(); /* the entry is whole before the count shows it */
-    if (index == g_abilityCount) g_abilityCount++;
+    ContentAdded(&kAbilityKind, index);
     if (a->holdsLaunch)
         ApiLog(mod, "adding ability %u: a silo countdown, %.1f s before the missile launches (sounds %08x, %08x each second, %08x)",
             a->id, (double)def->hold_seconds, a->startEvent, a->secondEvent, a->finalEvent);

@@ -12,6 +12,15 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Mods can change one unit's speed, brakes, turning or camera while it is out** (`mover_set` and `mover_get`, SDK 126,
+  [one unit's values](docs/modding/mover-values.md)). One call covers what nine set one value each for before.
+- **A worn backpack's parts can spin, or fold away from their wearer's own view** (`HF_PART_HELMET` and `spin` of `add_worn`,
+  SDK 127, [worn parts](docs/modding/worn.md)).
+- **Mods can ask for an entity's unit, a key meant for the game and a field's number in one call each** (`entity_unit`,
+  `key_held`, `screens_open`, `hf_number`; SDK 126, [world](docs/modding/world.md#an-entitys-unit),
+  [keys](docs/modding/runtime.md#keys-of-your-own)).
+- **Stratagems of every mod can share role headings** such as "Vehicles & Exosuits" by naming one (`HF_HEADING_VEHICLES`,
+  SDK 126, [headings](docs/modding/content.md#selection-headings)).
 - **Mods can set picks in all three weapon configs** (`set_item_pick_template`, SDK 125,
   [patterns](docs/modding/patterns.md#picks-on-any-item)), not only in the one shown.
 - **Mods can add their own Armory categories** (`add_armory_page`, SDK 125, [menus](docs/modding/ui.md)), such as MELEE,
@@ -431,6 +440,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A row a mod copied (`copy_row`) gets its own values back when the mod is taken out while the game runs.** They stayed
+  until the next session.
 - **Two programs that save a setting at the same moment no longer undo each other.** The app, the launcher and the CLI
   now wait for one another, and a crash or power cut leaves the old file or the new one, never half.
 - **Walkers move and stand better.** A sidestep works at high frame rates, a tilting one no longer flips at low ones, and a

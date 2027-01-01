@@ -64,7 +64,7 @@ Then your mod may be set up after the game has started, and taken out before it 
   version is out. A mover keeps its mode and an effect its `level_count`; to change those, restart.
 - **A WEAPONRY box needs a restart to appear.** An update keeps a box with the same label. After its mod is taken out,
   the box stays without the mod's tab until the next session.
-- **What the game has already built stays.** `add_pattern`, `place_stratagem`, `place_mod_stratagem` and
+- **What the game has already built stays.** `add_pattern`, `add_attachment`, `add_booster`, `place_stratagem`, `place_mod_stratagem` and
   `set_stratagem_icon` take, in a live set-up, what this mod's earlier load asked: those stay as they were, now yours.
   A new or changed one shows after a restart. Taking a mod out also takes its list rules, filters and bands away.
 - **Writes outside `api->write`** (a raw `memcpy` into game code) cannot be put back: a mod that made one is never taken
@@ -79,7 +79,8 @@ Then your mod may be set up after the game has started, and taken out before it 
 What a live mod registers is numbered as a fresh start of the session's mods would number it:
 
 - Code mods are set up in the order of their ids.
-- Each one's stratagems, projectiles, damage types, behaviours and abilities are numbered in its call order.
+- Each one's stratagems, projectiles, damage types, explosions, beams, arcs, behaviours and abilities are numbered in its
+  call order.
 - Weapons and entities are numbered by their resource ids.
 
 Friends with the same mods therefore number them alike, as co-op needs.

@@ -7,15 +7,9 @@
  *   builds its own list, so the base's package gets one reference of ours, kept until the ship is left.
  * With a hook refused, or too late for the first loadout, the bases' packages are held for the session. */
 
-#define WP_PACKAGES 0x1752AA0u
-#define WP_PREVIEW 0x139A220u
 #define WP_OUT_MAX 10u
 #define WP_MAX 128 /* weapons with a package of their own */
 #define WP_FILL_LIMIT 0.75 /* of the game's 1024-row reference map, as packages.c */
-
-static const uint8_t kWpPackagesPin[19] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xEC, 0x90, 0x00, 0x00, 0x00};
-static const uint8_t kWpPreviewPin[29] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D,
-    0xAC, 0x24, 0x40, 0xEC, 0xFF, 0xFF, 0xB8, 0xC0, 0x14, 0x00, 0x00};
 
 typedef struct WeaponPackage
 {
@@ -175,8 +169,8 @@ static int WpBasesKnown(void)
 
 static int WpReviewed(uintptr_t game)
 {
-    return game != 0 && !strcmp(g_build, "25480438") && PinMatches(game + WP_PACKAGES, kWpPackagesPin, sizeof kWpPackagesPin) &&
-        PinMatches(game + WP_PREVIEW, kWpPreviewPin, sizeof kWpPreviewPin);
+    return game != 0 && BuildReviewed() && PinMappedAt(SDK_PIN_WpPackages, game) &&
+        PinMappedAt(SDK_PIN_WpPreview, game);
 }
 
 /* Hooks both once the game's code and entity data are there, before the first loadout; else the bases are held. */

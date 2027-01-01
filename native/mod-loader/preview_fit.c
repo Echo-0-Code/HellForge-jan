@@ -240,7 +240,7 @@ static void InstallPreviewFit(void)
 {
     if (g_previewFitState) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
-    if (strcmp(g_build, "25480438") || !game || !PinMapped(SDK_PIN_PreviewUpdate) || !PinMapped(SDK_PIN_PreviewBlend) ||
+    if (!BuildReviewed() || !game || !PinMapped(SDK_PIN_PreviewUpdate) || !PinMapped(SDK_PIN_PreviewBlend) ||
         !PinMapped(SDK_PIN_PreviewZeroRefit) || !PinMapped(SDK_PIN_PreviewPickItem))
     {
         g_previewFitState = -1;
@@ -328,4 +328,3 @@ static void PreviewFitForget(const HfMod* mod)
     if (g_previewFitCount != before) g_previewFitRefits = PREVIEW_FIT_REFITS;
     ReleaseSRWLockExclusive(&g_previewFitLock);
 }
-#define PF_API ApiSetPreviewFit

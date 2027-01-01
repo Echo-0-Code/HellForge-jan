@@ -12,8 +12,6 @@
 #define HELLFORGE_LEVEL_CLEAR_H
 
 #define LS_OP_SPAWN_STAMPS 0x31u
-#define LS_CLEAN_UP 0xF6FEB0u   /* game.dll: takes every stamp's level away */
-#define LS_OBJECTIVES 0xF736C0u /* game.dll: where the objectives are */
 #define LS_STATE 0x2C8u
 #define LS_PLACE_COUNT 0x11A715Cu
 #define LS_PLACE 0x108u
@@ -24,11 +22,6 @@
 #define LS_CLEAR_MOST 500.0f /* m: with more, the two readings of a tree's spot would meet (LsOutside) */
 #define LS_BORDER 0x2D70u    /* level generator: the playable radius, as a share of half the map */
 
-/* The clean-up up to `add rbx, imm32`: its immediate (the stamps' levels) moves with the generation block. */
-static const uint8_t kLsCleanUpPin[] = {0x48,0x89,0x5c,0x24,0x20,0x55,0x48,0x83,0xec,0x20,0x48,0x8b,0x99,0xc8,0x02,0x00,0x00,0x48,0x8b,0xa9,0x20,0x02,
-    0x00,0x00,0x8b,0x83,0x08,0x71,0x1a,0x01,0x85,0xc0,0x74,0x75,0x48,0x89,0x74,0x24,0x30,0x48,0x81,0xc3};
-static const uint8_t kLsObjectivesPin[] = {0x48,0x89,0x4c,0x24,0x08,0x53,0x55,0x56,0x57,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x83,0xec,0x10,0x4c,0x8b,0x99,
-    0xc8,0x02,0x00,0x00,0x33,0xff,0x4d,0x8b,0xf1,0x49,0x8b,0xe8,0x4c,0x8b,0xfa,0x4c,0x8b,0xe9};
 /* The levels an "Eliminate Bile Titan" mission's target stands in; a boss mission is a copy of one. */
 static const uint64_t kLsTargets[2] = {0x1db27ca7ae3a1b6cull, 0x226f135e18abff6cull};
 
@@ -88,8 +81,8 @@ static float LsGround(const HfLevelMap* map, float x, float y, float radius)
 
 static int LsClearKnownAt(uintptr_t game)
 {
-    return game != 0 && PinMatches(game + LS_CLEAN_UP, kLsCleanUpPin, sizeof kLsCleanUpPin) &&
-           PinMatches(game + LS_OBJECTIVES, kLsObjectivesPin, sizeof kLsObjectivesPin);
+    return game != 0 && PinMappedAt(SDK_PIN_LsCleanUp, game) &&
+           PinMappedAt(SDK_PIN_LsObjectives, game);
 }
 
 static int LsClearKnown(void) { return LsClearKnownAt((uintptr_t)GetModuleHandleW(L"game.dll")); }

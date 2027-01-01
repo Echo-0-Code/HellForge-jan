@@ -2,7 +2,7 @@
  * 0x0A/0x0B) and the fog volumes (ops 0x43-0x45). The engine's scatter update (exe 0x212F10, build 25480438) treats
  * them as views and grows every scatter layer's node vector to the whole map, a size it keeps all mission, and fills
  * every cell. Neither viewport draws SpeedTree, so HellForge leaves those two views out of the update. Included by
- * hellforge_modloader.c after perf_ai_path_budget.c: PinMatches (packages.c), LoaderHook (hooks.c), PerfFixOn. */
+ * hellforge_modloader.c after perf_ai_path_budget.c: PinMatches (pin_sets.c), LoaderHook (hooks.c), PerfFixOn. */
 
 #define SC_UPDATE 0x212F10u   /* exe: the scatter update, once per view and scatter layer */
 #define SC_CALLER 0x210DE5u   /* exe: its only call; the next instruction drops rax */

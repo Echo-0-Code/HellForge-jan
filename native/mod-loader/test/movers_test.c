@@ -2581,10 +2581,12 @@ static void MoversStumpFixture(void)
 }
 
 #include "movers_speed_test.c"
+#include "movers_props_test.c"
 
 static void MoversFixture(void)
 {
     MoversSpeedFixture();
+    MoversPropsFixture();
     MoversWaterFixture();
     ViewCameraFixture();
     MoversParkedFixture();

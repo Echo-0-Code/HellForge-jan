@@ -3,7 +3,7 @@
  * on (sdk_functions.h, generated) and its first bytes as reviewed; it is used only on that build, and only while its
  * code reads as reviewed through every hook in front of it (HookedCode). The plan's `function` lines add or replace
  * entries (the smoke test's fake game). A hook asked for before the code reads as reviewed waits in a queue the watch
- * loop works through (WatchInstalls), as HellForge's own event hooks do: 60 s after HF_EVENT_GAME_LOADED for the copy
+ * loop works through (features.c), as HellForge's own event hooks do: 60 s after HF_EVENT_GAME_LOADED for the copy
  * protection to decode it, then refused. Included by hellforge_modloader.c after hooks.c. */
 
 typedef struct SdkFunction { const char* name; const char* module; uint32_t rva; const char* code; int hook; } SdkFunction;

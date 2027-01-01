@@ -277,8 +277,8 @@ static void LevelShapeClearKnown(void)
     static const uint32_t stampLevels[2] = {DIF_LOCATIONS_A + 0xA8u, DIF_LOCATIONS_A_NEW + 0xA8u};
     uint8_t* game = (uint8_t*)calloc(1, LS_OBJECTIVES + 64);
     assert(game != NULL && !LsClearKnownAt((uintptr_t)game));
-    memcpy(game + LS_CLEAN_UP, kLsCleanUpPin, sizeof kLsCleanUpPin);
-    memcpy(game + LS_OBJECTIVES, kLsObjectivesPin, sizeof kLsObjectivesPin);
+    PinPlant(SDK_PIN_LsCleanUp, game);
+    PinPlant(SDK_PIN_LsObjectives, game);
     for (int i = 0; i < 2; i++)
     {
         memcpy(game + 0xF6FEDAu, &stampLevels[i], 4); /* add rbx, imm32 at 0xF6FED7 */

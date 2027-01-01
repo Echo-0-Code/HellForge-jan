@@ -170,6 +170,8 @@ static volatile int32_t g_bhvStage;
 #define STEP(n) (g_bhvStep = (n))
 static uint32_t g_behaviourCount;
 static int g_behaviourState; /* 0 waiting, 1 installed, -1 refused */
+static const ContentKind kBehaviourKind = {LC_BEHAVIOUR, "behaviour", "add_behaviour", "behaviours", 0, g_behaviours, sizeof(Behaviour), 0, 0, 0, 0,
+    &g_behaviourCount, BHV_MAX, BHV_FIRST, &g_behaviourState, HF_EVENT_GAME_LOADED, 0, NULL};
 static uintptr_t g_bhvGame;
 
 static const BhvBase* BhvBaseOf(uint32_t id)
@@ -208,20 +210,16 @@ static uint32_t ApiAddBehaviour(HfMod* mod, const HfBehaviour* def)
         ApiLog(mod, "add_behaviour: no behaviour, or its size is not set (HfBehaviour b = {sizeof b})");
         return 0;
     }
-    int live = g_liveSetup != NULL && g_liveSetup == mod; /* a mod set up while the game runs (live_content.c) */
-    if (!live && (g_behaviourState != 0 || g_fired[HF_EVENT_GAME_LOADED])) { ApiLog(mod, "add_behaviour: too late; call it from hellforge_mod_init"); return 0; }
-    if (!live && g_behaviourCount >= BHV_MAX) { ApiLog(mod, "add_behaviour: mods added %u behaviours already", BHV_MAX); return 0; }
+    if (ContentClosed(&kBehaviourKind, mod, NULL)) return 0;
     const BhvBase* base = BhvBaseOf(def->base);
     if (base == NULL) { ApiLog(mod, "add_behaviour: base %u is not one HellForge extends (HF_BEHAVIOUR_PELICAN_...)", def->base); return 0; }
     float burst, aimHeight;
     int32_t reserve;
     uint32_t depart;
     if (!BehaviourValues(mod, def, &burst, &reserve, &aimHeight, &depart)) return 0;
-    uint32_t index = g_behaviourCount;
-    Behaviour* b = live ? (Behaviour*)LiveEntry(LC_BEHAVIOUR, mod, NULL, &index) : &g_behaviours[index];
+    uint32_t index;
+    Behaviour* b = (Behaviour*)ContentNew(&kBehaviourKind, mod, NULL, &index);
     if (b == NULL) return 0;
-    memset(b, 0, sizeof *b);
-    b->mod = mod;
     b->id = BHV_FIRST + index;
     b->base = base;
     b->holdMicroseconds = (uint64_t)(def->hold_seconds * 1000000.0f);
@@ -232,8 +230,7 @@ static uint32_t ApiAddBehaviour(HfMod* mod, const HfBehaviour* def)
     b->reserveRounds = reserve;
     b->aimHeight = aimHeight;
     b->depart = depart;
-    MemoryBarrier(); /* the entry is whole before the count shows it */
-    if (index == g_behaviourCount) g_behaviourCount++;
+    ContentAdded(&kBehaviourKind, index);
     if (base->id == BHV_PELICAN_TRANSPORT)
         ApiLog(mod, "adding behaviour %u: %u holding %.0f s, orbit %.0f m at %.0f m%s%s", b->id, base->id, (double)def->hold_seconds,
             (double)b->radius, (double)b->height, b->face ? ", facing its turret's target" : "",

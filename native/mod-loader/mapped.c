@@ -20,9 +20,9 @@ static uintptr_t FnMappedFor(HfMod* mod, int row, const char* what)
     return at;
 }
 
-typedef struct SdkPin { const char* name; const char* module; uint32_t rva; const char* code; } SdkPin;
 typedef struct SdkPinSet { const char* name; uint16_t first, count; uint8_t moved; } SdkPinSet;
 #include "sdk_pins.h"
+#include "sdk_pin_sets.h"
 
 static int BuildReviewed(void) { return strcmp(g_build, SDK_PINS_BUILD) == 0; }
 

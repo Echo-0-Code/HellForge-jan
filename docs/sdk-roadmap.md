@@ -40,7 +40,7 @@ path. Stats files (`hellforge-stats.json`) hold value edits and are the editors'
 
 ## Mappings
 
-Four files name what the SDK can touch:
+These files name what the SDK can touch:
 
 | File | Names | Each entry holds |
 |---|---|---|
@@ -48,14 +48,23 @@ Four files name what the SDK can touch:
 | `mappings/catalog.json` | Vanilla content | |
 | `mappings/functions.json` | Game functions (SDK 16) | Offset, first bytes, signature and what each argument is |
 | `mappings/globals.json` | Game globals (SDK 16) | The cell, the instruction that witnesses it, the object's fields |
+| `mappings/api.json` | The SDK's calls, in the order of `HfApi` | The SDK it came with, and the loader's function when its name differs |
 | `mappings/pins.json` | Code the loader checks before it hooks or patches | Offset, reviewed bytes and the C name of the place, alone or in a feature's named set; loader only, not SDK |
 
 `HellForge.Cli sdk-headers` generates these from them ([internals.md](internals.md#named-fields)):
 
 - the SDK's `hellforge_components.h`, `hellforge_content.h`, `hellforge_functions.h`, `hellforge_globals.h`;
-- the loader's `sdk_fields.h`, `sdk_content.h`, `sdk_functions.h`, `sdk_globals.h` and `sdk_pins.h`;
+- the loader's `sdk_fields.h`, `sdk_content.h`, `sdk_functions.h`, `sdk_globals.h`, `sdk_pins.h`, `sdk_pin_sets.h` and
+  `api_init.h`;
 - `sdk-reference.md`;
 - the loader's `paid_stratagems.h`, from `data/paid-items.json`.
+
+Mods already built read `HfApi` by place, so a call keeps its name and place for good. To add one:
+
+1. Declare it at the end of `HfApi` in `hellforge_mod.h`.
+2. For a new SDK version, raise `sdk` in `mappings/api.json`. That one number is written to every file that names it.
+3. Write the loader's function, `Api` and the call's name: `add_arc` is `ApiAddArc`.
+4. Run `sdk-headers`. It adds the call to `api.json` and refuses a call that moved or went missing.
 
 Naming grows one entry at a time: an `_unknown_XX` range becomes a named field by adding its entry (offset, type,
 meaning, build, evidence) and regenerating. Adding a name never breaks a mod, and a renamed field keeps its old name as

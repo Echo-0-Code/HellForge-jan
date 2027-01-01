@@ -53,15 +53,16 @@ typedef struct HfPlayer
 
 /* HfWornPart.mode */
 #define HF_PART_FOLLOW 0u /* sits on its bone as the model has it at rest */
+#define HF_PART_HELMET 1u /* SDK 127: the same, and folded away on its wearer's own screen while the view is at the bone */
 
 /* One part of a worn item: a joint of the item's own model, and the bone it goes with. */
 typedef struct HfWornPart
 {
     const char* joint; /* the joint's name in the item's model, up to 47 characters, or "#" and its 8-digit id */
     uint32_t bone;     /* HF_BONE_..., or another node's hf_node_id */
-    uint32_t mode;     /* HF_PART_FOLLOW */
+    uint32_t mode;     /* HF_PART_... */
     float offset[3];   /* SDK 124: m from where the model has it, along the model's axes, up to 10 each */
-    float reserved;    /* 0 */
+    float spin;        /* SDK 127: degrees a second about the joint's own +z axis, up to 3600 either way; 0 still */
 } HfWornPart;
 #define HF_WORN_MAX_PARTS 64u
 
