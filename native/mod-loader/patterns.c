@@ -500,14 +500,16 @@ static uint32_t PatAddUnit(HfMod* mod, const HfPattern* def, const char* key)
     return p.id;
 }
 
+static int AttIsPattern(const void* row) { return ((const Attachment*)row)->pattern != 0; }
+
 /* After the entities are up no pattern can join the game. A mod set up again while the game runs (a new version, or
  * switched off and on) may name the patterns its earlier load added: those are kept as they are (a new look waits for a
  * restart) and their id comes back. 0 for a new one (logged). */
 static uint32_t PatLive(HfMod* mod, const HfPattern* def)
 {
-    const Attachment* paint = (const Attachment*)LiveReturn(&kAttachmentKind, mod, def->name);
-    if (paint != NULL && paint->pattern) return paint->id;
-    const Pattern* skin = (const Pattern*)LiveReturn(&kPatternKind, mod, def->name);
+    const Attachment* paint = (const Attachment*)LiveReturn(&kAttachmentKind, kPatternKind.call, mod, def->name, AttIsPattern);
+    if (paint != NULL) return paint->id;
+    const Pattern* skin = (const Pattern*)LiveReturn(&kPatternKind, kPatternKind.call, mod, def->name, NULL);
     if (skin != NULL) return skin->id;
     ApiLog(mod, "add_pattern(%s): too late; a new pattern joins at the next start (call it from hellforge_mod_init)", def->name);
     return 0;

@@ -758,12 +758,14 @@ static int AttachmentSets(HfMod* mod, const char* what, const HfSet* set, AttWri
 /* The SDK 17 HfAttachment ended before `set`: a mod built then passes that size. */
 #define ATT_SDK17_SIZE offsetof(HfAttachment, set)
 
+static int AttIsPart(const void* row) { return !((const Attachment*)row)->pattern; }
+
 static uint32_t ApiAddAttachment(HfMod* mod, const HfAttachment* def)
 {
     if (mod == NULL || def == NULL || def->size < ATT_SDK17_SIZE) { ApiLog(mod, "add_attachment: no attachment, or its size is not set (HfAttachment a = {sizeof a})"); return 0; }
     if (def->name == NULL || def->name[0] == 0 || strlen(def->name) >= sizeof g_attachments[0].name) { ApiLog(mod, "add_attachment: it needs a name (under 96 bytes)"); return 0; }
-    const Attachment* kept = (const Attachment*)LiveReturn(&kAttachmentKind, mod, def->name);
-    if (kept != NULL) return kept->pattern ? 0 : kept->id;
+    const Attachment* kept = (const Attachment*)LiveReturn(&kAttachmentKind, kAttachmentKind.call, mod, def->name, AttIsPart);
+    if (kept != NULL) return kept->id;
     if (ContentClosed(&kAttachmentKind, mod, def->name)) return 0;
     Attachment a = {0};
     a.mod = mod;

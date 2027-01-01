@@ -73,7 +73,7 @@ static void* ContentNth(const ContentKind* k, uint32_t* index)
     for (uint32_t i = 0; i < *k->count; i++)
     {
         /* numbered, but the game has no room for it (explosions past the network field) */
-        const int refused = k->rowAt != 0 && *k->state == 1 && *(const uintptr_t*)(ContentPlace(k, i) + k->rowAt) == 0;
+        const int refused = k->rowAt != 0 && *k->state == 1 && *(const uintptr_t*)(ContentPlace(k, i) + k->rowAt) == 0 && !LiveStaged(k->kind, i);
         if (!refused && !LiveTomb(k->kind, i) && (*index)-- == 0) return ContentPlace(k, i);
     }
     return NULL;
