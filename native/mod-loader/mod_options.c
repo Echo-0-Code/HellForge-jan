@@ -11,6 +11,9 @@
 #define OPTION_MOD_NAME_CHARS 40
 #define OPTION_FILE_LINES 256
 
+/* What an option has of the mod that added it: its definition and value are the option's, whichever version is in. */
+typedef struct OptionOwner { HfMod* mod; HfOptionCallback onChange; void* user; uint32_t flags; double fallback; } OptionOwner;
+
 typedef struct ModOption
 {
     HfMod* mod;                 /* the mod that added it last (a live mod set up again is a new entry: same id) */
@@ -28,6 +31,7 @@ typedef struct ModOption
     uint32_t serial;            /* bumped by every change of value */
     HfOptionCallback onChange;
     void* user;
+    OptionOwner next;           /* a version being set up live: it has the option once the one before is out (live_slots.c) */
 } ModOption;
 
 static ModOption g_options[OPTIONS_MAX];
@@ -236,6 +240,14 @@ static void OptionListed(ModOption* o, int listed)
     InterlockedIncrement(&g_optionLists);
 }
 
+static int SlotWaits(const HfMod* owner, const HfMod* mod); /* live_slots.c */
+
+static void OptionTake(ModOption* o, const OptionOwner* by)
+{
+    o->mod = by->mod, o->onChange = by->onChange, o->user = by->user, o->flags = by->flags, o->fallback = by->fallback;
+    OptionListed(o, 1);
+}
+
 /* A new value: 1 changed (not saved yet), 0 the same. Under the lock. */
 static int OptionSet(ModOption* o, double value)
 {
@@ -251,7 +263,13 @@ static int OptionSet(ModOption* o, double value)
 static int OptionInsert(ModOption* o, double fallback)
 {
     ModOption* there = OptionFind(o->modId, o->id);
-    if (there != NULL) { there->mod = o->mod, there->onChange = o->onChange, there->user = o->user, there->flags = o->flags, there->fallback = fallback; OptionListed(there, 1); return 2; }
+    if (there != NULL)
+    {
+        const OptionOwner by = {o->mod, o->onChange, o->user, o->flags, OptionFit(there, fallback)};
+        if (SlotWaits(there->mod, o->mod)) there->next = by;
+        else OptionTake(there, &by);
+        return 2;
+    }
     int mine = 0;
     for (LONG i = 0; i < g_optionCount; i++) mine += !strcmp(g_options[i].modId, o->modId);
     if (mine >= (int)HF_OPTION_MAX_PER_MOD || g_optionCount >= OPTIONS_MAX) return 0;
@@ -271,12 +289,20 @@ static int OptionInsert(ModOption* o, double fallback)
 }
 
 /* A mod taken out (live_code.c, on the game thread): its options are listed no more and call none of its code, which may
- * be unloaded. Its new version's are its own. */
+ * be unloaded. Those its new version added too are that one's. */
 static void OptionsForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_optionsLock);
     for (LONG i = 0; i < g_optionCount; i++)
-        if (g_options[i].mod == mod) { g_options[i].onChange = NULL, g_options[i].user = NULL; OptionListed(&g_options[i], 0); }
+    {
+        ModOption* o = &g_options[i];
+        const OptionOwner next = o->next;
+        if (o->mod != mod && next.mod != mod) continue;
+        o->next = (OptionOwner){0};
+        if (o->mod != mod) continue;
+        if (next.mod != NULL) OptionTake(o, &next);
+        else { o->onChange = NULL, o->user = NULL; OptionListed(o, 0); }
+    }
     ReleaseSRWLockExclusive(&g_optionsLock);
 }
 

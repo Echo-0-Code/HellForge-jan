@@ -274,10 +274,10 @@ static void WpProve(uintptr_t game)
  * is for kinds 0 and 1 only. */
 static void WpApply(uint8_t* store, const uint8_t* entry, const WpRequest* r, uint32_t t)
 {
-    uint32_t picks[WP_SLOTS], kind;
-    memcpy(&kind, entry + 4, 4);
-    if (t == WpTemplate(entry) || kind > WP_KIND_SECONDARY)
-    { g_wpEquip(store, r->weapon, r->item, r->slot, t, t == WpTemplate(entry)); return; }
+    uint32_t picks[WP_SLOTS], kind, shown; /* shown: none of the three while the item has the game's defaults */
+    memcpy(&kind, entry + 4, 4), memcpy(&shown, entry + 8, 4);
+    const uint8_t isShown = r->config == 0 || t == shown;
+    if (isShown || kind > WP_KIND_SECONDARY) { g_wpEquip(store, r->weapon, r->item, r->slot, t, isShown); return; }
     memcpy(picks, entry + WP_PICKS + 4u * WP_SLOTS * t, sizeof picks);
     if (picks[r->slot] == r->item) return;
     picks[r->slot] = r->item;

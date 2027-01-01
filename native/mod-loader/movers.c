@@ -666,20 +666,7 @@ static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
     return 1;
 }
 
-static void KitTick(MvUnit* m, float dt); /* movers_kit.c */
-static void KitTake(void);               /* movers_kit.c */
-static void ZnBlasts(void);              /* movers_kit.c */
-static void CrTick(MvUnit* m, float dt); /* movers_crash.c */
-static void CrHits(void);                /* movers_crash.c */
-static void EjTick(float dt);            /* movers_eject.c */
-static int DrFalls(MvUnit* m, const MvDef* def, float dt); /* movers_drop.c */
-static void DrSpawned(MvUnit* m, uint64_t resource, int authority);
-static void DrBlasts(void);
-static void SlTick(float dt);            /* movers_sling_api.c */
-static void SlSweep(void);
-static void SlTake(void);
-static void SlSpawned(const HfSpawnEvent* e);
-static void SlForget(const HfMod* mod);
+#include "movers_parts.h" /* what MvTick calls of the parts included below it */
 
 /* Twice a second: the moving units near it, whether the game moved it, whether its body takes over. 1: its update ends. */
 static int MvSolidCheck(MvUnit* m, const MvDef* def, float dt)
@@ -820,6 +807,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     SlTake();
     DkTick(dt); /* movers_deck.c */
     KitTake(); /* joiners' fixed-gun triggers (movers_kit.c) */
+    ZsTake();  /* zones broken on the machines that count them (movers_zone_sync.c) */
     for (int i = 0; i < MV_UNITS; i++)
     {
         MvUnit* m = &g_mvUnits[i];
@@ -834,6 +822,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     }
     SlTick(dt); /* movers_sling_api.c: loads let go, and those whose craft is gone */
     MvSyncSend(dt);
+    ZsSend(dt);
     ViewCenteringBack(); /* movers_view.c: the player's camera setting, once nobody flies by mouse here */
     ReleaseSRWLockExclusive(&g_mvLock);
     EjTick(dt); /* before a listener's mover_eject below */

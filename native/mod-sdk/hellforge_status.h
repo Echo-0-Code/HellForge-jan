@@ -39,7 +39,7 @@ typedef struct HfEffectLevel
 } HfEffectLevel;
 
 /* Every level change of an entity, on the game thread: from and to are levels (0 none). remote 1 when the change came
- * from another player's game (HF_EFFECT_SHARED_LOOK): only the look follows it there. An entity that dies or loses its
+ * from another player's game (HF_EFFECT_SHARED_LOOK): its look and damage_taken follow there. An entity that dies or loses its
  * unit goes to 0 first (SDK 124). */
 typedef void (*HfEffectCallback)(HfMod* mod, uint32_t effect, uint32_t entity, uint32_t from, uint32_t to, int remote, void* user);
 

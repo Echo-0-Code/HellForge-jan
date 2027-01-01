@@ -44,6 +44,8 @@ static HfLevelShape g_lsWaitShape; /* g_lsLock: a live set-up's, until the versi
 static HfMod* g_lsWaitMod;
 static HfLevelShape g_lsMission[BOSS_SHAPES]; /* g_lsLock: a boss mission's own, by its index */
 static HfMod* g_lsMissionMod[BOSS_SHAPES];    /* g_lsLock */
+static HfLevelShape g_lsWaitMission[BOSS_SHAPES]; /* g_lsLock: as g_lsWaitShape */
+static HfMod* g_lsWaitMissionMod[BOSS_SHAPES];
 static LsTree g_lsTrees[LS_MAX_TREES];        /* only added to; the generator writes, scatter jobs read */
 static volatile LONG g_lsTreeCount;
 static volatile LONG g_lsKept = LS_KEEP_ALL;  /* of 1000 tall trees, on the map now up */
@@ -323,11 +325,21 @@ static const char* LsReady(const HfLevelShape* shape)
 static int LsTaken(const HfMod* mod) { return g_lsMod != NULL && g_lsMod != mod && !ModGone(g_lsMod) && !SlotWaits(g_lsMod, mod); }
 
 /* g_lsLock held. A live set-up's shape waits until the version before is taken out (LsForget). */
-static void LsSet(HfMod* mod, const HfLevelShape* shape)
+static void LsSet(HfMod* mod, const HfLevelShape* shape, HfLevelShape* now, HfMod** nowMod, HfLevelShape* wait, HfMod** waitMod)
 {
-    const int waits = SlotWaits(g_lsMod, mod);
-    if (shape != NULL) *(waits ? &g_lsWaitShape : &g_lsShape) = *shape;
-    *(waits ? &g_lsWaitMod : &g_lsMod) = shape != NULL ? mod : NULL;
+    const int waits = SlotWaits(*nowMod, mod);
+    if (shape != NULL) *(waits ? wait : now) = *shape;
+    *(waits ? waitMod : nowMod) = shape != NULL ? mod : NULL;
+}
+
+/* g_lsLock held. The mod is taken out: its shape goes, and its new version's moves in. */
+static void LsDrop(const HfMod* mod, HfLevelShape* now, HfMod** nowMod, const HfLevelShape* wait, HfMod** waitMod)
+{
+    if (*waitMod == mod) *waitMod = NULL;
+    if (*nowMod != mod) return;
+    if (*waitMod != NULL) *now = *wait;
+    *nowMod = *waitMod;
+    *waitMod = NULL;
 }
 
 static int ApiLevelShape(HfMod* mod, const HfLevelShape* shape)
@@ -338,7 +350,7 @@ static int ApiLevelShape(HfMod* mod, const HfLevelShape* shape)
     AcquireSRWLockExclusive(&g_lsLock);
     if (why == NULL && LsTaken(mod)) why = "another mod has set the ground's shape";
     if (why == NULL && shape != NULL) why = LsReady(&read);
-    if (why == NULL) LsSet(mod, shape != NULL ? &read : NULL);
+    if (why == NULL) LsSet(mod, shape != NULL ? &read : NULL, &g_lsShape, &g_lsMod, &g_lsWaitShape, &g_lsWaitMod);
     ReleaseSRWLockExclusive(&g_lsLock);
     if (why != NULL) ApiLog(mod, "level_shape: refused: %s", why);
     return why != NULL;
@@ -352,27 +364,18 @@ static int ApiBossMissionShape(HfMod* mod, uint32_t mission, const HfLevelShape*
     if (why == NULL && shape != NULL) why = LsRead1(shape, &read);
     AcquireSRWLockExclusive(&g_lsLock);
     if (why == NULL && shape != NULL) why = LsReady(&read);
-    if (why == NULL)
-    {
-        if (shape != NULL) g_lsMission[mission - 1] = read;
-        g_lsMissionMod[mission - 1] = shape != NULL ? mod : NULL;
-    }
+    const uint32_t i = mission - 1;
+    if (why == NULL) LsSet(mod, shape != NULL ? &read : NULL, &g_lsMission[i], &g_lsMissionMod[i], &g_lsWaitMission[i], &g_lsWaitMissionMod[i]);
     ReleaseSRWLockExclusive(&g_lsLock);
     if (why != NULL) ApiLog(mod, "boss_mission_shape: refused: %s", why);
     return why != NULL;
 }
 
-/* The mod is taken out: its function goes with it, and its new version's shape moves in. */
+/* The mod is taken out: its functions go with it. */
 static void LsForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_lsLock);
-    if (g_lsWaitMod == mod) g_lsWaitMod = NULL;
-    if (g_lsMod == mod)
-    {
-        g_lsMod = g_lsWaitMod;
-        if (g_lsWaitMod != NULL) g_lsShape = g_lsWaitShape;
-        g_lsWaitMod = NULL;
-    }
+    LsDrop(mod, &g_lsShape, &g_lsMod, &g_lsWaitShape, &g_lsWaitMod);
     if (g_lsClearMod == mod)
     {
         g_lsClear.radius = 0;
@@ -380,6 +383,6 @@ static void LsForget(const HfMod* mod)
         g_lsClearMod = NULL;
     }
     for (int i = 0; i < BOSS_SHAPES; i++)
-        if (g_lsMissionMod[i] == mod) g_lsMissionMod[i] = NULL;
+        LsDrop(mod, &g_lsMission[i], &g_lsMissionMod[i], &g_lsWaitMission[i], &g_lsWaitMissionMod[i]);
     ReleaseSRWLockExclusive(&g_lsLock);
 }

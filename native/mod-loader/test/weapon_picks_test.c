@@ -40,6 +40,13 @@ static void WpTestTemplates(HfMod* mod, uint8_t* game, uint8_t* worn, uint32_t a
     assert(ApiSetItemPickTemplate(mod, weapon, 2, 6, ammo) == 0 && ApiSetItemPickTemplate(mod, card, 3, 3, paint) == 0);
     WeaponPicksTick((uintptr_t)game);
     assert(g_wpSaved.calls == 1 && g_wpCall.calls == calls + 2 && g_wpCall.weapon == card && g_wpCall.pickTemplate == 2 && g_wpCall.refresh == 0);
+    /* while the item has the game's defaults none of the three is shown, the first one neither */
+    const uint32_t none = 0xFFFFFFFFu, two = 1;
+    memcpy(worn + 8, &none, 4);
+    assert(ApiSetItemPickTemplate(mod, weapon, 1, 6, ammo) == 0);
+    WeaponPicksTick((uintptr_t)game);
+    assert(g_wpSaved.calls == 2 && g_wpSaved.pickTemplate == 0 && g_wpCall.calls == calls + 2);
+    memcpy(worn + 8, &two, 4);
     g_wpSetTemplate = saved;
 }
 

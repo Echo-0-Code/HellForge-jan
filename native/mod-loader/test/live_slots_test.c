@@ -163,6 +163,26 @@ static int OptionsChanged(HfMod* mod, const char* id, double want)
     return ApiGetOption(mod, id, &v) && v == want;
 }
 
+/* A live update adds the options again: the version before keeps them until it is out, also when the update is refused. */
+static void LiveOptionsUpdate(HfMod* mod, HfOption* def, uint32_t at)
+{
+    static HfMod newer;
+    strcpy(newer.id, mod->id), newer.log = INVALID_HANDLE_VALUE;
+    assert(ApiAddOption(mod, def) == 2 && g_options[at].mod == mod);
+    def->value = 3;
+    for (int made = 0; made < 2; made++)
+    {
+        g_liveSetup = &newer;
+        assert(ApiAddOption(&newer, def) == 2 && g_options[at].mod == mod && g_options[at].fallback == 2);
+        g_liveSetup = NULL;
+        OptionsForget(made ? mod : &newer);
+        assert(!g_options[at].gone && g_options[at].next.mod == NULL && g_options[at].mod == (made ? &newer : mod));
+    }
+    assert(g_options[at].fallback == 3);
+    OptionsForget(&newer);
+    assert(g_options[at].gone);
+}
+
 /* A mod's options: back to what they were added with, unlisted while the mod is out, listed again with their values. */
 static void LiveOptionsFixture(void)
 {
@@ -184,6 +204,7 @@ static void LiveOptionsFixture(void)
     assert(ApiAddOption(&mod, &def) == 2 && hellforge_lua_option(at, &out) && out.value == 4 && g_optionLists == lists + 2);
     ApiResetOptions(&mod);
     OptionsForget(&mod);
+    LiveOptionsUpdate(&mod, &def, at);
     assert(MtDecimals(0, 1) == 0 && MtDecimals(0, 0.25) == 2 && MtDecimals(0.125, 0.5) == 3 && MtDecimals(0, 0.00001) == 5);
     puts("PASS live options: reset to the values they were added with, and unlisted while their mod is out");
 }
