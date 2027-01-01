@@ -389,7 +389,7 @@ static void StagesCheck(HfMod* mod)
     const LONG wanted = g_jpHandOverWanted;
     WtUnits(); g_wnWearerCount = 0;
     WtHang(WT_CAPE, WT_BODY); WtHang(WT_ARMOUR, WT_BODY);
-    assert(!ApiOnPose(mod, 0, WtOnStage, NULL) && !ApiOnPose(mod, HF_POSE_STAGE_DONE + 1, WtOnStage, NULL) && !ApiOnPose(mod, 1, NULL, NULL));
+    assert(!ApiOnPose(mod, 0, WtOnStage, NULL) && !ApiOnPose(mod, HF_POSE_STAGE_SCENE + 1, WtOnStage, NULL) && !ApiOnPose(mod, 1, NULL, NULL));
     for (uintptr_t stage = HF_POSE_STAGE_DONE; stage > 0; stage--) assert(ApiOnPose(mod, (uint32_t)stage, WtOnStage, (void*)stage)); /* the order they run in is not this one */
     assert(ApiOnRender(mod, WtOnStage, (void*)(uintptr_t)JP_RENDER) && g_jpHandOverWanted);
     assert(!ApiUpdateUnitPose(mod, WtHandle(WT_BODY))); /* not in a callback */
@@ -412,6 +412,33 @@ static void StagesCheck(HfMod* mod)
     assert(ApiOnPose(mod, HF_POSE_STAGE_RIDERS, WtOnSolve, NULL));
     WtNewFrame(); JpHandOverDetour((void*)1, NULL); JpStepDetour(NULL);
     JpForget(mod);
+    g_jpHandOver = NULL; g_jpStep = NULL; g_jpHandOverWanted = wanted;
+}
+
+/* SDK 123: the scene stage runs once, when the scene update starts, and not again at the hand-over or in the render step. With no
+ * hook there it runs at the hand-over, before the other stages. */
+static void SceneStageCheck(HfMod* mod)
+{
+    const LONG had = g_jpCallbackCount;
+    const LONG wanted = g_jpHandOverWanted, scene = g_jpSceneWanted, hooked = g_lgHooked;
+    WtUnits(); g_wnWearerCount = 0;
+    g_jpHandOver = WtHandOver; g_jpStep = WtStep; g_jpPosed = 0;
+    assert(ApiOnPose(mod, HF_POSE_STAGE_VEHICLES, WtOnStage, (void*)(uintptr_t)HF_POSE_STAGE_VEHICLES));
+    assert(ApiOnPose(mod, HF_POSE_STAGE_SCENE, WtOnStage, (void*)(uintptr_t)HF_POSE_STAGE_SCENE) && g_jpSceneWanted);
+
+    g_lgHooked = 1; g_wtSeenCount = 0;
+    WtNewFrame(); JpScene();
+    assert(g_wtSeenCount == 1 && g_wtSeen[0].stage == HF_POSE_STAGE_SCENE && g_jpTouchedCount == 0);
+    JpHandOverDetour((void*)1, NULL); JpStepDetour(NULL);
+    assert(g_wtSeenCount == 2 && g_wtSeen[1].stage == HF_POSE_STAGE_VEHICLES);
+
+    g_lgHooked = -1; g_wtSeenCount = 0;
+    WtNewFrame(); JpHandOverDetour((void*)1, NULL); JpStepDetour(NULL);
+    assert(g_wtSeenCount == 2 && g_wtSeen[0].stage == HF_POSE_STAGE_SCENE && g_wtSeen[1].stage == HF_POSE_STAGE_VEHICLES);
+
+    JpForget(mod);
+    assert(g_jpCallbackCount == had);
+    g_lgHooked = hooked; g_jpSceneWanted = scene;
     g_jpHandOver = NULL; g_jpStep = NULL; g_jpHandOverWanted = wanted;
 }
 
@@ -597,6 +624,7 @@ static void WornPartsFixture(void)
     HandOverCheck();
     WokenCheck();
     StagesCheck(mod);
+    SceneStageCheck(mod);
     LegsPosedOnceCheck(mod);
     LegCorrectedCheck(mod);
     WornScanCheck(game, exe);

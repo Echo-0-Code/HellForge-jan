@@ -445,7 +445,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 100: poses in time for the picture (docs/modding/world.md "Posing joints"; check hf->size)
 
-- `on_pose`: `int (HfMod* mod, uint32_t stage, HfRenderCallback callback, void* user)`. on_pose: calls back once a frame in a stage (HF_POSE_STAGE_...), after the game's animation, limb IK and physics and before the frame's poses go to the renderer. On the game's main thread. 1 added, 0 refused (the mod's log says why).
+- `on_pose`: `int (HfMod* mod, uint32_t stage, HfRenderCallback callback, void* user)`. on_pose: calls back once a frame in a stage (HF_POSE_STAGE_...), after the game's animation, limb IK and physics and before the frame's poses go to the renderer. On the game's main thread. SDK 123: HF_POSE_STAGE_SCENE runs earlier, before the world poses are made. 1 added, 0 refused (the mod's log says why).
 - `update_unit_pose`: `int (HfMod* mod, uint32_t unit)`. update_unit_pose: works out a unit's world poses now, and those of the units hanging on it, so joint_pose reads what pose_joint just set. Only in an on_pose callback, not in its last stage. 1 done, 0 not.
 
 ### SDK 104: mod-owned editor settings (hellforge_provider.h; upstream has them since its SDK 23)

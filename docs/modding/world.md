@@ -264,6 +264,10 @@ The second argument is the stage. The stages run in this order, whatever order t
 | `HF_POSE_STAGE_RIDERS` | Helldivers |
 | `HF_POSE_STAGE_WORN` | Suits and backpacks. `add_worn`'s parts are placed after it |
 | `HF_POSE_STAGE_DONE` | Reading what the renderer gets. `pose_joint` is refused in it |
+| `HF_POSE_STAGE_SCENE` (SDK 123) | Runs first, before the engine works the frame's positions out. For joints the game sets every frame itself (a vehicle's wheel and steering joints, bones) and for fast parts such as rotors |
+
+- Use `HF_POSE_STAGE_SCENE` if a part flickers between your pose and an older one. A pose set later is drawn on some
+  frames only. `joint_pose` reads the last frame's world poses there. An older HellForge refuses the stage.
 
 - After each stage HellForge updates the units it posed, so the next stage reads them as they will be drawn.
 - `update_unit_pose` does that at once for one unit, for a callback that must read what it has just posed.

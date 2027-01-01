@@ -62,6 +62,7 @@ static uint32_t g_jpStage;      /* the stage they are of */
 static JpHandOverFn g_jpHandOver;
 static JpTableSizeFn g_jpTableSize; /* set when the table's code is the reviewed one */
 static volatile LONG g_jpHandOverWanted;
+static volatile LONG g_jpSceneWanted; /* a mod added HF_POSE_STAGE_SCENE: update_scene gets hooked */
 static int g_jpHandOverState;   /* 0 not hooked, 1 hooked, -1 the engine's code is not the reviewed one (logged) */
 static int g_jpPosed;           /* this frame's on_pose stages have run */
 
@@ -159,6 +160,8 @@ static uint32_t JpUpdateTree(uintptr_t world, uint32_t unit)
 
 static void WnFrame(void); /* worn_parts.c */
 static void LgFrame(void); /* movers_legs.c */
+static void LgSceneHook(void);
+static int LgSceneHooked(void);
 
 /* The callbacks of one stage, with pose_joint applying at once. */
 static void JpRun(uint32_t stage)
@@ -192,8 +195,18 @@ static uint32_t JpSettle(void)
 static void JpPose(void)
 {
     LgFrame();
+    if (!LgSceneHooked()) { JpRun(HF_POSE_STAGE_SCENE); JpSettle(); } /* no hook at the scene update's start: as late as the rest */
     for (uint32_t stage = HF_POSE_STAGE_VEHICLES; stage <= HF_POSE_STAGE_WORN; stage++) { JpRun(stage); JpSettle(); }
     WnFrame();
+}
+
+/* The main world's scene update is about to work the frame's world poses out (movers_legs.c hooks it). What the scene stage
+ * sets goes into the locals it reads, so one pose of each joint reaches the renderer; the update itself updates the units. */
+static void JpScene(void)
+{
+    if (g_jpState <= 0 || !g_jpSceneWanted) return;
+    JpRun(HF_POSE_STAGE_SCENE);
+    g_jpTouchedCount = 0;
 }
 
 /* The scene update lists each awake unit's changed nodes in a table early on, and the hand-over reads the entry at a unit's place
@@ -237,6 +250,7 @@ static void JpHandOverDetour(void* world, void* context)
  * go again when a mod posed something here, as it may be a bone. */
 static void JpFrame(void)
 {
+    if (g_jpSceneWanted) LgSceneHook();
     if (!g_jpPosed) JpPose();
     g_jpPosed = 0;
     AcquireSRWLockExclusive(&g_jpLock);
@@ -324,9 +338,10 @@ static int ApiOnRender(HfMod* mod, HfRenderCallback callback, void* user)
 /* SDK 100, on_pose: 1 added, 0 refused (logged). */
 static int ApiOnPose(HfMod* mod, uint32_t stage, HfRenderCallback callback, void* user)
 {
-    if (stage < HF_POSE_STAGE_VEHICLES || stage > HF_POSE_STAGE_DONE) { ApiLog(mod, "on_pose: refused: no stage %u", stage); return 0; }
+    if (stage < HF_POSE_STAGE_VEHICLES || stage > HF_POSE_STAGE_SCENE) { ApiLog(mod, "on_pose: refused: no stage %u", stage); return 0; }
     if (!JpAdd(mod, "on_pose", (JpCallback){mod, callback, user, stage})) return 0;
     InterlockedExchange(&g_jpHandOverWanted, 1);
+    if (stage == HF_POSE_STAGE_SCENE) InterlockedExchange(&g_jpSceneWanted, 1);
     return 1;
 }
 

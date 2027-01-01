@@ -198,6 +198,10 @@ typedef struct HfView
 #define HF_POSE_STAGE_RIDERS 2u   /* Helldivers */
 #define HF_POSE_STAGE_WORN 3u     /* suits and backpacks; add_worn's parts are placed after it */
 #define HF_POSE_STAGE_DONE 4u     /* only reads: the poses are what the renderer gets */
+/* SDK 123: this one runs before the others, at the start of the main world's scene update, before the engine works the
+ * frame's world poses out. For joints the game sets every frame itself, such as a vehicle's wheel and steering joints, and
+ * for parts that turn fast, such as rotors: a pose set later is drawn on some frames only, and the older one on the rest. */
+#define HF_POSE_STAGE_SCENE 5u
 
 /* Called once a frame, after the game has animated every unit (on_pose, on_render). */
 typedef void (*HfRenderCallback)(HfMod* mod, void* user);

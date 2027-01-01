@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Mods can pose a joint before the engine works out the frame** (`on_pose` with `HF_POSE_STAGE_SCENE`, SDK 123,
+  [posing joints](docs/modding/world.md#posing-joints)), so a spinning part on a wheel joint no longer flickers back.
 - **A game that stops answering while it starts now leaves a trace.** When the window has not answered for 30 s, the
   log names where its threads stand (`hang:` and `freeze:` lines in `modloader.log`).
 - **A mod can set down a place of its own on a map** (`plan`, SDK 121, [level shape](docs/modding/level-shape.md)).

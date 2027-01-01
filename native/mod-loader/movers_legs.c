@@ -306,13 +306,15 @@ static void LgSceneUnit(int i, float dt)
  * update holding the lock on this thread must not wait on itself; LgFrame poses that frame. */
 static void LgSceneDetour(void* world, float dt, float xmm2)
 {
-    if (g_lgDefCount && g_tcamWorld && world == (void*)g_tcamWorld() && dt > 0 && TryAcquireSRWLockShared(&g_mvLock))
+    const int shown = g_tcamWorld && world == (void*)g_tcamWorld();
+    if (shown && g_lgDefCount && dt > 0 && TryAcquireSRWLockShared(&g_mvLock))
     {
         AcquireSRWLockExclusive(&g_lgLock);
         for (int i = 0; i < MV_UNITS; i++) LgSceneUnit(i, fminf(dt, 0.1f));
         ReleaseSRWLockExclusive(&g_lgLock);
         ReleaseSRWLockShared(&g_mvLock);
     }
+    if (shown) JpScene(); /* after the legs */
     g_lgScene(world, dt, xmm2);
 }
 
@@ -326,15 +328,23 @@ static void LgFrame(void)
     ReleaseSRWLockExclusive(&g_lgLock);
 }
 
-/* Render step: update_scene hooked, once. */
-static void LgRender(HfMod* mod, void* user)
+/* Render step: update_scene hooked, once, for add_legs and on_pose's scene stage. */
+static void LgSceneHook(void)
 {
-    (void)mod; (void)user;
     if (InterlockedCompareExchange(&g_lgHooked, -1, 0) != 0) return;
     const uintptr_t scene = FnMapped(SDK_FN_WorldUpdateScene);
     const int ok = scene != 0 && !LoaderHook("legs", scene, (void*)LgSceneDetour, (void**)&g_lgScene);
     InterlockedExchange(&g_lgHooked, ok ? 1 : -1);
-    Note(ok ? "movers: legs posed after the animation update and again before the frame's poses go to the renderer" : "movers: legs: update_scene is not the reviewed code; legs stay still");
+    Note(ok ? "movers: legs posed after the animation update and again before the frame's poses go to the renderer; on_pose's scene stage too"
+            : "movers: update_scene is not the reviewed code; legs stay still, on_pose's scene stage runs with the others");
+}
+
+static int LgSceneHooked(void) { return g_lgHooked == 1; }
+
+static void LgRender(HfMod* mod, void* user)
+{
+    (void)mod; (void)user;
+    LgSceneHook();
 }
 
 /* on_pose, once the frame's root poses are final: what came off stands still on the ground however its walker moves. */
