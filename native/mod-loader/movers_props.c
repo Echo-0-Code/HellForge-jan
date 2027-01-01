@@ -15,6 +15,7 @@ typedef struct MpRow
     int def;              /* kMvOwn's index + 1; only the mover's mod sets it */
     size_t cut;           /* a share, kept in MvUnit as what it has lost */
     uint32_t gun;         /* HF_GUN_SET_ bit */
+    int (*read)(const MvUnit* m, uint32_t part, float* value); /* only read, part by part */
     const char* (*set)(MvUnit* m, const MvConf* d, float value);
     float (*get)(const MvUnit* m);
 } MpRow;
@@ -81,6 +82,9 @@ static const MpRow kMpRows[] = {
     {"gun lock", HF_MOVER_GUN_LOCKED, ~0u, .own = 0, .gun = HF_GUN_SET_LOCKED},
     {"gun rate", HF_MOVER_GUN_RATE, ~0u, .own = 0, .gun = HF_GUN_SET_RATE},
     {"gun spread", HF_MOVER_GUN_SPREAD, ~0u, .own = -1, .gun = HF_GUN_SET_SPREAD},
+    /* SDK 128, only read */
+    {"strut", HF_MOVER_STRUT, JT_BIT(HF_MOVE_WALK) | JT_BIT(HF_MOVE_DRIVE), .read = StTravel},
+    {"catapult", HF_MOVER_CATAPULT, JT_BIT(HF_MOVE_PLANE), .read = CtState},
 };
 
 static const MpRow* MpRowOf(uint32_t property)
@@ -163,6 +167,7 @@ static int ApiMoverSet(HfMod* mod, uint32_t entity, uint32_t property, uint32_t 
 {
     const MpRow* p = MpRowOf(property);
     if (p != NULL && p->gun) return MpGunSet(mod, "mover_set", entity, part, p, value);
+    if (p != NULL && p->read) { ApiLog(mod, "mover_set(%u, %s): refused: it is only read", entity, p->name); return 1; }
     if (p != NULL && part == 0) return MpSet(mod, "mover_set", entity, p, value);
     ApiLog(mod, "mover_set(%u): refused: %s %u", entity, p ? "its values have part 0, not" : "no HF_MOVER_ value", p ? part : property);
     return 1;
@@ -171,11 +176,12 @@ static int ApiMoverSet(HfMod* mod, uint32_t entity, uint32_t property, uint32_t 
 static int ApiMoverGet(HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float* value)
 {
     const MpRow* p = MpRowOf(property);
-    if (p == NULL || value == NULL || (p->gun ? part == 0 || part > MV_KIT_SLOTS : part != 0) || MvInDrive(mod, "mover_get")) return 0;
+    if (p == NULL || value == NULL || (p->gun ? part == 0 || part > MV_KIT_SLOTS : p->read == NULL && part != 0) || MvInDrive(mod, "mover_get")) return 0;
     AcquireSRWLockShared(&g_mvLock);
     const MvUnit* m = MvUnitOf(entity);
     int read = m != NULL && (p->modes >> MV_CONF(m)->mode & 1u);
     if (read && p->gun) read = MpGunGet(m, part, p, value);
+    else if (read && p->read) read = p->read(m, part, value);
     else if (read) *value = p->def ? MvOwnRead(m, (uint32_t)p->def - 1) : p->get ? p->get(m) : 1.0f - *MpCut(m, p);
     ReleaseSRWLockShared(&g_mvLock);
     return read;

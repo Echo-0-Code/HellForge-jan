@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 127
+#define HF_MOD_SDK_VERSION 128
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1935,6 +1935,13 @@ typedef struct HfApi
     int (*key_held)(HfMod* mod, uint32_t key, uint32_t when);
     /* screens_open: what is open over the game, as HF_OPEN_ bits; 0 nothing. To hide a readout of yours. Any thread. */
     uint32_t (*screens_open)(HfMod* mod);
+    /* ---- SDK 128: struts and catapults (check hf->size) */
+    /* mover_struts (struts.md): the wheels of add_mover's `entity` ride on struts with a limited push, so a hill under one of them
+     * doesn't lift the body. After add_mover, from the same mod, on every machine. NULL takes them off. 0 done, 1 refused. */
+    int (*mover_struts)(HfMod* mod, uint64_t entity, const HfStruts* struts);
+    /* deck_launch (decks.md): hooks a spawned plane that stands near the start of a catapult on a deck. Its pilot's throttle
+     * fires it. NULL lets it go. Game thread, on the machine that moves the plane. 0 done, 1 refused. */
+    int (*deck_launch)(HfMod* mod, uint32_t entity, const HfDeckLaunch* launch);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

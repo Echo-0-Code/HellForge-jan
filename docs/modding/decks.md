@@ -66,6 +66,26 @@ A plane or helicopter stands `gear_height` over the deck, a hover at its hover o
 | `speed` | m/s over the deck |
 | `held` | 1 while HellForge holds it to its spot. Only on the machine that moves the craft |
 
+## Catapult (SDK 128)
+
+`deck_launch` hooks a plane that stands on a deck to a catapult. Call it on the machine that moves the plane:
+
+```c
+HfDeckLaunch l = {.size = sizeof l, .carrier = carrier, .index = 0, .stroke = 30.0f};
+l.at[0] = -12.0f; l.at[1] = 44.0f; /* the track's start, in the deck joint's axes; yaw: its heading there */
+hf->deck_launch(mod, plane, &l);   /* NULL lets it go */
+```
+
+1. HellForge draws the plane to the start and holds it there. It must stand within 6 m and 30 degrees of it.
+2. The pilot closes the throttle once, then opens it past half. That fires the catapult.
+3. The plane runs along `stroke` metres (5 to 200) and leaves at `speed` against the deck. 0 is 1.5 times its stall speed.
+4. For 2.5 s it climbs at 8 degrees on full power, unless its pilot pulls up more or brakes.
+
+- The push is at most 35 m/s². A short stroke then gives a lower speed, which the mod's log tells.
+- Opening the throttle backwards lets the plane go again. So does leaving the seat, or something that blocks the track.
+- `mover_get` with `HF_MOVER_CATAPULT` gives `HF_LAUNCH_RAIL` while it is held, `HF_LAUNCH_BURN` on the track and
+  `HF_LAUNCH_DONE` after. Only on the machine that moves it. `deck_state` gives its place on every machine.
+
 ## Wheeled vehicles
 
 A deck does not carry an `HF_MOVE_WHEELS`, `HF_MOVE_DRIVE` or `HF_MOVE_TRACKS` vehicle. Its wheels need a solid shape

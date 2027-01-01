@@ -1,6 +1,8 @@
 /* The parts of the movers that MvTick and its like call before they are included (movers.c). Included by movers.c after
  * MvUnit and MvDef. */
 static void KitTick(MvUnit* m, float dt); /* movers_kit.c */
+static void StTick(MvUnit* m, float dt); /* movers_struts.c */
+static int StTravel(const MvUnit* m, uint32_t part, float* value);
 static void KitTake(void);               /* movers_kit.c */
 static void ZsTake(void);                /* movers_zone_sync.c */
 static void ZsSend(float dt);            /* movers_zone_sync.c */

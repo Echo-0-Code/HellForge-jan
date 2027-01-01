@@ -112,6 +112,7 @@ typedef struct MvUnit
     MvSlung slung;                                       /* SDK 91 (movers_sling.c) */
     MvDrop drop;                                         /* SDK 93 (movers_drop.c) */
     MvDeck deck;                                         /* SDK 107 (movers_deck.c) */
+    MvThrow thrown;                                      /* SDK 128 (movers_catapult.c) */
     uint32_t ownSet; float own[MV_OWN];                  /* SDK 125: what mover_set changed of its def (movers_own.c) */
 } MvUnit;
 

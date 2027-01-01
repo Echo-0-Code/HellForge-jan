@@ -365,10 +365,12 @@ static void FlStep(MvUnit* m, const MvDef* def, const float w[16], float v[3], f
         m->speed = vf; m->turning = om[2];
         return;
     }
+    CtPilot(m, d, v, dt);
     if (plane) az = FlPlane(m, def, fl, dt, a, &yawRate);
     else { SlCarry(m, w, m->deck.air, m->deck.airTurn, mass, dt); az = FlHeliHeave(m, d, w + 12, gap, v[2], dt); FlHeliPush(m, def, fl, v, dt, a, &yawRate); }
     yawRate += m->znSpin; /* a broken tail rotor's torque turns it whatever the pedals do */
     DkStayDown(m, d, w + 12, v, dt, a, &yawRate);
+    CtPush(m, v, dt, a, &yawRate);
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt};
     HvPush(m, j, NULL);
     DkBear(m, d, v[2], dt);

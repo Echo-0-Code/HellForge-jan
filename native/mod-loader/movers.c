@@ -611,7 +611,8 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     const int barred = LgBar(m, def, w, dt);
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
-    if (RsSetDown(m, w, v, om, mass, dt)) { LgUnride(m, dt); m->status = HF_MOVER_MOVING; MvSounds(m, &d->sounds); MvTrace(m, def, dt); return; }
+    const StBody body = {w, v, om, mass, fminf(dt, HV_STEP_MOST)};
+    if (RsSetDown(m, w, v, om, mass, dt)) { LgUnride(m, dt); StCarry(m, def, &body, 0); m->status = HF_MOVER_MOVING; MvSounds(m, &d->sounds); MvTrace(m, def, dt); return; }
     RsStand(m, def, w, v, dt);
     float back[2];
     RsParked(m, v, back);
@@ -625,6 +626,7 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     m->turnPushed = fabsf(m->turning) < 0.005f ? 0 : om[2] + t[2] / (mass * yawInertia);
     LgPushBody(m, def, w, v, mass, fminf(dt, HV_STEP_MOST), j);
     LgTurnBody(m, d, w, om, mass, fminf(dt, HV_STEP_MOST), t);
+    StCarry(m, def, &body, 1);
     const float got = v[0] * fx + v[1] * fy;
     m->status = barred || (fabsf(m->speed) > 0.5f && fabsf(got) < 0.1f * fabsf(m->speed)) ? HF_MOVER_BLOCKED : HF_MOVER_MOVING;
     MvSounds(m, &d->sounds);
@@ -817,7 +819,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
                 (double)m->pos[0], (double)m->pos[1], (double)m->pos[2]);
             memset(m, 0, sizeof *m);
         }
-        if (m->entity) { MvUnitTick(m, dt); LgFeel(m, dt); LgFall(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
+        if (m->entity) { StTick(m, dt); MvUnitTick(m, dt); LgFeel(m, dt); LgFall(m, dt); KitTick(m, dt); CrTick(m, dt); ViewCameraTick(m); }
         MmPublish(m, i, dt);
     }
     SlTick(dt); /* movers_sling_api.c: loads let go, and those whose craft is gone */
@@ -1072,6 +1074,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 #include "movers_sling_api.c" /* SDK 91: a helicopter's cargo hook (WcEntity, HvBodyOf, MvDefFor) */
 #include "movers_view.c" /* SDK 48: mouse_steer (TcamView, KitLocalRoot) */
 #include "movers_legs.c" /* SDK 68: legs (JpNodeOf, JpApply, g_tcamSetPose, g_mvUnits) */
+#include "movers_struts.c" /* SDK 128: wheels on struts (MvRay, WhSprings, DkDot) */
 
 /* A mod taken out live, on the game thread: its movers, guns, zones and legs keep their slots for the mod set up again. */
 static void MvForget(const HfMod* mod)
@@ -1085,6 +1088,7 @@ static void MvForget(const HfMod* mod)
     DrForget(mod);
     SlForget(mod);
     DkForget(mod);
+    StForget(mod);
     BrForget(mod);
     ReleaseSRWLockExclusive(&g_mvLock);
     SaForget(mod);

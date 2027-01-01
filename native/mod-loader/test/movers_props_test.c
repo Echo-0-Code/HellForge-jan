@@ -15,7 +15,7 @@ static void PropsTableFixture(void)
     {
         const MpRow* p = &kMpRows[i];
         assert(MpRowOf(p->id) == p && p->name && p->modes);
-        assert((p->set != NULL) + (p->def != 0) + (p->cut != 0) + (p->gun != 0) == 1 && (p->set == NULL) == (p->get == NULL));
+        assert((p->set != NULL) + (p->def != 0) + (p->cut != 0) + (p->gun != 0) + (p->read != NULL) == 1 && (p->set == NULL) == (p->get == NULL));
         if (p->def) defs |= 1u << (p->def - 1);
     }
     assert(defs == (1u << MV_OWN) - 1);

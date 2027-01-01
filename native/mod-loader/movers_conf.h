@@ -171,7 +171,7 @@ static int MvPhysical(uint32_t mode) { return MvModeOf(mode)->body != MV_BODY_RO
 #define WH_WHEELS_MAX 16u
 /* SDK 102: how much shorter (m) and weaker (slack, 0 .. 1) HellForge makes a unit's wheel springs now, their own lengths and
  * strengths and the vehicle those are of (WhSprings); off: they haven't read for `tried` seconds, `fault` says what didn't. */
-typedef struct MvSprings { float cut, slack, tried, length[WH_WHEELS_MAX], strength[WH_WHEELS_MAX]; uint32_t of, off, told; const char* fault; } MvSprings;
+typedef struct MvSprings { float cut, slack, tried, length[WH_WHEELS_MAX], strength[WH_WHEELS_MAX]; uint32_t of, off, told, struts; const char* fault; } MvSprings; /* struts: movers_struts.c has them, not its feet */
 /* A tracked vehicle coming to rest: seconds since its drive, the sums of its pose, seconds the hold carried it (RsStand). */
 typedef struct MvStand { uint32_t own; float age, time, hung, from[3], off[3], ahead[3], up[3]; } MvStand;
 /* A craft and the deck under it (movers_deck.c). share: how far it goes with it; gap: its root over it; at, yaw, spot: in the
@@ -181,5 +181,8 @@ typedef struct MvDeck
     uint32_t carrier, index, keeps, held, placed, toCarrier, toIndex;
     float share, gap, at[2], yaw, up[3], spot[2], spotYaw, air[3], airTurn[3], to[2], toYaw, speed;
 } MvDeck;
+/* A plane on a carrier's catapult (movers_catapult.c). state: HF_LAUNCH_..; run: seconds since its last state; quiet: its pilot
+ * had the throttle closed since it was hooked. */
+typedef struct MvThrow { uint32_t state, quiet; HfDeckLaunch on; float speed, accel, run, along; } MvThrow;
 
 #endif

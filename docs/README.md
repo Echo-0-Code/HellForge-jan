@@ -101,6 +101,7 @@ Reference and related pages:
   with parts that follow them, such as a suit's plates.
 - [Legs](modding/legs.md): for code mod authors; a walker's leg joints posed from its mover's movement (gaits, coxae,
   folding).
+- [Struts](modding/struts.md): for code mod authors; SDK 128 long wheel travel, so a hill lifts a wheel and not the vehicle.
 - [Turrets](modding/turrets.md): for code mod authors; SDK 37 turret settings (turning, limits, sight, fire rate,
   who aims it) and turrets on movers and objects.
 - [Item icons](modding/icons.md): for code mod authors; the grey HUD silhouette of a weapon, tool or backpack.

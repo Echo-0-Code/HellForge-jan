@@ -106,7 +106,7 @@ static float LgRide(MvUnit* m, const MvDef* def, const LgDef* g, const float w[1
 /* Its springs as its file has them again, while entity_set_down keeps its pose and its feet don't carry it. */
 static void LgUnride(MvUnit* m, float dt)
 {
-    if (m->springs.cut <= 0 && m->springs.slack <= 0) return;
+    if (m->springs.struts || (m->springs.cut <= 0 && m->springs.slack <= 0)) return;
     m->springs.cut = MvToward(m->springs.cut, 0, LG_CUT_MPS * dt);
     m->springs.slack = MvToward(m->springs.slack, 0, dt / LG_SLACK_S);
     WhSprings(m, m->springs.cut, m->springs.slack);
@@ -116,6 +116,6 @@ static void LgUnride(MvUnit* m, float dt)
 static void LgPushBody(MvUnit* m, const MvDef* def, const float w[16], const float v[3], float mass, float dt, float j[3])
 {
     const LgDef* g = g_lgDefCount ? LgDefOfUnit(m) : NULL;
-    if (!m->springs.off && ((g != NULL && g->def.body_sink > 0) || m->springs.cut > 0 || m->springs.slack > 0)) j[2] += LgRide(m, def, g, w, v, dt) * mass * dt;
+    if (!m->springs.off && !m->springs.struts && ((g != NULL && g->def.body_sink > 0) || m->springs.cut > 0 || m->springs.slack > 0)) j[2] += LgRide(m, def, g, w, v, dt) * mass * dt;
     HvPush(m, j, NULL);
 }

@@ -21,6 +21,8 @@ static int LgBar(MvUnit* m, const MvDef* def, const float w[16], float dt); /* m
 static void LgFall(const MvUnit* m, float dt); /* and SDK 103 */
 static void LgUnride(MvUnit* m, float dt); /* movers_legs_ride.c */
 static void LgPushBody(MvUnit* m, const MvDef* def, const float w[16], const float v[3], float mass, float dt, float j[3]);
+typedef struct StBody { const float *w, *v, *om; float mass, dt; } StBody; /* a body this update: its root's pose, its speeds */
+static void StCarry(MvUnit* m, const MvDef* def, const StBody* b, int carry); /* movers_struts.c */
 static void LgTurnBody(const MvUnit* m, const MvConf* c, const float w[16], const float om[3], float mass, float dt, float t[3]);
 
 static uint8_t* MmRow(void* motion, uint32_t at, uint32_t stride, uint32_t index)

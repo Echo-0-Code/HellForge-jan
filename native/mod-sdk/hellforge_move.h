@@ -640,6 +640,9 @@ typedef struct HfFixedGunSet
 #define HF_MOVER_GUN_LOCKED 33u
 #define HF_MOVER_GUN_RATE 34u
 #define HF_MOVER_GUN_SPREAD 35u
+/* SDK 128, only read */
+#define HF_MOVER_STRUT 48u    /* wheel `part` (from 1) of mover_struts: metres up (+) or down from its rest. On every machine */
+#define HF_MOVER_CATAPULT 49u /* deck_launch's HF_LAUNCH_..., on the machine that moves the plane */
 
 #define HF_FIXED_GUN_STATE_SIZE_53 ((uint32_t)offsetof(HfFixedGunState, spin))
 #define HF_FIXED_GUN_STATE_SIZE_56 ((uint32_t)offsetof(HfFixedGunState, magazine_rounds))
@@ -814,6 +817,32 @@ typedef struct HfDeckState
     float height;         /* its root over the deck */
     float speed;          /* m/s over the deck */
 } HfDeckState;
+
+/* SDK 128, deck_launch: a catapult on a deck of a moving vehicle (docs/modding/decks.md "Catapult"). In the deck's joint's axes. */
+typedef struct HfDeckLaunch
+{
+    uint32_t size;        /* sizeof(HfDeckLaunch) */
+    uint32_t carrier;     /* the entity with the deck, */
+    uint32_t index;       /* and which deck */
+    float at[2];          /* where the plane's root starts, metres */
+    float yaw;            /* the track's heading from the joint's +Y, radians, counter-clockwise */
+    float stroke;         /* metres of track, 5 .. 200 */
+    float speed;          /* m/s over the deck at its end, 5 .. 120. 0: 1.5 x the plane's stall speed */
+} HfDeckLaunch;
+
+/* SDK 128, mover_struts: wheels on struts with a limited push (docs/modding/struts.md). Lengths in metres, in the root's axes:
+ * x right, y ahead, z up. */
+#define HF_STRUTS_MAX 16u
+typedef struct HfStruts
+{
+    uint32_t size;        /* sizeof(HfStruts) */
+    uint32_t count;       /* wheels, 3 .. 16 */
+    float radius;         /* of each, 0.2 .. 20 */
+    float up, down;       /* how far a wheel goes up and down from where it is at rest, 0.05 .. 20 */
+    float soft;           /* metres over which its push rises from its share of the weight to twice that. 0: 0.3 */
+    float balance[3];     /* the body's balance point */
+    float at[HF_STRUTS_MAX][3]; /* the middle of each wheel at rest */
+} HfStruts;
 
 /* ai_drive: the custom AI drives a mover's units (add_mover first). The orders are hellforge_ai.h's: Follow me and Hold
  * position from the comms wheel or ai_order, with routes round what is in the way. Zero fields take the defaults. */

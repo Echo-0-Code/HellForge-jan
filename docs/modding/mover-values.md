@@ -13,6 +13,8 @@ machine.
 | `SPEED_SHARE`, `THRUST_SHARE`, `HOVER_THRUST_SHARE` | 0 to 1 of what it has, as `mover_speed`, `mover_thrust`, `mover_hover_thrust` |
 | `HOLD`, `HEIGHT`, `NOZZLES` | As `mover_hold`, `mover_height`, `mover_nozzles` |
 | `GUN_ROUNDS`, `GUN_LOCKED`, `GUN_RATE`, `GUN_SPREAD` | Of gun `part` (from 1; 0 sets every gun), as `fixed_gun_set` |
+| `STRUT` | SDK 128, read only: metres wheel `part` (from 1) has moved up on its [strut](struts.md) |
+| `CATAPULT` | SDK 128, read only: a plane's `HF_LAUNCH_` state on a [catapult](decks.md#catapult-sdk-128) |
 
 - `HF_MOVER_OWN` as the value gives the unit its own back.
 - Only the mod that added the mover sets the def's values. `add_mover` called again keeps them over its new ones.

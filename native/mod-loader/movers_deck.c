@@ -321,6 +321,8 @@ static void DkPlaneBrake(MvUnit* m, const MvConf* d, const float v[3], float dt,
     a[0] = -b * v[0]; a[1] = -b * v[1];
 }
 
+#include "movers_catapult.c" /* SDK 128: deck_launch */
+
 /* ---- the calls ---- */
 
 static const char* DkRefusal(const HfDeck* in)
