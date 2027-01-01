@@ -1,6 +1,6 @@
 {
   "format": 1,
-  "sdk": 126,
+  "sdk": 127,
   "note": "The calls of the mod SDK's table (HfApi), in the table's order, with the SDK each came with. Add a call at the end of HfApi in hellforge_mod.h and run sdk-headers: it gets its row here. A name or place that changes is refused, since mods already built read the table by place. \"sdk\" is the SDK's number: raise it here only. \"function\" is the loader's, when it is not Api and the call's name (add_arc: ApiAddArc).",
   "calls": [
     {"name": "log", "sdk": 1},

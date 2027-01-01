@@ -14,6 +14,8 @@ On `dev`, since 0.5.0-beta.
 
 - **Mods can change one unit's speed, brakes, turning or camera while it is out** (`mover_set` and `mover_get`, SDK 126,
   [one unit's values](docs/modding/mover-values.md)). One call covers what nine set one value each for before.
+- **A worn backpack's parts can spin, or fold away from their wearer's own view** (`HF_PART_HELMET` and `spin` of `add_worn`,
+  SDK 127, [worn parts](docs/modding/worn.md)).
 - **Mods can ask for an entity's unit, a key meant for the game and a field's number in one call each** (`entity_unit`,
   `key_held`, `screens_open`, `hf_number`; SDK 126, [world](docs/modding/world.md#an-entitys-unit),
   [keys](docs/modding/runtime.md#keys-of-your-own)).
