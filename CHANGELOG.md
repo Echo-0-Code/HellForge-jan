@@ -860,6 +860,9 @@ On `dev`, since 0.5.0-beta.
 
 ### For launcher developers
 
+- **Calls to the running session need its key.** Send `"key"` from the session's `ready.json` as `X-HellForge-Key` to
+  every `/hellforge/` route ([the lobby browser API](docs/external-launchers.md#the-lobby-browser-api)). `mod-add` now
+  reports a `caution` for a mod that runs code HellForge has not checked.
 - **`mods` lists each mod's dependency problems.** `dependencyProblems` gives each unmet `requires`, `loadAfter` or
   `loadBefore` with its kind, the other mods, the page's text and a `fixOrder` for `mod-order`
   ([external launchers](docs/external-launchers.md#mod-dependencies)) (#632).
