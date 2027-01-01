@@ -19,7 +19,7 @@
 #define LS_PLACE 0x108u
 #define LS_OBJECTIVE_COUNT 0x11A7170u
 #define LS_STAMP 0xE0u
-#define LS_MOST_SITES 256u
+#define LS_MOST_SITES 1024u /* as many as generation_capacity allows (difficulty_block.c) */
 #define LS_MOST_STAMPS 0x4000u
 #define LS_CLEAR_MOST 500.0f /* m: with more, the two readings of a tree's spot would meet (LsOutside) */
 #define LS_BORDER 0x2D70u    /* level generator: the playable radius, as a share of half the map */
@@ -117,7 +117,7 @@ static uint32_t LsSites(uint64_t state, float middleX, float middleY, HfLevelSit
     uint32_t room;
     const uint64_t list = state + ImportantLocations(&room);
     const uint64_t goals = state + ObjectivePlaces();
-    if (state == 0 || SafeRead(state + LS_PLACE_COUNT, &places, 4) || places > LS_MOST_SITES) return 0;
+    if (state == 0 || SafeRead(state + LS_PLACE_COUNT, &places, 4) || places > room || places > LS_MOST_SITES) return 0;
     if (SafeRead(state + LS_OBJECTIVE_COUNT, &objectives, 4) || objectives > LS_MOST_SITES) objectives = 0;
     for (uint32_t i = 0; i < places; i++)
     {

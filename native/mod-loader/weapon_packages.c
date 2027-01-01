@@ -161,7 +161,7 @@ static int WpReadBases(void)
         const uint64_t from = w->base ? 0 : WpGameBase(w->entity);
         const uint8_t* record = from ? (const uint8_t*)g_fieldRecord(c->component, from, &stride, 1) : NULL;
         if (record != NULL && stride == c->stride) memcpy(&w->base, record + f->offset, 8);
-        if (w->base == 0) read = 0;
+        if (w->base == 0 && !RefusedEntity(w->entity)) read = 0; /* a refused weapon is never in the game: nothing to load */
     }
     return read;
 }
@@ -197,8 +197,10 @@ static void WpHook(void)
 
 static void WpHoldBases(void)
 {
+    static ULONGLONG next;
     const char *name, *why;
-    WpReadBases();
+    const ULONGLONG now = GetTickCount64();
+    if (now >= next && WpBasesKnown() < g_wpCount) { WpReadBases(); next = now + 1000; }
     for (LONG i = 0; i < g_wpCount; i++)
     {
         if (g_wpList[i].base) PackageWant(g_wpList[i].base, &name, &why);

@@ -47,9 +47,11 @@ public sealed class MissionRewardRelay
         Payout? Payout = null)
     {
         internal const uint CommonId = 0xEDF6EAF5, RareId = 0xB1ED1C41, SuperId = 0xDAC0E9DB;
+        // The most samples one delivery carries. A guest's backend refuses more, so a bigger haul is sent as this much.
+        internal const int MostCommon = 500, MostRare = 250, MostSuper = 100;
         internal bool Valid => Guid.TryParseExact(Mission, "D", out var id) && id != Guid.Empty && id.ToString("D") == Mission &&
             Difficulty is >= 1 and <= 11 && Objectives is >= 0 and <= 20 &&
-            (Payout == null || Payout.Valid) && Common is >= 0 and <= 500 && Rare is >= 0 and <= 250 && Super is >= 0 and <= 100 &&
+            (Payout == null || Payout.Valid) && Common is >= 0 and <= MostCommon && Rare is >= 0 and <= MostRare && Super is >= 0 and <= MostSuper &&
             (Packages == null || Packages.Length <= MissionService.MaxPackageUpdates && !Packages.Contains(0u) &&
                 Packages.Distinct().Count() == Packages.Length);
 
@@ -94,7 +96,8 @@ public sealed class MissionRewardRelay
                 !ulong.TryParse(account.GetString(), NumberStyles.None, CultureInfo.InvariantCulture, out var id) ||
                 id == 0 || !roster.TryAdd(id, player)) return [];
         var result = new Result(mission, difficulty, success, Math.Min(objectives, 20),
-            grants.GetValueOrDefault(Result.CommonId), grants.GetValueOrDefault(Result.RareId), grants.GetValueOrDefault(Result.SuperId));
+            Math.Min(grants.GetValueOrDefault(Result.CommonId), Result.MostCommon), Math.Min(grants.GetValueOrDefault(Result.RareId), Result.MostRare),
+            Math.Min(grants.GetValueOrDefault(Result.SuperId), Result.MostSuper));
         if (!roster.ContainsKey(host) || !result.Valid) return [];
         var until = DateTime.UtcNow.AddDays(30);
         var deliveries = new List<MissionRewardOutbox.Delivery>();

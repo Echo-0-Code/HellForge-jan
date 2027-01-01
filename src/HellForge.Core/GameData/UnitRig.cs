@@ -6,7 +6,7 @@ namespace HellForge.Core.GameData;
 // A data spec edit's "rig": pieces of a game unit's meshes moved onto joints the unit already has, so code can turn them
 // by posing those joints. The joint is added to each mesh's skeleton map with the bind that leaves the piece where it
 // was, so the model is unchanged at rest; HellForge builds it from each player's own game files. What could tear the
-// model is refused: pieces on several bones, vertices weighted on several bones, maps whose remap lists differ.
+// model is refused: pieces on several bones, vertices weighted on several bones, maps whose remap lists differ in length.
 public static class UnitRig
 {
     public sealed record Entry(uint Joint, uint Space, double[] Lo, double[] Hi);
@@ -32,7 +32,9 @@ public static class UnitRig
         foreach (var mapIndex in unit.Meshes.Where(m => m.SkeletonMap >= 0).Select(m => m.SkeletonMap).Distinct())
         {
             if (mapIndex >= (int)U32(unit.Main, mapsAt)) throw new InvalidDataException("a mesh names a skeleton map the unit does not have.");
-            var map = ReadMap(unit.Main, mapsAt + (int)U32(unit.Main, mapsAt + 4 + 4 * mapIndex), mapIndex);
+            var map = ReadMap(unit.Main, mapsAt + (int)U32(unit.Main, mapsAt + 4 + 4 * mapIndex));
+            // a slot the rig adds has one bone index, so it must come at the same place in every list
+            if (map.Lists.Any(l => l.Count != map.Lists[0].Count)) throw new InvalidDataException($"skeleton map {mapIndex}'s remap lists differ in length; HellForge cannot rig it.");
             foreach (var mesh in unit.Meshes.Where(m => m.SkeletonMap == mapIndex)) RigMesh(unit, map, mesh);
             if (map.Added.Count > 0) newMaps[mapIndex] = GrownMap(unit, map);
         }
@@ -65,13 +67,12 @@ public static class UnitRig
                         throw new InvalidDataException("two meshes of the unit share vertices; HellForge cannot rig them.");
     }
 
-    static SkeletonMap ReadMap(byte[] m, int at, int index)
+    static SkeletonMap ReadMap(byte[] m, int at)
     {
         var count = (int)U32(m, at);
         var matrices = at + (int)U32(m, at + 4);
         var joints = at + (int)U32(m, at + 8);
         var lists = RemapLists(m, at + (int)U32(m, at + 12));
-        if (lists.Any(l => l.Count != lists[0].Count)) throw new InvalidDataException($"skeleton map {index}'s remap lists differ in length; HellForge cannot rig it.");
         return new([.. Enumerable.Range(0, count).Select(q => (int)U32(m, joints + 4 * q))], [.. Enumerable.Range(0, count).Select(q => Matrix(m, matrices + 64 * q))], lists, []);
     }
 
@@ -129,18 +130,22 @@ public static class UnitRig
     {
         var first = (int)mesh.Groups.Min(g => g.VertexOffset);
         var n = (int)mesh.Groups.Max(g => g.VertexOffset + g.Vertices) - first;
-        var slot = new int[n];
-        var pos = new double[n][];
+        var vertices = new Vertices(first, new int[n], new double[n][], new bool[n]);
         var place = map.Joints.Select((j, q) => Multiply(map.Binds[q], unit.World[j])).ToList();
-        for (var k = 0; k < n; k++)
+        // a map has one remap list for all material groups, or one per group; a vertex no triangle names keeps slot 0
+        for (var gi = 0; gi < mesh.Groups.Count; gi++)
         {
-            var at = (int)s.VbOffset + (first + k) * (int)s.Stride;
-            var b = unit.Gpu[at + bone];
-            if (b >= map.Lists[0].Count) throw new InvalidDataException("a vertex of the unit names a bone past its remap list.");
-            slot[k] = map.Lists[0][b];
-            pos[k] = Transform([F32(unit.Gpu, at), F32(unit.Gpu, at + 4), F32(unit.Gpu, at + 8)], place[slot[k]]);
+            var list = map.Lists[map.Lists.Count == mesh.Groups.Count ? gi : 0];
+            foreach (var k in Indices(unit.Gpu, s, mesh.Groups[gi], vertices).Where(k => vertices.Unit[k] == null))
+            {
+                var at = (int)s.VbOffset + (first + k) * (int)s.Stride;
+                var b = unit.Gpu[at + bone];
+                if (b >= list.Count) throw new InvalidDataException("a vertex of the unit names a bone past its remap list.");
+                vertices.Slot[k] = list[b];
+                vertices.Unit[k] = Transform([F32(unit.Gpu, at), F32(unit.Gpu, at + 4), F32(unit.Gpu, at + 8)], place[list[b]]);
+            }
         }
-        return new(first, slot, pos, new bool[n]);
+        return vertices;
     }
 
     // The mesh's pieces: its vertices joined by its triangles and by equal positions (split normals and UVs).
@@ -322,7 +327,7 @@ public static class UnitRig
         {
             var bone = items.FindIndex(i => i.Type == 6 && i.Format == 28);
             if (mapsAt == 0 || bone < 0 || offsets[position] != 0) throw new InvalidDataException("a skinned mesh of the unit is not laid out as HellForge reads one.");
-            var map = ReadMap(unit.Main, mapsAt + (int)U32(unit.Main, mapsAt + 4 + 4 * mesh.SkeletonMap), mesh.SkeletonMap);
+            var map = ReadMap(unit.Main, mapsAt + (int)U32(unit.Main, mapsAt + 4 + 4 * mesh.SkeletonMap));
             return ReadVertices(unit, map, mesh, s, offsets[bone]);
         }
         if (mesh.Joint >= unit.World.Count) throw new InvalidDataException("a mesh of the unit names a joint it does not have.");

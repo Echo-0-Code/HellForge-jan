@@ -74,6 +74,8 @@ public static partial class ModelClips
         // The model's animation in a game clip's place, the game clip's events spread over its length.
         public AnimationClip.Clip Replaced(AnimationClip.Clip was, Gltf.Animation a, double? seconds)
         {
+            // a pose (all its keys at 0 s) without "seconds" lasts as long as the clip it replaces
+            if (a.Length <= 0) seconds ??= was.Length;
             var stretch = was.Length > 0 ? (float)(seconds ?? a.Length) / was.Length : 1;
             return Own(a, seconds, was.Rest, [.. was.Triggers.Select(t => t with { Time = t.Time * stretch })]) with
             {
@@ -85,7 +87,7 @@ public static partial class ModelClips
         public AnimationClip.Clip Own(Gltf.Animation a, double? seconds, IReadOnlyList<AnimationClip.Pose> rest, IReadOnlyList<AnimationClip.Trigger> triggers)
         {
             var stretch = seconds is { } s && a.Length > 0 ? s / a.Length : 1;
-            var length = (float)Math.Round(Math.Max(a.Length * stretch, 1e-3), 3);
+            var length = (float)Math.Round(Math.Max(seconds ?? a.Length, 1e-3), 3);
             var whole = Enumerable.Range(0, Names.Count).Select(b => Rest(b) ?? (b < rest.Count ? rest[b] : Still(1))).ToList();
             var keys = new List<AnimationClip.Key>();
             foreach (var t in a.Tracks)
@@ -116,10 +118,14 @@ public static partial class ModelClips
         foreach (var i in kept)
         {
             if (at[i] <= last) continue;
+            // the game blends from key to key, so a STEP track holds its value up to the change
+            if (t.Step && at[i] - 1 > last && last >= 0 && !Near(values[i], values[i - 1], tolerance)) yield return Key(at[i] - 1, values[i - 1]);
             last = at[i];
-            yield return channel == AnimationClip.Channel.Rotation ? new(channel, bone, at[i], null, AnimationClip.QuantizeRotation(values[i]))
-                : new(channel, bone, at[i], AnimationClip.Quantize(values[i]), 0);
+            yield return Key(at[i], values[i]);
         }
+
+        AnimationClip.Key Key(int ms, double[] value) => channel == AnimationClip.Channel.Rotation
+            ? new(channel, bone, ms, null, AnimationClip.QuantizeRotation(value)) : new(channel, bone, ms, AnimationClip.Quantize(value), 0);
     }
 
     // glTF's Y-up to the game's Z-up, as the model's joints; a rotation's samples are kept on one side of the sphere.

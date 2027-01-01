@@ -13,8 +13,33 @@ public static class CurrencySpend
     public const long MaxAmount = ModWarbonds.MaxCost;
     const int MaxText = 128;
 
-    // POST {"mod", "currency" (a mixId), "amount", "reason"}: {"result": "spent" or "too_little", "balance"}.
-    public static (int Status, JsonNode Reply, string Outcome) Handle(ProfileStore? profile, JsonElement body)
+    // The last answers by the loader's request name. A loader that got no answer asks again, and hears what was done the first time.
+    const int MaxAnswers = 64;
+    static readonly Dictionary<(ProfileStore, string), (int, JsonNode, string)> answers = [];
+    static readonly Queue<(ProfileStore, string)> answered = [];
+
+    static (int Status, JsonNode Reply, string Outcome) Once(ProfileStore? profile, JsonElement body, Func<(int, JsonNode, string)> handle)
+    {
+        if (profile == null || body.ValueKind != JsonValueKind.Object || !Text(body, "request")) return handle();
+        var key = (profile, body.GetProperty("request").GetString()!);
+        // held while the profile is saved, so a second ask waits for the first one's answer
+        lock (answers)
+        {
+            if (!answers.TryGetValue(key, out var answer))
+            {
+                answers[key] = answer = handle();
+                answered.Enqueue(key);
+                if (answered.Count > MaxAnswers) answers.Remove(answered.Dequeue());
+            }
+            return (answer.Item1, answer.Item2.DeepClone(), answer.Item3);
+        }
+    }
+
+    // POST {"mod", "currency" (a mixId), "amount", "reason", "request" (optional)}: {"result": "spent" or "too_little", "balance"}.
+    public static (int Status, JsonNode Reply, string Outcome) Handle(ProfileStore? profile, JsonElement body) =>
+        Once(profile, body, () => Take(profile, body));
+
+    static (int Status, JsonNode Reply, string Outcome) Take(ProfileStore? profile, JsonElement body)
     {
         if (profile == null) return (409, Problem("HELLFORGE_NO_PROFILE"), "currency_spend_unavailable");
         if (Request(body) is not { } request) return (400, Problem("HELLFORGE_BAD_SPEND"), "currency_spend_refused");
@@ -32,7 +57,10 @@ public static class CurrencySpend
     }
 
     // POST the same body: {"result": "granted", "added" (less than asked at the item's cap), "balance"}.
-    public static (int Status, JsonNode Reply, string Outcome) HandleGrant(ProfileStore? profile, JsonElement body)
+    public static (int Status, JsonNode Reply, string Outcome) HandleGrant(ProfileStore? profile, JsonElement body) =>
+        Once(profile, body, () => Grant(profile, body));
+
+    static (int Status, JsonNode Reply, string Outcome) Grant(ProfileStore? profile, JsonElement body)
     {
         if (profile == null) return (409, Problem("HELLFORGE_NO_PROFILE"), "currency_grant_unavailable");
         if (Request(body) is not { } request) return (400, Problem("HELLFORGE_BAD_GRANT"), "currency_grant_refused");

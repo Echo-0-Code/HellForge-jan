@@ -6,8 +6,10 @@ static DWORD g_csStatus;
 static const char* g_csReply;
 static char g_csBody[CS_BODY];
 static wchar_t g_csPath[32];
+static int g_csSame;
 static DWORD FakeSpendPost(const wchar_t* path, const char* body, char* reply, size_t size)
 {
+    g_csSame = strcmp(g_csBody, body) ? 1 : g_csSame + 1; /* the same words again, the request's name too */
     snprintf(g_csBody, sizeof g_csBody, "%s", body);
     swprintf(g_csPath, 32, L"%ls", path);
     snprintf(reply, size, "%s", g_csReply != NULL ? g_csReply : "");
@@ -102,7 +104,9 @@ static void CurrencyFixture(void)
     assert(SpendOnce(mod, HF_CURRENCY_REQUISITION, 9000, "kit", 200, "{\"result\":\"too_little\",\"balance\":3500}") == HF_SPEND_TOO_LITTLE);
     assert(g_csBalance == 3500 && g_pgRemoves == removes + 1 && PgAmount(manager, requisition) == 3500);
     assert(SpendOnce(mod, HF_CURRENCY_REQUISITION, 10, "kit", 0, "") == HF_SPEND_FAILED && g_csBalance == -1);
+    assert(g_csSame == CS_TRIES && strstr(g_csBody, "\"request\":\"")); /* no answer: asked again under the same name */
     assert(SpendOnce(mod, HF_CURRENCY_REQUISITION, 10, "kit", 400, "{\"errorCode\":\"HELLFORGE_BAD_SPEND\"}") == HF_SPEND_FAILED);
+    assert(g_csSame == 1); /* refused, and the same spend again has a name of its own */
     assert(g_pgRemoves == removes + 1);
 
     /* a grant: the backend added it, then the game's add; at the currency's cap the game adds only what the backend did */

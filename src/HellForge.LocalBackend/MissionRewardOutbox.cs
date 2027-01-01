@@ -70,6 +70,12 @@ internal static class MissionRewardOutbox
             return ProfileStore.Load(path);
         }
         catch (FileNotFoundException) { return null; }
+        // a profile that cannot be read at all (a slip in a hand edit) holds no receipt to find, and must not hold up every reward
+        catch (Exception error) when (error is InvalidDataException or InvalidOperationException or FormatException)
+        {
+            Console.Error.WriteLine($"Mission rewards: profile {folder.Name} is skipped: {error.Message}");
+            return null;
+        }
     }
 
     internal static void Enqueue(JsonObject progress, Delivery[] deliveries)

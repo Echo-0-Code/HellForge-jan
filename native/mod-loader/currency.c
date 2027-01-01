@@ -6,7 +6,7 @@
 
 #define CS_PENDING 64
 #define CS_REASON 128
-#define CS_BODY 512
+#define CS_BODY 640
 #define CS_REPLY 4096
 
 enum { CS_FREE, CS_ASKING, CS_ANSWERED };
@@ -110,15 +110,22 @@ static uint32_t SpendParse(DWORD status, const char* reply, int64_t* balance, in
     return result;
 }
 
-/* One asked spend sent and its answer kept for the game thread. */
+#define CS_TRIES 3
+
+/* One asked spend sent and its answer kept for the game thread. Without an answer the backend may have made it all the
+ * same, so it is asked again under the same request name: the backend makes one name once and repeats its answer. */
 static void SpendAsk(Spend* spend)
 {
+    static ULONGLONG started; /* the worker's only: tells this run's names from those of an earlier process with its id */
     char mod[160], reason[CS_REASON * 2], body[CS_BODY], reply[CS_REPLY];
+    if (!started) started = GetTickCount64();
     SpendJsonText(mod, sizeof mod, spend->mod->id);
     SpendJsonText(reason, sizeof reason, spend->reason);
-    snprintf(body, sizeof body, "{\"mod\":\"%s\",\"currency\":%u,\"amount\":%lld,\"reason\":\"%s\"}", mod, spend->currency,
-        (long long)spend->amount, reason);
-    DWORD status = g_spendPost(spend->grant ? L"/hellforge/grant" : L"/hellforge/spend", body, reply, sizeof reply);
+    snprintf(body, sizeof body, "{\"mod\":\"%s\",\"currency\":%u,\"amount\":%lld,\"reason\":\"%s\",\"request\":\"%lx-%llx-%u\"}", mod, spend->currency,
+        (long long)spend->amount, reason, GetCurrentProcessId(), (unsigned long long)started, spend->request);
+    DWORD status = 0;
+    for (int i = 0; i < CS_TRIES && status == 0; i++)
+        status = g_spendPost(spend->grant ? L"/hellforge/grant" : L"/hellforge/spend", body, reply, sizeof reply);
     int64_t balance, added;
     uint32_t result = SpendParse(status, reply, &balance, &added);
     AcquireSRWLockExclusive(&g_spendLock);
