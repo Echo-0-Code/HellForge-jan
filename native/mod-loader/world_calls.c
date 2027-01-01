@@ -296,6 +296,7 @@ static int ApiStopEffect(HfMod* mod, uint32_t handle, uint32_t how)
     return 0;
 }
 
+#define WC_FAR 20000.0f /* m from the map's middle on each axis */
 /* Another machine's effect, as the live pipe delivers it (its thread): queued for the game thread. */
 static void WcReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 {
@@ -303,6 +304,7 @@ static void WcReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
     if (bytes != sizeof wire) return;
     memcpy(&wire, data, sizeof wire);
     if (wire.version != WC_WIRE_VERSION) return;
+    for (int k = 0; k < 3; k++) if (!(fabsf(wire.position[k]) <= WC_FAR)) return; /* not a number, or past every map */
     AcquireSRWLockExclusive(&g_wcLock);
     if (g_wcInboxCount < WC_INBOX) g_wcInbox[g_wcInboxCount++] = (WcInbox){from, wire};
     else InterlockedIncrement(&g_wcInboxDropped);
@@ -518,6 +520,7 @@ static void WorldCallsStart(void)
 #include "world_sight.c"  /* SDK 28: after this file (its scan of the health records) */
 #include "pings.c"        /* SDK 89: after event_polls.c (EvpUnitPosition) and abilities.c (ABL_HANDLE_NONE) */
 #include "joint_poses.c"  /* SDK 28: after terminal_camera.c (the render step's pins) */
+#include "channel_peer.c"   /* who may say what on HellForge's own lines: before the lines' files */
 #include "status_effects.c" /* SDK 29: after this file (WcEntity and the channel's lines) */
 #include "nav_routes.c"    /* SDK 32: after world_sight.c (ApiLineOfSight), before ai_orders.c (its routes for units with no agent) */
 #include "ai_orders.c"     /* SDK 31: after this file (WcEntity, EvpUnitPosition and the channel's lines) */

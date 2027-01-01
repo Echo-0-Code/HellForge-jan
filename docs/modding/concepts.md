@@ -192,6 +192,9 @@ game: use `hf_set` or `edit_entity` instead.
 - The mod channel (SDK 16). The same code mod on every machine can send messages (`send`; `HF_ON_MESSAGE`) and share
   a table the host owns (`share_set`, `share_get`, `share_row`; `HF_ON_SHARE`). Messages are at most
   `HF_MESSAGE_MAX` (1024) bytes and 64 a second per mod, in order per sender; nothing is sent in solo.
+- What a message may do. HellForge does not check what a message says: any player can send any bytes. Look at the event's `from` first, so that
+  only the host, the entity's owner or the player whose gear it is can say something about it. Then check every number
+  before you use it as an index, a count or a position.
 - Shared rows. Rows are per mod: keys are the mod's own, values at most `HF_SHARE_VALUE_MAX` (64) bytes, at most
   `HF_SHARE_ROWS` (512) rows. Only the host sets rows; every machine reads them, and a late joiner gets the whole table
   when it joins. `is_authority(entity)` says whether this machine simulates an entity, and

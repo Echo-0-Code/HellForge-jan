@@ -264,7 +264,7 @@ static int ApiIsAuthority(HfMod* mod, uint32_t entity)
 static uint32_t ApiEntityOfNetwork(HfMod* mod, uint32_t network)
 {
     (void)mod;
-    if (g_channelState != 1 || network == ABL_NO_HANDLE) return 0xFFFFFFFFu;
+    if (g_channelState != 1 || network >= ABL_NO_HANDLE) return 0xFFFFFFFFu; /* ids have 15 bits, 0x7FFF is none: a message may carry any number */
     /* the game's handle of none resolves to its no-entity id, which the SDK reports as 0xFFFFFFFF */
     uint32_t none = 0xFFFFFFFFu, noneOfHandle = 0;
     if (SafeRead(g_channelGame + ABL_NO_ENTITY, &none, 4) || SafeRead(g_channelGame + ABL_HANDLE_NONE, &noneOfHandle, 4) || none != noneOfHandle)

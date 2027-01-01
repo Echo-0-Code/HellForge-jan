@@ -259,6 +259,7 @@ public sealed class LiveEditServer : IAsyncDisposable
 
     async Task<LiveResult> SendAsync(string verb, string rest)
     {
+        if (rest.AsSpan().IndexOfAny('\r', '\n') >= 0) return new(false, "a line break in a request"); // one request, one line
         if (!Connected || writer == null) return LiveResult.NotConnected;
         if (Mismatched) return new(false, $"the game runs build {GameBuild} with another stats schema; restart the session");
         var waiter = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);

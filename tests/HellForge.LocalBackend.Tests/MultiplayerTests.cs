@@ -71,6 +71,17 @@ static class MultiplayerTests
 
     public static async Task Run(Action<bool, string> check)
     {
+        // A field or frame that says it is nearly 2 or 4 GB long is refused as malformed.
+        var endless = new Frame("x").Add("a").Encode();
+        System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(endless.AsSpan(6), int.MaxValue);
+        check(Refused(() => Frame.Decode(endless)), "A field of 2 GB was not refused.");
+        check(Refused(() => Frame.ReadAsync(new MemoryStream([0xFE, 0xFF, 0xFF, 0xFF, 0, 0]), default).GetAwaiter().GetResult()), "A frame of 4 GB was not refused.");
+        static bool Refused(Action read)
+        {
+            try { read(); return false; }
+            catch (InvalidDataException) { return true; }
+        }
+
         // Frames survive encoding.
         var sample = Create("op", HostId);
         var decoded = Frame.Decode(sample.Encode());

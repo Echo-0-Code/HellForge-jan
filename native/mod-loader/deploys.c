@@ -94,7 +94,7 @@ static int DeployEntryAt(const char** at, uint64_t peer, DeployEntry* out, const
     const char* b = end + 1;
     unsigned long long bits = strtoull(b, &end, 16);
     if (end == b || bits > 0xFFFFFFFFull) { *why = "malformed entry"; return 0; }
-    if (offset % 4 || offset + 4 > g_deployKinds[kind].size) { *why = "an entry names no field of its record"; return 0; }
+    if (offset % 4 || offset > g_deployKinds[kind].size - 4) { *why = "an entry names no field of its record"; return 0; }
     *out = (DeployEntry){peer, resource, kind, (uint32_t)offset, (uint32_t)bits};
     *at = end;
     return 1;

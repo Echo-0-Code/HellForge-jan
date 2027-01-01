@@ -266,7 +266,8 @@ static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
 #define KIT_ASK_HOLD 0.5f
 #define KIT_INBOX 64
 typedef struct KitAsk { uint8_t version, slot, seat, held; uint32_t network; int16_t yaw, pitch; uint32_t target; } KitAsk; /* seat 1 .., 0 left; aim centidegrees; target a network id */
-static KitAsk g_kitInbox[KIT_INBOX];
+typedef struct KitInbox { uint64_t from; KitAsk ask; } KitInbox;
+static KitInbox g_kitInbox[KIT_INBOX];
 static uint32_t g_kitInboxCount;
 static SRWLOCK g_kitInboxLock = SRWLOCK_INIT;
 
@@ -298,13 +299,12 @@ static void KitAskHost(MvUnit* m, uint32_t slot, uint32_t seat, int held, const 
 /* The live pipe's thread: a joiner's seat, kept for the host's next update. */
 static void KitReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 {
-    (void)from;
     KitAsk ask;
     if (bytes != sizeof ask) return;
     memcpy(&ask, data, sizeof ask);
     if (ask.version != KIT_ASK_VERSION || ask.slot >= MV_KIT_SLOTS || ask.seat > MV_GUN_SEATS) return;
     AcquireSRWLockExclusive(&g_kitInboxLock);
-    if (g_kitInboxCount < KIT_INBOX) g_kitInbox[g_kitInboxCount++] = ask;
+    if (g_kitInboxCount < KIT_INBOX) g_kitInbox[g_kitInboxCount++] = (KitInbox){from, ask};
     ReleaseSRWLockExclusive(&g_kitInboxLock);
 }
 
@@ -313,7 +313,7 @@ static void KitReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 static void KitTake(void)
 {
     if (g_kitGunCount == 0) return;
-    KitAsk in[KIT_INBOX];
+    KitInbox in[KIT_INBOX];
     AcquireSRWLockExclusive(&g_kitInboxLock);
     const uint32_t n = g_kitInboxCount;
     memcpy(in, g_kitInbox, sizeof in[0] * n);
@@ -321,13 +321,15 @@ static void KitTake(void)
     ReleaseSRWLockExclusive(&g_kitInboxLock);
     for (uint32_t k = 0; k < n; k++)
     {
-        MvUnit* m = MvUnitOf(ApiEntityOfNetwork(NULL, in[k].network));
-        if (m == NULL || in[k].seat == 0) continue;
-        m->gunRemote[in[k].slot][in[k].seat - 1] = KIT_ASK_HOLD;
-        m->gunRemoteHeld[in[k].slot][in[k].seat - 1] = in[k].held;
-        m->gunRemoteYaw[in[k].slot][in[k].seat - 1] = in[k].yaw / 100.0f;
-        m->gunRemotePitch[in[k].slot][in[k].seat - 1] = in[k].pitch / 100.0f;
-        m->gunRemoteLock[in[k].slot][in[k].seat - 1] = in[k].target == WC_NO_NETWORK ? 0 : ApiEntityOfNetwork(NULL, in[k].target);
+        const KitAsk* a = &in[k].ask;
+        MvUnit* m = MvUnitOf(ApiEntityOfNetwork(NULL, a->network));
+        if (m == NULL || a->seat == 0) continue;
+        if (!PeerSeated(in[k].from, m->entity)) { PeerRefused("guns", in[k].from, m->entity); continue; } /* a player who just left the seat too */
+        m->gunRemote[a->slot][a->seat - 1] = KIT_ASK_HOLD;
+        m->gunRemoteHeld[a->slot][a->seat - 1] = a->held;
+        m->gunRemoteYaw[a->slot][a->seat - 1] = a->yaw / 100.0f;
+        m->gunRemotePitch[a->slot][a->seat - 1] = a->pitch / 100.0f;
+        m->gunRemoteLock[a->slot][a->seat - 1] = a->target == WC_NO_NETWORK ? 0 : ApiEntityOfNetwork(NULL, a->target);
     }
 }
 

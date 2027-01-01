@@ -70,7 +70,7 @@ static int RoundEntryAt(const char** at, uint64_t peer, RoundEntry* out, const c
     unsigned long long bits = strtoull(b, &end, 16);
     if (end == b || bits > 0xFFFFFFFFull) { *why = "malformed entry"; return 0; }
     uint32_t size = damage ? DMG_ROW : PRJ_ROW, rows = damage ? DMG_VANILLA + DMG_MAX_NEW : PRJ_VANILLA + PRJ_MAX_NEW;
-    if (id == 0 || id >= rows || offset < 4 || offset % 4 || offset + 4 > size) { *why = "an entry names no field of its row"; return 0; }
+    if (id == 0 || id >= rows || offset < 4 || offset % 4 || offset > size - 4) { *why = "an entry names no field of its row"; return 0; }
     *out = (RoundEntry){peer, damage, (uint32_t)id, (uint32_t)offset, (uint32_t)bits};
     *at = end;
     return 1;
