@@ -205,6 +205,12 @@ static void SpeedNozzleFixture(void)
     assert(m.jet.nozzle > 95);
 }
 
+static void SpeedPushBack(HfMod* mod, uint32_t entity, const HfMoverState* state, float dt, HfMoverPush* push, void* user)
+{
+    (void)mod; (void)entity; (void)state; (void)dt; (void)user;
+    push->forward = -5; push->side = 5;
+}
+
 /* A slowed mover is slower backward and sideways too; a broken plate lets a hit through to the zone behind it. */
 static void SpeedShareFixture(void)
 {
@@ -213,6 +219,24 @@ static void SpeedShareFixture(void)
     m.jet.speedCut = 0.5f;
     for (int f = 0; f < 600; f++) MvDrive(&m, &def, 1 / 60.0f);
     assert(fabsf(m.speed + 0.5f * def.def.reverse_speed) < 1e-3f && fabsf(m.side - 0.5f * def.def.strafe_speed) < 1e-3f);
+
+    /* a drive function's push too, and a share that falls brakes it instead of stopping it at once */
+    def.def.drive = SpeedPushBack;
+    m.speed = -def.def.reverse_speed; m.side = def.def.strafe_speed;
+    MvSpeedTurn(&m, &def, 0, 1 / 60.0f);
+    assert(m.speed < -0.9f * def.def.reverse_speed && m.side > 0.9f * def.def.strafe_speed);
+    for (int f = 0; f < 600; f++) MvSpeedTurn(&m, &def, 0, 1 / 60.0f);
+    assert(fabsf(m.speed + 0.5f * def.def.reverse_speed) < 1e-3f && fabsf(m.side - 0.5f * def.def.strafe_speed) < 1e-3f);
+    def.def.drive = NULL;
+
+    /* drivers read the walk block, with a drivetrain or without; tracks have their own */
+    HfMoverDef in = {.size = sizeof in, .entity = 5, .mode = HF_MOVE_DRIVE, .walk.lateral = 3};
+    MvConf conf;
+    MvFromDef(&in, &conf); assert(conf.walk_lateral == 3);
+    in.ground.drivetrain = HF_AXLE_REAR;
+    MvFromDef(&in, &conf); assert(conf.walk_lateral == 3);
+    in.mode = HF_MOVE_TRACKS; in.ground.drivetrain = 0;
+    MvFromDef(&in, &conf); assert(conf.walk_lateral == 0);
 
     const KitZone first = g_kitZones[0], second = g_kitZones[1];
     const LONG zones = g_kitZoneCount;

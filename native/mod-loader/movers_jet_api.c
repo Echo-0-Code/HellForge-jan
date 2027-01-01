@@ -104,6 +104,8 @@ static void JtCopy(MvUnit* m, const MvConf* d, float dt)
     m->jet.nozzle = MvToward(m->jet.nozzle, m->jet.want, d->vtol.nozzle_rate * dt);
 }
 
+#define JT_TELL_MS 1000u
+
 static int ApiMoverNozzles(HfMod* mod, uint32_t entity, float degrees)
 {
     if (!WcGameThread(mod, "mover_nozzles") || g_mvPushThread == GetCurrentThreadId() || !isfinite(degrees)) return 1;
@@ -115,8 +117,11 @@ static int ApiMoverNozzles(HfMod* mod, uint32_t entity, float degrees)
     if (jet)
     {
         degrees = MvClamp(degrees, 0, d->vtol.nozzle_max);
-        /* against the angle last asked: HellForge may have turned `want` down since (nobody aboard) */
-        send = !m->jet.asked || fabsf(degrees - m->jet.told) > 0.05f;
+        /* Against the angle last asked: HellForge may have turned `want` down since (nobody aboard). The same angle goes out
+         * again after a second: the machine that moves it put its nozzles down while nobody sat in it, and would keep them so. */
+        const ULONGLONG now = GetTickCount64();
+        send = !m->jet.asked || fabsf(degrees - m->jet.told) > 0.05f || now - m->jet.toldAt >= JT_TELL_MS;
+        if (send) m->jet.toldAt = now;
         m->jet.want = m->jet.told = degrees; m->jet.asked = 1;
     }
     ReleaseSRWLockExclusive(&g_mvLock);
