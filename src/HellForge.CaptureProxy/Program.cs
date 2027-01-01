@@ -169,7 +169,7 @@ if (OperatingSystem.IsWindows())
 {
     string captureSid;
     using (var identity = System.Security.Principal.WindowsIdentity.GetCurrent()) captureSid = identity.User!.Value;
-    var aclCode = Run("icacls", CaptureAccess.SyncFolderAclArguments(evidenceDir, captureSid, grantSid));
+    var aclCode = Run(SystemProgram("icacls.exe"), CaptureAccess.SyncFolderAclArguments(evidenceDir, captureSid, grantSid));
     Log($"sync folder private to {(grantSid == null ? "this account only (no launcher account given)" : string.Equals(grantSid, captureSid, StringComparison.OrdinalIgnoreCase) ? "this account, which is the launcher's" : "this account and the launcher's, another account")}" +
         (aclCode == 0 ? "" : $": icacls failed with code {aclCode}"));
 }
@@ -221,6 +221,7 @@ try
         caRequest.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
         caRequest.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.KeyCertSign | X509KeyUsageFlags.CrlSign, true));
         caRequest.CertificateExtensions.Add(new X509Extension("2.5.29.31", cdp, false));
+        caRequest.CertificateExtensions.Add(CaptureAccess.OnlyFor(host));
         using var ca = caRequest.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
         caThumbprint = ca.Thumbprint;
         if (CapturePlatform.ManagesSystemTrustStore)
@@ -605,16 +606,18 @@ async Task Handle(TcpClient client)
     // A port check (the Linux launcher's look at the relay) connects and closes without a byte. Logged as a TLS failure, it
     // sent players after certificates (bug-report-0551), and the launcher's reading of this log (CaptureStall) counts
     // TLS failures as the game refusing the certificate.
-    if (await SentNothing(client))
+    // Any program on this PC can connect here, and one that sends nothing more would hold its connection for the whole sync.
+    using var patience = new CancellationTokenSource(TimeSpan.FromMinutes(2));
+    if (await SentNothing(client, patience.Token))
     {
         Log($"{id} closed before sending anything (a port check, not the game)");
         return;
     }
-    if (!await Handshake(ssl, id, watch)) return;
+    if (!await Handshake(ssl, id, watch, patience.Token)) return;
     var stage = "reading the request";
     try
     {
-        if (await ReadRequest(ssl) is not { } request) { Log($"{id} closed before a whole request ({CaptureDiagnostics.Milliseconds(watch)})"); return; }
+        if (await ReadRequest(ssl, patience.Token) is not { } request) { Log($"{id} closed before a whole request ({CaptureDiagnostics.Milliseconds(watch)})"); return; }
         var path = request.Target.Split('?')[0];
         LogRequest(id, request);
         stage = "asking the API";
@@ -632,20 +635,21 @@ async Task Handle(TcpClient client)
         await CheckReuse(ssl, id);
         Log($"{id} done in {CaptureDiagnostics.Milliseconds(watch)}");
     }
-    catch (Exception error) when (error is IOException or HttpRequestException or TaskCanceledException or InvalidOperationException or FormatException)
+    catch (Exception error) when (error is IOException or HttpRequestException or OperationCanceledException or InvalidOperationException or FormatException)
     {
         Log($"{id} failed while {stage} after {CaptureDiagnostics.Milliseconds(watch)}: {CaptureDiagnostics.Chain(error)}");
     }
 }
 
 // True when the client closed its side before sending a byte (the first byte is only looked at, so TLS still reads it).
-static async Task<bool> SentNothing(TcpClient client)
+static async Task<bool> SentNothing(TcpClient client, CancellationToken cancel)
 {
-    try { return await client.Client.ReceiveAsync(new byte[1], SocketFlags.Peek) == 0; }
+    try { return await client.Client.ReceiveAsync(new byte[1], SocketFlags.Peek, cancel) == 0; }
+    catch (OperationCanceledException) { return true; }
     catch (SocketException) { return false; }
 }
 
-async Task<bool> Handshake(SslStream ssl, string id, Stopwatch watch)
+async Task<bool> Handshake(SslStream ssl, string id, Stopwatch watch, CancellationToken cancel)
 {
     try
     {
@@ -654,11 +658,11 @@ async Task<bool> Handshake(SslStream ssl, string id, Stopwatch watch)
             ServerCertificate = serverCert,
             EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
             ApplicationProtocols = [SslApplicationProtocol.Http11]
-        });
+        }, cancel);
         Log($"{id} TLS {CaptureDiagnostics.Tls(ssl)} in {CaptureDiagnostics.Milliseconds(watch)}");
         return true;
     }
-    catch (Exception error) when (error is AuthenticationException or IOException)
+    catch (Exception error) when (error is AuthenticationException or IOException or OperationCanceledException)
     {
         // A client that pins the API's certificate, or does not trust the CA, fails here.
         Log($"{id} TLS handshake failed after {CaptureDiagnostics.Milliseconds(watch)}: 0x" +
@@ -853,10 +857,10 @@ static string Shorten(string path)
 }
 
 // One HTTP/1.1 request (no chunked bodies, which the game does not send; bodies up to 1 MiB).
-static async Task<(string Method, string Target, Dictionary<string, string> Headers, byte[] Body)?> ReadRequest(SslStream ssl)
+static async Task<(string Method, string Target, Dictionary<string, string> Headers, byte[] Body)?> ReadRequest(SslStream ssl, CancellationToken cancel)
 {
     var buffer = new MemoryStream();
-    var headerEnd = await ReadHead(ssl, buffer);
+    var headerEnd = await ReadHead(ssl, buffer, cancel);
     if (headerEnd < 0) return null;
     var lines = Encoding.ASCII.GetString(buffer.GetBuffer(), 0, headerEnd).Split("\r\n");
     var first = lines[0].Split(' ');
@@ -865,16 +869,16 @@ static async Task<(string Method, string Target, Dictionary<string, string> Head
     if (headers.TryGetValue("Expect", out var expect) && expect.Contains("100-continue", StringComparison.OrdinalIgnoreCase))
         await ssl.WriteAsync("HTTP/1.1 100 Continue\r\n\r\n"u8.ToArray());
     var length = headers.TryGetValue("Content-Length", out var text) && int.TryParse(text, out var parsed) && parsed is >= 0 and <= 1 << 20 ? parsed : 0;
-    return (first[0], first[1], headers, await ReadBody(ssl, buffer, headerEnd + 4, length));
+    return (first[0], first[1], headers, await ReadBody(ssl, buffer, headerEnd + 4, length, cancel));
 }
 
 // Reads until the blank line after the headers; its offset, or -1 when the client stopped or sent 64 KiB without one.
-static async Task<int> ReadHead(SslStream ssl, MemoryStream buffer)
+static async Task<int> ReadHead(SslStream ssl, MemoryStream buffer, CancellationToken cancel)
 {
     var chunk = new byte[8192];
     while (buffer.Length < 65536)
     {
-        var n = await ssl.ReadAsync(chunk);
+        var n = await ssl.ReadAsync(chunk, cancel);
         if (n == 0) return -1;
         buffer.Write(chunk, 0, n);
         var end = buffer.GetBuffer().AsSpan(0, (int)buffer.Length).IndexOf("\r\n\r\n"u8);
@@ -895,14 +899,14 @@ static Dictionary<string, string> ParseHeaders(IEnumerable<string> lines)
 }
 
 // The body: what arrived with the headers, then the rest from the stream.
-static async Task<byte[]> ReadBody(SslStream ssl, MemoryStream buffer, int start, int length)
+static async Task<byte[]> ReadBody(SslStream ssl, MemoryStream buffer, int start, int length, CancellationToken cancel)
 {
     var body = new byte[length];
     var read = Math.Min((int)buffer.Length - start, length);
     Array.Copy(buffer.GetBuffer(), start, body, 0, read);
     while (read < length)
     {
-        var n = await ssl.ReadAsync(body.AsMemory(read, length - read));
+        var n = await ssl.ReadAsync(body.AsMemory(read, length - read), cancel);
         if (n == 0) break;
         read += n;
     }
@@ -938,6 +942,10 @@ bool Step(string name, Action action)
 }
 
 // The exit code, or -1 when it did not start or finish in time.
+// A program of Windows by its full path: this runs elevated from a folder the user can write, and a bare name would be
+// looked for there first.
+static string SystemProgram(string name) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), name);
+
 static int Run(string file, string arguments)
 {
     using var process = Process.Start(new ProcessStartInfo(file, arguments) { UseShellExecute = false, CreateNoWindow = true });
@@ -1024,7 +1032,7 @@ bool DefenderFlaggedHosts()
 {
     try
     {
-        using var process = Process.Start(new ProcessStartInfo("powershell.exe",
+        using var process = Process.Start(new ProcessStartInfo(SystemProgram(Path.Combine("WindowsPowerShell", "v1.0", "powershell.exe")),
             "-NoProfile -NonInteractive -Command \"if (Get-MpThreat -ErrorAction SilentlyContinue | Where-Object ThreatName -like '*HostsFileHijack*') { exit 3 } else { exit 0 }\"")
             { UseShellExecute = false, CreateNoWindow = true });
         if (process == null || !process.WaitForExit(15000)) return false;

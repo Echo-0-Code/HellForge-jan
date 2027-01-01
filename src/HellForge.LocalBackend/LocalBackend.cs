@@ -57,6 +57,8 @@ public sealed record BackendSettings(int Port, string EvidenceDirectory, LoginMo
     public MissionRewardRelay? Settlements { get; init; }
     // The lobby browser's API (null: the routes answer that there is none); its multiplayer services are attached later.
     public Multiplayer.BrowseApi? Browse { get; init; }
+    // What a call to HellForge's own routes must carry (BackendKey); null: a backend run by itself, outside a session.
+    public string? Key { get; init; }
 }
 
 // A synthetic backend contract probe, not a Steam ownership verifier or a game launcher.
@@ -268,7 +270,7 @@ public static partial class LocalBackend
         {
             Mode = settings.Mode, StartupFixtures = settings.StartupFixtures, Profile = profile, Missions = missions, Purchases = purchases, War = warServices, Presence = presence,
             PlayFab = playFab, MissionIdentity = MissionIdentityEvidence.TryCreate(settings), MissionSelection = missionSelection, CaptureBodies = captureBodies, SeasonPassDetails = seasonPassDetails, WarClock = warClock,
-            AccountKeys = accountKeys, RegisteredItems = settings.RegisteredItems, ModWarbonds = settings.ModWarbonds, Startup = startup, AuditPath = auditPath, Browse = settings.Browse,
+            AccountKeys = accountKeys, RegisteredItems = settings.RegisteredItems, ModWarbonds = settings.ModWarbonds, Startup = startup, AuditPath = auditPath, Browse = settings.Browse, Key = settings.Key,
             LiveMods = settings.LiveMods, Planets = settings.Planets
         };
         app.Run(requests.HandleAsync);

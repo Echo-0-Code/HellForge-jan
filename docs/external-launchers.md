@@ -558,6 +558,9 @@ invitation to one. The in-game lobby browser uses it, and a launcher of your own
 `127.0.0.1`, `localhost` or `[::1]` with the port. Anything else gets 403 with `{"errorCode": "HELLFORGE_NOT_FROM_THIS_PC"}`,
 so a web page in the player's browser cannot use it.
 
+Send the session's key as `X-HellForge-Key: <key>`. It is `"key"` in the same `ready.json`, and new for each session.
+Without it, every `/hellforge/` route answers 403 with `{"errorCode": "HELLFORGE_KEY_NEEDED"}`.
+
 **`GET /hellforge/v1/lobbies`.** Every HellForge lobby the lobby directory lists, with no planet or difficulty filter,
 plus Steam friends' lobbies that are not listed (Friends only). With Play with strangers off, strangers' lobbies are
 still listed (never contacted), as unjoinable with `"fix": "strangers"`. A new search runs at most once every 2 s;

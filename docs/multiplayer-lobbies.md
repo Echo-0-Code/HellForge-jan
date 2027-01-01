@@ -348,10 +348,10 @@ The browse API lists what a map search leaves out, each with a fix (`JoinCheck.F
 
 - Selecting one, A (or the button) offers the setting. Play with strangers is offered only after the launcher's
   warning, on the screen, and TURN ON (Y).
-- `browseask allow strangers|editedstats` then turns it on for this session only (`MultiplayerHost.AllowForSession`:
-  the stranger setting's `AllowForSession`, `ModSync.ShowEditedStatsThisSession`), and lists again.
-- Nothing is saved: any mod in the game can send the ask, so the launcher's switch and the Mods page stay the player's.
-  The next session uses them again.
+- `browseask allow editedstats` then turns it on for this session only (`ModSync.ShowEditedStatsThisSession`) and lists
+  again. Nothing is saved.
+- `browseask allow strangers` turns nothing on, since any mod in the game can send it. It answers `failed` and names the
+  launcher's switch. The running session reads that switch, so a REFRESH lists again once the player turned it on.
 - Only the game's pipe can ask that, not the HTTP API.
 - Every ask ends in a state that is not `searching`. A search that fails or times out, or a list the game refuses, is
   answered `failed` with the old list kept. The editor gives up on a search or a join with no answer after 60 s.
@@ -365,9 +365,9 @@ The browse API lists what a map search leaves out, each with a fix (`JoinCheck.F
 - Quick Play answers 409 `HELLFORGE_COOP_RELAYS_OFF`.
 - This machine's Public lobby is not listed.
 - The editor asks before any JOIN or QUICK PLAY while it is off ("TURN ON CO-OP OVER STEAM RELAYS", Y or N).
-- `browseask allow relays` (`HF_BROWSE_TURN_ON_RELAYS`) has the launcher open it in the running session and save it
-  for later ones (`CoopRelaysSwitch`). It then lists again and carries on with the join.
-- Unlike the other fixes it is the player's saved launcher setting: the question is that choice.
+- `browseask allow relays` (`HF_BROWSE_TURN_ON_RELAYS`) has the launcher ask the player in its own window. Once they
+  confirm there, the next ask opens it in the running session and saves it for later ones (`CoopRelaysSwitch`). It then
+  lists again and carries on with the join.
 
 ### The terminal's camera
 

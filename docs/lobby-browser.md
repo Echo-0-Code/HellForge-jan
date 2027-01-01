@@ -179,7 +179,7 @@ be most of them, and it is not an error.
 | `fix` | The setting | What your browser does |
 |---|---|---|
 | `HF_LOBBY_FIX_NONE` | none | nothing |
-| `HF_LOBBY_FIX_STRANGERS` | Play with strangers is off | offer to turn it on with `HF_BROWSE_ALLOW_STRANGERS`, **only after showing the warning below and getting a clear yes** |
+| `HF_LOBBY_FIX_STRANGERS` | Play with strangers is off | show the warning below and say where to turn it on: the launcher's Settings > MULTIPLAYER. `HF_BROWSE_ALLOW_STRANGERS` then lists again |
 | `HF_LOBBY_FIX_EDITED_STATS` | lobbies with host-enforced stat changes are hidden | offer `HF_BROWSE_SHOW_EDITED_STATS`. Tell the player they play with the host's stats there |
 | `HF_LOBBY_FIX_RELAYS` | Linux: co-op over Steam relays is off, so no join can reach any host | offer `HF_BROWSE_TURN_ON_RELAYS` before a join or Quick Play. Say what it opens: UDP to Valve's Steam relays only, kept on for later sessions. If it can't open now (`FAILED` with why), the next session starts with it |
 
@@ -197,9 +197,9 @@ malformed ask). On 0, tell the player ("The session's backend is not connected")
 | `HF_BROWSE_REFRESH` | NULL | a new search. The backend searches at most once every 2 s, whoever asks; an earlier ask gets the last list again. `SEARCHING` comes first when a list is already showing |
 | `HF_BROWSE_JOIN` | the lobby's `lobby_id` | the game gets that lobby's invitation. The lobby must be from a list of the last 2 minutes; if not, the answer is `FAILED`, and you should search again |
 | `HF_BROWSE_QUICK` | NULL | Quick Play: a fresh search, then a join of the best joinable lobby. A friend's goes first, then the fewest changes (same mods, then the smallest download, then a friend's unknown, then trust), then the fullest. `INVITED` with the host's name, or `FAILED` when nothing can be joined |
-| `HF_BROWSE_ALLOW_STRANGERS` | NULL | turns Play with strangers on for this session only, then searches again. Nothing is saved: the launcher's switch stays the player's. While a mod holds the browser, only that mod can ask |
-| `HF_BROWSE_SHOW_EDITED_STATS` | NULL | shows lobbies with host-enforced stat changes for this session only, and searches again. Same rules as above |
-| `HF_BROWSE_TURN_ON_RELAYS` | NULL | Linux: HellForge's launcher opens co-op over Steam relays in the running session and saves it on, then searches again (`SEARCHING` with "Turning on co-op over Steam relays..." first; up to a minute). `FAILED` with why when it can't. Only the owner can ask while a mod holds the browser |
+| `HF_BROWSE_ALLOW_STRANGERS` | NULL | searches again once the player turned Play with strangers on in the launcher. Until then `FAILED`, with where to turn it on. Nothing in the game can turn it on. While a mod holds the browser, only that mod can ask |
+| `HF_BROWSE_SHOW_EDITED_STATS` | NULL | shows lobbies with host-enforced stat changes for this session only, and searches again. Nothing is saved, and only the owner can ask while a mod holds the browser |
+| `HF_BROWSE_TURN_ON_RELAYS` | NULL | Linux: HellForge's launcher asks the player to confirm in its window (`FAILED` says so). Asked again after that, it opens co-op over Steam relays in the running session and saves it on, then searches again (`SEARCHING` with "Turning on co-op over Steam relays..." first; up to a minute). `FAILED` with why when it can't. Only the owner can ask while a mod holds the browser |
 | `HF_BROWSE_SHOWN` | NULL | your browser shows: the terminal's camera stays on the screen. This machine only |
 | `HF_BROWSE_HIDDEN` | NULL | your browser went: the camera glides back. This machine only |
 | `HF_BROWSE_CLAIM` | NULL | your mod draws the browser (see [Setting up](#setting-up)) |
@@ -226,10 +226,7 @@ These are part of the contract. HellForge's safety model depends on them.
    for an explicit yes. Esc and any other key must cancel, and the warning must hold other keys meanwhile:
 
    > Strangers' games send yours data you cannot check: a modified game can lie about its mods, and a flaw in the
-   > game's network code could let it run code on your PC. Turn this on only if you accept that risk. It stays on for
-   > this session only: the launcher's Settings > MULTIPLAYER keeps your choice.
-
-   The backend logs that the player turned it on after the warning.
+   > game's network code could let it run code on your PC. Turn this on only if you accept that risk.
 2. **Show why.** Show `reason` for a lobby that can't be joined, and `mod_list` for one that downloads or needs trust.
    Players need to see what keeps them out.
 3. **Trust the flags.** Enable joining from `HF_LOBBY_FLAG_JOINABLE` only.

@@ -32,6 +32,7 @@ public static partial class LocalBackend
         public ModWarbondService? ModWarbonds { get; init; }
         public required StartupBodies Startup { get; init; }
         public required Multiplayer.BrowseApi? Browse { get; init; }
+        public string? Key { get; init; }
         public required string AuditPath { get; init; }
         public LiveModsHub? LiveMods { get; init; }
         // The planet modifiers (PlanetOverrides), with the war's bodies after the war script's additions.
@@ -95,11 +96,17 @@ public static partial class LocalBackend
         static Reply? OtherMethod(HttpContext context, Func<string, bool> taken, string allow) =>
             taken(context.Request.Method) ? null : MethodRejected(context, allow);
 
+        // A web page's request, or one to HellForge's own routes without the session's key (BackendKey).
+        Reply? Refused(HttpRequest request) =>
+            !FromLocalProgram(request) ? new(StatusCodes.Status403Forbidden, "web_page_rejected", Error("HELLFORGE_NOT_FROM_THIS_PC"))
+            : Key != null && request.Path.StartsWithSegments("/hellforge") && !HellForge.Core.BackendKey.Matches(Key, request.Headers[HellForge.Core.BackendKey.Header])
+                ? new(StatusCodes.Status403Forbidden, "key_rejected", Error("HELLFORGE_KEY_NEEDED")) : null;
+
         // The contracts in the order they are tried; a request none of them takes is unsupported.
         async Task<Reply> RouteAsync(HttpContext context)
         {
             var request = context.Request;
-            if (!FromLocalProgram(request)) return new(StatusCodes.Status403Forbidden, "web_page_rejected", Error("HELLFORGE_NOT_FROM_THIS_PC"));
+            if (Refused(request) is { } refused) return refused;
             if (request.Path == "/config/locator.json") return Locator(context);
             if (request.Path == "/Account/Login") return await LoginAsync(context);
             if (request.Path == "/hellforge/live-mods") return await LiveModsAsync(context);

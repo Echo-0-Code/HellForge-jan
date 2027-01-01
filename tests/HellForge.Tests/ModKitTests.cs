@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using HellForge.Core;
 
 static class ModKitTests
@@ -53,6 +54,11 @@ static class ModKitTests
             var installed = ModSdk.Find(Path.Combine(install, "mods", "some-mod"));
             check(installed != null && installed.Folder == sdk && installed.Tools == Path.Combine(install, "tools") &&
                 installed.Template == Path.Combine(sdk, "templates", "c-mod"), "Installation SDK: app/sdk, tools beside app.");
+            // a mod that brings an SDK of its own is still built with the running HellForge's
+            check(ModSdk.ForBuilds().Folder == ModSdk.Find(AppContext.BaseDirectory)!.Folder && ModSdk.ForBuilds(install).Folder == sdk,
+                "Builds use the running HellForge's SDK, or the named installation's.");
+            var program = File.ReadAllText(Path.Combine(Directory.GetCurrentDirectory(), "src", "HellForge.Cli", "Program.cs"));
+            check(!program.Contains("ModSdk.Find(modFolder)", StringComparison.Ordinal), "The CLI looks for the SDK from the mod's folder.");
         });
 
         test("Linux Build now runs the native build agent while Windows keeps the pinned build", () =>
@@ -120,6 +126,10 @@ static class ModKitTests
             var folder = ModKit.Create(repository, parent, "tester.built-mod", "Built Mod");
             var dll = ModKit.Build(folder, repository);
             var mod = ModCatalog.Parse(folder, EntityProfile.Current);
+            // what the digest leaves out is not compiled either
+            Directory.CreateDirectory(Path.Combine(folder, "src", ".x"));
+            File.WriteAllText(Path.Combine(folder, "src", ".x", "hidden.c"), "int hidden(void) { return missing; }");
+            check(ModKit.Sources(folder).Count == 1 && !ModKit.Build(folder, repository).Contains(".x", StringComparison.Ordinal), "A source in a dot folder is compiled.");
             check(File.Exists(dll) && mod.HasCode && mod.CodeDll == "built_mod.dll" && mod.Id == "tester.built-mod", "Built and loadable.");
             File.WriteAllText(Path.Combine(folder, "src", "built_mod.c"), "int broken(void) { return missing; }");
             reject(() => ModKit.Build(folder, repository));
@@ -140,6 +150,9 @@ static class ModKitTests
             var (first, problems) = ModInstaller.Inspect(install, [zip, Path.Combine(folder, ModCatalog.ManifestName), Path.Combine(outside, "notes.zip")]);
             check(first.Count == 2 && first.All(m => m.Replaces == null) && problems.Count == 1 && problems[0].StartsWith("notes.zip", StringComparison.Ordinal),
                 "Two mods, nothing replaced; the broken zip is a problem: " + string.Join(" | ", problems));
+            check(first.All(m => m.Caution?.StartsWith("Runs its own code on your PC", StringComparison.Ordinal) == true), "A code mod is added without a word of caution.");
+            var parsed = ModCatalog.Parse(folder, EntityProfile.Current);
+            check(ModInstaller.CautionFor(parsed, (id, hash) => id == "tester.folder" && hash == ModSets.ContentHash(parsed)) == null, "A verified mod is cautioned against.");
             foreach (var mod in first) ModInstaller.Add(install, mod);
             var (loaded, loadProblems) = ModCatalog.Load(install.Mods);
             check(loadProblems.Count == 0 && loaded.Select(m => m.Id).Order().SequenceEqual(["tester.folder", "tester.zipped"]) &&
@@ -161,6 +174,16 @@ static class ModKitTests
                 "Removed: the zip and the folder are gone.");
             reject(() => ModInstaller.Remove(install, ModCatalog.Parse(zipped, EntityProfile.Current)));
             check(Directory.Exists(zipped), "A mod outside the mods folder is never deleted.");
+        });
+
+        test("A zip with more files than a mod may have is refused before it is unpacked", () =>
+        {
+            var folder = Directory.CreateDirectory(Path.Combine(root, "zip-bomb")).FullName;
+            var zip = Path.Combine(folder, "many.zip");
+            using (var archive = ZipFile.Open(zip, ZipArchiveMode.Create))
+                for (var i = 0; i <= OtherArchives.MaxFiles; i++) archive.CreateEntry("f" + i);
+            reject(() => ModArchives.Unpack(zip, Path.Combine(folder, "out")));
+            check(Directory.GetDirectories(folder).Length == 0, "Something was unpacked.");
         });
 
         test("Unpacked tools are moved into place even while an antivirus still holds a file open", () =>

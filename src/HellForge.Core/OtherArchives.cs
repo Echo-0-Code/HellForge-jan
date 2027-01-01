@@ -15,6 +15,21 @@ public static class OtherArchives
     public const int MaxFiles = 10000;
     public const long MaxBytes = 16L << 30;
 
+    // A zip's entries while it keeps to MaxFiles and MaxBytes. .NET unpacks no more of an entry than its stated size, or
+    // than its packed size when it is stored uncompressed, so the larger of the two is what it can write.
+    internal static IEnumerable<System.IO.Compression.ZipArchiveEntry> Within(System.IO.Compression.ZipArchive zip, string label)
+    {
+        if (zip.Entries.Count > MaxFiles) throw new InvalidDataException($"{label} holds more than {MaxFiles} files.");
+        var room = MaxBytes;
+        foreach (var entry in zip.Entries)
+        {
+            var size = Math.Max(entry.Length, entry.CompressedLength);
+            if (size > room) throw new InvalidDataException($"{label} unpacks to more than {MaxBytes >> 30} GB.");
+            room -= size;
+            yield return entry;
+        }
+    }
+
     public static bool Is(string path) => Extensions.Any(e => path.EndsWith(e, StringComparison.OrdinalIgnoreCase));
 
     // Unpacks archive into target (which must not exist yet: a staging folder of its own is moved there whole).

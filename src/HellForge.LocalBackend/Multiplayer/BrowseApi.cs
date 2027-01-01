@@ -285,7 +285,7 @@ public sealed class LiveBrowse
     // the list the game shows: its version and how many lobbies (0, 0: none yet)
     (int Version, int Lobbies) shown;
 
-    // allow: turns "strangers" or "editedstats" on for this session, false when it cannot (null: "allow" is refused).
+    // allow: turns "editedstats" on for this session, or says whether "strangers" is on; false when not (null: "allow" is refused).
     // turnOnRelays: turns co-op over Steam relays on (CoopRelays.TurnOnAsync), null once on, else why not (null: refused).
     public LiveBrowse(BrowseApi api, LiveEditServer live, Action<string> log, Func<string, bool>? allow = null, Func<Task<string?>>? turnOnRelays = null)
     {
@@ -316,6 +316,8 @@ public sealed class LiveBrowse
         }
         finally { order.Release(); }
     }
+
+    public const string StrangersInLauncher = "Turn on Play with strangers in HellForge's launcher (Settings > MULTIPLAYER), then REFRESH.";
 
     // A final "failed" state: the list shown stays (its version and count), or none when there is none yet.
     async Task FailedAsync(string message)
@@ -405,18 +407,24 @@ public sealed class LiveBrowse
         await live.BrowseStateAsync(shown.Version, status == 202 ? "invited" : "failed", shown.Lobbies, message);
     }
 
-    // The player turned a setting on from the browser, after its warning: Play with strangers, or showing lobbies whose
-    // host shares edited stats, for this session only (MultiplayerHost.AllowForSession). A new list follows.
+    // The browser asked for a setting: showing lobbies whose host shares edited stats turns on for this session. Play with
+    // strangers does not: any mod in the game can send this ask, so the player turns it on in the launcher, which this
+    // session reads as it runs (StrangerSetting). Once it is on, the ask lists again.
     async Task AllowAsync(string what)
     {
         if (allow?.Invoke(what) != true)
         {
+            if (what == "strangers")
+            {
+                log("Lobby browser: the game asked for Play with strangers, which only the player turns on, in the launcher.");
+                await live.BrowseStateAsync(shown.Version, "failed", shown.Lobbies, StrangersInLauncher);
+                return;
+            }
             log("Lobby browser: the game asked to turn on " + what + ", but this session has no such setting.");
             await live.BrowseStateAsync(shown.Version, "failed", shown.Lobbies, "This session cannot change that setting.");
             return;
         }
-        log(what == "strangers" ? "Lobby browser: Play with strangers is on for this session (asked from the game, after its warning; not saved)."
-            : "Lobby browser: lobbies with host-enforced stat changes show for this session (asked from the game; not saved).");
+        if (what != "strangers") log("Lobby browser: lobbies with host-enforced stat changes show for this session (asked from the game; not saved).");
         if (shown.Version > 0) await live.BrowseStateAsync(shown.Version, "searching", shown.Lobbies, "");
         api.Forget();
         await RefreshAsync();

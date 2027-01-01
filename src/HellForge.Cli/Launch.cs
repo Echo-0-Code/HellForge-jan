@@ -391,7 +391,7 @@ static partial class Launch
         if (problems.Count > 0) throw new InvalidDataException(string.Join("; ", problems));
         var mod = candidates.Single();
         var added = ModInstaller.Add(install, mod);
-        return new { mod.Id, mod.Name, mod.Version, installed = added, replaced = mod.Replaces };
+        return new { mod.Id, mod.Name, mod.Version, installed = added, replaced = mod.Replaces, caution = mod.Caution };
     }
 
     // mod-add with --file given more than once: every file is read before any is copied, and one that isn't a mod refuses
