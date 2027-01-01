@@ -36,7 +36,7 @@ if(-not $EnginePackage){
     if($SteamExports){$engineArgs+=@('-SteamExports',$SteamExports)}
     & powershell @engineArgs
     if($LASTEXITCODE){throw 'Building the engine failed (scripts/Build-Engine.ps1).'}
-    $engineVersion=([xml](Get-Content -LiteralPath (Join-Path $project 'Directory.Build.props') -Raw)).Project.PropertyGroup.EngineVersion
+    $engineVersion=([xml](Get-Content -LiteralPath (Join-Path $project 'Directory.Build.props') -Raw)).SelectSingleNode('/Project/PropertyGroup/EngineVersion').InnerText
     $EnginePackage=Join-Path $project ('artifacts/engine-package/hellforge-engine-'+$engineVersion+'.zip')
 }
 $EnginePackage=[IO.Path]::GetFullPath($EnginePackage)
@@ -224,7 +224,7 @@ Get-ChildItem -LiteralPath $staging -File|Where-Object {$_.Extension -in @('.pdb
 # HellForge's own programs and DLLs, signed when a certificate is configured (Sign-Files.ps1; Smart App Control blocks
 # unsigned ones). The engine's folders are signed by Build-Engine.ps1 or not at all: engine.json pins their hashes.
 & (Join-Path $PSScriptRoot 'Sign-Files.ps1') -Path (@('launcher','cli','steamprobe','capture','bundled-mods','HellForge.exe')|ForEach-Object {Join-Path $staging $_})
-$version=([xml](Get-Content -LiteralPath (Join-Path $project 'Directory.Build.props') -Raw)).Project.PropertyGroup.Version
+$version=([xml](Get-Content -LiteralPath (Join-Path $project 'Directory.Build.props') -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
 $commit=(git -C $project rev-parse --short HEAD 2>$null)
 $dirty=[bool](git -C $project status --porcelain 2>$null)
 [ordered]@{builtUtc=[DateTime]::UtcNow.ToString('o');version=$version;commit=$commit;uncommittedChanges=$dirty;engine=$engine.version;enginePackageSha256=$engineHash}|ConvertTo-Json|
