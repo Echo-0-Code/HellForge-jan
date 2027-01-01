@@ -85,6 +85,8 @@ Reference and related pages:
   Hold position, and moving a unit through the game's own pathing.
 - [Movers](modding/movers.md): for code mod authors; units HellForge moves itself (walk, drive or SDK 36 hover, with
   brakes, water and drivetrains), driven by code, a seat or the custom AI.
+- [One unit's values](modding/mover-values.md): for code mod authors; SDK 125, one unit's speed, turning, camera and guns
+  changed while it is out.
 - [Lock-on, crashes and broken parts](modding/mover-damage.md): for code mod authors; a seat's lock-on, crash damage,
   damage zones that slow, burn or silence a mover, and AI guns that yield to a player.
 - [Orbital drops](modding/orbital-drop.md): for code mod authors; tanks and walkers that fall from orbit, brake and land

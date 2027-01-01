@@ -261,7 +261,9 @@ API_PLACE(damage_hit, 2056);
 API_PLACE(reset_options, 2064);
 API_PLACE(set_engine_parameter, 2072);
 API_PLACE(set_weapon_packages, 2080);
-_Static_assert(sizeof(HfApi) == 2088, "a call of HfApi is not in mappings/api.json: run sdk-headers");
+API_PLACE(mover_set, 2088);
+API_PLACE(mover_get, 2096);
+_Static_assert(sizeof(HfApi) == 2104, "a call of HfApi is not in mappings/api.json: run sdk-headers");
 #undef API_PLACE
 static const HfApi kApi = {
     .version = HF_MOD_SDK_VERSION,
@@ -526,5 +528,7 @@ static const HfApi kApi = {
     .reset_options = ApiResetOptions,
     .set_engine_parameter = ApiSetEngineParameter,
     .set_weapon_packages = ApiSetWeaponPackages,
+    .mover_set = ApiMoverSet,
+    .mover_get = ApiMoverGet,
 };
 static void ApiInit(void) { g_api = kApi; }

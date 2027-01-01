@@ -47,7 +47,7 @@ static float FlGap(MvUnit* m, const MvDef* def, const float p[3], float dt)
 }
 
 /* Its crew is aboard: hands off the keys, it still flies. Under g_mvLock. */
-static int FlCrewed(const MvUnit* m) { return m->driver != HF_DRIVER_NONE || (SeatsTaken(m->entity, g_mvDefs[m->def - 1].def.entity) & 1); }
+static int FlCrewed(const MvUnit* m) { return m->driver != HF_DRIVER_NONE || (SeatsTaken(m->entity, MvDefOf(m)->def.entity) & 1); }
 
 static void FlIdle(MvUnit* m, float dt) { m->flIdle = FlCrewed(m) ? 0 : m->flIdle + dt; }
 

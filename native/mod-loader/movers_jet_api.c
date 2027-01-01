@@ -6,38 +6,12 @@
 static MvUnit* JtUnit(HfMod* mod, const char* call, uint32_t entity, uint32_t modes)
 {
     MvUnit* m = MvUnitOf(entity);
-    if (m != NULL && (modes >> g_mvDefs[m->def - 1].def.mode & 1u)) return m;
+    if (m != NULL && (modes >> MvDefOf(m)->def.mode & 1u)) return m;
     ApiLog(mod, "%s(%u): refused: not a unit here of a mover it is for", call, entity);
     return NULL;
 }
 
-static int JtShare(HfMod* mod, const char* call, uint32_t entity, float share, uint32_t modes, size_t at)
-{
-    if (!WcGameThread(mod, call) || g_mvPushThread == GetCurrentThreadId()) return 1;
-    if (!(share >= 0 && share <= 1)) { ApiLog(mod, "%s(%u): refused: share 0 .. 1", call, entity); return 1; }
-    AcquireSRWLockExclusive(&g_mvLock);
-    MvUnit* m = JtUnit(mod, call, entity, modes);
-    if (m != NULL) *(float*)(void*)((char*)m + at) = 1.0f - share;
-    ReleaseSRWLockExclusive(&g_mvLock);
-    return m == NULL;
-}
-
 #define JT_BIT(mode) (1u << (mode))
-
-static int ApiMoverThrust(HfMod* mod, uint32_t entity, float share)
-{
-    return JtShare(mod, "mover_thrust", entity, share, JT_BIT(HF_MOVE_HELI) | JT_BIT(HF_MOVE_PLANE) | JT_BIT(HF_MOVE_HOVER) | JT_BIT(HF_MOVE_BOAT), offsetof(MvUnit, flThrustCut));
-}
-
-static int ApiMoverSpeed(HfMod* mod, uint32_t entity, float share)
-{
-    return JtShare(mod, "mover_speed", entity, share, ~JT_BIT(HF_MOVE_GAME), offsetof(MvUnit, jet.speedCut));
-}
-
-static int ApiMoverHoverThrust(HfMod* mod, uint32_t entity, float share)
-{
-    return JtShare(mod, "mover_hover_thrust", entity, share, JT_BIT(HF_MOVE_PLANE), offsetof(MvUnit, jet.hoverCut));
-}
 
 /* The nozzle angle asked goes to every machine: whichever moves the jet turns them, the others show them (JtCopy). */
 #define JT_CHANNEL "@hellforge.jets"
@@ -83,7 +57,7 @@ static void JtTake(void)
         /* its pilot's machine, or the one that moves it */
         if (!PeerSeated(g_jtInbox[i].from, m->entity) && !PeerOwns(g_jtInbox[i].from, m->entity)) { PeerRefused("jets", g_jtInbox[i].from, m->entity); continue; }
         if (ask->launched) { if (!m->jet.launch) m->jet.launch = HF_LAUNCH_DONE; } /* whoever moves it next doesn't put it back */
-        else if (JtVtol(&g_mvDefs[m->def - 1].def)) { m->jet.want = m->jet.told = ask->degrees; m->jet.asked = 1; }
+        else if (JtVtol(&MvDefOf(m)->def)) { m->jet.want = m->jet.told = ask->degrees; m->jet.asked = 1; }
     }
     g_jtInboxCount = 0;
     ReleaseSRWLockExclusive(&g_jtInboxLock);
@@ -102,27 +76,6 @@ static void JtCopy(MvUnit* m, const MvConf* d, float dt)
     if (!JtVtol(d)) return;
     if (!m->jet.ready) JtReady(m, d);
     m->jet.nozzle = MvToward(m->jet.nozzle, m->jet.want, d->vtol.nozzle_rate * dt);
-}
-
-static int ApiMoverNozzles(HfMod* mod, uint32_t entity, float degrees)
-{
-    if (!WcGameThread(mod, "mover_nozzles") || g_mvPushThread == GetCurrentThreadId() || !isfinite(degrees)) return 1;
-    AcquireSRWLockExclusive(&g_mvLock);
-    MvUnit* m = JtUnit(mod, "mover_nozzles", entity, JT_BIT(HF_MOVE_PLANE));
-    const MvConf* d = m != NULL ? &g_mvDefs[m->def - 1].def : NULL;
-    const int jet = d != NULL && JtVtol(d);
-    int send = 0;
-    if (jet)
-    {
-        degrees = MvClamp(degrees, 0, d->vtol.nozzle_max);
-        /* against the angle last asked: HellForge may have turned `want` down since (nobody aboard) */
-        send = !m->jet.asked || fabsf(degrees - m->jet.told) > 0.05f;
-        m->jet.want = m->jet.told = degrees; m->jet.asked = 1;
-    }
-    ReleaseSRWLockExclusive(&g_mvLock);
-    if (d != NULL && !jet) ApiLog(mod, "mover_nozzles(%u): refused: its plane.vtol has no thrust", entity);
-    if (send) JtSend(entity, degrees, 0);
-    return !jet;
 }
 
 static int ApiMoverNose(HfMod* mod, uint32_t entity, const HfMoverNose* in)

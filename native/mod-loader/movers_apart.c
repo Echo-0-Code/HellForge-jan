@@ -28,7 +28,7 @@ static const MvUnit* MvApartOther(const MvUnit* m, int i)
     return o;
 }
 
-static float MvApartRoom(const MvUnit* a, const MvUnit* b) { return MV_APART_REACH * (g_mvDefs[a->def - 1].def.reach + g_mvDefs[b->def - 1].def.reach); }
+static float MvApartRoom(const MvUnit* a, const MvUnit* b) { return MV_APART_REACH * (MvDefOf(a)->def.reach + MvDefOf(b)->def.reach); }
 
 /* The way out of every unit it overlaps, metres (x, y). */
 static void MvApartOverlap(const MvUnit* m, float out[2])
@@ -41,7 +41,7 @@ static void MvApartOverlap(const MvUnit* m, float out[2])
         const float dx = m->pos[0] - o->pos[0], dy = m->pos[1] - o->pos[1];
         const float d = sqrtf(dx * dx + dy * dy), over = MvApartRoom(m, o) - d;
         if (over <= MV_APART_SLACK_M) continue;
-        const float share = o->hold || !g_mvDefs[o->def - 1].ai ? 1.0f : 0.5f; /* only AI-driven ones give way */
+        const float share = o->hold || !MvDefOf(o)->ai ? 1.0f : 0.5f; /* only AI-driven ones give way */
         /* on the same spot there is no way apart to read: each takes a bearing of its own */
         const float a = (float)fmod((double)m->entity * 2.39996323, 6.28318530718);
         out[0] += share * over * (d > 0.05f ? dx / d : cosf(a));

@@ -54,7 +54,7 @@ static int SaSeat(uint32_t avatar, HfSeatArc arcs[SA_ROWS], uint32_t* unit)
     if (!craft) return 0;
     AcquireSRWLockShared(&g_mvLock);
     const MvUnit* m = MvUnitOf(craft);
-    const uint64_t entity = m != NULL ? g_mvDefs[m->def - 1].def.entity : 0;
+    const uint64_t entity = m != NULL ? MvDefOf(m)->def.entity : 0;
     *unit = m != NULL ? m->unit : 0;
     ReleaseSRWLockShared(&g_mvLock);
     if (!entity || !*unit) return 0;
@@ -215,7 +215,7 @@ static int KitPeerAtGun(uint64_t from, const MvUnit* m, uint32_t slot)
     for (LONG i = 0; i < g_kitGunCount; i++)
     {
         const KitGun* g = &g_kitGuns[i];
-        if (g->slot != slot || g->def.entity != g_mvDefs[m->def - 1].def.entity) continue;
+        if (g->slot != slot || g->def.entity != MvDefOf(m)->def.entity) continue;
         if (!g->def.game_seat || !KitSeatersReviewed(game)) return 1;
         return KitSeatAt(game, PeerAvatar(from), 1, &node) == m->entity && node + 1 == g->def.game_seat;
     }

@@ -510,6 +510,8 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `reset_options`: `int (HfMod* mod)`. reset_options (ui.md): the mod's options back to the values they were added with, saved; how many changed. Like set_option it calls no on_change. Any thread.
 - `set_engine_parameter`: `int (HfMod* mod, uint32_t entity, const char* name, float value)`. set_engine_parameter (sound.md): a Wwise game parameter (RTPC) of your bank on a vehicle's engine source, each update it changes, on every machine. Game thread. 0 done, 1 refused or the entity has no engine source.
 - `set_weapon_packages`: `int (HfMod* mod, uint32_t weapon, const uint64_t* packages, uint32_t count)`. set_weapon_packages (runtime.md): set_weapon_package for a weapon whose effects or sounds are in packages of their own. packages[0] holds its model; 1 to HF_WEAPON_PACKAGES_MAX. 0 done, 1 refused (logged).
+- `mover_set`: `int (HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float value)`. SDK 125, mover_set (mover-values.md): one spawned unit's value of an HF_MOVER_ property from now on, or with HF_MOVER_OWN its def's again. part: a gun value's gun, from 1 (0: every gun of it); else 0. Call it on every machine, as it is not sent (only the nozzles are). Game thread. 0 done, 1 refused.
+- `mover_get`: `int (HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float* value)`. mover_get: that value as it is now. Any thread. 1 read, 0 no such unit here, or none of its kind.
 
 ## Functions
 

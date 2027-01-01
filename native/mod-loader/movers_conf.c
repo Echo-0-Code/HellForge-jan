@@ -307,6 +307,21 @@ static const char* MvRestRefusal(const MvConf* d)
     return AiIn(d->rest_friction, 0.05f, 2) ? NULL : "hover.rest_friction 0.05 .. 2";
 }
 
+/* The ranges of a config with its defaults in it. */
+static const char* MvConfRefusal(const MvConf* d)
+{
+    const char* why = MvWheelsRefusal(d);
+    if (why) return why;
+    if (!MvSpeedsIn(d)) return "drive.speed 0.1 .. 40 (a flier 200), plane.stall_speed 1 .. speed, plane.bank_max 5 .. 85";
+    if ((why = MvPlaneRefusal(d)) != NULL) return why;
+    if ((why = MvRangeRefusal(d)) != NULL) return why;
+    if (!AiIn(d->ride_height, 0, 25) || !AiIn(d->ride_climb, 0.1f, 50) || !AiIn(d->ride_sink, 0.1f, 50)) return "ride: height 0 .. 25, climb_rate and sink_rate 0.1 .. 50";
+    if (!AiIn(d->walk_lateral, 0, 100)) return "walk.lateral 0 .. 100 m/s2";
+    if (!AiIn(d->walk_lever, 0, 200)) return "walk.turn_lever 0 .. 200 m";
+    if (d->walk_stands > 1) return "walk.stands 0 or 1";
+    return MvRestRefusal(d);
+}
+
 /* add_mover's checks on the public layout, then its MvConf with the defaults. */
 static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
 {
@@ -325,14 +340,5 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
                "ground.water WADE, DRY, FLOAT or SINK, ground.drivetrain HF_AXLE_ bits";
     MvFromDef(in, d);
     MvDefaults(d);
-    const char* why = MvWheelsRefusal(d);
-    if (why) return why;
-    if (!MvSpeedsIn(d)) return "drive.speed 0.1 .. 40 (a flier 200), plane.stall_speed 1 .. speed, plane.bank_max 5 .. 85";
-    if ((why = MvPlaneRefusal(d)) != NULL) return why;
-    if ((why = MvRangeRefusal(d)) != NULL) return why;
-    if (!AiIn(d->ride_height, 0, 25) || !AiIn(d->ride_climb, 0.1f, 50) || !AiIn(d->ride_sink, 0.1f, 50)) return "ride: height 0 .. 25, climb_rate and sink_rate 0.1 .. 50";
-    if (!AiIn(d->walk_lateral, 0, 100)) return "walk.lateral 0 .. 100 m/s2";
-    if (!AiIn(d->walk_lever, 0, 200)) return "walk.turn_lever 0 .. 200 m";
-    if (d->walk_stands > 1) return "walk.stands 0 or 1";
-    return MvRestRefusal(d);
+    return MvConfRefusal(d);
 }

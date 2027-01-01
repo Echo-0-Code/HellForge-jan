@@ -394,7 +394,7 @@ static float DrFills(uint32_t entity, uint64_t resource)
 {
     const LONG row = DrRowOf(resource);
     const MvUnit* m = MvUnitOf(entity);
-    return row >= 0 ? DR_CIRCLE * g_drRows[row].def.radius : m && m->def ? fmaxf(DR_HULL, g_mvDefs[m->def - 1].def.reach) : DR_HULL;
+    return row >= 0 ? DR_CIRCLE * g_drRows[row].def.radius : m && m->def ? fmaxf(DR_HULL, MvDefOf(m)->def.reach) : DR_HULL;
 }
 
 static int (*g_drPosition)(uint32_t unit, float position[3]) = EvpUnitPosition; /* the fixture's own positions, else the unit registry's */
@@ -551,7 +551,7 @@ static int ApiDropState(HfMod* mod, uint32_t entity, HfDropState* state)
     HfDropState s = {.size = sizeof s};
     AcquireSRWLockShared(&g_mvLock);
     const MvUnit* m = MvUnitOf(entity);
-    const int known = m != NULL && DrRowOf(g_mvDefs[m->def - 1].def.entity) >= 0;
+    const int known = m != NULL && DrRowOf(MvDefOf(m)->def.entity) >= 0;
     if (known) { s.phase = m->drop.phase; s.height = m->drop.height; s.speed = m->drop.speed; s.burn = m->drop.burn; s.age = m->drop.age; }
     ReleaseSRWLockShared(&g_mvLock);
     if (!known) return 1;

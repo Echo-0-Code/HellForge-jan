@@ -54,10 +54,10 @@ static void MvSyncSend(double dt)
     for (; k < MV_UNITS && head->count < MV_SYNC_PER; k++)
     {
         const MvUnit* m = &g_mvUnits[(next + k) % MV_UNITS];
-        if (!m->entity || m->remote || !m->started || m->physics || MvPhysical(g_mvDefs[m->def - 1].def.mode)) continue;
+        if (!m->entity || m->remote || !m->started || m->physics || MvPhysical(MvDefOf(m)->def.mode)) continue;
         uint32_t unit = 0, network = WC_NO_NETWORK;
         WcEntity(m->entity, &unit, &network);
-        rec[head->count++] = (MvWire){g_mvDefs[m->def - 1].def.entity, m->entity, network, (uint8_t)m->status, (uint8_t)m->driver,
+        rec[head->count++] = (MvWire){MvDefOf(m)->def.entity, m->entity, network, (uint8_t)m->status, (uint8_t)m->driver,
             (uint8_t)m->driven, (uint8_t)m->boosting, {m->pos[0], m->pos[1], m->pos[2]}, {m->start[0], m->start[1], m->start[2]}, m->yaw,
             m->pitch, m->roll, m->speed, m->turning, m->grade, m->rideOff};
     }
@@ -104,7 +104,7 @@ static MvUnit* MvSyncNearest(const MvWire* w)
     for (int i = 0; i < MV_UNITS; i++)
     {
         MvUnit* m = &g_mvUnits[i];
-        if (!m->entity || !m->remote || m->peerEntity || !m->started || g_mvDefs[m->def - 1].def.entity != w->resource) continue;
+        if (!m->entity || !m->remote || m->peerEntity || !m->started || MvDefOf(m)->def.entity != w->resource) continue;
         const float dx = m->start[0] - w->start[0], dy = m->start[1] - w->start[1], dz = m->start[2] - w->start[2], d = dx * dx + dy * dy + dz * dz;
         if (d < bestD) { bestD = d; best = m; }
     }
@@ -135,7 +135,7 @@ static MvUnit* MvSyncCopy(const MvInbox* in)
     if (m == NULL) return NULL;
     if (!PeerOwns(in->from, m->entity)) { PeerRefused("movers", in->from, m->entity); return NULL; }
     m->peerFrom = in->from; m->peerEntity = in->w.entity;
-    ApiLog(g_mvDefs[m->def - 1].mod, "mover: unit %u follows unit %u of machine %016llx (%s)", m->entity, in->w.entity,
+    ApiLog(MvDefOf(m)->mod, "mover: unit %u follows unit %u of machine %016llx (%s)", m->entity, in->w.entity,
         (unsigned long long)in->from, byNetwork != NULL ? "its network id" : "the nearest start");
     return m;
 }
@@ -176,7 +176,7 @@ static void MvSyncTick(MvUnit* m, float dt)
     m->status = HF_MOVER_REMOTE;
     if (!m->started) { if (!MvParent(m)) return; m->started = 1; memcpy(m->start, m->pos, 12); }
     if ((m->sinceSolid += dt) >= MV_SOLID_S) { m->sinceSolid = 0; float w[16]; if (!MvFrame(m, w)) { m->started = 0; return; } }
-    const HfMoverSounds* sounds = &g_mvDefs[m->def - 1].def.sounds;
+    const HfMoverSounds* sounds = &MvDefOf(m)->def.sounds;
     if ((m->syncAge += dt) > MV_SYNC_QUIET || !m->synced)
     {
         MvReadPose(m, dt);

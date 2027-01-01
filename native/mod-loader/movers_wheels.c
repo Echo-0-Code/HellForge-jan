@@ -247,7 +247,7 @@ static void WhUnitTick(MvUnit* m, const MvDef* def, float dt)
  * The game may keep an input between frames, so a steer still at the value written here is the driver's last one. */
 static void WhSeat(MvUnit* m, uintptr_t input, const float raw[3])
 {
-    const MvDef* def = &g_mvDefs[m->def - 1];
+    const MvDef* def = MvDefOf(m);
     float in[3] = {raw[0], raw[1], raw[2]};
     if (m->whOutOk && in[0] == m->whOut) in[0] = m->whRaw;
     m->whRaw = in[0];

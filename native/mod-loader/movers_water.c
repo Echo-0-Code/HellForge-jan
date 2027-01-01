@@ -12,7 +12,7 @@ static uint32_t (*g_mvSight)(HfMod* mod, const float from[3], const float to[3],
 static int MvWades(const MvUnit* m)
 {
     if (m->def == 0) return 0;
-    const MvConf* d = &g_mvDefs[m->def - 1].def;
+    const MvConf* d = &MvDefOf(m)->def;
     return d->water != HF_WATER_FLOAT && d->mode != HF_MOVE_HOVER && d->mode != HF_MOVE_HELI && d->mode != HF_MOVE_PLANE && d->mode != HF_MOVE_BOAT;
 }
 
