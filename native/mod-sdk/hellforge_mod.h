@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 123
+#define HF_MOD_SDK_VERSION 124
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -1835,7 +1835,7 @@ typedef struct HfApi
      * machine from its own copy's movement. Main thread, after add_mover. 0 added, 1 refused (logged). */
     int (*add_legs)(HfMod* mod, const HfLegsDef* def);
     /* legs_pose: HF_LEGS_WALK or HF_LEGS_BRACE, blended over blend_s (0 .. 30), for one spawned unit (entity: its
-     * HfSpawnEvent.entity, not the resource). Call it on every machine (it is not sent), with mover_hold for a braced
+     * HfSpawnEvent.entity, not the resource; SDK 124: 0 for every one of this mod's here). Call it on every machine (it is not sent), with mover_hold for a braced
      * walker. 0 done, 1 refused or no legged unit of entity here. */
     int (*legs_pose)(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s);
     /* legs_disable: disabled 1 holds leg (0 .. 7) of a spawned unit (as legs_pose) up off the ground, a lost leg (SDK 99: HfLegsDef.lost_lift, lost_out); 0 gives it back. SDK 103: HF_LEG_OFF_KNEE or HF_LEG_OFF_HIP breaks it off there instead. Every machine. */
@@ -2044,6 +2044,11 @@ typedef struct HfApi
      * level_shape. NULL: none again. The struct is copied. Every player needs the same shape. 0 accepted, 1 refused
      * (logged). */
     int (*boss_mission_shape)(HfMod* mod, uint32_t mission, const HfLevelShape* shape);
+    /* ---- SDK 124: one call for a fixed gun's values (docs/modding/movers.md; check hf->size) ------------------------ */
+    /* fixed_gun_set: changes what set->what names on one unit's gun (gun 0: every gun of it): its rounds, lock, rate, spread,
+     * projectile or shot sound. fixed_gun_lock, _rate, _spread and _set_rounds do the same for one value each. On the host
+     * (a shot sound: on every machine). 0 done, 1 refused, not a mover's unit or no such gun. */
+    int (*fixed_gun_set)(HfMod* mod, uint32_t entity, uint32_t gun, const HfFixedGunSet* set);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

@@ -24,6 +24,9 @@ typedef struct KitZone { HfMod* mod; HfDamageZoneDef def; uint32_t slot; int orp
 
 static void SkGuide(HfMod* mod, uint32_t type, float turn, float arm, uint32_t target); /* seeking.c */
 
+#define KIT_GUN_BIT(slot) (1u << (slot))
+#define KIT_ZONE_BIT(slot) (1u << (MV_KIT_SLOTS + (slot)))
+_Static_assert(MV_KIT_SLOTS + MV_ZONE_SLOTS <= 32, "MvUnit.kitInit has a bit for each");
 static KitGun g_kitGuns[KIT_GUNS];
 static volatile LONG g_kitGunCount;
 static KitZone g_kitZones[KIT_ZONES];
@@ -86,21 +89,30 @@ static void KitSoundsOf(KitGun* g)
     ApiLog(g->mod, "fixed gun %u: fire sounds %08x (start), %08x (stop), %08x (each round)", g->slot + 1, d->sound_start, d->sound_stop, d->sound_shot);
 }
 
+/* A gun or zone added once the unit is out (a live update's too) starts full as well: kitInit has a bit for each. */
 static void KitInit(MvUnit* m)
 {
-    if (m->kitInit) return;
-    m->kitInit = 1;
+    const uint32_t count = (uint32_t)(g_kitGunCount + g_kitZoneCount) + 1;
+    if (m->kitSeen == count) return;
+    m->kitSeen = count;
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
     for (LONG i = 0; i < g_kitGunCount; i++)
-        if (g_kitGuns[i].def.entity == resource)
-        {
-            KitGun* g = &g_kitGuns[i];
-            m->gunRounds[g->slot] = g->def.rounds;
-            m->gunMag[g->slot] = g->def.magazine < g->def.rounds ? g->def.magazine : g->def.rounds;
-            KitSoundsOf(g);
-            if (g->def.aim == HF_GUN_AIM_VIEW) m->gunYaw[g->slot] = g->def.aim_center;
-        }
-    for (LONG i = 0; i < g_kitZoneCount; i++) if (g_kitZones[i].def.entity == resource) { m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health; m->znHalf[g_kitZones[i].slot] = 0; }
+    {
+        KitGun* g = &g_kitGuns[i];
+        if (g->def.entity != resource || (m->kitInit & KIT_GUN_BIT(g->slot))) continue;
+        m->kitInit |= KIT_GUN_BIT(g->slot);
+        m->gunRounds[g->slot] = g->def.rounds;
+        m->gunMag[g->slot] = g->def.magazine < g->def.rounds ? g->def.magazine : g->def.rounds;
+        KitSoundsOf(g);
+        if (g->def.aim == HF_GUN_AIM_VIEW) m->gunYaw[g->slot] = g->def.aim_center;
+    }
+    for (LONG i = 0; i < g_kitZoneCount; i++)
+    {
+        const KitZone* z = &g_kitZones[i];
+        if (z->def.entity != resource || (m->kitInit & KIT_ZONE_BIT(z->slot))) continue;
+        m->kitInit |= KIT_ZONE_BIT(z->slot);
+        m->znHealth[z->slot] = z->def.health; m->znHalf[z->slot] = 0;
+    }
 }
 
 /* The trigger's button, held while the game's window has the keyboard (HvLiftKeys's check) and no modal screen (a
@@ -212,6 +224,10 @@ static void KitTurn(float yaw, float pitch, const float v[3], float out[3])
     out[0] = x * cy + y * sy; out[1] = -x * sy + y * cy; out[2] = z;               /* yaw: about z, to the right */
 }
 
+/* Its projectile and shot sound, or what fixed_gun_set put in their place. */
+static uint32_t KitRound(const MvUnit* m, const KitGun* g) { return m->gunRound[g->slot] ? m->gunRound[g->slot] : g->def.projectile; }
+static uint32_t KitShotSound(const MvUnit* m, const KitGun* g) { return m->gunShotSound[g->slot] ? m->gunShotSound[g->slot] : g->def.sound_shot; }
+
 /* One round along the nose (or, SDK 56, the turret's aim from its pivot), scattered and converged; 0 when
  * spawn_projectile refused it (its log says why). */
 static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
@@ -239,9 +255,10 @@ static int KitShot(MvUnit* m, const KitGun* g, const float w[16], float period)
     KitToWorld(w, muzzle, 1, at);
     KitToWorld(w, dir, 0, wd);
     g_ownShotSlot = OWN_NO_SLOT;
-    if (ActSpawnProjectile(g->mod, d->projectile, at, wd, m->unit) == 0) return 0; /* past its own vehicle, as vanilla's guns */
+    const uint32_t round = KitRound(m, g);
+    if (ActSpawnProjectile(g->mod, round, at, wd, m->unit) == 0) return 0; /* past its own vehicle, as vanilla's guns */
     const uint32_t locked = m->gunLockOn[g->slot].on;
-    if (locked && d->lock.turn_rate > 0) SkGuide(g->mod, d->projectile, d->lock.turn_rate, d->lock.arm_distance, locked);
+    if (locked && d->lock.turn_rate > 0) SkGuide(g->mod, round, d->lock.turn_rate, d->lock.arm_distance, locked);
     if ((d->recoil > 0 || d->recoil_impulse > 0) && m->body && !m->remote) /* a copy's body is set from its sender's pose: no push here */
     {
         float back[3];
@@ -446,7 +463,7 @@ static void KitShots(MvUnit* m, const KitGun* g, const float w[16], int joiner)
         if (!joiner && !KitShot(m, g, w, period)) { m->gunWait[s] = 1.0f; return; }
         m->gunRounds[s]--;
         if (g->def.magazine && m->gunMag[s] > 0 && --m->gunMag[s] == 0 && m->gunRounds[s] > 0) m->gunReload[s] = KitReloadTime(&g->def);
-        MvSoundCycling(m->entity, g->def.sound_shot, period);
+        MvSoundCycling(m->entity, KitShotSound(m, g), period);
         if (m->gunBurst[s] != 0xFFFFFFFFu) m->gunBurst[s]--;
         m->gunWait[s] += period;
         if (m->gunRounds[s] == 0) ApiLog(g->mod, "fixed gun %u on unit %u: empty", s + 1, m->entity);
@@ -901,8 +918,8 @@ static HfFixedGunState KitStateOf(const MvUnit* m, const HfFixedGunDef* d, uint3
 {
     const uint32_t loaded = d->magazine && d->magazine < d->rounds ? d->magazine : d->rounds;
     const MvGunLock* lock = &m->gunLockOn[s];
-    const HfFixedGunState state = {sizeof state, m->kitInit ? m->gunRounds[s] : d->rounds, d->rounds, m->gunFiring[s], m->gunSeated[s],
-        m->gunSeat[s], m->gunSpin[s], m->gunYaw[s], m->gunPitch[s], m->kitInit ? m->gunMag[s] : loaded, m->gunReload[s],
+    const HfFixedGunState state = {sizeof state, m->kitInit & KIT_GUN_BIT(s) ? m->gunRounds[s] : d->rounds, d->rounds, m->gunFiring[s], m->gunSeated[s],
+        m->gunSeat[s], m->gunSpin[s], m->gunYaw[s], m->gunPitch[s], m->kitInit & KIT_GUN_BIT(s) ? m->gunMag[s] : loaded, m->gunReload[s],
         lock->on ? lock->on : lock->target, lock->on ? 1.0f : lock->target ? MvClamp(lock->held / d->lock.time, 0, 1) : 0};
     return state;
 }
@@ -928,51 +945,63 @@ static uint32_t ApiFixedGunState(HfMod* mod, uint32_t entity, uint32_t gun, HfFi
     return found;
 }
 
-static int ApiFixedGunRefill(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds)
+/* `set` on the unit's gun, or with gun 0 on each of them (also for a walker a joiner moves: the host fires it). 0 done. */
+typedef void (*KitGunFn)(MvUnit* m, const KitGun* g, const HfFixedGunSet* set);
+static int KitEachGun(HfMod* mod, const char* call, uint32_t entity, uint32_t gun, const HfFixedGunSet* set, KitGunFn fn)
 {
     int done = 1;
-    if (MvInDrive(mod, "fixed_gun_refill")) return 1;
+    if (MvInDrive(mod, call)) return 1;
     AcquireSRWLockExclusive(&g_mvLock);
     MvUnit* m = MvUnitOf(entity);
-    if (m != NULL)
+    if (m != NULL) KitInit(m);
+    for (LONG i = 0; m != NULL && i < g_kitGunCount; i++)
     {
-        KitInit(m);
-        for (LONG i = 0; i < g_kitGunCount; i++)
-        {
-            const KitGun* g = &g_kitGuns[i];
-            if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) continue;
-            const uint32_t room = g->def.rounds - m->gunRounds[g->slot];
-            m->gunRounds[g->slot] += rounds == 0 || rounds > room ? room : rounds;
-            done = 0;
-        }
+        const KitGun* g = &g_kitGuns[i];
+        if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) continue;
+        fn(m, g, set);
+        done = 0;
     }
     ReleaseSRWLockExclusive(&g_mvLock);
-    if (done) ApiLog(mod, "fixed_gun_refill: unit %u has no such gun", entity);
+    if (done) ApiLog(mod, "%s: unit %u has no such gun", call, entity);
     return done;
 }
 
-/* SDK 66: set one gun's lock or rate; true when the gun is the unit's (gun 0: every gun of it). */
-#define KIT_SET_SPREAD 2 /* isLock: rate is a spread in degrees + 1, 0 the gun's own */
-static int KitGunApply(const MvUnit* m, MvUnit* mm, const KitGun* g, uint32_t gun, uint32_t locked, float rate, int isLock)
+static void KitRefill(MvUnit* m, const KitGun* g, const HfFixedGunSet* set)
 {
-    if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) return 0;
-    if (isLock == KIT_SET_SPREAD) mm->gunSpread[g->slot] = rate;
-    else if (isLock) mm->gunLock[g->slot] = locked ? 1 : 0; else mm->gunRate[g->slot] = rate;
-    return 1;
+    const uint32_t room = g->def.rounds - m->gunRounds[g->slot];
+    m->gunRounds[g->slot] += set->rounds == 0 || set->rounds > room ? room : set->rounds;
 }
 
-/* SDK 66: one setting on a unit's gun. Host, game thread (also for a walker a joiner moves: the host fires it). 0 done. */
-static int KitGunSet(HfMod* mod, uint32_t entity, uint32_t gun, const char* what, uint32_t locked, float rate, int isLock)
+static int ApiFixedGunRefill(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds)
 {
-    int done = 1;
-    if (!WcGameThread(mod, what) || g_mvPushThread == GetCurrentThreadId()) return 1;
-    AcquireSRWLockExclusive(&g_mvLock);
-    MvUnit* m = MvUnitOf(entity);
-    for (LONG i = 0; m != NULL && i < g_kitGunCount; i++)
-        if (KitGunApply(m, m, &g_kitGuns[i], gun, locked, rate, isLock)) done = 0;
-    ReleaseSRWLockExclusive(&g_mvLock);
-    if (done) ApiLog(mod, "%s: unit %u has no such gun", what, entity);
-    return done;
+    return KitEachGun(mod, "fixed_gun_refill", entity, gun, &(HfFixedGunSet){.rounds = rounds}, KitRefill);
+}
+
+static void KitGunSet(MvUnit* m, const KitGun* g, const HfFixedGunSet* set)
+{
+    const uint32_t s = g->slot;
+    if (set->what & HF_GUN_SET_ROUNDS) m->gunRounds[s] = set->rounds < g->def.rounds ? set->rounds : g->def.rounds;
+    if (set->what & HF_GUN_SET_LOCKED) m->gunLock[s] = set->locked != 0;
+    if (set->what & HF_GUN_SET_RATE) m->gunRate[s] = set->rate;
+    if (set->what & HF_GUN_SET_SPREAD) m->gunSpread[s] = set->spread < 0 ? 0 : set->spread + 1.0f;
+    if (set->what & HF_GUN_SET_PROJECTILE) m->gunRound[s] = set->projectile;
+    if (set->what & HF_GUN_SET_SOUND) m->gunShotSound[s] = set->sound_shot;
+}
+
+/* SDK 124, fixed_gun_set, and the calls for one value each that came before it. */
+static int KitGunSetAs(HfMod* mod, const char* call, uint32_t entity, uint32_t gun, const HfFixedGunSet* set)
+{
+    const char* why = (set->what & HF_GUN_SET_RATE) && !(set->rate == 0 || AiIn(set->rate, 1, 6000)) ? "rounds a minute 1 .. 6000, or 0 for the gun's own"
+        : (set->what & HF_GUN_SET_SPREAD) && !AiIn(set->spread, -1e6f, 30) ? "degrees 0 .. 30, or negative for the gun's own"
+        : !set->what || (set->what & ~(HF_GUN_SET_SOUND * 2 - 1)) ? "what: HF_GUN_SET_ bits" : NULL;
+    if (why) { ApiLog(mod, "%s: refused: %s", call, why); return 1; }
+    return KitEachGun(mod, call, entity, gun, set, KitGunSet);
+}
+
+static int ApiFixedGunSet(HfMod* mod, uint32_t entity, uint32_t gun, const HfFixedGunSet* set)
+{
+    if (set == NULL || set->size < sizeof *set) { ApiLog(mod, "fixed_gun_set: refused: no HfFixedGunSet or its size"); return 1; }
+    return KitGunSetAs(mod, "fixed_gun_set", entity, gun, set);
 }
 
 /* SDK 93, fixed_gun_sound: one shot's sound on this machine, for a round the mod fires itself. 0 done. */
@@ -988,7 +1017,7 @@ static int ApiFixedGunSound(HfMod* mod, uint32_t entity, uint32_t gun)
     {
         const KitGun* g = &g_kitGuns[i];
         if (g->orphan || g->def.entity != g_mvDefs[m->def - 1].def.entity || g->slot != gun - 1) continue;
-        shot = g->def.sound_shot;
+        shot = KitShotSound(m, g);
         rate = m->gunRate[g->slot] > 0 ? m->gunRate[g->slot] : g->def.fire_rate;
     }
     ReleaseSRWLockExclusive(&g_mvLock);
@@ -997,19 +1026,20 @@ static int ApiFixedGunSound(HfMod* mod, uint32_t entity, uint32_t gun)
     return 0;
 }
 
-static int ApiFixedGunLock(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t locked) { return KitGunSet(mod, entity, gun, "fixed_gun_lock", locked, 0, 1); }
+static int ApiFixedGunLock(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t locked)
+{
+    return KitGunSetAs(mod, "fixed_gun_lock", entity, gun, &(HfFixedGunSet){.what = HF_GUN_SET_LOCKED, .locked = locked});
+}
 
 static int ApiFixedGunRate(HfMod* mod, uint32_t entity, uint32_t gun, float rate)
 {
-    if (!(rate == 0 || AiIn(rate, 1, 6000))) { ApiLog(mod, "fixed_gun_rate: refused: rounds a minute 1 .. 6000, or 0 for the gun's own"); return 1; }
-    return KitGunSet(mod, entity, gun, "fixed_gun_rate", 0, rate, 0);
+    return KitGunSetAs(mod, "fixed_gun_rate", entity, gun, &(HfFixedGunSet){.what = HF_GUN_SET_RATE, .rate = rate});
 }
 
 /* SDK 86, fixed_gun_spread: the cone its rounds scatter in from now on; negative back to the gun's own. */
 static int ApiFixedGunSpread(HfMod* mod, uint32_t entity, uint32_t gun, float degrees)
 {
-    if (!AiIn(degrees, -1e6f, 30)) { ApiLog(mod, "fixed_gun_spread: refused: degrees 0 .. 30, or negative for the gun's own"); return 1; }
-    return KitGunSet(mod, entity, gun, "fixed_gun_spread", 0, degrees < 0 ? 0 : degrees + 1.0f, KIT_SET_SPREAD);
+    return KitGunSetAs(mod, "fixed_gun_spread", entity, gun, &(HfFixedGunSet){.what = HF_GUN_SET_SPREAD, .spread = degrees});
 }
 
 #define MV_HOLD_API ApiFixedGunLock, ApiFixedGunRate, ApiMoverHold /* SDK 66, at the end of the table */
@@ -1017,24 +1047,7 @@ static int ApiFixedGunSpread(HfMod* mod, uint32_t entity, uint32_t gun, float de
 /* SDK 67: the mod's store (a battery, a magazine of its own) sets what is left; firing still counts it down. */
 static int ApiFixedGunSetRounds(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds)
 {
-    int done = 1;
-    if (MvInDrive(mod, "fixed_gun_set_rounds")) return 1;
-    AcquireSRWLockExclusive(&g_mvLock);
-    MvUnit* m = MvUnitOf(entity);
-    if (m != NULL)
-    {
-        KitInit(m);
-        for (LONG i = 0; i < g_kitGunCount; i++)
-        {
-            const KitGun* g = &g_kitGuns[i];
-            if (g->def.entity != g_mvDefs[m->def - 1].def.entity || (gun && g->slot != gun - 1)) continue;
-            m->gunRounds[g->slot] = rounds < g->def.rounds ? rounds : g->def.rounds;
-            done = 0;
-        }
-    }
-    ReleaseSRWLockExclusive(&g_mvLock);
-    if (done) ApiLog(mod, "fixed_gun_set_rounds: unit %u has no such gun", entity);
-    return done;
+    return KitGunSetAs(mod, "fixed_gun_set_rounds", entity, gun, &(HfFixedGunSet){.what = HF_GUN_SET_ROUNDS, .rounds = rounds});
 }
 
 /* Why a zone can't follow the part it names (SDK 97), or NULL. */
@@ -1117,7 +1130,7 @@ static const KitZone* ZnOfSlot(const MvUnit* m, uint32_t slot)
 /* The half of a leg zone that took more damage. */
 static uint32_t ZnHalfOf(const MvUnit* m, uint32_t slot)
 {
-    const int32_t lower = m->kitInit ? m->znHalf[slot] : 0;
+    const int32_t lower = m->kitInit & KIT_ZONE_BIT(slot) ? m->znHalf[slot] : 0;
     if (lower == 0) return 0;
     return lower > 0 ? HF_LEG_LOWER : HF_LEG_UPPER;
 }
@@ -1131,7 +1144,7 @@ static uint32_t ApiZoneState(HfMod* mod, uint32_t entity, uint32_t zone, HfZoneS
     const KitZone* z = m != NULL ? ZnOfSlot(m, zone - 1) : NULL;
     if (z != NULL)
     {
-        const int32_t hp = m->kitInit ? m->znHealth[zone - 1] : z->def.health;
+        const int32_t hp = m->kitInit & KIT_ZONE_BIT(zone - 1) ? m->znHealth[zone - 1] : z->def.health;
         const HfZoneState now = {out->size, hp, z->def.health, hp == 0, ZnHalfOf(m, zone - 1)};
         memcpy(out, &now, out->size < sizeof now ? HF_ZONE_STATE_SIZE_47 : sizeof now);
     }

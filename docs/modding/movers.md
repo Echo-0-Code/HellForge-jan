@@ -456,9 +456,8 @@ uint32_t id = api->add_fixed_gun(mod, &gun);
 - `burst` fires that many rounds a press; 0 fires while held. `spread`, `converge` and `recoil` shape the shots.
 - Points are metres in the mover's frame: x right, y forward, z up.
 - `fixed_gun_state` reads a unit's rounds. `fixed_gun_refill` adds rounds, 0 for full.
-- SDK 66: `fixed_gun_lock(entity, gun, 1)` makes a gun ignore its trigger (rounds kept; 0 frees it; gun 0 = every gun), for a
-  gun that may fire only braced, cooled or unstowed. `fixed_gun_rate(entity, gun, rpm)` changes its rate live (1 .. 6000; 0 = its
-  own `fire_rate`), for a rate that follows power or crew. Both run on the host and are not saved.
+- `fixed_gun_set` (SDK 124) changes a gun while it is out: its rounds, lock, `fire_rate`, `spread`, projectile or shot sound.
+  Gun 0 is every gun. `fixed_gun_lock`, `_rate`, `_spread` and `_set_rounds` set one value each. Host; not saved.
   `fixed_gun_sound` (SDK 93) plays one shot's sound on this machine.
 - SDK 66: `mover_hold(entity, 1)` keeps a mover where it is: every input (driver, mod, AI) reads as none, so it brakes and
   stays. 0 frees it. Host; not `HF_MOVE_GAME`. For a braced walker or a stowed vehicle.

@@ -301,7 +301,7 @@ static void MoversLegsFixture(void)
             LgLeg(&s, &g, i, off);
             float want[3], body[3] = {d.body_at[0], d.body_at[1], d.body_at[2] + off}, cr[9], ca[3], fr[9], fa[3], tr[9], ta[3];
             LgFoot(&s, &d, i, want);
-            body[0] += s.push[0]; body[1] += s.push[1]; /* SDK 105: a pushed body takes the hips along, the foot stays */
+            body[0] += s.push[1]; body[1] -= s.push[0]; /* SDK 105: a pushed body (right, ahead) takes the hips along, the foot stays */
             if (i == 0 && f > 60) { lo = fminf(lo, want[0]); hi = fmaxf(hi, want[0]); assert(fabsf(want[1] - L0y) < 1e-5f); }
             const HfJointPose* p = &s.pose[s.count - 3];
             MoversLegsCompose(kI, body, p, cr, ca);
@@ -2073,7 +2073,7 @@ static void MoversBorderFixture(void)
     assert(BrMapOf(desertion, &map) && map.middle == 0 && map.half == 1024 && fabsf(map.radius - 563.2f) < 0.1f);
     level[0] = 1; /* the ship still brings the squad down: the game checks nothing */
     assert(!BrMapOf(desertion, &map));
-    const BrRow ride = {1, 30, 24};
+    const BrRow ride = {NULL, 1, 30, 24};
     const float inside[3] = {500, 0, 50}, outside[3] = {600, 0, 50}, edge[3] = {600, 1005, 50};
     HfBorderState s = {0};
     assert(!BrStep(&s, &map, inside, &ride, 1) && s.status == HF_BORDER_INSIDE && s.distance > 63 && s.edge_distance == 524);
@@ -2545,8 +2545,11 @@ static void MoversStumpFixture(void)
     assert(s.count == 0);
 }
 
+#include "movers_speed_test.c"
+
 static void MoversFixture(void)
 {
+    MoversSpeedFixture();
     MoversWaterFixture();
     ViewCameraFixture();
     MoversParkedFixture();

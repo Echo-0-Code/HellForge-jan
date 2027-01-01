@@ -24,8 +24,10 @@ static void LgTipStart(LgTip* t, const HfLegsDef* d, uint32_t lost, float right,
     float edge = -INFINITY, hips = 0;
     for (uint32_t i = 0; i < d->leg_count; i++)
     {
-        hips = fmaxf(hips, d->legs[i].hip[0] * x + d->legs[i].hip[1] * y);
-        if (!((lost >> i) & 1)) edge = fmaxf(edge, d->legs[i].foot[0] * x + d->legs[i].foot[1] * y);
+        float hip[2], foot[2];
+        LgToRoot(d, d->legs[i].hip, &hip[0], &hip[1]); LgToRoot(d, d->legs[i].foot, &foot[0], &foot[1]);
+        hips = fmaxf(hips, hip[0] * x + hip[1] * y);
+        if (!((lost >> i) & 1)) edge = fmaxf(edge, foot[0] * x + foot[1] * y);
     }
     const float reach = d->belly_wide > 0 ? fabsf(x) * d->belly_wide + fmaxf(y * d->belly_front, y * d->belly_rear) : hips;
     const float low = fmaxf((d->belly_wide > 0 ? d->belly_z : d->body_at[2]) - sunk, 0.5f);

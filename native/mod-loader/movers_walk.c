@@ -87,7 +87,7 @@ static int MmOwned(const MvUnit* m, MmState* st)
 {
     const MvDef* def = m->entity && m->def ? &g_mvDefs[m->def - 1] : NULL;
     if (st->entity != m->entity) { st->entity = m->entity; st->state = 0; }
-    if (def == NULL || !m->started || !m->written || m->remote || MvPhysical(def->def.mode)) return 0;
+    if (def == NULL || !m->started || !m->written || m->remote || MvPhysical(def->def.mode)) { st->state = 0; return 0; } /* asked again, from where it then is */
     if (st->state == 0) { st->state = MmFind(m, def) ? 1 : -1; memcpy(st->last, m->put, 12); }
     return st->state == 1;
 }

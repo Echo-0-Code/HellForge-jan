@@ -25,12 +25,11 @@
 
 /* One deck: w its joint's pose with unit rows and at[] the middle of its top in the world; was: that in the carrier's
  * axes, whose change is the platform's own speed (rise, world). */
-typedef struct DkDeck { HfDeck def; int read; float w[16], at[3], was[3], rise[3]; int wasOk; } DkDeck;
+typedef struct DkDeck { HfMod* mod; HfDeck def; int read; float w[16], at[3], was[3], rise[3]; int wasOk; } DkDeck;
 /* arm: its body's speed is its centre of mass's, so this is where that lies from the root, learnt from how the root moves as
  * it turns. fit, fitTurn: what the root does beyond that (a copy's body speeds may read 0). All in its own axes. */
 typedef struct DkCarrier
 {
-    HfMod* mod;
     uint32_t entity, unit, body, seen;
     float root[16], v[3], om[3], arm[3], fit[3], fitTurn[3], last; /* last: the update before this one took so long */
     DkDeck deck[HF_DECKS];
@@ -334,7 +333,7 @@ static const char* DkRefusal(const HfDeck* in)
 }
 
 /* The carrier's row, or a free one for it. */
-static DkCarrier* DkRow(HfMod* mod, uint32_t entity)
+static DkCarrier* DkRow(uint32_t entity)
 {
     DkCarrier* room = NULL;
     for (int i = 0; i < DK_CARRIERS; i++)
@@ -342,8 +341,43 @@ static DkCarrier* DkRow(HfMod* mod, uint32_t entity)
         if (g_dk[i].entity == entity) return &g_dk[i];
         if (!g_dk[i].entity && room == NULL) room = &g_dk[i];
     }
-    if (room != NULL) { memset(room, 0, sizeof *room); room->mod = mod; room->entity = entity; }
+    if (room != NULL) { memset(room, 0, sizeof *room); room->entity = entity; }
     return room;
+}
+
+/* A row with no deck on is free again. */
+static void DkTidy(DkCarrier* c)
+{
+    for (int i = 0; i < HF_DECKS; i++) if (c->deck[i].def.on) return;
+    memset(c, 0, sizeof *c);
+}
+
+/* movers_apart.c */
+static int MvDecked(uint32_t entity)
+{
+    for (int i = 0; i < DK_CARRIERS; i++) if (entity && g_dk[i].entity == entity) return 1;
+    return 0;
+}
+
+/* 1 for a deck that was not on, 0 for one changed, -1 without room. */
+static int DkPut(HfMod* mod, uint32_t carrier, const HfDeck* deck)
+{
+    DkCarrier* c = DkRow(carrier);
+    if (c == NULL) return -1;
+    DkDeck* k = &c->deck[deck->index];
+    const int fresh = !k->def.on;
+    if (k->def.joint != deck->joint) k->wasOk = k->read = 0;
+    k->def = *deck;
+    k->mod = mod;
+    return fresh;
+}
+
+static void DkOff(uint32_t carrier, uint32_t index)
+{
+    if (!MvDecked(carrier)) return;
+    DkCarrier* c = DkRow(carrier);
+    memset(&c->deck[index], 0, sizeof c->deck[index]);
+    DkTidy(c);
 }
 
 /* SDK 107, deck_set. 0 done, 1 refused. */
@@ -355,19 +389,12 @@ static int ApiDeckSet(HfMod* mod, uint32_t carrier, const HfDeck* deck)
     if (!why)
     {
         AcquireSRWLockExclusive(&g_mvLock);
-        DkCarrier* c = DkRow(mod, carrier);
-        if (c == NULL) why = "8 carriers have decks already";
-        else
-        {
-            DkDeck* k = &c->deck[deck->index];
-            fresh = deck->on && !k->def.on;
-            if (k->def.joint != deck->joint || !deck->on) k->wasOk = k->read = 0;
-            k->def = *deck;
-        }
+        if (!deck->on) DkOff(carrier, deck->index);
+        else if ((fresh = DkPut(mod, carrier, deck)) < 0) why = "8 carriers have decks already";
         ReleaseSRWLockExclusive(&g_mvLock);
     }
     if (why) ApiLog(mod, "deck_set(%u): refused: %s", carrier, why);
-    else if (fresh)
+    else if (fresh > 0)
         ApiLog(mod, "deck_set(%u): deck %u, %.1f x %.1f m: planes, helicopters and hovers can stand on it", carrier, deck->index,
             (double)(2 * deck->half[0]), (double)(2 * deck->half[1]));
     return why != NULL;
@@ -411,6 +438,14 @@ static int ApiDeckState(HfMod* mod, uint32_t entity, HfDeckState* state)
 }
 
 /* A mod taken out live. Under g_mvLock. */
-static void DkForget(const HfMod* mod) { for (int i = 0; i < DK_CARRIERS; i++) if (g_dk[i].mod == mod) memset(&g_dk[i], 0, sizeof g_dk[i]); }
+static void DkForget(const HfMod* mod)
+{
+    for (int i = 0; i < DK_CARRIERS; i++)
+    {
+        if (!g_dk[i].entity) continue;
+        for (int k = 0; k < HF_DECKS; k++) if (g_dk[i].deck[k].mod == mod) memset(&g_dk[i].deck[k], 0, sizeof g_dk[i].deck[k]);
+        DkTidy(&g_dk[i]);
+    }
+}
 
 #define DK_API ApiDeckSet, ApiDeckPlace, ApiDeckState

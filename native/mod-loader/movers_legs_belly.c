@@ -156,13 +156,11 @@ static void LgBellyRows(const LgLook* k, const LgBox* b, int axis, LgHigh* h)
 static void LgPeaks(const LgLook* k, const LgBox* b, LgHigh* h)
 {
     const float* w = k->root;
-    const int fwd = (k->d->flags & HF_LEGS_X_FORWARD) != 0;
     for (uint32_t i = 0; i < LG_PEAKS; i++)
     {
         const float* p = h->s->peak[i];
         if (h->s->peakAge[i] <= 0) continue;
-        const float x = (p[0] - w[12]) * w[0] + (p[1] - w[13]) * w[1], y = (p[0] - w[12]) * w[4] + (p[1] - w[13]) * w[5];
-        const float right = fwd ? -y : x, ahead = fwd ? x : y;
+        const float right = (p[0] - w[12]) * w[0] + (p[1] - w[13]) * w[1], ahead = (p[0] - w[12]) * w[4] + (p[1] - w[13]) * w[5];
         if (right < b->lo[0] || right > b->hi[0] || ahead < b->lo[1] || ahead > b->hi[1]) continue;
         float keel[3];
         LgKeel(k, right, ahead, 0, keel);
@@ -239,7 +237,7 @@ static int LgBellyBars(const LgLook* k, LgUnit* s, const float way[3], float mor
 static int LgStuck(const LgLook* k, LgUnit* s, float go, float dt)
 {
     const HfLegsDef* d = k->d;
-    const float *w = k->root, *ahead = w + ((d->flags & HF_LEGS_X_FORWARD) ? 0 : 4);
+    const float *w = k->root, *ahead = w + 4;
     const float went = (w[12] - s->heldAt[0]) * ahead[0] + (w[13] - s->heldAt[1]) * ahead[1];
     s->heldAt[0] = w[12]; s->heldAt[1] = w[13];
     if (fabsf(went) > 2 || !(d->belly_over > 0) || fabsf(go) < 0.3f || hypotf(s->aside[0], s->aside[1]) > 0) { s->heldFor = s->heldWent = s->heldWant = 0; return 0; }

@@ -12,6 +12,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **One call changes a fixed gun while it is out** (`fixed_gun_set`, SDK 124, [movers](docs/modding/movers.md)): its
+  rounds, rate, spread, lock, projectile and shot sound, so a gun can switch ammunition.
+- **A passenger's firing arc can hold fire inside it** (`HF_ARC_BLOCKED`, SDK 124,
+  [mover damage](docs/modding/mover-damage.md)), for the craft's own tail or rotor mast.
 - **Mods can pose a joint before the engine works out the frame** (`on_pose` with `HF_POSE_STAGE_SCENE`, SDK 123,
   [posing joints](docs/modding/world.md#posing-joints)), so a spinning part on a wheel joint no longer flickers back.
 - **A game that stops answering while it starts now leaves a trace.** When the window has not answered for 30 s, the
@@ -403,6 +407,11 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **Walkers move and stand better.** A sidestep works at high frame rates, a tilting one no longer flips at low ones, and a
+  held one brakes even when its mod drives it. AI walkers go round vehicles that players drive.
+- **Walkers whose model has x forward** look for the way past an obstacle, fall over and are pushed on the right side.
+- **Fixed guns and damage zones added later** start full on units that are already out.
+- **A mod taken out while the game runs** takes its decks, firing arcs, border times and supply racks with it.
 - **A walker's foot no longer hangs in the air for a moment as it steps down a steep drop**: its body now comes down
   quickly when a foot can't reach the ground.
 - **A helicopter that lands with cargo on its line no longer destroys it.** The load goes aside, and the craft comes

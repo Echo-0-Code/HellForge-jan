@@ -7,7 +7,9 @@
 #define SA_ROWS (MV_DEFS * 2)
 #define SA_SLACK 1.0f /* degrees back inside the arc before a stopped trigger works again */
 
-typedef struct SaRow { uint64_t entity; HfSeatArc arc; } SaRow;
+#define SA_SIZE_88 offsetof(HfSeatArc, flags)
+
+typedef struct SaRow { HfMod* mod; uint64_t entity; HfSeatArc arc; } SaRow;
 static SaRow g_saRows[SA_ROWS];
 static volatile LONG g_saCount;
 static SRWLOCK g_saLock = SRWLOCK_INIT; /* the rows and g_saShown */
@@ -31,17 +33,20 @@ static void SaAngles(const float w[16], const float f[3], float* yaw, float* pit
     *pitch = atan2f(z, sqrtf(x * x + y * y)) * MV_RAD;
 }
 
-/* 1 while yaw and pitch are outside the arc; one that was outside is in again SA_SLACK degrees past the edge. */
+/* 1 while the arc stops fire at yaw and pitch: outside it, or inside a blocked one. One it stopped fires again SA_SLACK
+ * degrees past the edge. */
 static int SaOutside(const HfSeatArc* a, float yaw, float pitch, int was)
 {
-    const float in = was ? SA_SLACK : 0;
+    const int blocked = (a->flags & HF_ARC_BLOCKED) != 0;
+    const float in = !was ? 0 : blocked ? -SA_SLACK : SA_SLACK;
     const float off = fabsf(remainderf(yaw - a->center, 360.0f));
-    return (a->yaw < 180.0f && off > a->yaw - in) || (a->pitch_min > -90.0f && pitch < a->pitch_min + in) ||
+    const int out = (a->yaw < 180.0f && off > a->yaw - in) || (a->pitch_min > -90.0f && pitch < a->pitch_min + in) ||
         (a->pitch_max < 90.0f && pitch > a->pitch_max - in);
+    return out != blocked;
 }
 
-/* The arc of the seat this machine's Helldiver sits in, and that craft's unit: 1, or 0 without one. */
-static int SaSeat(uint32_t avatar, HfSeatArc* arc, uint32_t* unit)
+/* The arcs of the seat this machine's Helldiver sits in, and that craft's unit: how many, 0 without one. */
+static int SaSeat(uint32_t avatar, HfSeatArc arcs[SA_ROWS], uint32_t* unit)
 {
     const uintptr_t game = (uintptr_t)GetModuleHandleW(L"game.dll");
     uint32_t node = 0;
@@ -55,8 +60,8 @@ static int SaSeat(uint32_t avatar, HfSeatArc* arc, uint32_t* unit)
     if (!entity || !*unit) return 0;
     int found = 0;
     AcquireSRWLockShared(&g_saLock);
-    for (LONG i = 0; i < g_saCount && !found; i++)
-        if (g_saRows[i].entity == entity && g_saRows[i].arc.seat == node && g_saRows[i].arc.yaw > 0) { *arc = g_saRows[i].arc; found = 1; }
+    for (LONG i = 0; i < g_saCount; i++)
+        if (g_saRows[i].entity == entity && g_saRows[i].arc.seat == node) arcs[found++] = g_saRows[i].arc;
     ReleaseSRWLockShared(&g_saLock);
     return found;
 }
@@ -65,15 +70,17 @@ static int SaSeat(uint32_t avatar, HfSeatArc* arc, uint32_t* unit)
 static HfSeatArcState SaLook(uint32_t avatar)
 {
     HfSeatArcState s = {sizeof s, 0, 0, 0, 0, 0};
-    HfSeatArc arc;
+    HfSeatArc arcs[SA_ROWS];
     uint32_t unit;
     float w[16], v[16];
-    if (!SaSeat(avatar, &arc, &unit) || !TcamView(v) || !ApiJointPose(&g_mvMod, unit, 0, HF_POSE_WORLD, w)) return s;
+    const int n = SaSeat(avatar, arcs, &unit);
+    if (!n || !TcamView(v) || !ApiJointPose(&g_mvMod, unit, 0, HF_POSE_WORLD, w)) return s;
     SaAngles(w, v + 4, &s.yaw, &s.pitch);
     if (!isfinite(s.yaw + s.pitch)) return (HfSeatArcState){sizeof s, 0, 0, 0, 0, 0};
     s.active = 1;
-    s.seat = arc.seat;
-    s.outside = (uint32_t)SaOutside(&arc, s.yaw, s.pitch, g_saShown.outside && g_saShown.seat == arc.seat);
+    s.seat = arcs[0].seat;
+    const int was = g_saShown.outside && g_saShown.seat == s.seat;
+    for (int i = 0; i < n; i++) s.outside |= (uint32_t)SaOutside(&arcs[i], s.yaw, s.pitch, was);
     return s;
 }
 
@@ -133,7 +140,8 @@ static int SaHook(HfMod* mod)
 
 static const char* SaRefusal(const HfMod* mod, uint64_t entity, const HfSeatArc* in)
 {
-    if (in == NULL || in->size < sizeof *in) return "size";
+    if (in == NULL || in->size < SA_SIZE_88) return "size";
+    if (in->size >= sizeof *in && (in->flags & ~HF_ARC_BLOCKED)) return "unknown flags";
     if (in->seat >= 22) return "seat 0 .. 21";
     if (!AiIn(in->center, -180, 180)) return "center -180 .. 180";
     if (!AiIn(in->yaw, 0, 180)) return "yaw 0 .. 180";
@@ -144,26 +152,47 @@ static const char* SaRefusal(const HfMod* mod, uint64_t entity, const HfSeatArc*
     return slot < 0 || MvDefFor(mod, slot)->mod != mod ? "add_mover it first, from this mod" : NULL;
 }
 
+/* Whether the row is the one this arc replaces: a seat has one allowed arc, and a blocked one for each centre. */
+static int SaSame(const SaRow* r, uint64_t entity, const HfSeatArc* a)
+{
+    return r->entity == entity && r->arc.seat == a->seat && r->arc.flags == a->flags && (!a->flags || a->yaw == 0 || r->arc.center == a->center);
+}
+
+static void SaDrop(LONG i) { g_saRows[i] = g_saRows[g_saCount - 1]; g_saCount--; }
+
+/* The row in place of the ones it replaces; yaw 0 only takes those away. 1 without room. Under g_saLock. */
+static int SaPut(const SaRow* row)
+{
+    for (LONG i = g_saCount; i-- > 0;) if (SaSame(&g_saRows[i], row->entity, &row->arc)) SaDrop(i);
+    if (row->arc.yaw > 0 && g_saCount == SA_ROWS) return 1;
+    if (row->arc.yaw > 0) g_saRows[g_saCount++] = *row;
+    return 0;
+}
+
+/* A mod taken out live. */
+static void SaForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_saLock);
+    for (LONG i = g_saCount; i-- > 0;) if (g_saRows[i].mod == mod) SaDrop(i);
+    ReleaseSRWLockExclusive(&g_saLock);
+}
+
 /* 0 done, 1 refused (logged). */
-static int ApiMoverSeatArc(HfMod* mod, uint64_t entity, const HfSeatArc* in)
+static int ApiMoverSeatArc(HfMod* mod, uint64_t entity, const HfSeatArc* given)
 {
     if (MvInDrive(mod, "mover_seat_arc")) return 1;
-    const char* why = SaRefusal(mod, entity, in);
+    HfSeatArc arc = {0};
+    const HfSeatArc* in = &arc;
+    if (given != NULL) memcpy(&arc, given, given->size < sizeof arc ? SA_SIZE_88 : sizeof arc);
+    const char* why = given == NULL || given->size < SA_SIZE_88 ? "size" : SaRefusal(mod, entity, in);
+    arc.size = sizeof arc;
     if (why == NULL && in->yaw > 0 && !SaHook(mod)) return 1;
     AcquireSRWLockExclusive(&g_saLock);
-    LONG at = 0;
-    while (at < g_saCount && (g_saRows[at].entity != entity || g_saRows[at].arc.seat != (in != NULL ? in->seat : 0))) at++;
-    if (why == NULL && at == SA_ROWS) why = "no room for another seat's arc";
-    if (why == NULL)
-    {
-        g_saRows[at].entity = entity;
-        memcpy(&g_saRows[at].arc, in, sizeof *in);
-        if (at == g_saCount) g_saCount = at + 1;
-    }
+    if (why == NULL && SaPut(&(SaRow){mod, entity, arc})) why = "no room for another seat's arc";
     ReleaseSRWLockExclusive(&g_saLock);
     if (why != NULL) { ApiLog(mod, "mover_seat_arc(%016llx): refused: %s", (unsigned long long)entity, why); return 1; }
-    ApiLog(mod, "mover_seat_arc(%016llx): seat %u fires %.0f degrees either side of %.0f, %.0f to %.0f up", (unsigned long long)entity,
-        in->seat, (double)in->yaw, (double)in->center, (double)in->pitch_min, (double)in->pitch_max);
+    ApiLog(mod, "mover_seat_arc(%016llx): seat %u %s %.0f degrees either side of %.0f, %.0f to %.0f up", (unsigned long long)entity,
+        in->seat, in->flags & HF_ARC_BLOCKED ? "holds fire" : "fires", (double)in->yaw, (double)in->center, (double)in->pitch_min, (double)in->pitch_max);
     return 0;
 }
 

@@ -461,83 +461,75 @@ static void LgLose(LgUnit* s, uint32_t leg, uint32_t how)
     memset(&s->piece[leg], 0, sizeof s->piece[leg]);
 }
 
+/* What a legs_ call asks of a walker. */
+typedef struct LgAsk { const char* call; uint32_t entity; float right, ahead; uint32_t leg, value; float blend; } LgAsk;
+typedef int (*LgAskFn)(LgUnit* s, const LgDef* g, const LgAsk* a);
+
+/* fn for the entity's walker here, or with entity 0 for every one of the mod's. 0 when one took it, 1 when none did. */
+static int LgEach(HfMod* mod, const LgAsk* a, LgAskFn fn)
+{
+    int done = 1;
+    if (MvInDrive(mod, a->call)) return 1;
+    AcquireSRWLockShared(&g_mvLock);
+    AcquireSRWLockExclusive(&g_lgLock);
+    for (int i = 0; i < MV_UNITS; i++)
+    {
+        const MvUnit* m = &g_mvUnits[i];
+        const LgDef* g = m->entity && m->unit && (!a->entity || m->entity == a->entity) ? LgDefOfUnit(m) : NULL;
+        if (g && (a->entity || g->mod == mod) && fn(LgUnitAt(i, m, g), g, a)) done = 0;
+    }
+    ReleaseSRWLockExclusive(&g_lgLock);
+    ReleaseSRWLockShared(&g_mvLock);
+    return done;
+}
+
+static int LgPushed(LgUnit* s, const LgDef* g, const LgAsk* a) { (void)g; s->push[0] = a->right; s->push[1] = a->ahead; return 1; }
+
 /* SDK 105, legs_push: where the body is drawn over its feet, right and ahead, from the next frame on. */
 static int ApiLegsPush(HfMod* mod, uint32_t entity, float right, float ahead)
 {
-    int done = 1;
     if (!(fabsf(right) <= LG_PUSH && fabsf(ahead) <= LG_PUSH)) { ApiLog(mod, "legs_push: refused: right and ahead -3 .. 3 m"); return 1; }
-    if (MvInDrive(mod, "legs_push")) return 1;
-    AcquireSRWLockShared(&g_mvLock);
-    AcquireSRWLockExclusive(&g_lgLock);
-    for (int i = 0; i < MV_UNITS; i++)
-    {
-        const MvUnit* m = &g_mvUnits[i];
-        const LgDef* g = m->entity == entity && m->unit ? LgDefOfUnit(m) : NULL;
-        if (!g) continue;
-        LgUnit* s = LgUnitAt(i, m, g);
-        s->push[0] = right; s->push[1] = ahead;
-        done = 0;
-    }
-    ReleaseSRWLockExclusive(&g_lgLock);
-    ReleaseSRWLockShared(&g_mvLock);
-    return done;
+    return LgEach(mod, &(LgAsk){.call = "legs_push", .entity = entity, .right = right, .ahead = ahead}, LgPushed);
 }
 
-/* SDK 116, legs_topple: a walker falls over toward right, ahead (its own axes) and stays down; 0, 0 stands it up. A walker
- * already falling or down is left as it is. */
+/* One already falling or down is left as it is. */
+static int LgToppled(LgUnit* s, const LgDef* g, const LgAsk* a)
+{
+    if (s->tip.stop > 0 && (a->right != 0 || a->ahead != 0)) return 1;
+    LgTipStart(&s->tip, &g->def, s->disabled, a->right, a->ahead, s->brace * g->def.brace_drop);
+    if (s->tip.stop > 0) ApiLog(g->mod, "legs: unit %u falls over, %.0f degrees", s->entity, (double)(s->tip.stop / MV_DEG));
+    return 1;
+}
+
+/* SDK 116, legs_topple: a walker falls over toward right, ahead (its own axes) and stays down; 0, 0 stands it up. */
 static int ApiLegsTopple(HfMod* mod, uint32_t entity, float right, float ahead)
 {
-    int done = 1;
     if (!isfinite(right) || !isfinite(ahead)) { ApiLog(mod, "legs_topple: refused: right and ahead"); return 1; }
-    if (MvInDrive(mod, "legs_topple")) return 1;
-    AcquireSRWLockShared(&g_mvLock);
-    AcquireSRWLockExclusive(&g_lgLock);
-    for (int i = 0; i < MV_UNITS; i++)
-    {
-        const MvUnit* m = &g_mvUnits[i];
-        const LgDef* g = m->entity == entity && m->unit ? LgDefOfUnit(m) : NULL;
-        if (!g) continue;
-        LgUnit* s = LgUnitAt(i, m, g);
-        done = 0;
-        if (s->tip.stop > 0 && (right != 0 || ahead != 0)) continue;
-        LgTipStart(&s->tip, &g->def, s->disabled, right, ahead, s->brace * g->def.brace_drop);
-        if (s->tip.stop > 0) ApiLog(g->mod, "legs: unit %u falls over, %.0f degrees", m->entity, (double)(s->tip.stop / MV_DEG));
-    }
-    ReleaseSRWLockExclusive(&g_lgLock);
-    ReleaseSRWLockShared(&g_mvLock);
-    return done;
+    return LgEach(mod, &(LgAsk){.call = "legs_topple", .entity = entity, .right = right, .ahead = ahead}, LgToppled);
 }
 
-/* The leg state of each of entity's units on this machine, under the lock: set the pose (leg < 0) or a disabled leg. */
-static int LgSet(HfMod* mod, const char* what, uint32_t entity, int leg, uint32_t value, float blend)
+static int LgPosed(LgUnit* s, const LgDef* g, const LgAsk* a)
 {
-    int done = 1;
-    AcquireSRWLockShared(&g_mvLock);
-    AcquireSRWLockExclusive(&g_lgLock);
-    for (int i = 0; i < MV_UNITS; i++)
-    {
-        const MvUnit* m = &g_mvUnits[i];
-        const LgDef* g = m->entity == entity && m->unit ? LgDefOfUnit(m) : NULL;
-        if (!g || (leg < 0 && value == HF_LEGS_FOLD && !(g->def.flags & HF_LEGS_FOLDS))) continue;
-        LgUnit* s = LgUnitAt(i, m, g);
-        if (leg < 0) { s->braceWant = value == HF_LEGS_BRACE; s->foldWant = value == HF_LEGS_FOLD; s->braceRate = blend; }
-        else LgLose(s, (uint32_t)leg, value);
-        done = 0;
-    }
-    ReleaseSRWLockExclusive(&g_lgLock);
-    ReleaseSRWLockShared(&g_mvLock);
-    if (done) ApiLog(mod, "%s: entity %u has no legged unit here (or, to fold, no HF_LEGS_FOLDS)", what, entity);
-    return done;
+    if (a->value == HF_LEGS_FOLD && !(g->def.flags & HF_LEGS_FOLDS)) return 0;
+    s->braceWant = a->value == HF_LEGS_BRACE; s->foldWant = a->value == HF_LEGS_FOLD; s->braceRate = a->blend;
+    return 1;
 }
 
 /* SDK 68, legs_pose: HF_LEGS_WALK, HF_LEGS_BRACE or (SDK 83) HF_LEGS_FOLD, blended over blend_s. Each machine calls it. */
 static int ApiLegsPose(HfMod* mod, uint32_t entity, uint32_t pose, float blend_s)
 {
     if (pose > HF_LEGS_FOLD || !(blend_s >= 0 && blend_s <= 30)) { ApiLog(mod, "legs_pose: refused: pose 0, 1 or 2, blend 0 .. 30 s"); return 1; }
-    return MvInDrive(mod, "legs_pose") || LgSet(mod, "legs_pose", entity, -1, pose, blend_s);
+    const int none = LgEach(mod, &(LgAsk){.call = "legs_pose", .entity = entity, .value = pose, .blend = blend_s}, LgPosed);
+    if (none) ApiLog(mod, "legs_pose: entity %u has no legged unit here (or, to fold, no HF_LEGS_FOLDS)", entity);
+    return none;
 }
 
-
+static int LgLost(LgUnit* s, const LgDef* g, const LgAsk* a)
+{
+    if (a->leg >= g->def.leg_count) return 0;
+    LgLose(s, a->leg, a->value);
+    return 1;
+}
 
 /* SDK 68, legs_disable: a lost leg (index from 0) is held up off the ground (SDK 99: lost_lift, lost_out) or, SDK 103, breaks
  * off (HF_LEG_OFF_KNEE, HF_LEG_OFF_HIP); 0 gives it back. */
@@ -545,7 +537,9 @@ static int ApiLegsDisable(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t di
 {
     if (leg >= HF_LEGS_MAX) { ApiLog(mod, "legs_disable: refused: leg 0 .. 7"); return 1; }
     if (disabled > HF_LEG_OFF_HIP) { ApiLog(mod, "legs_disable: refused: disabled 0 .. 3 (HF_LEG_...)"); return 1; }
-    return MvInDrive(mod, "legs_disable") || LgSet(mod, "legs_disable", entity, (int)leg, disabled, 0);
+    const int none = LgEach(mod, &(LgAsk){.call = "legs_disable", .entity = entity, .leg = leg, .value = disabled}, LgLost);
+    if (none) ApiLog(mod, "legs_disable: entity %u has no legged unit here with a leg %u", entity, leg);
+    return none;
 }
 
 #define MV_LEGS_API ApiAddLegs, ApiLegsPose, ApiLegsDisable /* SDK 68, at the end of the table */

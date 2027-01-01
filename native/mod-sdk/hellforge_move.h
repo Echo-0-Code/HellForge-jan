@@ -584,6 +584,25 @@ typedef struct HfFixedGunState
     float lock_progress;  /* 0 .. 1; 1 is locked */
 } HfFixedGunState;
 
+/* SDK 124, fixed_gun_set: what changes on one unit's gun from now on. Only the values `what` names are read. */
+typedef struct HfFixedGunSet
+{
+    uint32_t size;        /* sizeof(HfFixedGunSet) */
+    uint32_t what;        /* HF_GUN_SET_ bits */
+    uint32_t rounds;      /* _ROUNDS: rounds left, at most its def's */
+    uint32_t locked;      /* _LOCKED: 1 ignores the trigger, 0 frees it */
+    float rate;           /* _RATE: rounds a minute, 1 .. 6000 (0: the gun's own) */
+    float spread;         /* _SPREAD: the cone, 0 .. 30 degrees (negative: the gun's own) */
+    uint32_t projectile;  /* _PROJECTILE: a projectile type, such as add_projectile's (0: the gun's own) */
+    uint32_t sound_shot;  /* _SOUND: each round's sound event (0: the gun's own). Call it on every machine for this one */
+} HfFixedGunSet;
+#define HF_GUN_SET_ROUNDS 1u
+#define HF_GUN_SET_LOCKED 2u
+#define HF_GUN_SET_RATE 4u
+#define HF_GUN_SET_SPREAD 8u
+#define HF_GUN_SET_PROJECTILE 16u
+#define HF_GUN_SET_SOUND 32u
+
 #define HF_FIXED_GUN_STATE_SIZE_53 ((uint32_t)offsetof(HfFixedGunState, spin))
 #define HF_FIXED_GUN_STATE_SIZE_56 ((uint32_t)offsetof(HfFixedGunState, magazine_rounds))
 #define HF_FIXED_GUN_STATE_SIZE_80 ((uint32_t)offsetof(HfFixedGunState, lock_target))

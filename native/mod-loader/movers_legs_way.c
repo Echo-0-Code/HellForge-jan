@@ -350,7 +350,7 @@ static int LgPasses(const LgLook* k, const LgUnit* s, int side)
     for (int t = 1; t <= 4; t++)
     {
         const float off = (float)(side * t) * 0.5f * half;
-        for (int c = 0; c < 3; c++) root[12 + c] = k->root[12 + c] + (fwd ? -k->root[4 + c] : k->root[c]) * off;
+        for (int c = 0; c < 3; c++) root[12 + c] = k->root[12 + c] + k->root[c] * off;
         if (LgRoomAhead(&there, s, way, 0, 1, &leg)) return 1;
     }
     return 0;
@@ -387,6 +387,7 @@ static void LgAsideWay(const LgLook* k, LgUnit* s, float out[2])
     float e[2];
     uint32_t leg;
     LgStepWay(k->d, turn, (k->d->flags & HF_LEGS_STANCES) ? k->d->stance[s->barLeg] : k->d->legs[s->barLeg].foot, e);
+    LgToRoot(k->d, (const float[2]){e[0], e[1]}, &e[0], &e[1]);
     for (size_t t = 0; t < sizeof kTurn / sizeof *kTurn; t++)
     {
         const float way[3] = {(e[1] * kTurn[t][0] + e[0] * kTurn[t][1]) * pace, (e[0] * kTurn[t][0] - e[1] * kTurn[t][1]) * pace, 0};

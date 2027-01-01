@@ -55,6 +55,9 @@ static void HuSetMaterialDetour(uint64_t actor, uint32_t material)
     if (!HuHard((uint32_t)actor)) g_huNext(actor, material);
 }
 
+/* The engine gives an actor's id out again in a later mission, to another hull. */
+static void HuForget(void) { AcquireSRWLockExclusive(&g_huLock); g_huCount = 0; ReleaseSRWLockExclusive(&g_huLock); }
+
 /* From the vehicles' first motion update: the game's code is decoded and no vehicle has been changed yet. */
 static void HuStart(void)
 {

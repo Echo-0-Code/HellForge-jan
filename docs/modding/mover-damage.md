@@ -114,10 +114,12 @@ api->mover_seat_arc(mod, MY_GUNSHIP, &left);
 | `center` | Degrees right of the nose the arc centres on; a left door's is -90 |
 | `yaw` | Degrees either side of it, 2 to 180; 0 takes the arc away again |
 | `pitch_min`, `pitch_max` | Degrees down (negative) and up; -90 and 90 are no limit |
+| `flags` | `HF_ARC_BLOCKED` (SDK 124): the weapon is stopped inside the arc instead |
 
 - The angles are the craft's own, so the arc rolls and turns with it. They are the camera's, not the muzzle's.
 - Outside the arc the trigger does nothing and a burst ends. A held trigger fires again 1° back inside.
 - A weapon that fires when its trigger is let go, such as a charged one, still fires that shot at the edge.
+- A seat has one allowed arc and any number of blocked ones, one for each `center`, for the craft's own tail or mast.
 - The view itself still turns all round, and grenades and stratagems are not held.
 - `seat_arc_state` gives a HUD this machine's `yaw`, `pitch` and `outside`. Show it, or the held trigger looks broken.
 - It is for the weapon in hand. `add_fixed_gun` has its own arc (`aim_center`, `aim_yaw`).

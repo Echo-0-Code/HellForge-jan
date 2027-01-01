@@ -24,6 +24,19 @@ static void LgCross(const float a[3], const float b[3], float o[3])
 static void LgNorm(float a[3]) { const float l = LgLen(a); if (l > 1e-6f) { a[0] /= l; a[1] /= l; a[2] /= l; } }
 
 #include "movers_legs_break.c" /* SDK 103: a leg that breaks off (LgPiece) */
+/* The legs' own points may have x forward and y left (HF_LEGS_X_FORWARD); the root's rows, and every speed and way, are
+ * right and ahead. These two turn one into the other. */
+static void LgToRoot(const HfLegsDef* d, const float p[2], float* right, float* ahead)
+{
+    const int fwd = (d->flags & HF_LEGS_X_FORWARD) != 0;
+    *right = fwd ? -p[1] : p[0]; *ahead = fwd ? p[0] : p[1];
+}
+static void LgToOwn(const HfLegsDef* d, const float push[2], float out[2])
+{
+    const int fwd = (d->flags & HF_LEGS_X_FORWARD) != 0;
+    out[0] = fwd ? push[1] : push[0]; out[1] = fwd ? -push[0] : push[1];
+}
+
 #include "movers_legs_topple.c" /* SDK 116: a walker that falls over (LgTip) */
 
 typedef struct LgDef
@@ -556,14 +569,16 @@ static void LgLeg(LgUnit* s, const LgDef* g, uint32_t i, float off)
     const HfLegsDef* d = &g->def;
     const HfLeg* L = &d->legs[i];
     const int coxa = (d->flags & HF_LEGS_COXAE) != 0, chain = (d->flags & HF_LEGS_CHAINED) != 0;
-    const float bodyAt[3] = {d->body_at[0] + s->push[0], d->body_at[1] + s->push[1], d->body_at[2] + off};
-    float foot[3], R[3][3], T[3][3], pivot[3] = {s->push[0], s->push[1], off}, t[3], hip[3], knee0[3], foot0[3], knee[3], bend[3];
+    float push[2]; /* right and ahead, as the legs' own points have them */
+    LgToOwn(d, s->push, push);
+    const float bodyAt[3] = {d->body_at[0] + push[0], d->body_at[1] + push[1], d->body_at[2] + off};
+    float foot[3], R[3][3], T[3][3], pivot[3] = {push[0], push[1], off}, t[3], hip[3], knee0[3], foot0[3], knee[3], bend[3];
     LgSole(s, d, i, foot);
     LgYaw(0, R);
     if (coxa)
     {
         const float* c = d->coxa[i].at;
-        LgYaw(LgWrap(atan2f(foot[1] - c[1] - s->push[1], foot[0] - c[0] - s->push[0]) - atan2f(L->foot[1] - c[1], L->foot[0] - c[0])), R);
+        LgYaw(LgWrap(atan2f(foot[1] - c[1] - push[1], foot[0] - c[0] - push[0]) - atan2f(L->foot[1] - c[1], L->foot[0] - c[0])), R);
         for (int k = 0; k < 3; k++) pivot[k] += c[k];
     }
     const float* origin = coxa ? d->coxa[i].at : (const float[3]){0, 0, 0};

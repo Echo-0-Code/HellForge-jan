@@ -85,10 +85,11 @@ typedef struct MvUnit
     double syncAge;
     MvWire sync;
     /* SDK 47 (movers_kit.c): its fixed guns and damage zones, by their slot on its mover */
-    uint32_t kitInit, gunRounds[MV_KIT_SLOTS], gunBurst[MV_KIT_SLOTS], gunFiring[MV_KIT_SLOTS], gunSeated[MV_KIT_SLOTS];
+    uint32_t kitInit, kitSeen, gunRounds[MV_KIT_SLOTS], gunBurst[MV_KIT_SLOTS], gunFiring[MV_KIT_SLOTS], gunSeated[MV_KIT_SLOTS];
     float gunWait[MV_KIT_SLOTS], znSink, znSpin, znSweep, znQuiet, znContact[MV_ZONE_SLOTS]; /* znSink, znSpin: m/s, rad/s a broken zone forces */
     uint8_t gunHeld[MV_KIT_SLOTS], gunLock[MV_KIT_SLOTS], hold; /* SDK 66: fixed_gun_lock, mover_hold */
     float gunRate[MV_KIT_SLOTS], gunSpread[MV_KIT_SLOTS]; /* gunSpread: fixed_gun_spread + 1 (0: its own) */                            /* SDK 66: fixed_gun_rate (0: the gun's own) */
+    uint32_t gunRound[MV_KIT_SLOTS], gunShotSound[MV_KIT_SLOTS]; /* SDK 124 fixed_gun_set: its projectile and shot sound (0: the gun's own) */
     uint32_t gunMag[MV_KIT_SLOTS]; float gunReload[MV_KIT_SLOTS]; uint8_t gunSounding[MV_KIT_SLOTS]; /* SDK 80 */
     /* co-op (movers_kit.c "@hellforge.guns"): a joiner's trigger on the host (seconds it holds), and what a joiner last sent */
     float gunRemote[MV_KIT_SLOTS][MV_GUN_SEATS], gunSent[MV_KIT_SLOTS]; /* gunRemote: seconds a joiner's seat stays taken */
@@ -335,36 +336,11 @@ static void MvSlide(MvUnit* m, const MvDef* def, float dist)
 {
     const float ux = -cosf(m->yaw) * (dist < 0 ? -1.0f : 1.0f), uy = -sinf(m->yaw) * (dist < 0 ? -1.0f : 1.0f), len = fabsf(dist);
     float g;
-    if (len < 0.0005f || MvWall(m, &def->def, ux, uy, len) || !MvSurface(m, &def->def, m->pos[0] + ux * len, m->pos[1] + uy * len, m->pos[2], &g) ||
+    if (len < 0.0005f) return; /* too short a step to take, not a wall: the speed goes on building up */
+    if (MvWall(m, &def->def, ux, uy, len) || !MvSurface(m, &def->def, m->pos[0] + ux * len, m->pos[1] + uy * len, m->pos[2], &g) ||
         MvIncline(m, &def->def, ux, uy, len, g) > def->slopeTan)
     { m->side = 0; return; }
     m->pos[0] += ux * len; m->pos[1] += uy * len; m->pos[2] = g;
-}
-
-/* One axis of the body's tilt settling onto the ground's: a spring of body.stiffness Hz damped by body.damping (SDK 62;
- * it was a fixed 0.3 of the gap each update). Under 1 the body sways past it, as a heavy walker or a tank on its
- * suspension does. */
-static void MvSettle(float* angle, float* rate, float want, const MvConf* d, float dt)
-{
-    const float wn = MV_TAU * d->hover.stiffness, h = fminf(dt, 0.05f);
-    *rate += (wn * wn * (want - *angle) - 2.0f * d->hover.damping * wn * *rate) * h;
-    *angle += *rate * h;
-}
-
-/* tilt_limit: pitch and roll from the ground half a metre ahead, behind and to either side, within tilt_limit. */
-static void MvAlign(MvUnit* m, const MvConf* d, float dt)
-{
-    const float fx = -sinf(m->yaw), fy = cosf(m->yaw), lim = d->tilt_limit * MV_DEG;
-    float z[4];
-    static const float kAt[4][2] = {{0.5f, 0}, {-0.5f, 0}, {0, 0.5f}, {0, -0.5f}}; /* ahead, behind, left, right */
-    for (int i = 0; i < 4; i++)
-    {
-        const float x = m->pos[0] + fx * kAt[i][0] - fy * kAt[i][1], y = m->pos[1] + fy * kAt[i][0] + fx * kAt[i][1];
-        const float top[3] = {x, y, m->pos[2] + 1.2f}, low[3] = {x, y, m->pos[2] - 2.0f};
-        if (!MvRay(m, top, low, &z[i])) z[i] = m->pos[2];
-    }
-    MvSettle(&m->pitch, &m->pitchRate, MvClamp(atanf(z[0] - z[1]), -lim, lim), d, dt);
-    MvSettle(&m->roll, &m->rollRate, MvClamp(atanf(z[2] - z[3]), -lim, lim), d, dt);
 }
 
 /* The moving units around it (Helldivers, enemies, other movers), which its rays pass. Not what has health but no side: such
@@ -512,11 +488,14 @@ static void MvAiInputs(MvUnit* m, const MvDef* def)
 
 static void MvSnapshot(const MvUnit* m, HfMoverState* s);
 
+/* Whether its mod's drive function moves it: not while mover_hold holds it, when it brakes as any other does. */
+static int MvPushed(const MvUnit* m, const MvDef* def) { return def->def.drive != NULL && !m->hold && !ModGone(def->mod); }
+
 /* MvConf.drive's push for this update. */
 static HfMoverPush MvPush(MvUnit* m, const MvDef* def, float dt)
 {
     HfMoverPush push = {sizeof push, 0, 0, 0};
-    if (def->def.drive == NULL || ModGone(def->mod)) return push;
+    if (!MvPushed(m, def)) return push;
     HfMoverState s;
     MvSnapshot(m, &s);
     g_mvPushThread = GetCurrentThreadId();
@@ -595,11 +574,11 @@ static void MvTracksLimit(const MvUnit* m, const MvConf* d, float* v, float* w)
 static void MvSpeedTurn(MvUnit* m, const MvDef* def, float top, float dt)
 {
     const MvConf* d = &def->def;
-    if (d->drive != NULL)
+    if (MvPushed(m, def))
     {
         const HfMoverPush push = MvPush(m, def, dt);
         const float rate = fabsf(MvRate(d, m->speed));
-        m->speed = MvClamp(m->speed + push.forward * dt, -d->reverse_speed, top);
+        m->speed = MvClamp(m->speed + push.forward * dt, -d->reverse_speed, MvMost(m, d, top, dt));
         m->turning = MvClamp(push.turn, -rate, rate);
         if (d->mode == HF_MOVE_WALK) m->side = MvClamp(m->side + push.side * dt, -d->strafe_speed, d->strafe_speed);
         return;
@@ -626,7 +605,7 @@ static void MvDrive(MvUnit* m, const MvDef* def, float dt)
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     m->yaw = MvWrap(m->yaw + m->turning * dt);
     m->status = HF_MOVER_MOVING;
-    if (d->mode == HF_MOVE_WALK && d->drive == NULL) MvStrafe(m, def, dt);
+    if (d->mode == HF_MOVE_WALK && !MvPushed(m, def)) MvStrafe(m, def, dt);
     else if (d->mode == HF_MOVE_WALK) MvSlide(m, def, m->side * dt);
     if (fabsf(m->speed * dt) >= 0.0005f && !MvStep(m, def, m->speed * dt)) MvBlocked(m, def);
     else m->blockedLogged = 0;
@@ -719,7 +698,7 @@ static void MvBodyTick(MvUnit* m, const MvDef* def, float dt)
     const float top = MvTop(m, d, dt);
     MvSpeedTurn(m, def, top, dt);
     MvLateral(m, d, dt);
-    if (d->drive == NULL) m->side = d->mode == HF_MOVE_WALK ? m->strafe * d->strafe_speed : 0;
+    if (!MvPushed(m, def)) m->side = d->mode == HF_MOVE_WALK ? m->strafe * d->strafe_speed : 0;
     const int barred = LgBar(m, def, w, dt);
     m->driven = fabsf(m->throttle) > 0.02f ? def->axles : 0;
     const float fx = -sinf(m->yaw), fy = cosf(m->yaw), k = fminf(1.0f, 8.0f * dt), mass = d->hover.mass > 0 ? d->hover.mass : 3000.0f;
@@ -764,7 +743,12 @@ static void MvPodLeave(MvUnit* m, const MvDef* def, float dt); /* movers_pod.c *
 static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 {
     const uint32_t body = MvModeOf(def->def.mode)->body;
-    if (body == MV_BODY_GAME) { m->status = HF_MOVER_MOVING; return 1; } /* SDK 64: its kit only (KitTick) */
+    if (body == MV_BODY_GAME) /* SDK 64: its kit only (KitTick), and where the game has it */
+    {
+        m->started = MvParent(m) != 0;
+        m->status = HF_MOVER_MOVING;
+        return 1;
+    }
     if (m->remote) { MvPodLeave(m, def, dt); MvSyncTick(m, dt); return 1; }
     if (body == MV_BODY_WHEELS) { WhUnitTick(m, def, dt); return 1; }
     if (body == MV_BODY_PUSHED) { HvUnitTick(m, def, dt); return 1; }
@@ -981,6 +965,8 @@ static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
     }
 }
 
+static void MvMission(HfMod* mod, const HfEventInfo* e, void* user) { (void)mod; (void)e; (void)user; HuForget(); }
+
 static void MvStart(void)
 {
     if (InterlockedExchange(&g_mvTicking, 1)) return;
@@ -989,6 +975,7 @@ static void MvStart(void)
     g_mvMod.log = g_log;
     g_mvMod.loaded = 1;
     ApiSubscribe(&g_mvMod, HF_ON_SPAWN, (HfListener)(void (*)(void))MvSpawned, NULL, 0);
+    ApiSubscribe(&g_mvMod, HF_ON_MISSION_START, MvMission, NULL, 0);
     ApiOnGameThread(&g_mvMod, MvTick, NULL);
 }
 
@@ -1177,7 +1164,9 @@ static void MvForget(const HfMod* mod)
     LgForget(mod);
     SlForget(mod);
     DkForget(mod);
+    BrForget(mod);
     ReleaseSRWLockExclusive(&g_mvLock);
+    SaForget(mod);
 }
 
 /* The table's entries from SDK 35 on (ApiInit). */

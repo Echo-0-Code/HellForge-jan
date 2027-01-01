@@ -2,7 +2,8 @@
  * Helldiver each frame (DesertionUpdate). While the rider has time left it is given no border, so its warning, its 10 s
  * and its shells start only after; everything else it does goes on. Included by movers.c. */
 
-typedef struct BrRow { uint64_t entity; float time, margin; } BrRow;
+#define BR_AFOOT_S 30.0f /* seconds its time lasts at most for one who got out past the border: to glide or walk back */
+typedef struct BrRow { HfMod* mod; uint64_t entity; float time, margin; } BrRow;
 static BrRow g_brRows[MV_DEFS];
 static volatile LONG g_brCount;
 static HfBorderState g_brShown; /* under g_ejLock */
@@ -55,7 +56,7 @@ static int BrStep(HfBorderState* s, const BrMap* map, const float p[3], const Br
     s->status = HF_BORDER_OUTSIDE;
     if (!g_br.granted && ride == NULL) return 0;
     if (!g_br.granted) { g_br.granted = 1; g_br.left = ride->time; g_br.margin = ride->margin; }
-    else g_br.left = fmaxf(0, g_br.left - dt);
+    else g_br.left = fmaxf(0, (ride != NULL ? g_br.left : fminf(g_br.left, BR_AFOOT_S)) - dt);
     if (s->edge_distance < g_br.margin) g_br.left = 0; /* once spent it is back only inside the border */
     return g_br.left > 0;
 }
@@ -123,7 +124,7 @@ static void BrTell(HfMod* mod, const char* call)
 /* *row from the mod's values with the defaults; why not, else NULL. */
 static const char* BrRefusal(const HfMod* mod, uint64_t entity, const HfMoverBorder* in, BrRow* row)
 {
-    *row = (BrRow){entity, 30, 24};
+    *row = (BrRow){NULL, entity, 30, 24};
     if (in != NULL && in->size < sizeof *in) return "size";
     if (in != NULL && in->time != 0) row->time = in->time;
     if (in != NULL && in->edge_margin != 0) row->margin = in->edge_margin;
@@ -132,6 +133,9 @@ static const char* BrRefusal(const HfMod* mod, uint64_t entity, const HfMoverBor
     const LONG slot = MvSlotOf(entity, g_mvDefCount);
     return slot < 0 || MvDefFor(mod, slot)->mod != mod ? "add_mover it first, from this mod" : NULL;
 }
+
+/* A mod taken out live: its rows stay in place, for no entity. */
+static void BrForget(const HfMod* mod) { for (LONG i = 0; i < g_brCount; i++) if (g_brRows[i].mod == mod) g_brRows[i].entity = 0; }
 
 static int ApiMoverBorder(HfMod* mod, uint64_t entity, const HfMoverBorder* in)
 {
@@ -144,8 +148,10 @@ static int ApiMoverBorder(HfMod* mod, uint64_t entity, const HfMoverBorder* in)
     AcquireSRWLockExclusive(&addLock);
     LONG at = 0;
     while (at < g_brCount && g_brRows[at].entity != entity) at++;
+    for (LONG i = 0; at == g_brCount && i < g_brCount; i++) if (!g_brRows[i].entity) at = i; /* a mod's that was taken out */
     if (at < MV_DEFS) /* a row a mover: there are never more */
     {
+        row.mod = mod;
         g_brRows[at] = row;
         if (at == g_brCount) InterlockedExchange(&g_brCount, at + 1); /* whole before the update sees it */
     }

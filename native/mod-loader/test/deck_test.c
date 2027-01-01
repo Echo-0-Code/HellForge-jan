@@ -126,7 +126,7 @@ static void DeckStart(DeckRun* r, int kind, float x, float y, float over, float 
     def.def = DeckCraft(kind); def.mod = &g_mvMod;
     g_mvDefs[0] = def;
     r->def = &g_mvDefs[0]; r->t = t; r->noise = 1; r->ark.mass = 1;
-    g_dk[0].entity = DECK_CARRIER; g_dk[0].mod = &g_mvMod; g_dk[0].body = 1;
+    g_dk[0].entity = DECK_CARRIER; g_dk[0].deck[0].mod = &g_mvMod; g_dk[0].body = 1;
     g_dk[0].deck[0].def = (HfDeck){sizeof(HfDeck), 0, 0, 1, {0, 1.5f, 16}, {22, 77.5f}};
     for (int i = 0; i < 4; i++) r->ark.w[5 * i] = 1;
     r->ark.w[14] = 30; r->ark.ahead = 3; r->ark.up = 8;
@@ -313,8 +313,8 @@ static void DeckEdges(void)
     k.half[0] = 0; assert(DkRefusal(&k) != NULL); k.on = 0; assert(DkRefusal(&k) == NULL);
     k.size = 4; assert(DkRefusal(&k) != NULL && DkRefusal(NULL) != NULL);
     memset(g_dk, 0, sizeof g_dk);
-    for (uint32_t i = 1; i <= DK_CARRIERS; i++) assert(DkRow(&g_mvMod, i) != NULL);
-    assert(DkRow(&g_mvMod, 99) == NULL && DkRow(&g_mvMod, 3) == &g_dk[2]);
+    for (uint32_t i = 1; i <= DK_CARRIERS; i++) assert(DkRow(i) != NULL);
+    assert(DkRow(99) == NULL && DkRow(3) == &g_dk[2]);
 }
 
 static void DeckFixture(void)

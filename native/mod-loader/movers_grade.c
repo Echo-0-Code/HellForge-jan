@@ -25,7 +25,7 @@ static float MvGripAccel(const MvDef* def, float grade, float v, float want, flo
 {
     const float c = 1.0f / sqrtf(1 + grade * grade), dir = want > v ? 1.0f : -1.0f;
     const float grip = def->def.grip * MV_G * c;
-    a = slowing ? fminf(a, grip) : fminf(a, grip * MvDrivenShare(def->axles, grade * dir, a * dir));
+    a = slowing ? fminf(a, grip) : fminf(a, grip * MvDrivenShare(def->axles, grade, a * dir));
     return a - MV_G * grade * c * dir;
 }
 
@@ -39,6 +39,9 @@ static void MvBodyGrade(MvUnit* m, const MvDef* def, const float w[16], float dt
     const float rise = w[6] / fmaxf(sqrtf(w[4] * w[4] + w[5] * w[5]), 0.1f);
     m->grade += (rise - m->grade) * fminf(1.0f, dt / MV_HULL_GRADE_S);
 }
+
+/* The most speed it may have after dt: a top speed that fell (its boost ended, a part broke) is braked down to. */
+static float MvMost(const MvUnit* m, const MvConf* d, float top, float dt) { return fmaxf(top, m->speed - d->brake * dt); }
 
 /* The speed after dt toward `want`: acceleration speeding up, brake slowing down or turning about. With a drivetrain,
  * the tyres' grip caps both, and a grade adds gravity's pull along it. */
@@ -56,5 +59,5 @@ static float MvSpeedToward(const MvUnit* m, const MvDef* def, float want, float 
         if (a < 0 && fabsf(v) < 0.05f) return 0; /* too steep for its power or grip: it holds where it is */
     }
     const float dv = a * dt; /* negative when a grade beats its grip or brakes: it loses ground or runs away downhill */
-    return MvClamp(MvToward(v, want, dv), -d->reverse_speed, top);
+    return MvClamp(MvToward(v, want, dv), -d->reverse_speed, MvMost(m, d, top, dt));
 }

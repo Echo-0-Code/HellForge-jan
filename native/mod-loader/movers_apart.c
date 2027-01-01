@@ -1,4 +1,4 @@
-/* AI-driven movers keep apart (walkers that follow one Helldiver took the same route to the same spot and stood in one
+/* AI-driven movers keep apart, and clear of the movers others drive (walkers that follow one Helldiver took the same route to the same spot and stood in one
  * another). Each is a circle on the ground, MV_APART_REACH times its def's reach:
  *   - two that overlap move out of each other, a little round as well as apart, so two in line slide past;
  *   - one driving at another bends its way round it;
@@ -19,11 +19,12 @@
 #define MV_APART_TOUCH_M 0.4f /* this near to touching counts as beside */
 #define MV_APART_NEAR_M 4.0f  /* a standing unit this much beyond touching the goal is in the way, not at it */
 
-/* The other AI-driven mover in slot i that shares `m`'s ground, or NULL. */
+/* The other mover in slot i that shares `m`'s ground, or NULL. Not one with decks: units are meant to drive up onto it. */
+static int MvDecked(uint32_t entity); /* movers_deck.c */
 static const MvUnit* MvApartOther(const MvUnit* m, int i)
 {
     const MvUnit* o = &g_mvUnits[i];
-    if (o == m || !o->entity || !o->started || !g_mvDefs[o->def - 1].ai || fabsf(o->pos[2] - m->pos[2]) > MV_APART_LEVEL_M) return NULL;
+    if (o == m || !o->entity || !o->started || MvDecked(o->entity) || fabsf(o->pos[2] - m->pos[2]) > MV_APART_LEVEL_M) return NULL;
     return o;
 }
 
@@ -40,7 +41,7 @@ static void MvApartOverlap(const MvUnit* m, float out[2])
         const float dx = m->pos[0] - o->pos[0], dy = m->pos[1] - o->pos[1];
         const float d = sqrtf(dx * dx + dy * dy), over = MvApartRoom(m, o) - d;
         if (over <= MV_APART_SLACK_M) continue;
-        const float share = o->hold ? 1.0f : 0.5f;
+        const float share = o->hold || !g_mvDefs[o->def - 1].ai ? 1.0f : 0.5f; /* only AI-driven ones give way */
         /* on the same spot there is no way apart to read: each takes a bearing of its own */
         const float a = (float)fmod((double)m->entity * 2.39996323, 6.28318530718);
         out[0] += share * over * (d > 0.05f ? dx / d : cosf(a));

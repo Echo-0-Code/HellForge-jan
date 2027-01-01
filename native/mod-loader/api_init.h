@@ -22,5 +22,6 @@ static void ApiInit(void)
         ApiAddBossMission, ApiBossMissionTarget, ApiBossMissionTake,
         ApiLevelShape,
         ApiBossMissionGroup, ApiBossMissionCurrent, ApiBossMissionOffer, ApiBossMissionMarker,
-        ApiBossMissionShape};
+        ApiBossMissionShape,
+        ApiFixedGunSet};
 }

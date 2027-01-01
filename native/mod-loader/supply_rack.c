@@ -32,16 +32,36 @@ static void SrDetour(void* inventory, uint32_t diver, uint64_t source, float sca
     g_srNext(inventory, diver, source, scale, scales);
 }
 
+/* The rack's place again (a live update's), else that of a mod that was taken out, else a new one. */
+static LONG SrPlace(uint64_t resource)
+{
+    LONG at = g_srCount;
+    for (LONG i = 0; i < g_srCount; i++)
+    {
+        if (g_srRacks[i].resource == resource) return i;
+        if (!g_srRacks[i].resource) at = i;
+    }
+    return at;
+}
+
+static const char* SrRefusal(uint64_t resource, const HfSupplyRack* box)
+{
+    if (box == NULL || box->size < sizeof(HfSupplyRack) || resource == 0) return "an entity resource and an HfSupplyRack with its size";
+    return AiIn(box->primary, 0, 4) && AiIn(box->secondary, 0, 4) && AiIn(box->support, 0, 4) ? NULL : "shares 0 .. 4";
+}
+
 static int ApiSupplyRack(HfMod* mod, uint64_t resource, const HfSupplyRack* box)
 {
-    if (box == NULL || box->size < sizeof(HfSupplyRack) || resource == 0) { ApiLog(mod, "supply_rack: refused: an entity resource and an HfSupplyRack with its size"); return 1; }
-    if (!AiIn(box->primary, 0, 4) || !AiIn(box->secondary, 0, 4) || !AiIn(box->support, 0, 4)) { ApiLog(mod, "supply_rack: refused: shares 0 .. 4"); return 1; }
-    if (g_fired[HF_EVENT_GAME_LOADED] || g_srCount >= SR_RACKS) { ApiLog(mod, "supply_rack: refused: call it from hellforge_mod_init (%d racks at most)", SR_RACKS); return 1; }
+    const char* why = SrRefusal(resource, box);
+    if (why) { ApiLog(mod, "supply_rack: refused: %s", why); return 1; }
+    const LONG at = SrPlace(resource);
+    if (at < g_srCount && g_srRacks[at].resource && strcmp(g_srRacks[at].mod->id, mod->id)) { ApiLog(mod, "supply_rack: refused: another mod's rack"); return 1; }
+    if (at == g_srCount && (g_fired[HF_EVENT_GAME_LOADED] || g_srCount >= SR_RACKS)) { ApiLog(mod, "supply_rack: refused: call it from hellforge_mod_init (%d racks at most)", SR_RACKS); return 1; }
     /* world_calls.c's mod; before the mods' hooks: SrDetour replaces the scales, which would undo a change of theirs */
     if (g_srHooked == 0) g_srHooked = ApiHookFunction(&g_wcMod, "SupplyWeapons", (void*)SrDetour, (void**)&g_srNext, HOOK_BEFORE_MODS) ? -1 : 1;
     if (g_srHooked < 0) { ApiLog(mod, "supply_rack: refused: SupplyWeapons could not be hooked (see modloader.log)"); return 1; }
-    g_srRacks[g_srCount] = (SrRack){mod, resource, {box->primary, box->secondary, box->support}};
-    InterlockedIncrement(&g_srCount);
+    g_srRacks[at] = (SrRack){mod, resource, {box->primary, box->secondary, box->support}};
+    if (at == g_srCount) InterlockedIncrement(&g_srCount);
     ApiLog(mod, "supply_rack(%016llx): a box gives %.2f primary, %.2f secondary, %.2f support of a pod box", (unsigned long long)resource,
         (double)box->primary, (double)box->secondary, (double)box->support);
     return 0;
@@ -63,3 +83,6 @@ static int ApiEntityRemove(HfMod* mod, uint32_t entity)
     ((BhvRemoveFn)BhvFn(F_REMOVE))(entities, entity);
     return 0;
 }
+
+/* A mod taken out live, on the game thread: its racks give what the game's do. */
+static void SrForget(const HfMod* mod) { for (LONG i = 0; i < g_srCount; i++) if (g_srRacks[i].mod == mod) g_srRacks[i].resource = 0; }

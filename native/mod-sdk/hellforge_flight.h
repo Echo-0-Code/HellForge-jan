@@ -61,7 +61,11 @@ typedef struct HfSeatArc
     float yaw;            /* degrees either side of it, 2 .. 180 (180: all round); 0 takes the seat's arc away */
     float pitch_min;      /* degrees, -90 .. 90: -90 no limit below */
     float pitch_max;      /* 90 no limit above */
+    uint32_t flags;       /* SDK 124: HF_ARC_BLOCKED, or 0 */
 } HfSeatArc;
+/* The weapon is stopped inside this arc instead: the craft's own tail or rotor mast. A seat may have several, one for each
+ * center, beside its allowed arc. yaw 0 with it takes them all away. */
+#define HF_ARC_BLOCKED 1u
 
 /* seat_arc_state: this machine's Helldiver in a seat with an arc, for a HUD. */
 typedef struct HfSeatArcState
