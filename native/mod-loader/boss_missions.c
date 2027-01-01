@@ -92,14 +92,14 @@ static uintptr_t BossGame(void)
 
 static void BossOffered(uintptr_t game, BossMission* b, int offered);
 
-/* A slot taken by the same mod's mission again: the tick writes it over the old one's row, which keeps its id. */
+/* A slot taken by the same mod's mission again: the tick writes it over the old one's row, which keeps its id. One that
+ * copies another faction's mission gets a new row: the old faction's operations list the old one, which is turned off. */
 static void BossRenew(BossMission* b, const BossMission* fresh)
 {
-    const uint32_t row = b->row, id = b->id;
-    *b = *fresh;
-    b->row = row;
-    b->id = id;
-    b->state = 0;
+    BossMission renewed = *fresh;
+    if (renewed.copies == b->copies) { renewed.row = b->row; renewed.id = b->id; }
+    else BossOffered(BossGame(), b, 0);
+    *b = renewed;
 }
 
 /* The slot of the mod's mission of that name, a new one's when it has none. */
@@ -442,7 +442,7 @@ static void BossMissionsTick(void)
     const uintptr_t game = BossGame();
     if (!game) return;
     for (LONG i = 0; i < g_bossCount; i++)
-        if (g_bosses[i].state == 0) BossInstall(game, &g_bosses[i]);
+        if (g_bosses[i].state == 0 && g_bosses[i].mod != NULL) BossInstall(game, &g_bosses[i]);
     uintptr_t level = 0;
     uint32_t difficulty = 0;
     const BossMission* now = BossCurrent(game, &level, &difficulty);
@@ -723,6 +723,7 @@ static int ApiBossMissionOffer(HfMod* mod, uint32_t mission, int offered)
 {
     if (!WcGameThread(mod, "boss_mission_offer") || mission == 0 || mission > (uint32_t)g_bossCount) return 0;
     BossMission* b = &g_bosses[mission - 1];
+    if (b->next != NULL && b->next->mod == mod) { b->next->hidden = !offered; return 1; } /* set up live: it waits with the rest */
     if (b->mod != mod) return 0;
     if (b->hidden == !offered) return 1;
     BossOffered(BossGame(), b, offered);

@@ -216,6 +216,16 @@ static class ModTests
             check(ModSettings.Disabled(mods).Count == 0, "The pack it was installed under lost it.");
             ModSettings.SwitchModpack(mods, null);
             check(ModSettings.Disabled(mods).Count == 0, "A mod switched on by hand in the default pack went off again.");
+            // a mod that does not load while packs are switched (being edited) is still known to the default pack
+            var manifest = Path.Combine(mods, "test.old", ModCatalog.ManifestName);
+            var text = File.ReadAllText(manifest);
+            ModSettings.SwitchModpack(mods, "Testing");
+            File.WriteAllText(manifest, "{");
+            ModSettings.SwitchModpack(mods, null);
+            ModSettings.SwitchModpack(mods, "Testing");
+            File.WriteAllText(manifest, text);
+            ModSettings.SwitchModpack(mods, null);
+            check(ModSettings.Disabled(mods).Count == 0, "A mod that did not load for a while went off in the default pack.");
         });
 
         test("Modpacks keep their own switches and leave the rest of the settings alone", () =>

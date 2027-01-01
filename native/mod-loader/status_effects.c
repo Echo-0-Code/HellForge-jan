@@ -589,13 +589,14 @@ static int SeTargetTick(SeTarget* t, float dt)
     return left || SeShowsAny(t);
 }
 
+/* Another machine's level counts too: the game takes a Helldiver's hit off the entity on the shooter's machine. */
 static float SeDamageScale(const SeTarget* t)
 {
     float scale = 1;
     for (int i = 0; i < SE_SLOTS; i++)
     {
         const SeSlot* s = &t->slots[i];
-        float d = s->effect && s->level && !s->remote ? g_se[s->effect - 1].def.levels[s->level - 1].damage_taken : 0;
+        float d = s->effect && s->level ? g_se[s->effect - 1].def.levels[s->level - 1].damage_taken : 0;
         if (d > 0) scale *= d;
     }
     return scale;
@@ -717,16 +718,18 @@ static int SeOnTickThread(void) { return g_seInTick && g_gameThread != 0 && GetC
 static int SeWantsDamage(void)
 {
     for (LONG i = 0; i < g_seCount; i++)
-        for (uint32_t f = 0; f < g_se[i].def.feed_count; f++) if (g_se[i].def.feeds[f].status & SE_FEED_HITS) return 1;
+        for (uint32_t f = 0; f < g_se[i].def.feed_count; f++) if ((g_se[i].def.feeds[f].status | g_se[i].def.feeds[f].with_status) & SE_FEED_HITS) return 1;
     for (LONG i = 0; i < g_seCount; i++)
         for (uint32_t l = 0; l < g_se[i].def.level_count; l++) if (g_se[i].def.levels[l].damage_taken > 0) return 1;
     return 0;
 }
 
-/* A hit noted under the codes some effect counts: its element and its kind. */
+/* A hit noted under the codes some effect counts: its element and its kind. Every machine that flies the round comes by
+ * here; the entity's meter is its own machine's. */
 static void SeFeedHit(uint32_t entity, const uint8_t* event, uint32_t kind, int32_t amount)
 {
     uint32_t element;
+    if (ApiIsAuthority(NULL, entity) == 0) return;
     memcpy(&element, event + 8, 4);
     const uint32_t codes[2] = {HF_FEED_ELEMENT(element), HF_FEED_DAMAGE_KIND(kind)};
     for (int i = 0; entity && i < 2; i++)

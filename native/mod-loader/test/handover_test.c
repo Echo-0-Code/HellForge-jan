@@ -46,6 +46,40 @@ static void HandoverZoneFixture(void)
     assert(m.znHealth[2] == 0 && m.znHalf[2] == 40);
 }
 
+/* A copy learns which zones broke: its broken_scale, zone_state and guns follow, and a repair makes them whole again. */
+static void HandoverZoneSyncFixture(void)
+{
+    const LONG zones = g_kitZoneCount, defs = g_mvDefCount;
+    g_kitZoneCount = 2; g_mvDefCount = 1;
+    g_mvDefs[0] = (MvDef){.mod = &g_mods[0], .def = {.entity = 0x77}};
+    g_kitZones[0] = (KitZone){.mod = &g_mods[0], .def = {.entity = 0x77, .health = 100, .scale = -1, .broken_scale = 1}, .slot = 0};
+    g_kitZones[1] = (KitZone){.mod = &g_mods[0], .def = {.entity = 0x77, .health = 50, .scale = 1, .effect = HF_ZONE_GUN_OUT, .guns = 2}, .slot = 1};
+    MvUnit m = {.entity = 42, .def = 1};
+    uint8_t event[0x70] = {0};
+    HandoverSet(0);
+    KitInit(&m);
+    assert(ZsBroken(&m) == 0 && ZnHit(&m, &g_kitZones[0], event, 40, 0, (float[3]){0}) == 0);
+    ZsApply(&m, 3);
+    assert(ZsBroken(&m) == 3 && m.znGunsOut == 2 && ZnHit(&m, &g_kitZones[0], event, 40, 0, (float[3]){0}) == 40);
+    ZsApply(&m, 1);
+    assert(ZsBroken(&m) == 1 && m.znGunsOut == 0 && m.znHealth[1] == 50);
+
+    /* received: the newest word of a sender, a cut message not at all */
+    const struct { ZsHead head; ZsWire w[2]; } msg = {{ZS_VERSION, 2, 0}, {{5, 1}, {5, 3}}};
+    ZsReceive(9, (const uint8_t*)&msg, sizeof msg - 4);
+    assert(g_zsInboxCount == 0);
+    ZsReceive(9, (const uint8_t*)&msg, sizeof msg);
+    assert(g_zsInboxCount == 1 && g_zsInbox[0].from == 9 && g_zsInbox[0].w.broken == 3);
+    g_zsInboxCount = 0;
+
+    /* only the machine that simulates it tells */
+    ZsWire w;
+    assert(!ZsDue(&m, &w));
+    memset(&g_kitZones[0], 0, sizeof g_kitZones[0] * 2);
+    memset(&g_mvDefs[0], 0, sizeof g_mvDefs[0]);
+    g_kitZoneCount = zones; g_mvDefCount = defs;
+}
+
 static void HandoverEffectFixture(void)
 {
     SeEffect effect = {.def = {.full = 10, .level_count = 2, .levels = {{.enter = 3, .leave = 2}, {.enter = 6, .leave = 5, .flags = HF_EFFECT_SPEND}}}};
@@ -111,6 +145,7 @@ static void HandoverFixture(void)
     ChannelFakeGame fake = ChannelFakeGameStart();
     HandoverMoverFixture();
     HandoverZoneFixture();
+    HandoverZoneSyncFixture();
     HandoverEffectFixture();
     ChannelFakeGameEnd(&fake);
     HandoverSet(0);
