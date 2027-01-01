@@ -70,10 +70,11 @@ static void SeatsClose(MvUnit* m)
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
     LONG i = 0;
     while (i < g_seatsCount && g_seats[i].entity != resource) i++;
-    if (i == g_seatsCount || !(g_seats[i].closed | m->seatsShut)) return;
+    const uint32_t closed = i < g_seatsCount ? g_seats[i].closed : 0;
+    /* read once while it is new and empty, though no seat is closed yet: a seat taken before a mod closes another counts too */
+    if (!(closed | m->seatsShut) && m->seatsSeen) return;
     uint32_t* mask = SeatsMask(m->entity), free = 0;
     if (mask == NULL || SafeRead((uintptr_t)mask, &free, 4)) return;
-    const uint32_t closed = g_seats[i].closed;
     const uint32_t now = SeatsMaskFor(m, free, closed, m->seatsShut & ~closed ? SeatsRiders(m->entity) : 0);
     if (now != free) *mask = now;
 }
