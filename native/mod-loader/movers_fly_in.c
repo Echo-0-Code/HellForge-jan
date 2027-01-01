@@ -16,7 +16,8 @@ typedef struct FiRow { HfMod* mod; HfFlyInDef def; } FiRow;
 typedef struct FiWait { uint32_t entity; MvArrive arrive; } FiWait;
 typedef float (*FiGroundFn)(float x, float y, float top);
 
-static FiRow g_fiRows[MV_DEFS];
+static FiRow g_fiRows[MV_DEFS]; /* written under g_mvLock */
+static void* g_fiRowsNext[MV_DEFS]; /* live_slots.c */
 static volatile LONG g_fiCount;
 static volatile LONG g_drCount; /* movers_drop.c (SDK 93) */
 static FiWait g_fiWaiting[FI_WAITING]; /* spawned, not yet a mover's unit: the game thread's */
@@ -196,6 +197,12 @@ static const char* FiRefusal(const HfFlyInDef* in, const MvConf* heli, HfFlyInDe
     return NULL;
 }
 
+/* MvForget's part for the fly-ins (live_slots.c). */
+static void FiForget(const HfMod* mod)
+{
+    for (LONG i = 0; i < g_fiCount; i++) SlotRowForget(mod, &g_fiRows[i], sizeof g_fiRows[i], &g_fiRowsNext[i]);
+}
+
 /* 0 done, 1 refused (logged). A second one for the entity replaces the first. */
 static int ApiAddFlyIn(HfMod* mod, const HfFlyInDef* in)
 {
@@ -206,13 +213,14 @@ static int ApiAddFlyIn(HfMod* mod, const HfFlyInDef* in)
     const char* why = FiRefusal(in, def != NULL && def->mod == mod ? &def->def : NULL, &d);
     if (why == NULL && !FiListens()) why = "call-ins can't be heard (see above)";
     if (why != NULL) { ApiLog(mod, "add_fly_in: refused: %s", why); return 1; }
-    static SRWLOCK addLock = SRWLOCK_INIT;
-    AcquireSRWLockExclusive(&addLock);
+    AcquireSRWLockExclusive(&g_mvLock);
     LONG at = 0;
     while (at < g_fiCount && g_fiRows[at].def.entity != d.entity) at++;
-    g_fiRows[at] = (FiRow){mod, d}; /* a row a mover: there are never more */
+    const FiRow row = {mod, d}; /* a row a mover: there are never more */
+    const int done = SlotRowPut(mod, &g_fiRows[at], &row, sizeof row, &g_fiRowsNext[at]);
     if (at == g_fiCount) InterlockedExchange(&g_fiCount, at + 1);
-    ReleaseSRWLockExclusive(&addLock);
+    ReleaseSRWLockExclusive(&g_mvLock);
+    if (!done) { ApiLog(mod, "add_fly_in: refused: out of memory"); return 1; }
     ApiLog(mod, "add_fly_in(%016llx): called in without a transport, it comes from %.0f m away and %.0f m up at %.0f m/s", (unsigned long long)d.entity,
         (double)d.from_distance, (double)d.from_height, (double)d.speed);
     return 0;

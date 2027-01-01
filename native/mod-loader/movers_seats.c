@@ -36,16 +36,46 @@ static uint32_t SeatsTaken(uint32_t entity, uint64_t resource)
     return ~free;
 }
 
-static void SeatsClose(const MvUnit* m)
+static int KitSeatersReviewed(uintptr_t game); /* movers_kit.c */
+static uint32_t KitSeatAt(uintptr_t game, uint32_t avatar, int settling, uint32_t* node);
+
+/* How many players sit in the vehicle, or -1 when the game's seat records don't read. */
+static int SeatsRiders(uint32_t entity)
+{
+    EvpPlayer players[EVT_MAX_PLAYERS];
+    const uintptr_t game = ApiModuleBase("game.dll", NULL);
+    uint32_t node;
+    int riders = 0;
+    if (!game || !KitSeatersReviewed(game)) return -1;
+    for (int i = EvpPlayers(game, players) - 1; i >= 0; i--) riders += players[i].avatar && KitSeatAt(game, players[i].avatar, 1, &node) == entity;
+    return riders;
+}
+
+/* The free-seat mask the unit gets for the one the game has. A closed seat's bit reads the same with someone in it (one can
+ * still climb in from outside), so seats open again only once the other taken seats account for every rider. */
+static uint32_t SeatsMaskFor(MvUnit* m, uint32_t free, uint32_t closed, int riders)
+{
+    m->seatsSeen |= free;
+    m->seatsShut |= free & closed;
+    const uint32_t open = m->seatsShut & ~closed;
+    int taken = 0;
+    for (uint32_t left = m->seatsSeen & ~free & ~m->seatsShut; left; left &= left - 1) taken++;
+    if (!open || riders < 0 || riders > taken) return free & ~closed;
+    m->seatsShut &= closed;
+    return (free & ~closed) | open;
+}
+
+static void SeatsClose(MvUnit* m)
 {
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
-    for (LONG i = 0; i < g_seatsCount; i++)
-    {
-        if (g_seats[i].entity != resource || !g_seats[i].closed) continue;
-        uint32_t* mask = SeatsMask(m->entity), free = 0;
-        if (mask && !SafeRead((uintptr_t)mask, &free, 4) && (free & g_seats[i].closed)) *mask = free & ~g_seats[i].closed;
-        return;
-    }
+    LONG i = 0;
+    while (i < g_seatsCount && g_seats[i].entity != resource) i++;
+    if (i == g_seatsCount || !(g_seats[i].closed | m->seatsShut)) return;
+    uint32_t* mask = SeatsMask(m->entity), free = 0;
+    if (mask == NULL || SafeRead((uintptr_t)mask, &free, 4)) return;
+    const uint32_t closed = g_seats[i].closed;
+    const uint32_t now = SeatsMaskFor(m, free, closed, m->seatsShut & ~closed ? SeatsRiders(m->entity) : 0);
+    if (now != free) *mask = now;
 }
 
 /* The entity's row, made when it closes a seat for the first time. */

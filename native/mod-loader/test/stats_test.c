@@ -2760,6 +2760,19 @@ static void RefsFixture(void)
         int asked = g_refRequestedCount;
         PackagesRequest();
         assert(g_held[0].requested && g_refRequestedCount > asked && g_refRequested[asked] == evicted);
+
+        /* nobody asks a second time: gone on the ship, it is asked for again when the next mission starts, and only then */
+        g_held[0].own = 1;
+        g_refResident[g_refResidentCount++] = evicted;
+        PackagesMissionTick(HF_STATE_SHIP), PackagesMissionTick(HF_STATE_MISSION);
+        assert(g_held[0].resident && g_held[0].requested);
+        g_refResidentCount = 0;
+        PackagesMissionTick(HF_STATE_MISSION), PackagesMissionTick(HF_STATE_SHIP);
+        assert(g_held[0].requested);
+        PackagesMissionTick(HF_STATE_MISSION);
+        assert(!g_held[0].requested && !g_held[0].resident && !g_held[0].failed);
+        PackagesRequest();
+        assert(g_held[0].requested);
     }
 
     /* the stats pass: a reference waits for its package and StatsRefsTick writes it */
@@ -5545,6 +5558,7 @@ int main(int argc, char** argv)
     PaidGuardFixture();
     CurrencyFixture();
     ChannelGameFixture();
+    ChannelRatesFixture();
     ChannelFixture();
     HandoverFixture();
     MoversFixture();
@@ -5784,6 +5798,7 @@ int main(int argc, char** argv)
     ModIdentityFixture();
     StatusFixture();
     FunctionsFixture();
+    FunctionHookPlacesFixture();
     HookOrderFixture();
     RegisteredItemsFileFixture();
     DifficultyFixture();
