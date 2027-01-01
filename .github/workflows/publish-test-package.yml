@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "53121718014"
-          TAG: "test-4a72409"
-          TARGET: "4a724091737ba48d285389158a3395e3039f43b7"
-          TITLE: "Test build 4a72409, map load no longer crashes on thinned trees (run 53121718014)"
+          RUN_ID: "53156285800"
+          TAG: "test-00fe017"
+          TARGET: "00fe017dfed0862993ceb340b867d3d21361d7cd"
+          TITLE: "Test build 00fe017, SDK 124, security, architecture, code and function fixes (run 53156285800)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
