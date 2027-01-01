@@ -634,8 +634,7 @@ hf->set_stratagem_icon(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, "yourname/your_mod/ico
 - Both are experimental. Not yet checked in the game: hidden empty headings, controllers, the icon on HUD and beacon.
 - Both are for `hellforge_mod_init`, and for the game's own types (1 to 149); a mod's own stratagems take
   `selection_category` and `icon` in `HfStratagem`.
-- A vanilla heading with nothing left under it is hidden. Moving every vanilla stratagem out of Offensive, Supply and
-  Defensive leaves only your headings, in their `sort_order`.
+- A vanilla heading with nothing left under it is hidden, so moving every vanilla stratagem leaves only your headings.
 - At equal `selection_order`, vanilla stratagems come before mods' ones.
 - Only the listing changes. The HUD, beacon and ping keep the stratagem's colour (its `category`), and saved loadouts
   keep their stratagems.
