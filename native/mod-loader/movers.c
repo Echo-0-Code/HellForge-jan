@@ -95,6 +95,7 @@ typedef struct MvUnit
     /* co-op (movers_kit.c "@hellforge.guns"): a joiner's trigger on the host (seconds it holds), and what a joiner last sent */
     float gunRemote[MV_KIT_SLOTS][MV_GUN_SEATS], gunSent[MV_KIT_SLOTS]; /* gunRemote: seconds a joiner's seat stays taken */
     uint8_t gunRemoteHeld[MV_KIT_SLOTS][MV_GUN_SEATS], gunSentSeat[MV_KIT_SLOTS], gunSentHeld[MV_KIT_SLOTS], gunSeat[MV_KIT_SLOTS];
+    uint32_t znTold, znEver; float znToldAge; /* movers_zone_sync.c: the broken zones last told the other machines, whether any were, and when */
     int32_t znHealth[MV_ZONE_SLOTS], znHalf[MV_ZONE_SLOTS]; /* znHalf: a leg zone's damage to its shin less that to its thigh */
     /* SDK 48 (movers_view.c): mouse_steer's throttle lever, whether this machine's Helldiver drives it, and A/D */
     float seatLever, seatKeys, viewSteer, viewLift; /* viewSteer, viewLift: the view's asks, eased in */
@@ -771,6 +772,8 @@ static int MvBodyModes(MvUnit* m, const MvDef* def, float dt)
 
 static void KitTick(MvUnit* m, float dt); /* movers_kit.c */
 static void KitTake(void);               /* movers_kit.c */
+static void ZsTake(void);                /* movers_zone_sync.c */
+static void ZsSend(float dt);
 static void ZnBlasts(void);              /* movers_kit.c */
 static void CrTick(MvUnit* m, float dt); /* movers_crash.c */
 static void CrHits(void);                /* movers_crash.c */
@@ -923,6 +926,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     SlTake();
     DkTick(dt); /* movers_deck.c */
     KitTake(); /* joiners' fixed-gun triggers (movers_kit.c) */
+    ZsTake();  /* zones broken on the machines that count them (movers_zone_sync.c) */
     for (int i = 0; i < MV_UNITS; i++)
     {
         MvUnit* m = &g_mvUnits[i];
@@ -937,6 +941,7 @@ static void MvTick(HfMod* mod, float dt, void* user)
     }
     SlTick(dt); /* movers_sling_api.c: loads let go, and those whose craft is gone */
     MvSyncSend(dt);
+    ZsSend(dt);
     ViewCenteringBack(); /* movers_view.c: the player's camera setting, once nobody flies by mouse here */
     ReleaseSRWLockExclusive(&g_mvLock);
     EjTick(dt); /* before a listener's mover_eject below */

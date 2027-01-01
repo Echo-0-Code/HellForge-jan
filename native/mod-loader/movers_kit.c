@@ -683,8 +683,8 @@ static void ZnBreak(MvUnit* m, const struct KitZone* z)
 
 #include "movers_zone_at.c" /* ZnAt: the zone a hit lands in */
 
-/* A hit off a zone's health. The game consumes a hit on the machine that computed it, whoever simulates the target,
- * and a break only acts where the unit is moved: a machine that does not simulate it keeps no count. */
+/* A hit off a zone's health. A round is consumed on every machine that flies it, and a break only acts where the unit is
+ * moved: a machine that does not simulate it keeps no count and is told what broke (movers_zone_sync.c). */
 static void ZnCount(MvUnit* m, const KitZone* z, int32_t amount, uint32_t half, const float p[3])
 {
     if (ApiIsAuthority(&g_mvMod, m->entity) == 0) return;
@@ -1128,6 +1128,16 @@ static uint32_t ApiZoneState(HfMod* mod, uint32_t entity, uint32_t zone, HfZoneS
     return z != NULL;
 }
 
+/* What the unit's broken zones do to it, worked out afresh. */
+static void ZnEffects(MvUnit* m)
+{
+    const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
+    m->znSink = m->znSpin = m->znSlow = m->znBurn = 0;
+    m->znGunsOut = 0;
+    for (LONG i = 0; i < g_kitZoneCount; i++)
+        if (g_kitZones[i].def.entity == resource && m->znHealth[g_kitZones[i].slot] == 0) ZnBreak(m, &g_kitZones[i]);
+}
+
 /* Makes the unit's zone (0: all) whole; the effects of zones still broken stay. 1 when it had one. */
 static int ZnRepair(MvUnit* m, uint32_t zone)
 {
@@ -1136,10 +1146,7 @@ static int ZnRepair(MvUnit* m, uint32_t zone)
     KitInit(m);
     for (LONG i = 0; i < g_kitZoneCount; i++)
         if (g_kitZones[i].def.entity == resource && (!zone || g_kitZones[i].slot == zone - 1)) { m->znHealth[g_kitZones[i].slot] = g_kitZones[i].def.health; m->znHalf[g_kitZones[i].slot] = 0; found = 1; }
-    m->znSink = m->znSpin = m->znSlow = m->znBurn = 0;
-    m->znGunsOut = 0;
-    for (LONG i = 0; i < g_kitZoneCount; i++)
-        if (g_kitZones[i].def.entity == resource && m->znHealth[g_kitZones[i].slot] == 0) ZnBreak(m, &g_kitZones[i]);
+    ZnEffects(m);
     return found;
 }
 
@@ -1153,6 +1160,8 @@ static int ApiRepairZones(HfMod* mod, uint32_t entity, uint32_t zone)
     if (!found) ApiLog(mod, "repair_zones: unit %u has no such zone", entity);
     return !found;
 }
+
+#include "movers_zone_sync.c" /* ZsTake, ZsSend: broken zones for the other machines */
 
 static void ZnForget(const HfMod* mod)
 {

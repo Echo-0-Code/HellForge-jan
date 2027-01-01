@@ -28,6 +28,7 @@ static void MvSyncReceive(uint64_t from, const uint8_t* data, uint32_t bytes); /
 static void JtReceive(uint64_t from, const uint8_t* data, uint32_t bytes);     /* movers_jet_api.c, under "@hellforge.jets" */
 static void SlReceive(uint64_t from, const uint8_t* data, uint32_t bytes);     /* movers_sling_api.c, under "@hellforge.sling" */
 static void KitReceive(uint64_t from, const uint8_t* data, uint32_t bytes);    /* movers_kit.c, under "@hellforge.guns" */
+static void ZsReceive(uint64_t from, const uint8_t* data, uint32_t bytes);     /* movers_zone_sync.c, under "@hellforge.zones" */
 
 #define CHANNEL_RATE 64u          /* messages a second a mod may send */
 #define CHANNEL_REFILL_MS 16u     /* a message's share of a second, in whole milliseconds */
@@ -430,7 +431,7 @@ static int ChannelOwn(const char* id, uint64_t from, const uint8_t* data, uint32
 {
     static const struct { const char* id; void (*receive)(uint64_t from, const uint8_t* data, uint32_t bytes); } kOwn[] = {
         {WC_CHANNEL, WcReceive}, {"@hellforge.status", SeReceive}, {"@hellforge.ai", AiReceive}, {"@hellforge.movers", MvSyncReceive},
-        {"@hellforge.guns", KitReceive}, {"@hellforge.jets", JtReceive}, {"@hellforge.sling", SlReceive}};
+        {"@hellforge.guns", KitReceive}, {"@hellforge.zones", ZsReceive}, {"@hellforge.jets", JtReceive}, {"@hellforge.sling", SlReceive}};
     for (size_t i = 0; i < sizeof kOwn / sizeof kOwn[0]; i++)
         if (!strcmp(id, kOwn[i].id)) { kOwn[i].receive(from, data, bytes); return 1; }
     return 0;

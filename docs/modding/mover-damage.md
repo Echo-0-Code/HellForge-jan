@@ -59,8 +59,8 @@ Three more effects for [`add_damage_zone`](movers.md#damage-zones):
 - `broken_scale` (SDK 124) replaces `scale` once a zone is broken, such as 1 under an armour plate that held everything
   off. A hit in a broken zone lands in a whole zone behind it first.
 - `break_explosion` (SDK 124) goes off where the last hit landed, such as its ammunition.
-- They act on the machine that moves the vehicle. The host fires the guns, so `HF_ZONE_GUN_OUT` needs a vehicle the
-  host moves.
+- They act on the machine that moves the vehicle, and it tells the others which zones are broken. So guns go out and
+  `broken_scale` holds in co-op too, whoever shoots or drives.
 
 ## Soft parts
 
