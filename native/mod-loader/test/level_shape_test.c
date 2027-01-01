@@ -163,7 +163,7 @@ static void LevelShapeClear(void)
     static uint8_t stamps[4 * LS_STAMP], trees[3 * LS_INSTANCE];
     static const float at[4][2] = {{1024, 1024}, {1224, 1024}, {1300, 1100}, {1500, 1024}}; /* a site, two in the circle, one out */
     static const float spots[3][2] = {{210, 10}, {1234, 1034}, {-300, 0}};                 /* in it, by either count; and out */
-    uint8_t* state = (uint8_t*)calloc(1, LS_OBJECTIVE_PLACES + 64);
+    uint8_t* state = (uint8_t*)calloc(1, DIF_PLACES_NEW + 64);
     uint64_t generator[LS_BORDER / 8 + 1] = {0}, context[4] = {0}, entry[2] = {0, kLsTargets[0]}, level = 77, held[LS_MOST_SITES];
     HfLevelSite sites[LS_MOST_SITES];
     LsData data;
@@ -194,18 +194,26 @@ static void LevelShapeClear(void)
     for (int i = 0; i < 2; i++) /* the first two stamps are sites', the first the objective's */
     {
         const uint64_t stamp = (uint64_t)(uintptr_t)(stamps + i * LS_STAMP), what = (uint64_t)(uintptr_t)entry;
-        memcpy(state + LS_PLACES + i * LS_PLACE + 0x98, &stamp, 8);
-        memcpy(state + LS_PLACES + i * LS_PLACE + 0xA4, at[i], 8);
+        memcpy(state + DIF_OBJECTIVE_LOCATIONS + i * LS_PLACE + 0x98, &stamp, 8);
+        memcpy(state + DIF_OBJECTIVE_LOCATIONS + i * LS_PLACE + 0xA4, at[i], 8);
         if (i == 0) memcpy(stamps + 0x90, &what, 8);
     }
-    const uint64_t first = (uint64_t)(uintptr_t)(state + LS_PLACES);
+    const uint64_t first = (uint64_t)(uintptr_t)(state + DIF_OBJECTIVE_LOCATIONS);
     memcpy(state + LS_PLACE_COUNT, &two, 4);
     memcpy(state + LS_OBJECTIVE_COUNT, &one, 4);
-    memcpy(state + LS_OBJECTIVE_PLACES, &first, 8);
+    memcpy(state + DIF_PLACES_OLD, &first, 8);
     LsPlan((uint64_t)(uintptr_t)context, &data, 2048.0f, &shape, &mod);
     assert(g_lsSeen == 2 && g_lsKinds == (HF_LEVEL_SITE_OBJECTIVE | HF_LEVEL_SITE_TARGET));
     assert(g_lsNear == 20.0f && g_lsAlone == -8.0f && g_lsEdge > 389.0f && g_lsEdge < 389.2f);
     assert(g_lsClear.x == 200.0f && g_lsClear.y == 0.0f && g_lsClear.radius == 150.0f && g_lsHalf == 1024.0f);
+    /* level 11 or a mod's generation_capacity moves the block's lists: the objective places are read where they went */
+    const uint64_t noList = 0;
+    memcpy(state + DIF_PLACES_OLD, &noList, 8);
+    memcpy(state + DIF_PLACES_NEW, &first, 8);
+    g_generationMoved = 1;
+    assert(LsSites((uint64_t)(uintptr_t)state, 0, 0, sites, NULL) == 2 && (sites[0].kind & HF_LEVEL_SITE_OBJECTIVE));
+    g_generationMoved = 0;
+    memcpy(state + DIF_PLACES_OLD, &first, 8);
     const uint32_t sitesHeld = LsSites((uint64_t)(uintptr_t)state, 0, 0, sites, held);
     assert(sitesHeld == 2 && LsTakeOut((uintptr_t)stamps, 4, held, sitesHeld, 5, LsFakeLeave, LsFakeDestroy) == 1);
     assert(g_lsLeft == 1 && g_lsGone == 1);
@@ -224,8 +232,26 @@ static void LevelShapeClear(void)
     free(state);
 }
 
+/* The sites' check passes on the game as shipped and with the block moved: the clean-up's last instruction then holds
+ * another displacement (run 884: the pin had the moved one, so an unmoved game was refused). */
+static void LevelShapeClearKnown(void)
+{
+    static const uint32_t stampLevels[2] = {DIF_LOCATIONS_A + 0xA8u, DIF_LOCATIONS_A_NEW + 0xA8u};
+    uint8_t* game = (uint8_t*)calloc(1, LS_OBJECTIVES + 64);
+    assert(game != NULL && !LsClearKnownAt((uintptr_t)game));
+    memcpy(game + LS_CLEAN_UP, kLsCleanUpPin, sizeof kLsCleanUpPin);
+    memcpy(game + LS_OBJECTIVES, kLsObjectivesPin, sizeof kLsObjectivesPin);
+    for (int i = 0; i < 2; i++)
+    {
+        memcpy(game + 0xF6FEDAu, &stampLevels[i], 4); /* add rbx, imm32 at 0xF6FED7 */
+        assert(LsClearKnownAt((uintptr_t)game));
+    }
+    free(game);
+}
+
 static void LevelShapeFixture(void)
 {
+    LevelShapeClearKnown();
     LevelShapeClear();
     LevelShapeTrees();
     LevelShapeArrays(1024.0f); /* the generator's [0, extent) */

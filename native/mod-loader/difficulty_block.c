@@ -52,6 +52,7 @@
  * objectives crashed in GenerateWaterStart spawning its water unit, #ID[0], research-crash-quarry). Both move after the
  * objective list: 512 places and 256 (29 and 25 instructions: the pass builders' leas and two readers). */
 #define DIF_PLACES 512u
+#define DIF_PLACES_OLD 0x8ABCC0u
 #define DIF_PLACES_NEW (DIF_OBJLIST_REGION + 0x280u)
 #define DIF_PLACE_SET 256u
 #define DIF_PLACE_SET_NEW (DIF_PLACES_NEW + DIF_PLACES * 8u)
@@ -646,6 +647,9 @@ static uint32_t ImportantLocations(uint32_t* places)
     *places = moved ? l->caps.important_locations : 256u;
     return moved ? l->region[GEN_IMPORTANT].at : DIF_OBJECTIVE_LOCATIONS;
 }
+
+/* The objective and extraction places (pointers into the important locations): where they are now. */
+static uint32_t ObjectivePlaces(void) { return g_generationMoved ? Generation()->region[GEN_PLACES].at : DIF_PLACES_OLD; }
 
 /* With a request, the mission stamps' append stops at the list's places (no request: the game's own append stays). */
 static const char* GuardMissionStamps(uintptr_t game)
