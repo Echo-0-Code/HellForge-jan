@@ -43,11 +43,14 @@ static const AtList kAtLists[] = {
     {AT_LOADOUT, 0x32E26E8u, 2, HF_MENU_TABS_LOADOUT}, {AT_LOADOUT, 0x32E26E8u, 1, HF_MENU_TABS_LOADOUT},
     {AT_STATION, 0x21E9D00u, 3, HF_MENU_TABS_SPACE_STATION}, {AT_CUSTOMIZE, 0x21E6738u, 2, HF_MENU_TABS_CUSTOMIZE},
     {AT_TERMINAL, 0x328C9ECu, 1, HF_MENU_TABS_INFO_TERMINAL},
-    /* SDK 45: the SKINS page, HellForge's own: no game labels; AtShown knows it by its first mod label. */
-    {AT_ARMORY, 0, 0, HF_MENU_TABS_ARMORY_SKINS}};
+    /* HellForge's own pages: SKINS (SDK 45), then the mods' (SDK 125, as many as the categories have room for). No game
+     * labels; AtShown knows the page shown by its first mod label. */
+    {AT_ARMORY, 0, 0, HF_MENU_TABS_ARMORY_SKINS}, {AT_ARMORY, 0, 0, HF_MENU_TABS_ARMORY_SKINS + 1u},
+    {AT_ARMORY, 0, 0, HF_MENU_TABS_ARMORY_SKINS + 2u}, {AT_ARMORY, 0, 0, HF_MENU_TABS_ARMORY_SKINS + 3u}};
 #define AT_LISTS (sizeof kAtLists / sizeof kAtLists[0])
-#define AT_KINDS (HF_MENU_TABS_ARMORY_SKINS + 1u)
-#define AT_SKINS_LIST (AT_LISTS - 1u)
+#define AT_PAGES 4u
+#define AT_KINDS (HF_MENU_TABS_ARMORY_SKINS + AT_PAGES)
+#define AT_PAGE_LIST (AT_LISTS - AT_PAGES) /* the first page's list */
 
 static const ActPin kAtPins[] = {
     /* The Armory: its select, page open and input, the lists they set and the bar's fields. */
@@ -95,15 +98,21 @@ static AtOpenFn g_atOpen;
 static AtInputFn g_atInput;
 static AtLayoutFn g_atLayout;
 static float g_atWide; /* the Armory bar's width last logged, 0 none */
-/* SDK 45, the SKINS page: HellForge's SKINS label on the categories; picked, the weapons page opens (its grid and
- * records, which the mods' tabs rebuild) with the SKINS tabs alone on the bar, until the page closes. */
+/* HellForge's own pages: a label on the categories; picked, the weapons page opens (its grid and records, which the
+ * mods' tabs rebuild) with the page's tabs alone on the bar, until the page closes. */
 #define AT_PAGE_OPEN 0x34u  /* in the screen: 1 a page shows, 0 the overview (0x1457350 keeps it) */
 #define AT_CATEGORY 0x30u   /* in the screen: the category the overview shows and the page opens (0 weapons) */
-static uint32_t g_atSkinsTab;     /* the handle of HellForge's SKINS label on the categories, 0 none */
-static uint32_t g_atSkinsText;    /* its text id, also the page's title */
-static int g_atSkins;             /* 0 not shown, 1 SKINS picked on the overview (the page opens next), 2 the page */
-static uint32_t g_atSkinsIndex;   /* the SKINS page's tab picked last, kept while the Armory is up */
-static volatile LONG g_atCalls;   /* inside a mod's callback: a select it makes on the SKINS page reaches the game */
+typedef struct AtPage
+{
+    uint32_t tab;   /* the handle of its label on the categories, 0: no such page yet */
+    uint32_t text;  /* the label's text id, also the page's title */
+    uint32_t index; /* its tab picked last, kept while the Armory is up */
+    char label[48];
+} AtPage;
+static AtPage g_atPages[AT_PAGES] = {{0, 0, 0, "SKINS"}};
+static uint32_t g_atPage;         /* the page g_atOwn is about */
+static int g_atOwn;               /* 0 no page of ours, 1 its label picked on the overview (the page opens next), 2 the page */
+static volatile LONG g_atCalls;   /* inside a mod's callback: a select it makes on a page of ours reaches the game */
 
 /* The vanilla labels a kind's bar shows at most: its mods get the rest of the 8. */
 static uint32_t AtVanilla(uint32_t kind)
@@ -120,10 +129,11 @@ static uint32_t AtTabsOf(int list, AtTab out[AT_LABELS]);
 static int AtShown(int bar, uintptr_t at, uint32_t* count, uint32_t ids[AT_LABELS])
 {
     if (SafeRead(at + AT_BAR_COUNT, count, 4) || *count == 0 || *count > AT_LABELS || SafeRead(at + AT_BAR_IDS, ids, 4u * *count)) return -1;
-    if (bar == AT_ARMORY && g_atSkins == 2)
+    if (bar == AT_ARMORY && g_atOwn == 2)
     {
         AtTab first[AT_LABELS];
-        if (AtTabsOf((int)AT_SKINS_LIST, first) && first[0].text == ids[0]) return (int)AT_SKINS_LIST;
+        int own = (int)(AT_PAGE_LIST + g_atPage);
+        if (AtTabsOf(own, first) && first[0].text == ids[0]) return own;
     }
     for (int list = 0; list < (int)AT_LISTS; list++)
     {
@@ -135,14 +145,24 @@ static int AtShown(int bar, uintptr_t at, uint32_t* count, uint32_t ids[AT_LABEL
     return -1;
 }
 
-/* The mod tabs of a list, in the order they were added: how many fit on the bar after its vanilla labels. */
+/* Whether a tab is the label of a page of ours that no mod has a tab on (yet, or any more). Under g_atLock. */
+static int AtEmptyPage(const AtTab* tab)
+{
+    if (tab->mod != &g_atMod) return 0;
+    for (uint32_t i = 0; i < g_atCount; i++)
+        if (g_atTabs[i].kind == HF_MENU_TABS_ARMORY_SKINS + (uint32_t)(uintptr_t)tab->user) return 0;
+    return 1;
+}
+
+/* The mod tabs of a list, in the order they were added: how many fit on the bar after its vanilla labels. An empty
+ * page's label is left out: it would open the weapons page under another name. */
 static uint32_t AtTabsOf(int list, AtTab out[AT_LABELS])
 {
     if (list < 0) return 0;
     uint32_t n = 0, room = AT_LABELS - kAtLists[list].count;
     AcquireSRWLockShared(&g_atLock);
     for (uint32_t i = 0; i < g_atCount && n < room; i++)
-        if (g_atTabs[i].kind == kAtLists[list].tabs) out[n++] = g_atTabs[i];
+        if (g_atTabs[i].kind == kAtLists[list].tabs && !AtEmptyPage(&g_atTabs[i])) out[n++] = g_atTabs[i];
     ReleaseSRWLockShared(&g_atLock);
     return n;
 }
@@ -161,13 +181,13 @@ static void AtLabels(int bar, uintptr_t at)
     ((AtPickFn)(g_atGame + AT_PICK))(at, index < count + n ? index : 0, 1, 1);
 }
 
-/* 1 when a select's index is one of the game's labels on the bar shown (or the bar is not one of ours to judge). The
- * SKINS page has none of its own: there a mod's callback may select the weapons page's, whose grids it stands on. */
+/* 1 when a select's index is one of the game's labels on the bar shown (or the bar is not one of ours to judge). A
+ * page of ours has none of its own: there a mod's callback may select the weapons page's, whose grids it stands on. */
 static int AtGameIndex(int bar, uintptr_t at, uint32_t index)
 {
     uint32_t count, ids[AT_LABELS];
     int list = AtShown(bar, at, &count, ids);
-    if (list == (int)AT_SKINS_LIST && g_atCalls > 0) return index < AtVanilla(HF_MENU_TABS_ARMORY_WEAPONS);
+    if (list >= (int)AT_PAGE_LIST && g_atCalls > 0) return index < AtVanilla(HF_MENU_TABS_ARMORY_WEAPONS);
     return list < 0 || index < kAtLists[list].count;
 }
 
@@ -220,61 +240,65 @@ static void AtFollow(int bar, uintptr_t at)
     InterlockedDecrement(&g_atCalls);
 }
 
-/* The SKINS page's labels in place of the weapons page's, whenever the game set those (the page opening, its input
- * after the grid, the way back from CUSTOMIZE), keeping the SKINS tab picked last; the page closed ends it. */
-static void AtSkinsLabels(uintptr_t screen)
+/* Our page's labels in place of the weapons page's, whenever the game set those (the page opening, its input after the
+ * grid, the way back from CUSTOMIZE), keeping the page's tab picked last; the page closed ends it. */
+static void AtPageLabels(uintptr_t screen)
 {
     uintptr_t at = screen + kAtBars[AT_ARMORY].bar;
-    uint8_t page = 0;
+    uint8_t open = 0;
     uint32_t count, ids[AT_LABELS], index = 0;
     AtTab tabs[AT_LABELS];
-    if (g_atSkins != 2) return;
-    if (SafeRead(screen + AT_PAGE_OPEN, &page, 1) || !page) { g_atSkins = 0; return; }
+    AtPage* page = &g_atPages[g_atPage];
+    if (g_atOwn != 2) return;
+    if (SafeRead(screen + AT_PAGE_OPEN, &open, 1) || !open) { g_atOwn = 0; return; }
     int list = AtShown(AT_ARMORY, at, &count, ids);
-    uint32_t n = AtTabsOf((int)AT_SKINS_LIST, tabs);
-    if (list == (int)AT_SKINS_LIST)
+    uint32_t n = AtTabsOf((int)(AT_PAGE_LIST + g_atPage), tabs);
+    if (list == (int)(AT_PAGE_LIST + g_atPage))
     {
-        if (!SafeRead(at + AT_BAR_INDEX, &index, 4) && index < count) g_atSkinsIndex = index;
+        if (!SafeRead(at + AT_BAR_INDEX, &index, 4) && index < count) page->index = index;
         return;
     }
     if (list < 0 || kAtLists[list].tabs != HF_MENU_TABS_ARMORY_WEAPONS || n == 0) return; /* another list: left as set */
     for (uint32_t i = 0; i < n; i++) ids[i] = tabs[i].text;
     ((AtSetFn)(g_atGame + AT_SET))(at, ids, n);
-    ((AtPickFn)(g_atGame + AT_PICK))(at, g_atSkinsIndex < n ? g_atSkinsIndex : 0, 1, 1);
-    ((AtTitleFn)(g_atGame + AT_TITLE))(at, g_atSkinsText); /* the weapons page's open titled it WEAPONRY */
+    ((AtPickFn)(g_atGame + AT_PICK))(at, page->index < n ? page->index : 0, 1, 1);
+    ((AtTitleFn)(g_atGame + AT_TITLE))(at, page->text); /* the weapons page's open titled it WEAPONRY */
 }
 
-/* SKINS picked on the overview: the weapons category is chosen as the game would (its page's records and grid), then
- * the page opens, and the open turns its bar into the SKINS tabs. Run after the game's input or on the tick, never
- * from inside a select. */
-static void AtSkinsOpen(uintptr_t screen)
+/* Our page's label picked on the overview: the weapons category is chosen as the game would (its page's records and
+ * grid), then the page opens, and the open turns its bar into our page's tabs. Run after the game's input or on the
+ * tick, never from inside a select. */
+static void AtPageOpen(uintptr_t screen)
 {
-    uint8_t page = 1;
-    if (g_atSkins != 1 || SafeRead(screen + AT_PAGE_OPEN, &page, 1)) return;
-    if (page) { g_atSkins = 0; return; }
+    uint8_t open = 1;
+    if (g_atOwn != 1 || SafeRead(screen + AT_PAGE_OPEN, &open, 1)) return;
+    if (open) { g_atOwn = 0; return; }
     g_atSelect(screen, 0); /* the overview's select (the page is closed): category 0, WEAPONRY */
     uint32_t category = 1;
-    if (SafeRead(screen + AT_CATEGORY, &category, 4) || category != 0) { g_atSkins = 0; Note("menu tabs: SKINS: the weapons category did not take"); return; }
+    if (SafeRead(screen + AT_CATEGORY, &category, 4) || category != 0)
+    { g_atOwn = 0; Note("menu tabs: %s: the weapons category did not take", g_atPages[g_atPage].label); return; }
     ((AtOpenFn)(g_atGame + AT_ARMORY_OPEN))(screen, 1);
 }
 
-/* HellForge's SKINS label on the categories: picked, the page opens next; left before it opened, nothing happens. */
-static void AtSkinsPicked(HfMod* mod, uint32_t tab, int selected, void* user)
+/* A page's label on the categories (user: which page): picked, the page opens next; left before it opened, nothing
+ * happens. */
+static void AtPagePicked(HfMod* mod, uint32_t tab, int selected, void* user)
 {
-    (void)mod, (void)tab, (void)user;
-    if (selected && g_atSkins == 0) g_atSkins = 1;
-    else if (!selected && g_atSkins == 1) g_atSkins = 0;
+    (void)mod, (void)tab;
+    const uint32_t page = (uint32_t)(uintptr_t)user;
+    if (selected && g_atOwn == 0) { g_atOwn = 1; g_atPage = page; }
+    else if (!selected && g_atOwn == 1 && g_atPage == page) g_atOwn = 0;
 }
 
-/* The SKINS page's grid is its picked tab's mod's work, which no select of the game builds again: a list rebuild asks
- * that tab's callback once more, as a tab change onto it does. 1 when it was called. */
-static int AtSkinsRepick(void)
+/* Our page's grid is its picked tab's mod's work, which no select of the game builds again: a list rebuild asks that
+ * tab's callback once more, as a tab change onto it does. 1 when it was called. */
+static int AtPageRepick(void)
 {
     AtTab now = {0};
-    if (g_atSkins != 2 || g_atActive == 0) return 0;
+    if (g_atOwn != 2 || g_atActive == 0) return 0;
     AcquireSRWLockShared(&g_atLock);
     for (uint32_t i = 0; i < g_atCount; i++)
-        if (g_atTabs[i].handle == g_atActive && g_atTabs[i].kind == HF_MENU_TABS_ARMORY_SKINS) now = g_atTabs[i];
+        if (g_atTabs[i].handle == g_atActive && g_atTabs[i].kind == HF_MENU_TABS_ARMORY_SKINS + g_atPage) now = g_atTabs[i];
     ReleaseSRWLockShared(&g_atLock);
     if (now.callback == NULL || ModGone(now.mod)) return 0;
     InterlockedIncrement(&g_atCalls);
@@ -303,9 +327,9 @@ static void AtOpenDetour(uintptr_t screen, uint8_t open)
 {
     g_atOpen(screen, open);
     uint32_t category = 1;
-    if (!open) g_atSkins = 0; /* back to the overview: WEAPONRY is picked there, as the game picks it */
-    else if (g_atSkins == 1 && !SafeRead(screen + AT_CATEGORY, &category, 4) && category == 0) g_atSkins = 2;
-    AtSkinsLabels(screen);
+    if (!open) g_atOwn = 0; /* back to the overview: WEAPONRY is picked there, as the game picks it */
+    else if (g_atOwn == 1 && !SafeRead(screen + AT_CATEGORY, &category, 4) && category == 0) g_atOwn = 2;
+    AtPageLabels(screen);
     AtLabels(AT_ARMORY, screen + kAtBars[AT_ARMORY].bar);
     AtFollow(AT_ARMORY, screen + kAtBars[AT_ARMORY].bar);
 }
@@ -313,10 +337,10 @@ static void AtOpenDetour(uintptr_t screen, uint8_t open)
 static uint64_t AtInputDetour(uintptr_t screen, void* input, void* a, void* b)
 {
     uint64_t result = g_atInput(screen, input, a, b);
-    AtSkinsLabels(screen);
+    AtPageLabels(screen);
     AtLabels(AT_ARMORY, screen + kAtBars[AT_ARMORY].bar);
     AtFollow(AT_ARMORY, screen + kAtBars[AT_ARMORY].bar);
-    AtSkinsOpen(screen);
+    AtPageOpen(screen);
     return result;
 }
 
@@ -397,11 +421,11 @@ static void AtTick(HfMod* mod, float dt, void* user)
     if (g_atState <= 0) return;
     uintptr_t at;
     int bar = AtOnShow(&at);
-    if (bar != AT_ARMORY && bar != AT_CUSTOMIZE) g_atSkins = 0; /* the Armory left (CUSTOMIZE comes back to the page) */
-    if (bar == AT_ARMORY) AtSkinsLabels(at - kAtBars[AT_ARMORY].bar);
+    if (bar != AT_ARMORY && bar != AT_CUSTOMIZE) g_atOwn = 0; /* the Armory left (CUSTOMIZE comes back to the page) */
+    if (bar == AT_ARMORY) AtPageLabels(at - kAtBars[AT_ARMORY].bar);
     if (bar >= 0) AtLabels(bar, at); /* the list the screen set when it opened, or set again since */
     AtFollow(bar, at);
-    if (bar == AT_ARMORY) AtSkinsOpen(at - kAtBars[AT_ARMORY].bar);
+    if (bar == AT_ARMORY) AtPageOpen(at - kAtBars[AT_ARMORY].bar);
 }
 
 static void AtModInit(void)
@@ -413,24 +437,39 @@ static void AtModInit(void)
     g_atMod.loaded = 1;
 }
 
-/* SDK 45: HellForge's own SKINS label on the categories, added with the first SKINS tab; 0 when the bar is full. */
-static uint32_t AtSkinsCategory(void)
+/* The label of page `page` on the categories, added when it is first asked for; 0 when that bar is full. */
+static uint32_t AtPageTab(uint32_t page)
 {
-    if (g_atSkinsTab) return g_atSkinsTab;
+    AtPage* p = &g_atPages[page];
+    if (p->tab) return p->tab;
     AtModInit();
-    uint32_t text = ApiAddText(&g_atMod, "armory_tab/skins", "SKINS"), taken = 0, room = AT_LABELS - AtVanilla(HF_MENU_TABS_ARMORY_CATEGORIES);
+    char key[80];
+    /* SKINS keeps its first key, so its text id stays the same */
+    snprintf(key, sizeof key, page ? "armory_tab/page/%s" : "armory_tab/skins", p->label);
+    uint32_t text = ApiAddText(&g_atMod, key, p->label), taken = 0, room = AT_LABELS - AtVanilla(HF_MENU_TABS_ARMORY_CATEGORIES);
     if (text == 0) return 0;
     AcquireSRWLockExclusive(&g_atLock);
     for (uint32_t i = 0; i < g_atCount; i++) taken += g_atTabs[i].kind == HF_MENU_TABS_ARMORY_CATEGORIES;
-    if (g_atSkinsTab == 0 && g_atCount < AT_TABS && taken < room)
+    if (p->tab == 0 && g_atCount < AT_TABS && taken < room)
     {
-        g_atTabs[g_atCount] = (AtTab){&g_atMod, AtSkinsPicked, NULL, HF_MENU_TABS_ARMORY_CATEGORIES, text, g_atCount + 1};
-        g_atSkinsTab = ++g_atCount;
-        g_atSkinsText = text;
+        g_atTabs[g_atCount] = (AtTab){&g_atMod, AtPagePicked, (void*)(uintptr_t)page, HF_MENU_TABS_ARMORY_CATEGORIES, text, g_atCount + 1};
+        p->text = text;
+        p->tab = ++g_atCount;
     }
     ReleaseSRWLockExclusive(&g_atLock);
-    if (g_atSkinsTab) Note("menu tabs: SKINS on the Armory's categories (tab %u)", g_atSkinsTab);
-    return g_atSkinsTab;
+    if (p->tab) Note("menu tabs: %s on the Armory's categories (tab %u)", p->label, p->tab);
+    return p->tab;
+}
+
+/* The page with that label: the one there is, or a free place that takes the label; AT_PAGES when all are taken. */
+static uint32_t AtPageOf(const char* label)
+{
+    uint32_t page = 0;
+    AcquireSRWLockExclusive(&g_atLock);
+    while (page < AT_PAGES && g_atPages[page].label[0] && strcmp(g_atPages[page].label, label)) page++;
+    if (page < AT_PAGES) snprintf(g_atPages[page].label, sizeof g_atPages[page].label, "%s", label);
+    ReleaseSRWLockExclusive(&g_atLock);
+    return page;
 }
 
 /* 1 (logged) when no tab can be added now. The build is known before any mod is set up, so a mod asking in its init
@@ -448,7 +487,7 @@ static int AtRefused(HfMod* mod, const char* call, const char* label)
  * tab bars; its handle, or 0 refused (logged). */
 static uint32_t ApiAddMenuTab(HfMod* mod, uint32_t kind, const char* label, HfArmoryTabCallback on_select, void* user)
 {
-    const int armory = kind <= HF_MENU_TABS_ARMORY_COSMETICS || kind == HF_MENU_TABS_ARMORY_SKINS;
+    const int armory = kind <= HF_MENU_TABS_ARMORY_COSMETICS || kind >= HF_MENU_TABS_ARMORY_SKINS;
     const char* call = armory ? "add_armory_tab" : "add_menu_tab";
     if (mod == NULL || kind >= AT_KINDS || label == NULL || label[0] == 0 || on_select == NULL)
     { ApiLog(mod, "add_menu_tab: refused: it needs an HF_MENU_TABS_ bar, a label and a callback"); return 0; }
@@ -456,7 +495,9 @@ static uint32_t ApiAddMenuTab(HfMod* mod, uint32_t kind, const char* label, HfAr
     char key[160];
     /* The Armory's keep SDK 26's text keys, so a label's id stays the same. */
     snprintf(key, sizeof key, "%s/%u/%s", armory ? "armory_tab" : "menu_tab", kind, label);
-    if (kind == HF_MENU_TABS_ARMORY_SKINS && AtSkinsCategory() == 0)
+    if (kind > HF_MENU_TABS_ARMORY_SKINS && g_atPages[kind - HF_MENU_TABS_ARMORY_SKINS].tab == 0)
+    { ApiLog(mod, "%s(%s): refused: %u is no page add_armory_page gave", call, label, kind); return 0; }
+    if (kind == HF_MENU_TABS_ARMORY_SKINS && AtPageTab(0) == 0)
     { ApiLog(mod, "%s(%s): refused: the categories bar has no room for SKINS", call, label); return 0; }
     uint32_t text = ApiAddText(mod, key, label), handle = 0;
     if (text == 0) return 0;
@@ -479,10 +520,27 @@ static uint32_t ApiAddMenuTab(HfMod* mod, uint32_t kind, const char* label, HfAr
     return handle;
 }
 
-/* SDK 26, add_armory_tab: the Armory's four lists only. */
+/* SDK 125, add_armory_page: a category of the mod's own, its page's tabs added as a list of add_armory_tab. */
+static uint32_t ApiAddArmoryPage(HfMod* mod, const char* label)
+{
+    if (mod == NULL || label == NULL || label[0] == 0 || strlen(label) >= sizeof g_atPages[0].label)
+    { ApiLog(mod, "add_armory_page: refused: it needs a label of 1 to %u bytes", (uint32_t)sizeof g_atPages[0].label - 1); return 0; }
+    if (AtRefused(mod, "add_armory_page", label)) return 0;
+    const uint32_t page = AtPageOf(label);
+    if (page == AT_PAGES || AtPageTab(page) == 0)
+    {
+        if (page > 0 && page < AT_PAGES) g_atPages[page].label[0] = 0; /* the place is free again */
+        ApiLog(mod, "add_armory_page(%s): refused: the categories bar is full", label);
+        return 0;
+    }
+    ApiLog(mod, "add_armory_page(%s): list %u", label, HF_MENU_TABS_ARMORY_SKINS + page);
+    return HF_MENU_TABS_ARMORY_SKINS + page;
+}
+
+/* SDK 26, add_armory_tab: the Armory's lists only. */
 static uint32_t ApiAddArmoryTab(HfMod* mod, uint32_t list, const char* label, HfArmoryTabCallback on_select, void* user)
 {
-    if (list > HF_MENU_TABS_ARMORY_COSMETICS && list != HF_MENU_TABS_ARMORY_SKINS)
-    { ApiLog(mod, "add_armory_tab: refused: it needs an HF_ARMORY_TABS_ list (add_menu_tab takes the other bars)"); return 0; }
+    if (list > HF_MENU_TABS_ARMORY_COSMETICS && list < HF_MENU_TABS_ARMORY_SKINS)
+    { ApiLog(mod, "add_armory_tab: refused: it needs an HF_ARMORY_TABS_ list or a page's (add_menu_tab takes the other bars)"); return 0; }
     return ApiAddMenuTab(mod, list, label, on_select, user);
 }

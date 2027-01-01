@@ -8,6 +8,41 @@ static void WpFakeEquip(uint8_t* store, uint32_t weapon, uint32_t item, uint32_t
     g_wpCall.pickTemplate = pickTemplate; g_wpCall.refresh = refresh; g_wpCall.calls++;
 }
 
+static struct { uint32_t weapon, pickTemplate, picks[WP_SLOTS], calls; } g_wpSaved;
+static void WpFakeTemplate(uint8_t* store, uint32_t weapon, uint32_t pickTemplate, const uint32_t picks[WP_SLOTS])
+{
+    (void)store;
+    g_wpSaved.weapon = weapon; g_wpSaved.pickTemplate = pickTemplate; g_wpSaved.calls++;
+    memcpy(g_wpSaved.picks, picks, sizeof g_wpSaved.picks);
+}
+
+/* The configs not shown: worn shows 2 of 3. Its kind is 0 (primary), card's 3. */
+static void WpTestTemplates(HfMod* mod, uint8_t* game, uint8_t* worn, uint32_t ammo, uint32_t card, uint32_t paint)
+{
+    uint32_t weapon, kept = 0xA0000042u;
+    memcpy(&weapon, worn, 4);
+    memcpy(worn + WP_PICKS + 4 * (WP_SLOTS * 2 + 2), &kept, 4);
+    WpTemplateFn saved = g_wpSetTemplate;
+    g_wpSetTemplate = NULL;
+    assert(ApiSetItemPickTemplate(mod, weapon, 3, 6, ammo) == 1); /* the game's call is not proven */
+    g_wpSetTemplate = WpFakeTemplate;
+    assert(ApiItemPickTemplate(mod, weapon, 0, 0) == 2 && ApiItemPickTemplate(mod, 0x7E57u, 0, 0) == 0);
+    assert(ApiItemPickTemplate(mod, weapon, 3, 2) == kept && ApiItemPickTemplate(mod, weapon, 4, 2) == 0);
+    assert(ApiItemPickTemplate(mod, weapon, 2, 6) == ApiItemPick(mod, weapon, 6) && ApiItemPick(mod, weapon, 0) == 0);
+    assert(ApiSetItemPickTemplate(mod, weapon, 4, 6, ammo) == 1 && ApiSetItemPickTemplate(mod, weapon, 3, 2, ammo) == 1);
+
+    const uint32_t calls = g_wpCall.calls;
+    assert(ApiSetItemPickTemplate(mod, weapon, 3, 6, ammo) == 0);
+    WeaponPicksTick((uintptr_t)game);
+    assert(g_wpCall.calls == calls && g_wpSaved.calls == 1 && g_wpSaved.weapon == weapon && g_wpSaved.pickTemplate == 2);
+    assert(g_wpSaved.picks[6] == ammo && g_wpSaved.picks[2] == kept); /* the config's other picks stay */
+    /* the config shown goes the customize screen's way; an item that is not in the loadout is only stored */
+    assert(ApiSetItemPickTemplate(mod, weapon, 2, 6, ammo) == 0 && ApiSetItemPickTemplate(mod, card, 3, 3, paint) == 0);
+    WeaponPicksTick((uintptr_t)game);
+    assert(g_wpSaved.calls == 1 && g_wpCall.calls == calls + 2 && g_wpCall.weapon == card && g_wpCall.pickTemplate == 2 && g_wpCall.refresh == 0);
+    g_wpSetTemplate = saved;
+}
+
 static void WeaponPicksFixture(void)
 {
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, ATT_TABLE + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -139,6 +174,8 @@ static void WeaponPicksFixture(void)
     assert(made == store && *(const uint32_t*)(made + 4) == WP_KIND_OTHER && g_wpCall.calls == 8 && g_wpCall.weapon == card);
     assert(ApiSetItemPick(mod, card, 3, paint) == 0 && g_wpQueue[0].create == 0); /* the entry is there now */
     WeaponPicksTick((uintptr_t)game);
+
+    WpTestTemplates(mod, game, store + 5 * WP_ENTRY, ammo, card, paint);
 
     /* a mod weapon's ammunition: the default in slot 6 and a slot the player may change, once; no room, nothing */
     static uint8_t record[REG_SLOTS_AT + 40];

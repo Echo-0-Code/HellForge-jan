@@ -260,3 +260,10 @@ SDK 58 adds `item_pick` and `set_item_pick`, the weapon pick calls for any item:
 if (hf->size >= offsetof(HfApi, set_item_pick) + sizeof hf->set_item_pick)
     hf->set_item_pick(mod, 0x72C8B22Fu /* Supply Pack */, 3, 0x8F739A74u /* Forest Camo */);
 ```
+
+An item has three configs, the ones `CYCLE WEAPON CONFIG` goes through. SDK 125 reaches all of them:
+
+- `item_pick_template(mod, item, config, slot)` reads a config's pick. `config` is 1 to 3, or 0 for the one shown.
+- With slot 0 it returns the config shown, or 0 for an item that shows the game's defaults.
+- `set_item_pick_template(mod, item, config, slot, pick)` sets one, by `set_item_pick`'s rules. A config that is not
+  shown is stored and saved. The loadout and the config shown stay as they are.

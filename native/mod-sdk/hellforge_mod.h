@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 124
+#define HF_MOD_SDK_VERSION 125
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -2072,6 +2072,17 @@ typedef struct HfApi
     /* set_weapon_packages (runtime.md): set_weapon_package for a weapon whose effects or sounds are in packages of their
      * own. packages[0] holds its model; 1 to HF_WEAPON_PACKAGES_MAX. 0 done, 1 refused (logged). */
     int (*set_weapon_packages)(HfMod* mod, uint32_t weapon, const uint64_t* packages, uint32_t count);
+    /* ---- SDK 125 (check hf->size) ------------------------------------------------------------------------------- */
+    /* item_pick_template (patterns.md): item_pick in one of the item's three configs (CYCLE WEAPON CONFIG): config 1 to 3,
+     * or 0 for the one shown. Slot 0 gives the config shown (1 to 3), 0 when the item shows the game's defaults. */
+    uint32_t (*item_pick_template)(HfMod* mod, uint32_t item, uint32_t config, uint32_t slot);
+    /* set_item_pick_template: set_item_pick in that config. One not shown is stored and saved; the loadout and the config
+     * shown stay as they are. 0 queued, 1 refused (logged). */
+    int (*set_item_pick_template)(HfMod* mod, uint32_t item, uint32_t config, uint32_t slot, uint32_t pick);
+    /* add_armory_page (ui.md): a category of your own on the Armory's overview, such as MELEE, opening a page with only
+     * your tabs. Returns the kind add_armory_tab takes as its list, or 0 (logged). The same label is the same page for
+     * every mod. The categories have room for three, SKINS among them. Call it from hellforge_mod_init. */
+    uint32_t (*add_armory_page)(HfMod* mod, const char* label);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

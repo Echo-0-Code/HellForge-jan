@@ -12,6 +12,12 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Mods can set picks in all three weapon configs** (`set_item_pick_template`, SDK 125,
+  [patterns](docs/modding/patterns.md#picks-on-any-item)), not only in the one shown.
+- **Mods can add their own Armory categories** (`add_armory_page`, SDK 125, [menus](docs/modding/ui.md)), such as MELEE,
+  each with a page of its own tabs.
+- **Mod screens get typed text and the mouse's side buttons** (`HfInput.text`, `HF_MOUSE_X1`, `HF_MOUSE_X2`, SDK 125,
+  [screens](docs/modding/overlay.md#hfinput)), in the player's keyboard layout.
 - **AI units of any faction can fight for their own side, each order can have its own distances** (`ai_order_ex`) **and
   mods hear every comms wheel item** (`HF_ORDER_OTHER`; SDK 124, [orders for AI units](docs/modding/ai.md)).
 - **Status effects can fill from damage by element or kind** (SDK 124, [status effects](docs/modding/status-effects.md)),

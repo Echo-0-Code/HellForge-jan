@@ -24,5 +24,6 @@ static void ApiInit(void)
         ApiBossMissionGroup, ApiBossMissionCurrent, ApiBossMissionOffer, ApiBossMissionMarker,
         ApiBossMissionShape,
         ApiFixedGunSet, ApiTurretHold, ApiLegsState, ApiAiOrderEx, ApiDamageHit,
-        ApiResetOptions, ApiSetEngineParameter, ApiSetWeaponPackages};
+        ApiResetOptions, ApiSetEngineParameter, ApiSetWeaponPackages,
+        ApiItemPickTemplate, ApiSetItemPickTemplate, ApiAddArmoryPage};
 }

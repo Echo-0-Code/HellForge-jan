@@ -103,14 +103,14 @@ static void LstSkinsPage(void)
     uint32_t built = 3;
     screen[0x34] = 1;
     memcpy(screen + LF_GRID_TYPE, &built, 4);
-    const int savedSkins = g_atSkins;
+    const int savedSkins = g_atOwn;
     const uint32_t savedCount = g_atCount, savedActive = g_atActive;
-    g_atSkins = 0;
+    g_atOwn = 0;
     assert(LfArmoryTab((uintptr_t)screen) == 1);
     built = 2; /* the type a SKINS tab's mod builds: no tab of the weapons page has it */
     memcpy(screen + LF_GRID_TYPE, &built, 4);
-    assert(LfArmoryTab((uintptr_t)screen) == -1 && !AtSkinsRepick());
-    g_atSkins = 2;
+    assert(LfArmoryTab((uintptr_t)screen) == -1 && !AtPageRepick());
+    g_atOwn = 2;
     assert(LfArmoryTab((uintptr_t)screen) == LF_TAB_SKINS);
     screen[0x34] = 0; /* the overview: no list */
     assert(LfArmoryTab((uintptr_t)screen) == -1);
@@ -122,20 +122,20 @@ static void LstSkinsPage(void)
     g_atTabs[g_atCount++] = (AtTab){&mod, LstTab, NULL, HF_MENU_TABS_ARMORY_SKINS, 1, handle};
     g_lstPicks = 0;
     g_atActive = 0;
-    assert(!AtSkinsRepick() && g_lstPicks == 0); /* no tab followed yet: no one to ask */
+    assert(!AtPageRepick() && g_lstPicks == 0); /* no tab followed yet: no one to ask */
     LstSkinsSelects();
     g_atActive = handle;
-    assert(AtSkinsRepick() && g_lstPicks == 1 && g_lstInside == 1 && g_atCalls == 0); /* selected 1, inside a callback */
+    assert(AtPageRepick() && g_lstPicks == 1 && g_lstInside == 1 && g_atCalls == 0); /* selected 1, inside a callback */
     g_atTabs[savedCount].kind = HF_MENU_TABS_ARMORY_WEAPONS; /* only a SKINS tab builds that page's grid */
-    assert(!AtSkinsRepick() && g_lstPicks == 1);
+    assert(!AtPageRepick() && g_lstPicks == 1);
     g_atTabs[savedCount].kind = HF_MENU_TABS_ARMORY_SKINS;
     mod.removing = 1;
-    assert(!AtSkinsRepick() && g_lstPicks == 1);
+    assert(!AtPageRepick() && g_lstPicks == 1);
     mod.removing = 0;
-    g_atSkins = 0;
-    assert(!AtSkinsRepick() && g_lstPicks == 1);
+    g_atOwn = 0;
+    assert(!AtPageRepick() && g_lstPicks == 1);
 
-    g_atCount = savedCount, g_atActive = savedActive, g_atSkins = savedSkins;
+    g_atCount = savedCount, g_atActive = savedActive, g_atOwn = savedSkins;
     free(screen);
 }
 

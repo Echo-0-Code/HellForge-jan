@@ -220,6 +220,20 @@ if (tab == 0) tab = hf->add_armory_tab(mod, HF_ARMORY_TABS_WEAPONS, "SUPPORT", O
 - Each time the game sets the weapons labels again (its input after the grid, the way back from CUSTOMIZE), the SKINS
   labels go back, with the tab picked last. Back or Esc closes the page to the overview with WEAPONRY picked.
 
+### A category of your own (SDK 125)
+
+`add_armory_page` adds a label of yours to the Armory's categories, with a page like SKINS behind it:
+
+```c
+uint32_t page = hf->add_armory_page(mod, "MELEE");
+if (page) hf->add_armory_tab(mod, page, "CLUBS", OnClubs, NULL);
+```
+
+- It returns the list `add_armory_tab` takes, or 0. Mods that ask for the same label share one page.
+- The categories bar has 3 free places for all mods, SKINS among them. Fall back to a tab on another list.
+- The label shows once the page has a tab, and goes when its last tab does.
+- The rules of the SKINS page hold: the callback builds the grid, and a list rebuild calls it again.
+
 ### An item's size in the 3D preview (SDK 46)
 
 The Armory's 3D preview fits its camera to the item's unit box. A model that draws outside that box, such as a backpack

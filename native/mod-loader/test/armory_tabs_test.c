@@ -87,6 +87,57 @@ static void AtTestTabs(HfMod* a, HfMod* b, uint32_t* first, uint32_t* second)
         !ApiAddArmoryTab(a, HF_ARMORY_TABS_COSMETICS, "C3", AtTestTab, ua));
 }
 
+/* HellForge's own pages: SKINS and two mod pages fill the categories' free places, a page's label shows only while a mod
+ * has a tab there, and each page shows its own tabs, calls its own mod and keeps to itself. */
+static void AtTestPages(HfMod* a, HfMod* b, uint8_t* screen)
+{
+    static char ua[] = "a", ub[] = "b";
+    uint8_t* bar = screen + kAtBars[AT_ARMORY].bar;
+    const uintptr_t at = (uintptr_t)bar;
+    const int categories = HF_ARMORY_TABS_CATEGORIES;
+    AtTab tabs[AT_LABELS];
+    uint32_t count, ids[AT_LABELS];
+    assert(!ApiAddArmoryTab(a, HF_ARMORY_TABS_SKINS + 1, "CLUBS", AtTestTab, ua)); /* no such page yet */
+    assert(!ApiAddArmoryPage(a, "") && !ApiAddArmoryPage(a, NULL) && ApiAddArmoryPage(a, "SKINS") == HF_ARMORY_TABS_SKINS);
+    const uint32_t melee = ApiAddArmoryPage(a, "MELEE"), drones = ApiAddArmoryPage(b, "DRONES");
+    assert(melee == HF_ARMORY_TABS_SKINS + 1 && drones == melee + 1 && ApiAddArmoryPage(b, "MELEE") == melee);
+    assert(!ApiAddArmoryPage(b, "HATS") && !ApiAddArmoryPage(b, "BOOTS") && g_atPages[3].label[0] == 0); /* the bar is full */
+    assert(AtTabsOf(categories, tabs) == 0); /* empty pages: no labels */
+    const uint32_t clubs = ApiAddArmoryTab(a, melee, "CLUBS", AtTestTab, ua), knives = ApiAddArmoryTab(b, melee, "KNIVES", AtTestTab, ub);
+    const uint32_t guard = ApiAddArmoryTab(b, drones, "GUARD", AtTestTab, ub);
+    assert(clubs && knives && guard && AtTabsOf(categories, tabs) == 2 && tabs[0].text == g_atPages[1].text && tabs[1].text == g_atPages[2].text);
+
+    /* on the overview, from MELEE to DRONES: the page that opens is the one picked last */
+    const uint32_t labels[2] = {tabs[0].text, tabs[1].text};
+    AtTestBar(bar, categories, labels, 2, 5);
+    AtFollow(AT_ARMORY, at);
+    assert(g_atOwn == 1 && g_atPage == 1);
+    AtTestBar(bar, categories, labels, 2, 6);
+    AtFollow(AT_ARMORY, at);
+    assert(g_atOwn == 1 && g_atPage == 2);
+    AtTestBar(bar, categories, labels, 2, 0);
+    AtFollow(AT_ARMORY, at);
+    assert(g_atOwn == 0);
+
+    /* the MELEE page up: its tabs alone, followed and asked again; DRONES's label there is not its own */
+    g_atOwn = 2; g_atPage = 1;
+    const int page = (int)AT_PAGE_LIST + 1;
+    assert(AtTabsOf(page, tabs) == 2 && tabs[0].handle == clubs && tabs[1].handle == knives);
+    const uint32_t shown[2] = {tabs[0].text, tabs[1].text};
+    AtTestBar(bar, page, shown, 2, 1);
+    assert(AtShown(AT_ARMORY, at, &count, ids) == page && count == 2 && !AtGameIndex(AT_ARMORY, at, 0));
+    g_atTestCalls[0] = 0;
+    AtFollow(AT_ARMORY, at);
+    char want[64];
+    snprintf(want, sizeof want, "b%u+b%u+", knives, knives);
+    assert(g_atActive == knives && AtPageRepick() && !strcmp(g_atTestCalls, want));
+    g_atPage = 2;
+    assert(AtShown(AT_ARMORY, at, &count, ids) == -1 && !AtPageRepick());
+    AtForget(b);
+    assert(AtTabsOf(categories, tabs) == 1 && tabs[0].text == labels[0]); /* DRONES lost its only tab */
+    g_atOwn = 0; g_atPage = 0; g_atActive = 0;
+}
+
 static void ArmoryTabsFixture(void)
 {
     HfMod a = {0}, b = {0}; strcpy(a.id, "test.a"); strcpy(b.id, "test.b");
@@ -95,12 +146,16 @@ static void ArmoryTabsFixture(void)
     static AtTab saved[AT_TABS];
     memcpy(saved, g_atTabs, sizeof saved);
     const uint32_t savedCount = g_atCount, savedActive = g_atActive;
-    const int state = g_atState, skins = g_atSkins;
+    const int state = g_atState, skins = g_atOwn;
     uintptr_t game = g_atGame;
     AtSelectFn select = g_atSelect;
     LONG ticking = InterlockedExchange(&g_atTicking, 1); /* no tick is registered: the fixture follows the bar itself */
     LONG texts = g_apiTextCount;
-    g_atCount = 0; g_atActive = 0; g_atState = 0; g_atSkins = 0;
+    AtPage pages[AT_PAGES];
+    memcpy(pages, g_atPages, sizeof pages);
+    for (uint32_t i = 0; i < AT_PAGES; i++) g_atPages[i] = (AtPage){.label = {0}};
+    strcpy(g_atPages[0].label, "SKINS");
+    g_atCount = 0; g_atActive = 0; g_atState = 0; g_atOwn = 0;
     uint32_t first, second, count, ids[AT_LABELS];
     AtTab tabs[AT_LABELS];
     AtTestTabs(&a, &b, &first, &second);
@@ -171,9 +226,12 @@ static void ArmoryTabsFixture(void)
     uint32_t next = ApiAddArmoryTab(&a, HF_ARMORY_TABS_WEAPONS, "SUPPORT", AtTestTab, again);
     assert(next > second && next != first && AtTabsOf(HF_ARMORY_TABS_WEAPONS, tabs) == 2 && tabs[1].text == labels[0]);
 
+    AtTestPages(&a, &b, screen);
+
     VirtualFree((void*)g_atGame, 0, MEM_RELEASE); free(screen);
+    memcpy(g_atPages, pages, sizeof pages);
     memcpy(g_atTabs, saved, sizeof saved);
-    g_atCount = savedCount; g_atActive = savedActive; g_atState = state; g_atSkins = skins; g_atGame = game; g_atSelect = select;
+    g_atCount = savedCount; g_atActive = savedActive; g_atState = state; g_atOwn = skins; g_atGame = game; g_atSelect = select;
     strcpy(g_build, build);
     InterlockedExchange(&g_apiTextCount, texts);
     InterlockedExchange(&g_atTicking, ticking);
