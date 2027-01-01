@@ -8,8 +8,6 @@
  * alike. Eagles, Eagle Rearm and team cooldowns keep the game's ways. All of it is pinned. Included by stats.c. */
 
 #define SREARM_EAGLE_REARM 0x31u
-#define SREARM_COOLDOWN_START 0x135C2C0u
-#define SREARM_USES_FOR 0x879550u     /* uses(customization, player, type, 0): a slot's count at mission start */
 #define SREARM_CUSTOMIZATION 0x33264F8u
 #define SREARM_CLOCK 0x3326348u        /* +0x18: now, microseconds */
 #define SREARM_BURST_COOLDOWN 0.001f   /* seconds: ready again once it has arrived */

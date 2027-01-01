@@ -1,7 +1,7 @@
 /* The Havok AI world's path time budget, build 25480438 (docs/performance.md, ai-path-budget). Each AI step lets the
  * async path threads run for H+0x47C seconds, and the next frame's join waits for the step. A quarter of the game's
  * 0.002 s shortens that wait; paths take more steps instead, so the game's budget comes back while requests wait.
- * Included by hellforge_modloader.c after render_guards.c: PinMatches (packages.c), PerfFixOn, SafeRead, Note. */
+ * Included by hellforge_modloader.c after render_guards.c: PinSetDiffers (pin_sets.c), PerfFixOn, SafeRead, Note. */
 
 #define AIB_RECORDS 0x190D4A0u /* the engine's AI world records: 4 of 0x80 bytes, +0 the hkaiWorld or 0 */
 #define AIB_RECORD_COUNT 4

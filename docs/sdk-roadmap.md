@@ -48,7 +48,7 @@ Four files name what the SDK can touch:
 | `mappings/catalog.json` | Vanilla content | |
 | `mappings/functions.json` | Game functions (SDK 16) | Offset, first bytes, signature and what each argument is |
 | `mappings/globals.json` | Game globals (SDK 16) | The cell, the instruction that witnesses it, the object's fields |
-| `mappings/pins.json` | Code the loader checks before it hooks or patches | Offset and reviewed bytes, alone or in a feature's named set; loader only, not SDK |
+| `mappings/pins.json` | Code the loader checks before it hooks or patches | Offset, reviewed bytes and the C name of the place, alone or in a feature's named set; loader only, not SDK |
 
 `HellForge.Cli sdk-headers` generates these from them ([internals.md](internals.md#named-fields)):
 

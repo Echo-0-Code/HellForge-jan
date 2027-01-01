@@ -6,12 +6,9 @@
  * The game's join runs as before, with its edge batch pointer (entity manager +0x38) aimed at a batch of ours whose
  * rows are all done for the length of the call. If the vehicle collision pass is not reached, the wait ends with the
  * world update; a kick finds no wait left over. Needs ai-query-chunks (its join and job runner hooks). Included by
- * perf_all.c after perf_ai_query_chunks.c: LoaderHook, HookRemove (hooks.c), PinMatches (packages.c), PerfFixOn, Note,
+ * perf_all.c after perf_ai_query_chunks.c: LoaderHook, HookRemove (hooks.c), PinSetDiffers (pin_sets.c), PerfFixOn, Note,
  * g_build, ApiModuleBase. */
 
-#define EJ_WORLD_UPDATE 0x571250u   /* game: (world, dt) */
-#define EJ_VEHICLE_PASS 0x6F9090u   /* game: VehicleCollisionDamage_Update (component, dt), the clip's first caller */
-#define EJ_PENDING_TASK 0xA4A40u    /* exe: ThreadApi::maybe_run_pending_task, the join's own way to wait */
 #define EJ_BATCH_AT 0x38u           /* entity manager: the edge gathers' world batch */
 #define EJ_DONE_AT 0x65C10u         /* that batch: 12 rows' done flags, 12 bytes apart */
 #define EJ_ROWS 12u

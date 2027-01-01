@@ -6,11 +6,9 @@
  * batch in small chunks from a shared cursor until none is left, and the game thread, when it reaches the wait, takes
  * chunks too before it waits for the tasks still running. Every query still runs once, by the same function, on its own
  * entry; only who runs which entry changes. A kick whose task ranges are not one run from the start is left to the game.
- * Included by perf_all.c: LoaderHook, HookRemove (hooks.c), PinMatches (packages.c), PerfFixOn, Note, g_build,
+ * Included by perf_all.c: LoaderHook, HookRemove (hooks.c), PinSetDiffers (pin_sets.c), PerfFixOn, Note, g_build,
  * ApiModuleBase. */
 
-#define AQ_RUN_JOB 0xA40F0u     /* exe: ThreadApi::run_job (function, data, name, ?, priority, count, ?) */
-#define AQ_JOIN 0xFDB1F0u       /* game: the world update's wait for the query jobs (entity manager) */
 #define AQ_BATCHES 4
 #define AQ_ROWS_MAX 24u         /* a task's data: its row {start, end, done} */
 #define AQ_SPLIT 8u             /* chunks a task's share is cut into */

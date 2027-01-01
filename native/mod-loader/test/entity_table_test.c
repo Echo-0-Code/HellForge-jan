@@ -34,7 +34,7 @@ static uint64_t EttSpawnBody(void* manager, uint32_t entity, uint64_t resource, 
 static void EttGuard(uint8_t* image)
 {
     uintptr_t game = (uintptr_t)image;
-    memcpy(image + ET_SPAWN, kEtSpawnPin, sizeof kEtSpawnPin);
+    PinPlant(SDK_PIN_EtSpawn, image);
     *(uint32_t*)(image + ET_EMPTY) = 0xEEEEEEEEu;
     EntityTableGuard(game);
     assert(g_etSpawnNext != NULL && g_etCount == ET_GAME_COUNT && g_etAt == ET_RECORDS);

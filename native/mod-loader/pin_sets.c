@@ -48,9 +48,3 @@ static const char* PinSetMismatch(int set, uintptr_t game, uintptr_t exe)
     const SdkPin* p = PinSetDiffers(set, game, exe);
     return p != NULL ? p->name : NULL;
 }
-
-/* A set's pin by its place in it, NULL past the end. */
-static const SdkPin* PinSetAt(int set, size_t i)
-{
-    return i < kSdkPinSets[set].count ? &kSdkSetPins[kSdkPinSets[set].first + i] : NULL;
-}

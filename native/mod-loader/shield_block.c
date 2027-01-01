@@ -11,7 +11,6 @@
 
 #define SB_MANAGER 0x3326630u        /* game.dll: the Shield manager */
 #define SB_RECORD_OF 0x4FB390u       /* game.dll: a shield's record, the way the game's own readers get it */
-#define SB_FILTER_PAIRS 0xCE5A10u    /* exe: slot +0x18 of both collision filters, called for new pairs of nearby bodies */
 #define SB_HANDLE_BODY 0x77D6F0u     /* exe: a physics handle's world and body id */
 #define SB_PROPERTIES 0x27C5E48u     /* exe: +0xF8 filter count, +0x100 their name hashes */
 #define SB_FILTER_A 0x27C5E40u
@@ -23,8 +22,6 @@
 #define SB_RELAY_BUBBLE 0xC6E942A840EF3E09ull
 #define SB_LIVE 0x14u                /* the manager's +0x58 rows: +2 broken, +4 health */
 #define SB_WORLDS 0x27BA890u         /* exe: 0xB0 for each physics world */
-#define SB_MOVE 0x59FED0u            /* game.dll: one object's motion for a frame, ending at the single position write */
-#define SB_PLAY 0x7CAF40u            /* game.dll: starts an ability */
 #define SB_PLAY_MANAGER 0x3326640u   /* game.dll: 0x7CAF40's first argument */
 #define SB_NAV_RECORD 0x505B40u      /* game.dll: a resource's Navigation record: +4 its profile */
 #define SB_NAV_HUMAN 0xF3B52DB1u     /* SEAF, crew and the two profiles after it pass */
@@ -32,9 +29,6 @@
 #define SB_NAV_HUMAN_C 0x49B287D9u
 #define SB_NAV_TITAN 0x9BDAB0E9u     /* climbs: its height comes from a ground check that can't see the bubble */
 #define SB_DOME_STEP 0.25f           /* the most a Titan rises in a frame: the ground check puts it back down each one */
-#define SB_CUT_CREATE 0x812CC0u      /* exe: a silhouette generator, the navmesh cut */
-#define SB_CUT_REMOVE 0x8127A0u
-#define SB_CUT_ENABLE 0x812AE0u
 #define SB_CUT_LOCKS 0x27C6350u      /* exe: a world's cut lock; zero after teardown, when the cut calls would crash */
 #define SB_CUT_MATERIAL 0x400003E6u  /* navmesh material 6: what enemies with a breach ability attack */
 #define SB_RING_IN 0.5f              /* past the surface: close enough for a swing to reach the bubble */
@@ -52,14 +46,6 @@
 #define SB_HASH_GRENADE 0xB03B6BFFu
 #define SB_NO_BODY 0xFFFFFFu
 #define SB_BALL 0x16F397CAu          /* a stratagem ball: its resource's top half, as a body holds it at +0x98 */
-
-static const uint8_t kShieldBlockPin[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x48, 0x89, 0x6C, 0x24, 0x20, 0x41, 0x56, 0x49, 0x8B, 0xE8};
-
-static const uint8_t kSbMovePin[] = {0x40, 0x55, 0x53, 0x57, 0x41, 0x54, 0x41, 0x56, 0x41, 0x57, 0x48, 0x8D};
-static const uint8_t kSbPlayPin[] = {0x4C, 0x8B, 0xDC, 0x49, 0x89, 0x5B, 0x18, 0x55, 0x56, 0x57, 0x41, 0x55};
-static const uint8_t kSbCutPin[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x56, 0x57, 0x41, 0x54, 0x41, 0x55};
-static const uint8_t kSbRemovePin[] = {0x85, 0xD2, 0x0F, 0x84, 0x32, 0x01, 0x00, 0x00, 0x41, 0x54, 0x41, 0x55};
-static const uint8_t kSbEnablePin[] = {0x85, 0xD2, 0x0F, 0x84, 0xD1, 0x01, 0x00, 0x00, 0x56, 0x41, 0x54, 0x41};
 
 typedef struct SbShield { uint32_t body; float radius, x, y, z; int grenades, wall; } SbShield;
 typedef struct SbList { int count, grenades, walls; SbShield shields[SB_MAX]; } SbList;
@@ -531,9 +517,9 @@ static void ShieldBlockInstallWalls(uintptr_t exe)
 {
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     g_sbWallState = -1;
-    if (!game || !PinMatches(game + SB_MOVE, kSbMovePin, sizeof kSbMovePin) || !PinMatches(game + SB_PLAY, kSbPlayPin, sizeof kSbPlayPin) ||
-        !PinMatches(exe + SB_CUT_CREATE, kSbCutPin, sizeof kSbCutPin) || !PinMatches(exe + SB_CUT_REMOVE, kSbRemovePin, sizeof kSbRemovePin) ||
-        !PinMatches(exe + SB_CUT_ENABLE, kSbEnablePin, sizeof kSbEnablePin))
+    if (!game || !PinMappedAt(SDK_PIN_SbMove, game) || !PinMappedAt(SDK_PIN_SbPlay, game) ||
+        !PinMappedAt(SDK_PIN_SbCut, exe) || !PinMappedAt(SDK_PIN_SbRemove, exe) ||
+        !PinMappedAt(SDK_PIN_SbEnable, exe))
     {
         Note("shield block: the movement or navmesh code is not the reviewed one; shields stop no enemies");
         return;
@@ -551,7 +537,7 @@ static void ShieldBlockInstall(void)
     ULONGLONG now = GetTickCount64();
     if (!g_sbFirstTry) g_sbFirstTry = now;
     if (!BuildReviewed()) { g_sbState = -1; return; }
-    if (!PinMatches(exe + SB_FILTER_PAIRS, kShieldBlockPin, sizeof kShieldBlockPin))
+    if (!PinMappedAt(SDK_PIN_ShieldBlock, exe))
     {
         if (now - g_sbFirstTry < 60000) return;
         g_sbState = -1;

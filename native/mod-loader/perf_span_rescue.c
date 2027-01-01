@@ -7,15 +7,10 @@
 #define SR_MAP_AT 0x27B8C60u      /* rpmalloc's span map and unmap pointers; only init stores them (0x66AABF) */
 #define SR_UNMAP_AT 0x27B8C68u
 #define SR_CONFIG_REST 0x27B8C70u /* two more config pointers; one is a map-fail callback called inside rpmalloc */
-#define SR_MAP_DEFAULT 0x667850u
-#define SR_UNMAP_DEFAULT 0x667920u
 #define SR_INITIALISED 0x2360FC4u
 #define SR_MAP_COUNT 0x27B0DC0u   /* spans a map makes: 1, so every 64 KiB region holds one span */
 #define SR_GRANULARITY 0x27B0DE0u
 #define SR_SIZES 0x27B0DF0u       /* {u32 block size, u16 count, u16 class}[96] */
-#define SR_TRIM 0x6302F0u
-#define SR_RENDER_STEP 0x113010u
-#define SR_TASK_STEP 0x99DB30u
 #define SR_ENGINE 0x1A10208u      /* [engine + 0x318]: the job pool, workers [+0x90], count [+0x88], trim flag [w + 0x7D] */
 #define SR_SPAN 0x10000u
 #define SR_CLASSES 96u

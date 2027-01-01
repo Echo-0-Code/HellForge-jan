@@ -75,7 +75,7 @@ static class ModSettingsTests
 
         """;
 
-    static string Text(string mods) => File.ReadAllText(Path.Combine(mods, ModSettings.FileName));
+    static string Text(string mods) => File.ReadAllText(Path.Combine(mods, ModSettings.FileName)).ReplaceLineEndings("\n");
     static void Put(string mods, string text) => File.WriteAllText(Path.Combine(mods, ModSettings.FileName), text);
 
     static void SetEverything(string mods)

@@ -7,8 +7,6 @@
 
 #define RJC_NAME "render-job-copies"
 #define RJC_CALL 0x6CA31Cu      /* the job 0x6CA0C0's call of the recording, the only one with a copy of its own */
-#define RJC_RECORD 0x6FD1B0u
-#define RJC_RESIZE 0x6D55E0u    /* the engine's array resize: to 0, with count 0, it frees the block, data and capacity 0 */
 #define RJC_LONG 1024u          /* a shorter copy is 24 KB; all of a pool's together stay small */
 
 typedef uint64_t (*RjcRecordFn)(uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t);

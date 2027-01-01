@@ -259,11 +259,7 @@ static void PutAbs(Emit* e, const void* target) /* mov rax, target */
  * its held amount (the game's own inlined lookup), the builder's currency argument replaced at its entry. */
 #define WB_PROGRESSION 0x347CEF8u
 #define WB_BUILDER 0x13714F0u
-#define WB_CELL_STATE 0x196D626u
-#define WB_PANEL_STATE 0x196E22Du
 static const uint8_t kWbBuilderPin[5] = {0x4c,0x8b,0xdc,0x41,0x56};        /* mov r11,rsp; push r14 */
-static const uint8_t kWbCellStatePin[6] = {0x48,0x8b,0x46,0x08,0x33,0xc9}; /* mov rax,[rsi+8]; xor ecx,ecx (to 0x196D63B) */
-static const uint8_t kWbPanelStatePin[6] = {0x8b,0x43,0x08,0x39,0x41,0x50}; /* mov eax,[rbx+8]; cmp [rcx+0x50],eax (to 0x196E248) */
 static uintptr_t g_wbGame;
 
 /* What the profile holds of a currency (the game's inline lookup, 0x196D2E4: the catalogue's count, then its hierarchy
@@ -408,8 +404,8 @@ static const char* InstallWarbondPrices(uintptr_t game)
  * item's currency, the state checks follow; a stop leaves them on the warbond's. NULL, or why not. */
 static const char* InstallWarbondItems(uintptr_t game)
 {
-    if (!PinMatches(game + WB_BUILDER, kWbBuilderPin, sizeof kWbBuilderPin) || !PinMatches(game + WB_CELL_STATE, kWbCellStatePin, sizeof kWbCellStatePin) ||
-        !PinMatches(game + WB_PANEL_STATE, kWbPanelStatePin, sizeof kWbPanelStatePin))
+    if (!PinMatches(game + WB_BUILDER, kWbBuilderPin, sizeof kWbBuilderPin) || !PinMappedAt(SDK_PIN_WbCellState, game) ||
+        !PinMappedAt(SDK_PIN_WbPanelState, game))
         return "the purchase code does not match the reviewed build";
     uint8_t* code = AllocateNearGame(game, 0x1000);
     if (code == NULL) return "no memory near game.dll";
@@ -431,11 +427,9 @@ static const char* InstallWarbondItems(uintptr_t game)
  * purchased list (0x137524F: count +0xD8A58, ids from +0xD8A5C), whatever the detail's isRepeatable, which nothing reads;
  * "bought" is a search of that list. The backend never lists a repeatable item, so it sells again after a login; this
  * takes a repeatable mod item's id out of the list again after the buy, so it sells again at once. */
-#define WB_FINISH_BUY 0x13751D0u
 #define WB_PENDING_BUY 0x17799D8u
 #define WB_BOUGHT 0xD8A58u
 #define WB_BOUGHT_MAX 5280 /* the ids the list has room for (the next field +0xDDCDC) */
-static const uint8_t kWbFinishBuyPin[11] = {0x4c,0x8b,0xdc,0x57,0x48,0x81,0xec,0x90,0x03,0x00,0x00}; /* mov r11,rsp; push rdi; sub rsp,0x390 */
 static void (*g_wbFinishBuy)(uint8_t* progression);
 
 static void WarbondFinishBuy(uint8_t* progression)
@@ -465,7 +459,7 @@ static const char* InstallWarbondRepeat(uintptr_t game)
     int repeatable = 0;
     for (int i = 0; i < g_wbItemCount; i++) repeatable |= g_wbItems[i].repeatable != 0;
     if (!repeatable) return NULL;
-    if (!PinMatches(game + WB_FINISH_BUY, kWbFinishBuyPin, sizeof kWbFinishBuyPin)) return "the purchase code does not match the reviewed build";
+    if (!PinMappedAt(SDK_PIN_WbFinishBuy, game)) return "the purchase code does not match the reviewed build";
     if (LoaderHook("warbond repeatable item", game + WB_FINISH_BUY, (void*)WarbondFinishBuy, (void**)&g_wbFinishBuy)) return "the purchase could not be hooked";
     return NULL;
 }

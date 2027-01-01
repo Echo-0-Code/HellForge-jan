@@ -8,7 +8,6 @@
  * browser, it opens nothing, and pressing E at the terminal glides the camera to its screen (terminal_camera.c). HELLFORGE_TERMINAL=news keeps the
  * terminal as it is. Each presenter asked for is noted once, with its caller, for the record.
  * Included after loadout_preview.c for PinMatches and LoaderHook. Nothing is written into the game. */
-#define TERMINAL_OPEN_PRESENTER 0x14C0550u
 #define TERMINAL_INFORMATION 6
 #define TERMINAL_SERVER_BROWSER 41
 #define TERMINAL_NOTED 64
@@ -20,7 +19,6 @@ static ULONGLONG g_terminalFirstTry;
 static volatile LONG g_terminalNoted[TERMINAL_NOTED];
 static volatile LONG g_terminalOpens; /* the browser opened by the terminal: SDK 16 browse_state's terminal count */
 static volatile ULONGLONG g_browseReadAt; /* when an editor last read browse_state (live_browse.c): it shows the browser */
-static const uint8_t kTerminalOpenEntry[] = {0x4c,0x89,0x44,0x24,0x18,0x56,0x57,0x41,0x56,0x48,0x83,0xec,0x60,0x8b,0x41,0x28};
 
 static uintptr_t TerminalOpenDetour(uintptr_t manager, int32_t presenter, void* arg)
 {
@@ -56,7 +54,7 @@ static void InstallTerminal(void)
     ULONGLONG now = GetTickCount64();
     if (!g_terminalFirstTry) g_terminalFirstTry = now;
     if (!BuildReviewed()) { g_terminalState = -1; return; }
-    if (!game || !PinMatches(game + TERMINAL_OPEN_PRESENTER, kTerminalOpenEntry, sizeof kTerminalOpenEntry))
+    if (!game || !PinMappedAt(SDK_PIN_TerminalOpenEntry, game))
     {
         if (now - g_terminalFirstTry < 60000) return;
         g_terminalState = -1;

@@ -1,7 +1,7 @@
 /* The corpse freeze (docs/performance.md), build 25480438. The game keeps the 32 newest corpses of each machine in a
  * ring with their ragdoll bodies in the physics world, and freezes a corpse only once it leaves for disposal (game.dll
  * 0x13BE930-0x13BEA02). This runs that same step, with the game's own settle test, on corpses still in the ring.
- * Included by hellforge_modloader.c after render_guards.c: SafeRead, PinMatches (packages.c), PerfFixOn, Note. */
+ * Included by hellforge_modloader.c after render_guards.c: SafeRead, PinSetDiffers (pin_sets.c), PerfFixOn, Note. */
 
 #define CF_RING 32
 #define CF_ENTRY 0x40u
@@ -11,7 +11,6 @@
 #define CF_ACTOR_API 0x3326338u   /* +0x08 actors on or off */
 #define CF_RAGDOLL_API 0x33263F8u /* +0x48 a ragdoll level request, counted per level */
 #define CF_POSE_SYNC 0x3326948u   /* the ragdoll pose sync's manager */
-#define CF_SETTLED 0x23C675Cu     /* 0.1 m^2: the most a settled corpse moves in a second */
 #define CF_POSE_MAX 4096u
 
 typedef int (*CfHandlesFn)(uint32_t unit, uint32_t mask, uint8_t* out);

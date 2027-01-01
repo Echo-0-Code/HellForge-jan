@@ -7,9 +7,8 @@
  * 4,096 slots and 4,096 entries of ours (its header: +0x2400 slots, +0x2408 count, +0x2418 entries). The 9 KB the grid
  * kept inline then hold the per-entry 8 bytes for 1,152 entries (+0 the radius, +4 the agent's edge query index + 1,
  * 0 none: edge-batch's block), zeroed as the game's component starts them; entries from 1,152 on are marked taken, so
- * the game never hands them out. Included by perf_all.c: LoaderHook (hooks.c), PinMatches (packages.c), PerfFixOn, Note, g_build, ApiModuleBase. */
+ * the game never hands them out. Included by perf_all.c: LoaderHook (hooks.c), PinSetDiffers (pin_sets.c), PerfFixOn, Note, g_build, ApiModuleBase. */
 
-#define MG_INIT 0x134A870u      /* the grid's set-up: (grid, cell size in xmm1) */
 #define MG_SLOTS_AT 0x2400u     /* header: the slots (8 bytes: key, entry index) */
 #define MG_COUNT_AT 0x2408u     /* the number of slots and of entries, a power of two */
 #define MG_EMPTY_AT 0x240Cu     /* the empty key, -1 */

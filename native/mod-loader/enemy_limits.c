@@ -21,9 +21,7 @@
 #define EL_PASS_BACK 0x572C62u
 #define EL_ANY_SITE 0xA2C090u      /* mulss xmm3, [0.6]; add ebx, 0x6E (11 bytes) */
 #define EL_ANY_BACK 0xA2C09Bu
-#define EL_POINT_SIX 0x23C6B3Cu
 #define EL_FAR_READ 0xA2C0C0u      /* movss xmm5, [rip+disp32]: its disp32, read from 0xA2C0C4 */
-#define EL_FAR_SQUARED 0x23C7E5Cu  /* 22500.0, shared with other code: the read moves, the constant stays */
 #define EL_HIVEMIND 0x3326D10u
 #define EL_AI_ENEMIES 0x33264D8u   /* +0xC: the AI enemy manager's count, which the spawn gate reads */
 #define EL_AI_CHARACTERS 0x3326D18u /* +0x1C: the living AI characters, which the patrol gate adds */

@@ -15,7 +15,6 @@
 #define ER_FACTIONS 3u
 #define ER_DIRECTOR 0x3326D10u /* the HiveMind director */
 #define ER_FACTION_AT 0x518BCu /* its mission's faction: 2, 8 or 4 */
-#define ER_BUDGET 0x94BA40u
 #define ER_NEVER 0xFFFFFFFFu   /* a rule's lowest level that no level reaches */
 #define ER_CHAIN 3u            /* replacements in a row the game takes; a fourth sends 0x949B80 down its error path */
 #define ER_PAIRS 64u           /* the budget's pairs of unit type and spawn source its lookups reach */
@@ -28,8 +27,6 @@ static const struct { uint32_t roster, bit, faction, rules; } kErFactions[ER_FAC
 static const uint32_t kErShared[3] = {4, 3, 5};
 /* Each faction's group names, a char* per game row (0x94B570 and 0xAD51B0 index them by a row's number). */
 static const uint32_t kErNames[ER_FACTIONS] = {0x21C8E50u, 0x21C8910u, 0x21C9A60u};
-static const uint8_t kErBudgetPin[] = {0x48, 0x8b, 0x05, 0xc9, 0xb2, 0x9d, 0x02, 0x8b, 0x88, 0xbc, 0x18, 0x05, 0x00, 0x33, 0xc0, 0x83,
-    0xf9, 0x02, 0x0f, 0x85, 0xbe, 0x00, 0x00, 0x00, 0x8b, 0xc8};
 
 /* state: 0 waiting for the rosters to grow, 1 in them (rows: how many it got), -1 refused then. */
 typedef struct ErEnemy
@@ -280,7 +277,7 @@ static void ErBudgetStub(uint8_t* c)
  * NULL, or why not. */
 static const char* ErBudgetInstall(uintptr_t game)
 {
-    if (!PinMatches(game + ER_BUDGET, kErBudgetPin, sizeof kErBudgetPin)) return "the enemy budget's weight lookup is not the reviewed one";
+    if (!PinMappedAt(SDK_PIN_ErBudget, game)) return "the enemy budget's weight lookup is not the reviewed one";
     uint8_t* stub = (uint8_t*)VirtualAlloc(NULL, 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (stub == NULL) return "no memory for the enemy budget's weight lookup";
     ErBudgetStub(stub);

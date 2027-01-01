@@ -118,10 +118,10 @@ static void VehicleBoxFixture(void)
     g_vbtGame = (uint8_t*)VirtualAlloc(NULL, VBT_GAME, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(g_vbtExe != NULL && g_vbtGame != NULL);
     uintptr_t exe = (uintptr_t)g_vbtExe, game = (uintptr_t)g_vbtGame;
-    memcpy(g_vbtExe + VB_BOX, kVbBoxPin, sizeof kVbBoxPin);
-    memcpy(g_vbtGame + VB_SITE, kVbSitePin, sizeof kVbSitePin);
-    memcpy(g_vbtGame + VB_MOTION, kVbMotionPin, sizeof kVbMotionPin);
-    memcpy(g_vbtGame + VB_STEER, kVbSteerPin, sizeof kVbSteerPin);
+    PinPlant(SDK_PIN_VbBox, g_vbtExe);
+    PinPlant(SDK_PIN_VbSite, g_vbtGame);
+    PinPlant(SDK_PIN_VbMotion, g_vbtGame);
+    PinPlant(SDK_PIN_VbSteer, g_vbtGame);
     assert(VbPinned(exe, game) && !VbPinned(exe, 0));
     VbtFlip(VB_BOX + 0x8B, g_vbtExe); /* the write of +0x48 */
     VbtFlip(VB_SITE + 9, g_vbtGame);  /* the flag */

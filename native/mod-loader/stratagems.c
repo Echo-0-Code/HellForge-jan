@@ -50,7 +50,6 @@ _Static_assert(STR_MAX_NEW * 3 <= REG_STRATAGEM_TEXTS, "each stratagem's three t
 #define STR_CLEAR 0x11F20FEu /* 41 B8 B0 04 00 00: mov r8d, 0x4B0 (150 slots) */
 #define STR_NAMES 0x21D4AA0u
 #define STR_ROWS_LOADED 0x348E3FCu
-#define STR_PICKER_BOUND 0x18D8AA9u /* BF 96 00 00 00: mov edi, 0x96 */
 #define STR_PICKER_PAD 0x18D8AE5u   /* 11-byte nop before the record clear at 0x18D8AF0 */
 
 static const uint8_t kStratagemClearPin[6] = {0x41, 0xb8, 0xb0, 0x04, 0x00, 0x00};

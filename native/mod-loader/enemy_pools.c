@@ -4,9 +4,8 @@
  * at about 400 live enemies. The pass's batch (+0x4878) and the one the gather job (0x134A530) and the boundary clip
  * (0x134AD60) read (game.dll+0x347CD70) go to a larger one of ours. The world batch keeps the count, which the task
  * split (0xAB58DB) and the reset after the job (0xFDB32D) use: it is copied in before the pass and back after it.
- * Included by perf_all.c: LoaderHook (hooks.c), PinMatches (packages.c), PerfFixOn, Note, g_build, ApiModuleBase. */
+ * Included by perf_all.c: LoaderHook (hooks.c), PinSetDiffers (pin_sets.c), PerfFixOn, Note, g_build, ApiModuleBase. */
 
-#define EB_PASS 0x59CB50u       /* the edge pass: (component) */
 #define EB_POINTER 0x347CD70u   /* the batch the job and the clip read */
 #define EB_STRIDE 0x65Cu
 #define EB_GAME_ROOM 256u

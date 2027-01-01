@@ -6,9 +6,6 @@
  * does not check keep its ways. Each machine does it for the explosions it simulates, as the game runs the check there.
  * All of it is pinned. Included by hellforge_modloader.c after shield_block.c. HELLFORGE_EXPLOSION_COVER=off turns it off. */
 
-#define COVER_PRODUCE 0x129DD30u      /* ProduceDamage */
-#define COVER_GATHER 0x13C6180u       /* ExplosionGather */
-#define COVER_CHECK 0x13C6A50u        /* the line-of-sight check of one queued entry and ray */
 #define COVER_EXPLOSIONS 0x346D558u   /* the explosion system (ExplosionQueue) */
 #define COVER_COMBAT 0x347CF38u       /* CombatQueues */
 #define COVER_LOS_COUNT 0x9828u

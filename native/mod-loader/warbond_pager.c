@@ -6,11 +6,7 @@
  * the dots' point at the loader's, recomputed before its update and input, and a clicked dot becomes the real card. A
  * screen whose pager keeps its own pair runs as before. Included after warbond_list.c. */
 #define WB_PAGER_INIT 0x1968015u   /* mov dword [rbx+0x87FC],0x1346E4EA, right after 0x19430B0 built the pager; rbx = W */
-#define WB_PAGER_UPDATE 0x194345Au /* call 0x1947950 (rcx = pager, xmm1 = the frame's time) */
-#define WB_PAGER_INPUT 0x1943384u  /* call 0x1947730 (rcx = pager, rdx, r8, r9; eax nonzero when +0x7B14 changed) */
 static const uint8_t kWbPagerInitPin[10] = {0xc7,0x83,0xfc,0x87,0x00,0x00,0xea,0xe4,0x46,0x13};
-static const uint8_t kWbPagerUpdatePin[5] = {0xe8,0xf1,0x44,0x00,0x00};
-static const uint8_t kWbPagerInputPin[5] = {0xe8,0xa7,0x43,0x00,0x00};
 static uint32_t g_wbPagerView[2], g_wbPagerLast[2], g_wbPagerBase;
 static void (*g_wbPagerUpdate)(uint8_t* pager, float dt);
 static int (*g_wbPagerInput)(uint8_t* pager, void* a, void* b, void* c);
@@ -95,8 +91,8 @@ static void WarbondPagerInit(uint8_t* panel)
 static const char* InstallWarbondPager(uintptr_t game)
 {
     if (!PinMatches(game + WB_PAGER_INIT, kWbPagerInitPin, sizeof kWbPagerInitPin) ||
-        !PinMatches(game + WB_PAGER_UPDATE, kWbPagerUpdatePin, sizeof kWbPagerUpdatePin) ||
-        !PinMatches(game + WB_PAGER_INPUT, kWbPagerInputPin, sizeof kWbPagerInputPin))
+        !PinMappedAt(SDK_PIN_WbPagerUpdate, game) ||
+        !PinMappedAt(SDK_PIN_WbPagerInput, game))
         return "the pager code does not match the reviewed build";
     uint8_t* code = AllocateNearGame(game, 0x1000);
     if (code == NULL) return "no memory near game.dll";

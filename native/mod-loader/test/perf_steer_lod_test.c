@@ -35,7 +35,7 @@ static void SteerLodFixture(void)
     g_sltGame = (uint8_t*)VirtualAlloc(NULL, SLT_GAME, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(g_sltGame != NULL);
     uintptr_t game = (uintptr_t)g_sltGame;
-    memcpy(g_sltGame + VB_STEER, kVbSteerPin, sizeof kVbSteerPin);
+    PinPlant(SDK_PIN_VbSteer, g_sltGame);
     PinSetPlant(SDK_PINS_SteerLod, g_sltGame, NULL);
     assert(PinSetMismatch(SDK_PINS_SteerLod, game, 0) == NULL);
     g_sltGame[VB_STEER + 4] ^= 1;

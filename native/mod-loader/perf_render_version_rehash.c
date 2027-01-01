@@ -5,8 +5,6 @@
  * too. Included by hellforge_modloader.c after render_guards.c: ApiCodeMatches, LoaderHook, PerfFixOn, Note. */
 
 #define RVR_NAME "render-version-rehash"
-#define RVR_DISPATCH 0x6CECB0u /* D3D12RenderDevice vtable +0xF0: a batch's commands, then the batch end 0x6F0240 */
-#define RVR_REHASH 0x6F60F0u   /* (map, buckets): a new array holding every live entry */
 #define RVR_POOL 0x1340u       /* the device's dynamic buffer pool: the versions at +0x88, the changed ids at +0xB0 */
 #define RVR_LONG 4096u         /* shorter tables cost too little to touch */
 #define RVR_WINDOW_MS 1000u    /* a table is sized for its peak over the last one to two of these */

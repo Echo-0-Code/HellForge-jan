@@ -6,11 +6,6 @@
  * In the script render step (on_render) a unit that moved has its poses handed over already, and the renderer takes both
  * in no order (0x1E9540): either can be drawn. The terminal camera hooks that step too, and this file shares its pins. */
 
-#define JP_HAS_NODE 0x1FE590u
-#define JP_NODE 0x1FE5E0u
-#define JP_ALIVE 0x1FEEB0u
-#define JP_WORLD_POSE 0x1FD220u
-#define JP_LOCAL_POSE 0x1FC520u
 #define JP_CALLBACKS 256
 #define JP_RENDER 0u /* a callback's stage: on_render's, or on_pose's HF_POSE_STAGE_... */
 #define JP_QUEUE 1024

@@ -10,11 +10,11 @@ static void CltImage(uint8_t* image)
     for (size_t i = 0; i < sizeof kClFields / sizeof *kClFields; i++) memcpy(image + kClFields[i].rva, kClFields[i].pin, kClFields[i].len);
     static const uint8_t bound[3] = {0x83, 0xF8, 0x40};
     for (size_t i = 0; i < sizeof kClBounds / sizeof *kClBounds; i++) memcpy(image + kClBounds[i], bound, 3);
-    memcpy(image + CL_BUILD, kClBuildPin, sizeof kClBuildPin);
-    memcpy(image + CL_CLOSE, kClClosePin, sizeof kClClosePin);
-    memcpy(image + CL_HANDOFF, kClHandoffPin, sizeof kClHandoffPin);
-    memcpy(image + CL_SET_PICK, kClSetPickPin, sizeof kClSetPickPin);
-    memcpy(image + CL_MARK, kClMarkPin, sizeof kClMarkPin);
+    PinPlant(SDK_PIN_ClBuild, image);
+    PinPlant(SDK_PIN_ClClose, image);
+    PinPlant(SDK_PIN_ClHandoff, image);
+    PinPlant(SDK_PIN_ClSetPick, image);
+    PinPlant(SDK_PIN_ClMark, image);
 }
 
 /* Field site i as moved: its disp32 CL_SHIFT on, every other byte the pin's. */

@@ -4,9 +4,8 @@
  * map and leaves the second axis at row 0 (0x215C68, 0x216B4F: it never reads the row). The cut then stops, and every
  * view walks its whole far rectangle for the rest of the level. Right after either rebuild, the second axis is set
  * from the same cell map, the way the game already sets the first. Included by hellforge_modloader.c after
- * render_guards.c: PinMatches (packages.c), LoaderHook (hooks.c), PerfFixOn, Note, g_build, g_fired. */
+ * render_guards.c: PinSetDiffers (pin_sets.c), LoaderHook (hooks.c), PerfFixOn, Note, g_build, g_fired. */
 
-#define TL_PUSH 0x214310u        /* (forest): hands the forest's extents to every view's limits */
 #define TL_REMOVED_AT 0x215D3Eu  /* where the push returns after the rebuild that taking trees out runs */
 #define TL_MOVED_AT 0x216F44u    /* where it returns after a move to another cell, rebuilt or not */
 #define TL_CELL_SIZE 0x1F8u      /* f32: the cell map's and every view's cell size */

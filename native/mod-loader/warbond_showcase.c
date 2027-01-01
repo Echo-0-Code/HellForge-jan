@@ -12,7 +12,6 @@
 #define WB_CHAR_ROW 0x28u
 #define WB_SHOW_ROWS 27u /* in each table */
 #define WB_SHOW_DEFAULT 0xF2760503u
-#define WB_SHOW_SPAWN 0x13050B0u
 #define WB_KITS 0x33264F8u
 static const WbLea kWbShowLeas[] = { /* the warbond rows' lookups */
     {0x1304DC0u, 7, {0x4c,0x8d,0x05,0x39,0x98,0xfd,0x01}, 0}, {0x145F047u, 7, {0x4c,0x8d,0x05,0xb2,0xf5,0xe7,0x01}, 0},
@@ -25,7 +24,6 @@ static const WbLea kWbCharLeas[] = { /* the character rows' lookups */
     {0x1304D90u, 7, {0x4c,0x8d,0x05,0xc9,0xd0,0xfa,0x01}, 0}, {0x13050D6u, 7, {0x4c,0x8d,0x05,0x83,0xcd,0xfa,0x01}, 0},
     {0x14CE342u, 7, {0x4c,0x8d,0x3d,0x17,0x3b,0xde,0x01}, 0}};
 static const WbBound kWbCharBounds[] = {{0x1304DAAu, 3, {0x83,0xf8,0x1b}}, {0x13050EEu, 3, {0x83,0xf8,0x1b}}, {0x14CE35Du, 3, {0x83,0xf8,0x1b}}};
-static const uint8_t kWbShowSpawnPin[13] = {0x48,0x89,0x6c,0x24,0x20,0x56,0x48,0x81,0xec,0xd0,0x00,0x00,0x00};
 static const char* const kWbKitNames[3] = {"armor", "helmet", "cape"};
 static uint8_t* g_wbChars; /* the character rows' copy */
 static uint8_t g_wbShowKits[WB_MAX]; /* 1 once a mod warbond's items are looked up */
@@ -132,7 +130,7 @@ static int ShowcasePins(uintptr_t game)
         if (!PinMatches(game + kWbShowLeas[i].rva, kWbShowLeas[i].bytes, 7) || !PinMatches(game + kWbShowBounds[i].rva, kWbShowBounds[i].bytes, 3)) return 0;
     for (size_t i = 0; i < 3; i++)
         if (!PinMatches(game + kWbCharLeas[i].rva, kWbCharLeas[i].bytes, 7) || !PinMatches(game + kWbCharBounds[i].rva, kWbCharBounds[i].bytes, 3)) return 0;
-    return PinMatches(game + WB_SHOW_SPAWN, kWbShowSpawnPin, sizeof kWbShowSpawnPin);
+    return PinMappedAt(SDK_PIN_WbShowSpawn, game);
 }
 
 /* A character id of its own for mod warbond i: never 0, never a game character's or an earlier mod warbond's. */

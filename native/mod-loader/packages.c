@@ -23,16 +23,12 @@
  * for this machine's own; at most 64 own ones are sent (the backend's limit), catalogue ones first. */
 #include "reference_data.h"
 
-#define TICK_UPDATE 0x13270B0u
 #define PKG_MAX_HELD 256
 #define PKG_MOD_KNOWN 2048 /* the plan's package and archive lines: only known, not held, so not under the 256 */
 #define PKG_OWN_RESERVE 64
 #define PKG_SHARED_MAX 64
 #define PKG_TIMEOUT_MS 90000u
 #define PKG_FILL_LIMIT 0.75
-
-static const uint8_t kTickPin[32] = {0x40, 0x53, 0x48, 0x83, 0xec, 0x40, 0x48, 0x83, 0xb9, 0x58, 0x46, 0x00, 0x00, 0x00, 0x48, 0x8b,
-    0xd9, 0x0f, 0x29, 0x7c, 0x24, 0x20, 0x0f, 0x28, 0xf9, 0x0f, 0x84, 0x0d, 0x02, 0x00, 0x00, 0x48};
 
 typedef void (*TickFn)(void* manager, float dt);
 typedef struct TickCallback { HfMod* mod; HfTickCallback callback; void* user; } TickCallback;
@@ -391,7 +387,7 @@ static void TickInstall(void)
     ULONGLONG now = GetTickCount64();
     if (!g_tickFirstTry) g_tickFirstTry = now;
     if (!game || !BuildReviewed()) { g_tickState = -1; Note("game thread: not hooked (unsupported build)"); return; }
-    if (!PinMatches(game + TICK_UPDATE, kTickPin, sizeof kTickPin))
+    if (!PinMappedAt(SDK_PIN_Tick, game))
     {
         if (now - g_tickFirstTry < 60000) return;
         g_tickState = -1;

@@ -312,12 +312,13 @@ static class SdkTests
             static string Sets(string sets) => """{"format":1,"build":"1","pins":{},"sets":{""" + sets + "}}";
             var table = SdkPins.Parse(Sets("""
                 "Walk":{"file":"walk.c","pins":[{"module":"helldivers2.exe","rva":"0x10","code":"BF ??","meaning":"the \"step\""},{"rva":"0x20","code":"c3"}]},
-                "Heal":{"file":"heal.c","moved":true,"pins":[{"rva":"0x30","code":"90"}]}
+                "Heal":{"file":"heal.c","moved":true,"pins":[{"rva":"0x30","define":"HEAL_AT","code":"90"}]}
                 """)).Generate()[SdkPins.HeaderFile];
             check(table.Contains("""    {"the \"step\"", "helldivers2.exe", 0x10u, "BF ??"},""") && table.Contains("""    {"game.dll+0x20", "game.dll", 0x20u, "C3"},"""),
                 "A pin's name is its meaning, or its place: " + table);
             check(table.Contains("""{"Walk", 0, 2, 0}, /* walk.c */""") && table.Contains("""{"Heal", 2, 1, 1}, /* heal.c */""") &&
                 table.Contains("#define SDK_PINS_Walk 0") && table.Contains("#define SDK_PINS_Heal 1") && table.Contains("#define SDK_PIN_SETS 2"), "The sets: " + table);
+            check(table.Contains("#define HEAL_AT 0x30u\n"), "The place's own name: " + table);
             foreach (var json in new[]
             {
                 Sets("""
@@ -330,9 +331,12 @@ static class SdkTests
                     "Walk":{"moved":true,"pins":[{"rva":"0x10","code":"BF ??"}]}
                     """),
                 Sets("""
+                    "Walk":{"pins":[{"rva":"0x10","define":"AT","code":"BF"},{"rva":"0x20","define":"AT","code":"BF"}]}
+                    """),
+                Sets("""
                     "a walk":{"pins":[{"rva":"0x10","code":"BF"}]}
                     """),
-            }) reject(() => SdkPins.Parse(json));
+            }) reject(() => SdkPins.Parse(json).Generate());
         });
 
         test("RPC mappings refuse a hash that is not the name's, bad names and kinds, arrays of arrays and too-long arrays, and repeats", () =>

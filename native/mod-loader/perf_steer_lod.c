@@ -6,9 +6,8 @@
  * moves it every frame. Whether an enemy is far is read for a quarter of them each frame (their unit's position against
  * the Helldivers'). Aim, perception and attacks are other passes and are untouched.
  * Included by perf_all.c after perf_vehicle_box.c (its pin of the pass's start) and actions.c (the players).
- * LoaderHook (hooks.c), PinMatches (packages.c), PerfFixOn, Note, g_build, ApiModuleBase. */
+ * LoaderHook (hooks.c), PinSetDiffers (pin_sets.c), PerfFixOn, Note, g_build, ApiModuleBase. */
 
-#define SL_STEER 0x7D9FA0u        /* game: the steering pass (unused, start, end, dt in xmm3) */
 #define SL_MANAGER 0x3326D18u     /* game: the steering component; +0x20 instances, +0x48 their entity descriptors */
 #define SL_DESCRIPTORS_AT 0x48u
 #define SL_COUNT_AT 0x20u

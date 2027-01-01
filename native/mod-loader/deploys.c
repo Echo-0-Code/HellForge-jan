@@ -6,12 +6,10 @@
  * undone, then the creator peer's values (LoadoutPackage +0xC0). The resolvers return that copy for that entity. Nothing
  * goes on the game's wire. Research: HD2Mods\research\per-player-deployables. Included after rounds.c (RoundBase). */
 
-#define DEPLOY_POST 0x581780u
 #define DEPLOY_LOADOUT 0x3326C40u  /* the LoadoutPackage manager: a pointer to it */
 #define DEPLOY_ENTRIES 512
 #define DEPLOY_COPIES 64           /* of each kind */
 #define DEPLOY_RESOLVER_PIN 19u    /* the part the four resolvers have in common */
-static const uint8_t kDeployPostPin[17] = {0x40, 0x53, 0x57, 0x41, 0x54, 0x41, 0x55, 0x48, 0x81, 0xEC, 0xC8, 0x00, 0x00, 0x00, 0x48, 0x8B, 0x05};
 static const uint8_t kDeployResolverPin[DEPLOY_RESOLVER_PIN] = {0x48, 0x83, 0xEC, 0x28, 0x4C, 0x8B, 0xD1, 0x48, 0x85, 0xC9, 0x75, 0x07, 0x33, 0xC0,
     0x48, 0x83, 0xC4, 0x28, 0xC3};
 
@@ -297,7 +295,7 @@ static void DeploysTick(void)
     if (game == 0) return;
     if (!g_deployFirstTry) g_deployFirstTry = now;
     if (strcmp(g_build, "25480438")) { g_deployState = -1; Note("deploys: not hooked (unsupported build)"); return; }
-    int reviewed = PinMatches(game + DEPLOY_POST, kDeployPostPin, sizeof kDeployPostPin);
+    int reviewed = PinMappedAt(SDK_PIN_DeployPost, game);
     for (int k = 0; k < DEPLOY_KINDS; k++) reviewed = reviewed && PinMatches(game + g_deployKinds[k].rva, kDeployResolverPin, DEPLOY_RESOLVER_PIN);
     if (!reviewed)
     {

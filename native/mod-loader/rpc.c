@@ -7,8 +7,6 @@
  * 0x4B0 bytes goes out cut short. rpc_send checks all three against sdk_rpcs.h first. */
 #include "sdk_rpcs.h"
 
-#define RPC_DISPATCH 0xBC2D10u
-#define RPC_SEND 0xBDE430u
 #define RPC_LOCAL_USER 0x347CEF0u  /* the game's network context: +0xB398 this machine's peer, +0xB3A8 the host's */
 #define RPC_LOCAL_PEER 0xB398u
 #define RPC_HOST_PEER 0xB3A8u
@@ -16,10 +14,6 @@
 #define RPC_MESSAGE_BITS (0x4B0u * 8u)       /* the game's message buffer */
 #define RPC_STRING_MAX 2047u                 /* a string's length goes in 11 bits */
 #define RPC_COPY 16                          /* listeners the dispatch copies on its stack */
-
-static const uint8_t kRpcDispatchPin[17] = {0x41, 0x8b, 0xc0, 0x49, 0x8b, 0xd1, 0x4c, 0x8d, 0x05, 0xc3, 0x95, 0x58, 0x01, 0x49, 0xff, 0x24, 0xc0};
-static const uint8_t kRpcSendPin[37] = {0x40, 0x53, 0x55, 0x56, 0x57, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xec, 0x98, 0x00, 0x00, 0x00, 0x48, 0x8b,
-    0x05, 0xc9, 0xdb, 0xa5, 0x01, 0x48, 0x33, 0xc4, 0x48, 0x89, 0x84, 0x24, 0x80, 0x00, 0x00, 0x00, 0x45, 0x8b, 0xf9};
 
 typedef void (*RpcDispatchFn)(uint64_t sender, uint32_t hash, uint32_t index, const HfRpcArg* args, uint32_t entries);
 typedef void (*RpcSendFn)(uint32_t hash, uint64_t target, const HfRpcArg* args, uint32_t entries);
@@ -173,7 +167,7 @@ static void RpcInstall(uintptr_t game)
     ULONGLONG now = GetTickCount64();
     if (!g_rpcFirstTry) g_rpcFirstTry = now;
     if (strcmp(g_build, SDK_RPCS_BUILD)) { g_rpcState = -1; Note("rpc: not hooked (unsupported build); no RPC listeners"); return; }
-    if (!PinMatches(game + RPC_DISPATCH, kRpcDispatchPin, sizeof kRpcDispatchPin))
+    if (!PinMappedAt(SDK_PIN_RpcDispatch, game))
     {
         if (now - g_rpcFirstTry < 60000) return;
         g_rpcState = -1;
@@ -225,7 +219,7 @@ static uintptr_t RpcSendReady(char* why, size_t whySize)
     if (g_gameThread == 0 || GetCurrentThreadId() != g_gameThread) { snprintf(why, whySize, "not on the game thread"); return 0; }
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (game == 0 || strcmp(g_build, SDK_RPCS_BUILD)) { snprintf(why, whySize, "not build %s", SDK_RPCS_BUILD); return 0; }
-    if (g_rpcSendState == 0) g_rpcSendState = PinMatches(game + RPC_SEND, kRpcSendPin, sizeof kRpcSendPin) ? 1 : -1;
+    if (g_rpcSendState == 0) g_rpcSendState = PinMappedAt(SDK_PIN_RpcSend, game) ? 1 : -1;
     if (g_rpcSendState != 1) { snprintf(why, whySize, "the game's RPC send is not the reviewed one"); return 0; }
     uint32_t role;
     AcquireSRWLockShared(&g_sessionLock);

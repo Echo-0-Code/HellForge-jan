@@ -11,11 +11,7 @@
 #define PAT_COLLECTION_COUNT 0x348E3F8u
 #define PAT_SKIN 0x40u
 #define PAT_SKINS_CAP 24u /* the hangar list's thumbnails: 6 groups of 4, unchecked past them (0x14DC620, 0x19E4EF0) */
-#define PAT_SKIN_LOOKUP 0x11F4260u
 #define PAT_OVERRIDE 40u        /* {u32 material, u32, u64 material_lut, decal_sheet, pattern_lut, pattern_masks_array} */
-
-static const uint8_t kPatSkinPin[24] = {0x48, 0x89, 0x5c, 0x24, 0x08, 0x44, 0x8b, 0x1d, 0x8c, 0xa1, 0x29, 0x02, 0x45, 0x33, 0xc0, 0x8b,
-    0xda, 0x45, 0x8b, 0xc8, 0x45, 0x85, 0xdb, 0x74};
 
 /* The game's 12 weapon paints (slot 3; every weapon with paints offers all of them). */
 static const uint32_t kPatPaints[] = {0x80FBE63Du, 0xBD04CA8Cu, 0x94685290u, 0x5D125795u, 0x82C32409u, 0x46A140E2u, 0x680145DEu,
@@ -143,7 +139,7 @@ static int PatProven(uintptr_t game)
 {
     if (!g_patProven)
     {
-        g_patProven = PinMatches(game + PAT_SKIN_LOOKUP, kPatSkinPin, sizeof kPatSkinPin) && PinMatches(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin) ? 1 : -1;
+        g_patProven = PinMappedAt(SDK_PIN_PatSkin, game) && PinMatches(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin) ? 1 : -1;
         if (g_patProven < 0) Note("patterns: the game's skin or package lookup is not the reviewed one; no patterns");
     }
     return g_patProven > 0;

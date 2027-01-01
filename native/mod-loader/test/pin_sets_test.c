@@ -1,6 +1,19 @@
 /* The reviewed code by set (pin_sets.c, mappings/pins.json). Included by stats_test.c before the features' tests, which
  * lay their set into an image of their own with PinSetPlant. */
 
+/* A set's pin by its place in it, NULL past the end. */
+static const SdkPin* PinSetAt(int set, size_t i)
+{
+    return i < kSdkPinSets[set].count ? &kSdkSetPins[kSdkPinSets[set].first + i] : NULL;
+}
+
+static void PinPlant(int row, uint8_t* image)
+{
+    uint8_t bytes[PIN_BYTES], fixed[PIN_BYTES];
+    const size_t size = PinBytes(&kSdkPins[row], bytes, fixed);
+    for (size_t b = 0; b < size; b++) if (fixed[b]) image[kSdkPins[row].rva + b] = bytes[b];
+}
+
 static void PinSetPlant(int set, uint8_t* game, uint8_t* exe)
 {
     uint8_t bytes[PIN_BYTES], fixed[PIN_BYTES];

@@ -2,14 +2,13 @@
  * (QueueStampPackages, game 0xF405E0) requests them and op 0x20 waits until all are in; the engine loads one package
  * at a time. The list depends only on the location types that earlier ops write, so the same function runs early, on
  * a main-thread step after the last of those ops, and the packages load during the stamp planning. Included by
- * perf_all.c after perf_scatter_cameras.c (kScDecodePin): AllocateNearGame (damage.c), PinMatches (packages.c),
+ * perf_all.c after perf_scatter_cameras.c (kScDecodePin): AllocateNearGame (damage.c), PinSetDiffers (pin_sets.c),
  * JournalPut (live_code.c), PerfFixOn, SafeRead, Note, g_build, g_fired. */
 
 #define ESP_STEP_CALL 0xF740A9u /* call 0xF26140: a generating level's main-thread step (rbx the level, rcx its records) */
 #define ESP_END_CALL 0xF7444Au  /* call 0xF6FF60: the level's generation is freed (rcx the level) */
 #define ESP_STEP 0xF26140u
 #define ESP_END 0xF6FF60u
-#define ESP_QUEUE 0xF405E0u     /* (pass, record, context): the list into [pass+0x30], its count into [[pass+0x38]] */
 #define ESP_API 0x3326308u      /* game: the engine API; [+0x10] is the package table */
 #define ESP_LEVEL_RECORDS 0x2A8u
 #define ESP_RECORD 0x19B0u
@@ -29,7 +28,6 @@
 typedef struct EspSlot { uint32_t slot, rva; } EspSlot;
 
 /* The dispatcher's index, record and context reads: 58 bytes of scatter-cameras' pin, 13 bytes in. */
-#define ESP_RECORD_AT 0xC149A7u
 #define ESP_RECORD_PIN (kScDecodePin + (ESP_RECORD_AT - SC_DECODE))
 #define ESP_RECORD_PIN_SIZE 58u
 

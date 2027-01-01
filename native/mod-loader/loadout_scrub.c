@@ -20,7 +20,6 @@
 #define LS_MANAGER 0x347CEF8u
 #define LS_UI 0x347CE28u
 #define LS_MENU 0x347CE38u
-#define LS_PUSH 0x11F5010u
 #define LS_RECORDS 0x2D200u
 #define LS_RECORD 0x1690u
 #define LS_LOADOUT 0x38u
