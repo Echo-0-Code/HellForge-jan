@@ -105,15 +105,16 @@ static const char* MpPut(const HfMod* mod, MvUnit* m, const MpRow* p, float valu
     return NULL;
 }
 
-/* A mod may ask each update: the same refusal is said once in a row. */
-static void MpSay(HfMod* mod, const char* call, uint32_t entity, const MpRow* p, const char* why)
+/* A mod may ask each update, for several units in turn: a refusal is said again only after MP_SAID others. Game thread. */
+#define MP_SAID 64u
+static int MpUnsaid(uint32_t entity, const MpRow* p, const char* why)
 {
-    static uint32_t saidEntity;
-    static const MpRow* saidRow;
-    static const char* saidWhy;
-    if (saidEntity == entity && saidRow == p && saidWhy == why) return;
-    saidEntity = entity; saidRow = p; saidWhy = why;
-    ApiLog(mod, "%s(%u, %s): refused: %s", call, entity, p->name, why);
+    static struct { uint32_t entity; const MpRow* row; const char* why; } said[MP_SAID];
+    static uint32_t next;
+    for (uint32_t i = 0; i < MP_SAID; i++) if (said[i].row == p && said[i].entity == entity && said[i].why == why) return 0;
+    said[next].entity = entity; said[next].row = p; said[next].why = why;
+    next = (next + 1) % MP_SAID;
+    return 1;
 }
 
 /* 0 done, 1 refused. */
@@ -129,7 +130,7 @@ static int MpSet(HfMod* mod, const char* call, uint32_t entity, const MpRow* p, 
     const int send = why == NULL && g_mpSend;
     const float told = send ? m->jet.told : 0;
     ReleaseSRWLockExclusive(&g_mvLock);
-    if (why != NULL && why[0]) MpSay(mod, call, entity, p, why);
+    if (why != NULL && why[0] && MpUnsaid(entity, p, why)) ApiLog(mod, "%s(%u, %s): refused: %s", call, entity, p->name, why);
     if (send) JtSend(entity, told, 0);
     return why != NULL;
 }

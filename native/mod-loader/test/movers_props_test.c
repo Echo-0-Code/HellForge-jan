@@ -60,6 +60,19 @@ static void PropsUnitFixture(void)
     assert(ApiMoverHold(&other, 5, 1) && !m->hold && !ApiMoverSpeed(&other, 5, 1));
     m->remote = 0;
 
+    /* ai_drive reaches a unit with values of its own too */
+    assert(!ApiMoverSet(&g_mvMod, 5, HF_MOVER_BRAKE, 0, 9) && MvDefOf(m)->ai == 0);
+    g_mvDefs[0].ai = 1; g_mvDefs[0].arrive = 7; MvOwnAi(0);
+    assert(MvDefOf(m)->ai == 1 && MvDefOf(m)->arrive == 7 && MvDefOf(m)->def.brake == 9);
+    g_mvDefs[0].def.entity = 77;
+    assert(!ApiAiDrive(&g_mvMod, 77, NULL) && MvDefOf(m)->ai == 0);
+    assert(!ApiMoverSet(&g_mvMod, 5, HF_MOVER_BRAKE, 0, HF_MOVER_OWN));
+
+    /* a refusal for two units in turn is logged once each */
+    static const char kWhy[] = "why";
+    assert(MpUnsaid(91, MpRowOf(HF_MOVER_HOLD), kWhy) && MpUnsaid(92, MpRowOf(HF_MOVER_HOLD), kWhy));
+    assert(!MpUnsaid(91, MpRowOf(HF_MOVER_HOLD), kWhy) && !MpUnsaid(92, MpRowOf(HF_MOVER_HOLD), kWhy) && MpUnsaid(91, MpRowOf(HF_MOVER_HEIGHT), kWhy));
+
     /* no such value, unit or part */
     assert(ApiMoverSet(&g_mvMod, 5, 999, 0, 1) && ApiMoverSet(&g_mvMod, 9, HF_MOVER_HOLD, 0, 1) && ApiMoverSet(&g_mvMod, 5, HF_MOVER_HOLD, 1, 1));
     assert(PropGet(999, 0) == -99 && PropGet(HF_MOVER_HOLD, 1) == -99 && PropGet(HF_MOVER_NOZZLES, 0) == -99);

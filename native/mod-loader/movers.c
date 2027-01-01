@@ -1042,6 +1042,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
     {
         if (m->mod != mod) { ApiLog(mod, "ai_drive(%016llx): refused: another mod's mover", (unsigned long long)entity); return 1; }
         m->ai = 0;
+        MvOwnAi(d);
         ApiLog(mod, "ai_drive(%016llx): the custom AI lets go of it", (unsigned long long)entity);
         return 0;
     }
@@ -1055,6 +1056,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
     AcSet(entity, in, 1);
     m->arrive = in->arrive_distance > 0 ? in->arrive_distance : 3.0f;
     m->ai = 1;
+    MvOwnAi(d);
     ApiLog(mod, "ai_drive(%016llx): the custom AI drives it (slows within %.1f m)", (unsigned long long)entity, (double)m->arrive);
     return 0;
 }
