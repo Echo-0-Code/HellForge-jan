@@ -117,7 +117,9 @@ static void SrtImage(void)
 {
     g_srtExe = (uint8_t*)VirtualAlloc(NULL, SRT_IMAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(g_srtExe != NULL);
-    for (size_t i = 0; i < sizeof kSrPins / sizeof kSrPins[0]; i++) memcpy(g_srtExe + kSrPins[i].rva, kSrPins[i].bytes, kSrPins[i].size);
+    PinSetPlant(SDK_PINS_SpanRescue, NULL, g_srtExe);
+    PinSetPlant(SDK_PINS_SpanRescueRenderer, NULL, g_srtExe);
+    PinSetPlant(SDK_PINS_SpanRescueHavok, NULL, g_srtExe);
     uint32_t sizes[] = {SRT_BLOCK, SRT_COUNT | SRT_CLASS << 16, 1552, 42 | 35u << 16};
     memcpy(g_srtExe + SR_SIZES + 8 * SRT_CLASS, sizes, sizeof sizes);
     *(uint64_t*)(g_srtExe + 0x27B10F0u) = 0x1000; /* the page size the allocation's free-list setup reads */
@@ -134,14 +136,9 @@ static void SrtImage(void)
 /* Every pinned byte refuses its group; rpmalloc set up otherwise refuses the install; off by name. */
 static void SrtRefusals(uintptr_t exe)
 {
-    assert(SrPinned(exe, 0) < 0 && SrPinned(exe, 1) < 0 && SrPinned(exe, 2) < 0);
-    for (int i = 0; i < (int)(sizeof kSrPins / sizeof kSrPins[0]); i++)
-        for (uint32_t b = 0; b < kSrPins[i].size; b++)
-        {
-            g_srtExe[kSrPins[i].rva + b] ^= 0x20;
-            assert(SrPinned(exe, kSrPins[i].group) == i);
-            g_srtExe[kSrPins[i].rva + b] ^= 0x20;
-        }
+    PinSetEachRefuses(SDK_PINS_SpanRescue, NULL, g_srtExe);
+    PinSetEachRefuses(SDK_PINS_SpanRescueRenderer, NULL, g_srtExe);
+    PinSetEachRefuses(SDK_PINS_SpanRescueHavok, NULL, g_srtExe);
     assert(SrReady(exe) == NULL);
     struct { uint32_t at; uint64_t value; } bad[] = {{SR_INITIALISED, 0}, {SR_MAP_AT, 0x1234}, {SR_UNMAP_AT, 0x1234}, {SR_CONFIG_REST + 8, 0x1234},
         {SR_MAP_COUNT, 2}, {SR_GRANULARITY, 0x1000}, {SR_SIZES + 8 * SRT_CLASS, 1024}};
@@ -158,9 +155,9 @@ static void SrtRefusals(uintptr_t exe)
     assert(SrtQ(exe + SR_MAP_AT) == exe + SR_MAP_DEFAULT && SrtQ(exe + SR_UNMAP_AT) == exe + SR_UNMAP_DEFAULT);
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", NULL);
     g_sr.on = 0;
-    g_srtExe[kSrPins[0].rva] ^= 1;
+    g_srtExe[PinSetAt(SDK_PINS_SpanRescue, 0)->rva] ^= 1;
     assert(SpanRescueInstallAt(exe, 0x1000) == 0 && g_sr.on == 0); /* not the reviewed code (yet): wait */
-    g_srtExe[kSrPins[0].rva] ^= 1;
+    g_srtExe[PinSetAt(SDK_PINS_SpanRescue, 0)->rva] ^= 1;
     g_srtExe[0x113010u] ^= 1;
 }
 

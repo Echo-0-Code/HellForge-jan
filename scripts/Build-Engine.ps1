@@ -38,7 +38,7 @@ $sources=Join-Path $project 'native/sdk-shims'
 $gen=Join-Path $project 'artifacts/sdk-shims/gen'
 $out=Join-Path $project 'artifacts/sdk-shims/out'
 $census=Join-Path $project 'artifacts/sdk-shims/census'
-$version=([xml](Get-Content -LiteralPath (Join-Path $project 'Directory.Build.props') -Raw)).Project.PropertyGroup.EngineVersion
+$version=([xml](Get-Content -LiteralPath (Join-Path $project 'Directory.Build.props') -Raw)).SelectSingleNode('/Project/PropertyGroup/EngineVersion').InnerText
 $gameBuild=(Get-Content -LiteralPath (Join-Path $open 'src/HellForge.Core/supported-build.json') -Raw|ConvertFrom-Json).buildId
 
 function Get-Pinned([string]$Url,[string]$Sha256,[string]$Path){

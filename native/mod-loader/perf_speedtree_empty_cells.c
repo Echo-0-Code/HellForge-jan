@@ -61,7 +61,7 @@ static void StWatchAt(uintptr_t exe)
 {
     if (g_stState == 0)
     {
-        if (strcmp(g_build, "25480438")) { g_stState = -1; Note("performance fix speedtree-empty-cells: not installed; not build 25480438"); return; }
+        if (!BuildReviewed()) { g_stState = -1; Note("performance fix speedtree-empty-cells: not installed; not build " SDK_PINS_BUILD); return; }
         if (!PerfFixOn("speedtree-empty-cells")) { g_stState = -1; return; }
         g_stState = 2;
     }

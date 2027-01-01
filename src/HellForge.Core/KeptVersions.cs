@@ -167,12 +167,12 @@ public static partial class KeptVersions
         var fresh = ModCatalog.Load(install.Mods).Mods.Where(m => m.Id != ModCatalog.LocalStatsId && !known.Contains(Top(m))).Select(m => m.Id).Distinct().ToList();
         if (fresh.Count == 0) return fresh;
         var path = Path.Combine(install.Mods, ModSettings.FileName);
+        using var held = SafeFile.Lock(path);
         var root = File.Exists(path) ? JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new InvalidDataException(path + " is not a JSON object.") : new JsonObject { ["format"] = 1 };
         if (root["disabled"] is not JsonArray disabled) root["disabled"] = disabled = [];
         var off = disabled.Select(d => d?.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
         foreach (var id in fresh.Where(id => !off.Contains(id))) disabled.Add(id);
-        File.WriteAllText(path + ".tmp", root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
-        File.Move(path + ".tmp", path, overwrite: true);
+        SafeFile.Write(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
         return fresh;
     }
 
@@ -585,9 +585,7 @@ public static partial class KeptVersions
     // The journal replaced whole: a kill while it is written must not leave half a list, which undoes nothing.
     static void WriteJournal(string journalFile, List<Move> journal)
     {
-        var partial = journalFile + ".partial";
-        File.WriteAllText(partial, JsonSerializer.Serialize(journal, CopyPreparer.JsonOptions));
-        File.Move(partial, journalFile, overwrite: true);
+        SafeFile.Write(journalFile, JsonSerializer.Serialize(journal, CopyPreparer.JsonOptions));
     }
 
     // A switch a kill cut short: its journal's renames undone.
@@ -633,10 +631,7 @@ public static partial class KeptVersions
 
     public static void WriteResult(InstallLayout install, SwitchOutcome outcome)
     {
-        Directory.CreateDirectory(install.Logs);
-        var file = ResultFile(install);
-        File.WriteAllText(file + ".partial", JsonSerializer.Serialize(outcome, CopyPreparer.JsonOptions));
-        File.Move(file + ".partial", file, overwrite: true);
+        SafeFile.Write(ResultFile(install), JsonSerializer.Serialize(outcome, CopyPreparer.JsonOptions));
     }
 
     // The last switch's outcome, once: the launcher shows it when it starts again. A switch that went to another version

@@ -1,13 +1,14 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using HellForge.Core;
 
 namespace HellForge.SteamDownload;
 
 // Saved Steam sign-ins for the asset kit's fetches (docs/modding/assets.md "Signing in to Steam"): after one QR sign-in
 // approved in the Steam app, the refresh token Steam returns is kept, so the next fetch signs in without the phone.
 //   Own       <ApplicationData>/HellForge/steam-login.json ({accountName, refreshToken}; on Linux readable by
-//             the user only, its folder too), written atomically, renewed when Steam offers a new token, deleted when
-//             Steam no longer accepts it or the player signs out.
+//             the user only, its folder too; on Windows closed to a sandboxed game: PrivateFile), written atomically,
+//             renewed when Steam offers a new token, deleted when Steam no longer accepts it or the player signs out.
 //   ReadOnly  other tools' saved sign-ins tried after it, never written or deleted: the asset migrator's
 //             (<ApplicationData>/hellforge-migrator/steam-login.json, the same two fields in PascalCase; names are read
 //             in any case).
@@ -20,9 +21,7 @@ public sealed class SteamLogins(string own, IReadOnlyList<string> readOnly)
     public string OwnPath { get; } = own;
 
     // HellForge's store, then the migrator's.
-    public static SteamLogins Default { get; } = new(
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "HellForge", "steam-login.json"),
-        [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "hellforge-migrator", "steam-login.json")]);
+    public static SteamLogins Default { get; } = new(PrivateFile.SteamLogin, [PrivateFile.MigratorSteamLogin]);
 
     // Each saved sign-in to try, HellForge's first; one that cannot be read is left out.
     public IReadOnlyList<Login> Read()
@@ -48,27 +47,9 @@ public sealed class SteamLogins(string own, IReadOnlyList<string> readOnly)
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { return null; }
     }
 
-    // Keeps a sign-in in HellForge's store, replacing what is there: the file is written beside it with the user's
-    // permissions only, then moved over it.
-    public void Save(string accountName, string refreshToken)
-    {
-        var folder = Path.GetDirectoryName(OwnPath)!;
-        if (OperatingSystem.IsWindows()) Directory.CreateDirectory(folder);
-        else Directory.CreateDirectory(folder, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        var temporary = OwnPath + $".{Guid.NewGuid():N}.tmp";
-        var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
-        if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        try
-        {
-            using (var stream = new FileStream(temporary, options))
-                JsonSerializer.Serialize(stream, new StoredSteamLogin(accountName, refreshToken), SteamLoginJson.Default.StoredSteamLogin);
-            File.Move(temporary, OwnPath, overwrite: true);
-        }
-        finally
-        {
-            if (File.Exists(temporary)) File.Delete(temporary);
-        }
-    }
+    // Keeps a sign-in in HellForge's store, replacing what is there.
+    public void Save(string accountName, string refreshToken) =>
+        PrivateFile.Replace(OwnPath, JsonSerializer.SerializeToUtf8Bytes(new StoredSteamLogin(accountName, refreshToken), SteamLoginJson.Default.StoredSteamLogin));
 
     // Signs out: HellForge's saved sign-in is deleted (true when there was one). Other tools' are theirs to remove.
     public bool Forget()

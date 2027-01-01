@@ -1,3 +1,4 @@
+using HellForge.Core;
 using HellForge.SteamDownload;
 
 // The asset kit's saved Steam sign-ins (SteamLogins): HellForge's own store first, then the asset migrator's, read in
@@ -28,6 +29,16 @@ static class SteamLoginsTests
             {
                 check(File.GetUnixFileMode(own) == (UnixFileMode.UserRead | UnixFileMode.UserWrite), "The file is the user's only: " + File.GetUnixFileMode(own));
                 check((File.GetUnixFileMode(Path.GetDirectoryName(own)!) & (UnixFileMode.GroupRead | UnixFileMode.OtherRead)) == 0, "So is its folder.");
+            }
+            else
+            {
+                // a sandboxed game is refused both: ours from the start, the migrator's once a session closed it
+                check(PrivateFile.IsHidden(own), "HellForge's sign-in is open to a sandboxed game.");
+                check(!PrivateFile.IsHidden(migrator), "A file nobody labelled counts as closed.");
+                PrivateFile.HideFromSandbox(migrator);
+                check(PrivateFile.IsHidden(migrator) && File.ReadAllBytes(migrator).SequenceEqual(migratorBefore), "The migrator's sign-in is not closed, or changed.");
+                PrivateFile.HideFromSandbox(migrator);
+                PrivateFile.HideFromSandbox(migrator + ".none");
             }
             read = logins.Read();
             check(read is [{ RefreshToken: "own-token", Own: true }, { RefreshToken: "migrator-token", Own: false }], "HellForge's comes first, then the migrator's.");

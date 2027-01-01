@@ -6,9 +6,8 @@
  * moves it every frame. Whether an enemy is far is read for a quarter of them each frame (their unit's position against
  * the Helldivers'). Aim, perception and attacks are other passes and are untouched.
  * Included by perf_all.c after perf_vehicle_box.c (its pin of the pass's start) and actions.c (the players).
- * LoaderHook (hooks.c), PinMatches (packages.c), PerfFixOn, Note, g_build, ApiModuleBase. */
+ * LoaderHook (hooks.c), PinSetDiffers (pin_sets.c), PerfFixOn, Note, g_build, ApiModuleBase. */
 
-#define SL_STEER 0x7D9FA0u        /* game: the steering pass (unused, start, end, dt in xmm3) */
 #define SL_MANAGER 0x3326D18u     /* game: the steering component; +0x20 instances, +0x48 their entity descriptors */
 #define SL_DESCRIPTORS_AT 0x48u
 #define SL_COUNT_AT 0x20u
@@ -16,19 +15,6 @@
 #define SL_EVERY 3u
 #define SL_FAR_SQ 10000.0f        /* 100 m */
 #define SL_PLAYERS 8
-
-typedef struct SlPin { uint32_t rva; uint16_t size; const char* what; uint8_t bytes[96]; } SlPin;
-
-/* The pass's per-instance start: the descriptor from +0x48, its entity at +8 (the descriptor's unit is at +0xC). The
- * pass's start (the manager, its count at +0x20, the range clamp) is vehicle-box's pin. */
-static const SlPin kSlPins[] = {
-    {0x7DA061u, 0x4D, "the steering pass's instance", {
-        0x8b,0xca,0x48,0x8b,0x54,0x24,0x58,0x4c,0x69,0xe1,0x84,0x00,0x00,0x00,0x48,0x8b,0x42,0x48,0x4c,0x03,0x62,0x58,0x4c,0x8b,
-        0x2c,0xc8,0x8b,0xc1,0x48,0xc1,0xe0,0x06,0x48,0x03,0x42,0x50,0x48,0x89,0x45,0x90,0x48,0x8d,0x04,0x89,0x48,0x8b,0x4a,0x60,
-        0x48,0x89,0x45,0xa0,0x48,0x89,0x4d,0x98,0x80,0x7c,0x81,0x04,0x00,0x0f,0x84,0x58,0x14,0x00,0x00,0x41,0x8b,0x45,0x08,0x8b,
-        0x15,0x72,0x9b,0xca,0x02}},
-};
-#define SL_PINS (sizeof kSlPins / sizeof kSlPins[0])
 
 typedef void (*SlPassFn)(void* unused, uint32_t start, uint32_t end, float dt);
 typedef int (*SlPositionFn)(uint32_t unit, float* position);
@@ -45,14 +31,6 @@ static uint32_t g_slFrame;
 static LONG64 g_slSkipped, g_slRan, g_slCalls, g_slLast[3];
 static SlPositionFn g_slPosition = EvpUnitPosition; /* the fixture's own positions, else the unit registry's */
 static int (*g_slPlayers)(float (*out)[3], int room);
-
-static const char* SteerLodMismatch(uintptr_t game)
-{
-    if (!PinMatches(game + VB_STEER, kVbSteerPin, sizeof kVbSteerPin)) return "the steering pass's start";
-    for (size_t i = 0; i < SL_PINS; i++)
-        if (!PinMatches(game + kSlPins[i].rva, kSlPins[i].bytes, kSlPins[i].size)) return kSlPins[i].what;
-    return NULL;
-}
 
 /* Every player's Helldiver's position (living or not): how many. */
 static int SteerLodGamePlayers(float (*out)[3], int room)
@@ -123,7 +101,7 @@ static void SteerLodPass(void* unused, uint32_t start, uint32_t end, float dt)
 
 static int SteerLodTry(uintptr_t game, int lastTry)
 {
-    const char* differs = SteerLodMismatch(game);
+    const char* differs = PinSetMismatch(SDK_PINS_SteerLod, game, 0);
     if (differs != NULL)
     {
         if (!lastTry) return 0;
@@ -157,7 +135,7 @@ static void SteerLodWatch(void)
         g_slReportedAt = GetTickCount64();
     }
     if (g_slState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_slState = -1; Note("performance fix steer-lod: not installed; build %s is not the reviewed 25480438", g_build); return; }
+    if (!BuildReviewed()) { g_slState = -1; Note("performance fix steer-lod: not installed; build %s is not the reviewed " SDK_PINS_BUILD, g_build); return; }
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (game == 0) return;
     if (g_slFirstTry == 0) g_slFirstTry = GetTickCount64();

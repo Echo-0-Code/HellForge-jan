@@ -178,6 +178,24 @@ static class AssetKitTests
             check(problems.Count == 1 && problems[0].Reason.Contains("553853:42") && problems[0].Missing?.Single().Build == "553853:42", "the session's preparation reports it");
         });
 
+        test("A recipe that would fill the drive is refused before anything is written, and a cancelled rebuild stops", () =>
+        {
+            var shipped = AssetKit.Strip(Author("endless"), index, games, Out("endless")).ShippedFolder!;
+            var recipe = Recipe.LoadRecipe(shipped);
+            var size = recipe.Files[0].Size;
+            recipe.Files[0].Size = ModAssets.MaxOutputBytes + 1;
+            reject(() => ModAssets.CheckOutputs(recipe));
+            recipe.Files[0].Size = long.MaxValue;
+            reject(() => ModAssets.CheckOutputs(recipe));
+            recipe.Files[0].Size = size;
+            check(ModAssets.CheckOutputs(recipe).Count == recipe.Files.Count, "a usual recipe passes");
+            using var cancel = new CancellationTokenSource();
+            cancel.Cancel();
+            try { ModAssets.Ensure(shipped, () => games, cancel: cancel.Token); check(false, "rebuilt though cancelled"); }
+            catch (OperationCanceledException) { }
+            check(!File.Exists(Path.Combine(shipped, ModAssets.RecordName)) && Directory.GetDirectories(shipped, ".hellforge-assets.partial-*").Length == 0, "the cancelled rebuild left files");
+        });
+
         test("Prepare for sharing zips a stripped mod's recipe, never the files rebuilt from it, and a mod without patch files as it is", () =>
         {
             var shipped = AssetKit.Strip(Author("share"), index, games, Out("share")).ShippedFolder!;

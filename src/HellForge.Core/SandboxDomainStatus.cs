@@ -37,9 +37,6 @@ public sealed record SandboxDomainStatus
 
     public static void Write(string path, SandboxDomainStatus status)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var partial = path + ".partial";
-        File.WriteAllText(partial, JsonSerializer.Serialize(status, SandboxJson.Default.SandboxDomainStatus) + "\n");
-        File.Move(partial, path, overwrite: true);
+        SafeFile.Write(path, JsonSerializer.Serialize(status, SandboxJson.Default.SandboxDomainStatus) + "\n");
     }
 }

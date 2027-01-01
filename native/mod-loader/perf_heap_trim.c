@@ -66,7 +66,7 @@ static int HeapTrimInstallAt(uintptr_t exe, uintptr_t game)
 static void HeapTrimInstall(void)
 {
     if (g_htState != 0 || !g_fired[HF_EVENT_GAME_LOADED] || g_tickState == 0) return;
-    const char* why = strcmp(g_build, "25480438") ? "an unsupported build" : g_tickState < 0 ? "the game thread's update is not hooked" : NULL;
+    const char* why = !BuildReviewed() ? "an unsupported build" : g_tickState < 0 ? "the game thread's update is not hooked" : NULL;
     if (why == NULL)
     {
         if (HeapTrimInstallAt((uintptr_t)GetModuleHandleW(NULL), ApiModuleBase("game.dll", NULL))) return;

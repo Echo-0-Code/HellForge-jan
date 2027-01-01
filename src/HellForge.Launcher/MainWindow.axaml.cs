@@ -502,35 +502,6 @@ public partial class MainWindow : Window
             Append(problem + " Until then this session plays without co-op.", Orange);
     }
 
-    // Linux: the game's lobby browser asked to turn co-op over Steam relays on (the session's backend wrote the ask in its
-    // folder; CoopRelaysSwitch). The launcher, outside the session's network namespace, opens it (hf-coop-relays.sh),
-    // keeps the switch on (the player chose it in the game), and answers. One at a time.
-    bool coopRelaysBusy;
-    void ServeCoopRelays(string run)
-    {
-        if (!OperatingSystem.IsLinux() || coopRelaysBusy || paths.InstallRoot is not { } install) return;
-        var backend = Path.Combine(run, "backend");
-        if (!CoopRelaysSwitch.TakeRequest(backend)) return;
-        coopRelaysBusy = true;
-        Append("The game's lobby browser asked to turn co-op over Steam relays on; opening it for this session...", LauncherLine);
-        ProfileStore.SaveSteamUdp(paths, true);
-        SteamUdpBox.IsChecked = true;
-        _ = Task.Run(() =>
-        {
-            var (open, message, log) = CoopRelaysSwitch.TurnOn(install, TimeSpan.FromSeconds(50));
-            var answer = open ? "" : message + ". It is on from the next session: STOP, then PLAY, to join";
-            try { CoopRelaysSwitch.WriteAnswer(backend, open, answer); }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { log += "\nCould not answer the session: " + error.Message; }
-            Dispatcher.UIThread.Post(() =>
-            {
-                coopRelaysBusy = false;
-                foreach (var line in log.Split('\n', StringSplitOptions.RemoveEmptyEntries)) Append(line, LauncherLine);
-                Append(open ? "Co-op over Steam relays is on for this session (UDP to Valve's relays only) and stays on (Settings > Multiplayer)."
-                    : "Co-op over Steam relays could not open in this session: " + message + ". It is on from the next session.", open ? LauncherLine : Orange);
-            });
-        });
-    }
-
     // The backend stopped the session so the launcher starts again with the host's mods it downloaded; true when it restarted.
     bool TryModSyncRestart()
     {

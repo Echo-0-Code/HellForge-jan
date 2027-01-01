@@ -19,21 +19,17 @@ static void PerfAiPathBudgetFixture(void)
     uint8_t* exe = (uint8_t*)VirtualAlloc(NULL, AIB_TEST_EXE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, AIB_TEST_GAME, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     assert(exe != NULL && game != NULL);
-    for (size_t i = 0; i < AIB_PINS; i++) memcpy((kAibPins[i].game ? game : exe) + kAibPins[i].rva, kAibPins[i].bytes, kAibPins[i].size);
+    PinSetPlant(SDK_PINS_AiPathBudget, game, exe);
     float stock;
     memcpy(&stock, game + 0x23C65D8u, 4);
     assert(stock == AIB_STOCK); /* the pinned constant is the value the code compares with */
 
     /* each pin refuses its own changed byte, until the minute is up */
-    assert(AiPathBudgetMismatch((uintptr_t)exe, (uintptr_t)game) == NULL);
-    for (size_t i = 0; i < AIB_PINS; i++)
-    {
-        uint8_t* at = (kAibPins[i].game ? game : exe) + kAibPins[i].rva + kAibPins[i].size - 1;
-        *at ^= 0x10;
-        assert(AiPathBudgetMismatch((uintptr_t)exe, (uintptr_t)game) == kAibPins[i].what);
-        if (i == 0) assert(AiPathBudgetInstallAt((uintptr_t)exe, (uintptr_t)game, 0) == -1 && AiPathBudgetInstallAt((uintptr_t)exe, (uintptr_t)game, 1) == 0);
-        *at ^= 0x10;
-    }
+    PinSetEachRefuses(SDK_PINS_AiPathBudget, game, exe);
+    uint8_t* first = (PinOfGame(PinSetAt(SDK_PINS_AiPathBudget, 0)) ? game : exe) + PinSetAt(SDK_PINS_AiPathBudget, 0)->rva;
+    *first ^= 0x10;
+    assert(AiPathBudgetInstallAt((uintptr_t)exe, (uintptr_t)game, 0) == -1 && AiPathBudgetInstallAt((uintptr_t)exe, (uintptr_t)game, 1) == 0);
+    *first ^= 0x10;
     SetEnvironmentVariableW(L"HELLFORGE_PERF_OFF", L"safe-read, ai-path-budget");
     assert(AiPathBudgetInstallAt((uintptr_t)exe, (uintptr_t)game, 1) == 0 && g_aibExe == 0);
     SetEnvironmentVariableW(L"HELLFORGE_PERF_OFF", NULL);

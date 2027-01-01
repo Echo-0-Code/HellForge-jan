@@ -250,7 +250,7 @@ static uintptr_t BoosterRow(uint64_t value)
 /* A booster edit's field in the table (0: not read as reviewed), or 0 with *why. Also live_mods.c's lookup. */
 static uintptr_t BoosterField(const StatEdit* e, uintptr_t table, const char** why)
 {
-    if (!table || strcmp(g_build, "25480438")) { *why = "the booster table is not as reviewed"; return 0; }
+    if (!table || !BuildReviewed()) { *why = "the booster table is not as reviewed"; return 0; }
     if (e->own || e->record < 1 || e->record >= (int64_t)BOOSTER_ROWS || e->offset < 4 || e->offset > BOOSTER_ROW - 4 || e->offset % 4)
     { *why = "no such booster row or field"; return 0; }
     return table + (uintptr_t)e->record * BOOSTER_ROW + e->offset;
@@ -303,7 +303,7 @@ static uintptr_t MeleeVolume(uint64_t rva)
 /* A hit volume edit's field, or 0 with *why. Also the live stats layer's lookup (live_stats.c). */
 static uintptr_t MeleeField(const StatEdit* e, const char** why)
 {
-    uintptr_t row = strcmp(g_build, "25480438") ? 0 : MeleeVolume((uint64_t)e->record);
+    uintptr_t row = !BuildReviewed() ? 0 : MeleeVolume((uint64_t)e->record);
     if (!row) { *why = "the hit volume is not as reviewed"; return 0; }
     if (e->own || e->offset < 4 || e->offset > MELEE_VOLUME_SIZE - 4 || e->offset % 4) { *why = "no such hit volume field"; return 0; }
     return row + e->offset;
@@ -318,7 +318,7 @@ static uintptr_t DirectorField(StatEdit* e, uintptr_t* row, const char** why, co
 {
     uint32_t stride = DirectorStride(e->kind), size = StatSize(e);
     int found = 1;
-    *row = strcmp(g_build, "25480438") || e->record < 0 ? 0 : TableRowOf(e->kind, (uint64_t)e->record, &found);
+    *row = !BuildReviewed() || e->record < 0 ? 0 : TableRowOf(e->kind, (uint64_t)e->record, &found);
     if (!*row) { *why = "no such row, or its table is not as reviewed"; return 0; }
     if (e->own || e->offset > stride - size || (size == 4 && e->offset % 4)) { *why = "no such field in its row"; return 0; }
     if ((*why = DirectorLinesRefuse(e->kind, *row, e->offset, &e->value, size, lines, count)) != NULL) return 0;
@@ -466,7 +466,7 @@ static void StatsExtraKindReady(int kind, ULONGLONG waited)
     {
         StatEdit* e = &g_stats[i];
         if (StatsExtraKind(e->kind) != kind || !e->mod->loaded) continue;
-        uintptr_t address = !strcmp(g_build, "25480438") ? StatsExtraRow(e) : 0;
+        uintptr_t address = BuildReviewed() ? StatsExtraRow(e) : 0;
         if (!address) StatsRefuse(e, "settings allocation or delta ownership/layout is not uniquely as reviewed");
         else StatsWrite(e, address);
     }

@@ -11,7 +11,6 @@
 
 #define ES_ROW 0x118u
 #define ES_ENTRY 0xD8u
-#define ES_SELECT 0x94BE10u
 #define ES_SQUAD_ENTITY 0xF5252BE8F520F3D8ull /* +0x100 of every game squad but an outpost's (0) */
 #define ES_PATROL_KIND 0xCD121F4Bu            /* +0x110 */
 #define ES_ID 0x46514C5Du                     /* +0xFC of most game squads; an outpost's is its group's key */
@@ -27,7 +26,6 @@ static const struct { uint32_t kind, family, rows[ER_FACTIONS], span, cap; const
     {HF_SQUAD_GUARD, 1, {1, 1, 1}, 0x12248u, 32, "guard"},           {HF_SQUAD_STRAGGLER, 5, {8, 8, 21}, 0xAF98u, 32, "straggler"}};
 #define ES_KINDS (sizeof kEsKinds / sizeof kEsKinds[0])
 #define ES_STRAGGLERS 7 /* the stragglers' place in kEsKinds */
-static const uint8_t kEsSelectPin[] = {0x40,0x57,0x41,0x55,0x48,0x81,0xec,0x08,0x01,0x00,0x00,0x48,0x8b,0x05,0xee,0x01};
 
 typedef struct EsSquad
 {
@@ -308,7 +306,7 @@ static const char* EsGrowFamily(uintptr_t game, uint32_t f, size_t k, int moved)
 /* The plan builder's hook. NULL, or why not. The native fixture replaces it. */
 static const char* EsHookGame(uintptr_t game)
 {
-    if (!PinMatches(game + ES_SELECT, kEsSelectPin, sizeof kEsSelectPin)) return "the enemy squad selection is not the reviewed one";
+    if (!PinMappedAt(SDK_PIN_EsSelect, game)) return "the enemy squad selection is not the reviewed one";
     return LoaderHook("enemy squads: a plan array's bound", game + ES_SELECT, (void*)EsSelect, &g_esSelectOriginal) ? "the enemy squad selection could not be hooked" : NULL;
 }
 static const char* (*g_esHook)(uintptr_t game) = EsHookGame;

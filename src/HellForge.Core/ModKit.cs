@@ -15,6 +15,11 @@ public sealed record ModSdk(string Folder, string Tools, string Template, string
     public string Zig => Path.Combine(Tools, "zig", "zig.exe");
     public string NativeZig => Path.Combine(Tools, "zig-linux", "zig");
 
+    // The SDK a mod is built with: the one of the HellForge that runs, or of an installation the caller names. Never one
+    // found from the mod's folder: a downloaded mod could bring its own, and with it a compiler that HellForge would start.
+    public static ModSdk ForBuilds(string? installation = null) => Find(installation ?? AppContext.BaseDirectory) ??
+        throw new IOException("The mod SDK was not found with this HellForge. Name an installation with --install <folder>.");
+
     // The SDK of an installation, else of the repository a folder is in (searching upwards from it).
     public static ModSdk? Find(string start)
     {
@@ -80,12 +85,14 @@ public static partial class ModKit
     public static IReadOnlyList<string> Flags(bool cpp) => [cpp ? "c++" : "cc", cpp ? "-std=c++17" : "-std=c11", "-target", "x86_64-windows-gnu",
         "-shared", "-O2", "-Wall", "-Werror", "-Wno-unused-parameter", "-s"];
 
-    // A mod's C and C++ sources (src/**/*.c, *.cpp), in a fixed order.
+    // A mod's C and C++ sources (src/**/*.c, *.cpp), in a fixed order. Only files the mod's digest counts are compiled, so
+    // code in a dot folder cannot ride along with a mod that friends or the verified list compare by its digest.
     public static List<string> Sources(string modFolder)
     {
         var sourceFolder = Path.Combine(modFolder, "src");
         return Directory.Exists(sourceFolder)
-            ? Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories).Where(f => Path.GetExtension(f) is ".c" or ".cpp").Order(StringComparer.Ordinal).ToList()
+            ? Directory.EnumerateFiles(sourceFolder, "*", SearchOption.AllDirectories).Where(f => Path.GetExtension(f) is ".c" or ".cpp")
+                .Where(f => !ModCatalog.IsWorkspaceFile(Path.GetRelativePath(modFolder, f).Replace('\\', '/'))).Order(StringComparer.Ordinal).ToList()
             : [];
     }
 
@@ -95,7 +102,7 @@ public static partial class ModKit
     public static string Build(string modFolder, ModSdk? sdk = null, Action<string>? output = null, string? into = null)
     {
         modFolder = Path.GetFullPath(modFolder);
-        sdk ??= ModSdk.Find(modFolder) ?? throw new IOException("The mod SDK was not found above " + modFolder + ".");
+        sdk ??= ModSdk.ForBuilds();
         var linuxHost = OperatingSystem.IsLinux();
         var zig = Compiler(sdk, linuxHost, NativeBuildOnly);
         if (!File.Exists(zig)) throw new IOException("The mod tools are missing: install them with the Mods page's Install mod tools (or HellForge.Cli mod-tools).");

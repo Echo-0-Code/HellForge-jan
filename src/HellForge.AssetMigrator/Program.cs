@@ -784,7 +784,7 @@ int Rebuild()
         if (!target.StartsWith(outFolder + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new InvalidDataException($"{file.Path} is outside the mod.");
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
         return File.Create(target);
-    }, file => Console.WriteLine($"Rebuilt {file.Path} ({file.Size:N0} bytes, SHA-256 matches the original)"), Console.WriteLine);
+    }, file => Console.WriteLine($"Rebuilt {file.Path} ({file.Size:N0} bytes, SHA-256 matches the original)"));
     Console.WriteLine($"Done in {clock.Elapsed.TotalSeconds:F1} s. {Memory()}");
     return 0;
 }

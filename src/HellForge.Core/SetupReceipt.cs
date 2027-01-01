@@ -49,7 +49,6 @@ public sealed record SetupReceipt(int SchemaVersion, string BuildId, DateTime Fi
             ["finishedUtc"] = DateTime.UtcNow.ToString("o"),
             ["files"] = SupportedBuild.Current.Files.Count
         };
-        File.WriteAllText(path + ".partial", receipt.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
-        File.Move(path + ".partial", path, overwrite: true);
+        SafeFile.Write(path, receipt.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 }

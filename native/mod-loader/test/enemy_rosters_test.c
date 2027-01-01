@@ -413,7 +413,7 @@ static void EnemyRostersFixture(void)
     ErtRow(rows[4] + 3 * ER_ROW, ERT_SHARED, 2.0f);
     ErtRow(rows[2] + 20 * ER_ROW, ERT_CARRIED, 15.0f);
     image[kWeightReaders[0][0] + kWeightReaders[0][1]] = 0x30;
-    memcpy(image + ER_BUDGET, kErBudgetPin, sizeof kErBudgetPin);
+    PinPlant(SDK_PIN_ErBudget, image);
     for (int i = 0; i < 2; i++)
     {
         memcpy(image + kErPairSites[i].site, kErPairSites[i].pin, 16);

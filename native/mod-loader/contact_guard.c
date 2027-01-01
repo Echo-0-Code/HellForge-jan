@@ -55,7 +55,7 @@ static int ContactGuardInstallAt(uintptr_t game)
 static void ContactGuardInstall(void)
 {
     if (g_ctState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_ctState = -1; return; }
+    if (!BuildReviewed()) { g_ctState = -1; return; }
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (game == 0 || !PinMatches(game + CT_PIN_AT, kCtPin, sizeof kCtPin))
     {

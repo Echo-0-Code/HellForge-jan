@@ -369,6 +369,6 @@ static void KnnGridInstallAt(uintptr_t game)
 static void KnnGridInstall(void)
 {
     if (g_kgState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_kgState = -1; Note("performance fix knn-grid: not installed; not game build 25480438"); return; }
+    if (!BuildReviewed()) { g_kgState = -1; Note("performance fix knn-grid: not installed; not game build " SDK_PINS_BUILD); return; }
     KnnGridInstallAt(ApiModuleBase("game.dll", NULL));
 }

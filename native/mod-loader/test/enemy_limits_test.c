@@ -114,7 +114,7 @@ static void EnemyLimitsFixture(void)
 
     /* no rows while the code is not the reviewed one (it may still be decoded), then every level the game's values */
     assert(DirectorRow("EnemyLimits", 7, &ready) == 0 && !ready && g_limitsState == 0);
-    for (size_t i = 0; i < EL_PINS; i++) memcpy(game + kLimitsPins[i].rva, kLimitsPins[i].bytes, kLimitsPins[i].length);
+    PinSetPlant(SDK_PINS_EnemyLimits, game, NULL);
     EnemyLimitsRow* row = (EnemyLimitsRow*)DirectorRow("EnemyLimits", 7, &ready);
     assert(row == &g_limitsRows[7] && ready && g_limitsState == 1 && row->patrolGate == 100 && row->roamingGate == 70 &&
         row->spawnGate == 448 && row->despawn == 1 && row->despawnStart == 100 && row->despawnDistance == 150.0f);
@@ -125,7 +125,7 @@ static void EnemyLimitsFixture(void)
     uintptr_t at = (uintptr_t)manager, level = (uintptr_t)mission;
     memcpy(game + EL_HIVEMIND, &at, 8); memcpy(manager + 0x650, &level, 8); mission[0xF9] = 7;
     EnemyLimitsTick();
-    assert(g_limitsState == 1 && !memcmp(game + kLimitsPins[0].rva, kLimitsPins[0].bytes, kLimitsPins[0].length));
+    assert(g_limitsState == 1 && PinSetDiffers(SDK_PINS_EnemyLimits, (uintptr_t)game, 0) == NULL);
 
     /* level 7 changed live, as the editor does: the sites go to the stubs, the block takes the level's values */
     HfMod* mod = &g_mods[0];

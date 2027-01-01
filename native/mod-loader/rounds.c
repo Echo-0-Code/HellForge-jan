@@ -18,7 +18,6 @@
  * This machine's own player's shots are left alone. Not covered: the pellet count (read by type in the fire function,
  * 0x61444B), explosion values, damage statuses and demolition (read per hit by id), shots spawned elsewhere. */
 
-#define ROUND_CALL 0x616603u      /* mov rcx,[pool]; lea r8,[rbp+0x20]; lea rdx,[rbp-0x20]; call SpawnProjectile */
 #define ROUND_CALL_AT 15u         /* the call's place in the pin */
 #define ROUND_SPAWN 0x13A9830u
 #define ROUND_POOL_ACTIVE 0x28u
@@ -30,8 +29,6 @@
 #define ROUND_SHADOWS 96
 #define ROUND_VIEWS 96
 #define ROUND_BASE_BYTES 22096u  /* the largest record RoundBase takes: Health (deploys.c) */
-static const uint8_t kRoundCallPin[20] = {0x48, 0x8B, 0x0D, 0x9E, 0x68, 0xE6, 0x02, 0x4C, 0x8D, 0x45, 0x20, 0x48, 0x8D, 0x55, 0xE0,
-    0xE8, 0x19, 0x32, 0xD9, 0x00};
 
 typedef struct RoundEntry { uint64_t peer; int damage; uint32_t id, offset, bits; } RoundEntry;
 typedef struct RoundShadow { uint64_t peer; uint32_t type; uint8_t row[PRJ_ROW]; } RoundShadow;
@@ -341,8 +338,8 @@ static void RoundsTick(void)
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (game == 0) return;
     if (!g_roundFirstTry) g_roundFirstTry = now;
-    if (strcmp(g_build, "25480438")) { g_roundState = -1; Note("rounds: not hooked (unsupported build)"); return; }
-    if (!PinMatches(game + ROUND_CALL, kRoundCallPin, sizeof kRoundCallPin))
+    if (!BuildReviewed()) { g_roundState = -1; Note("rounds: not hooked (unsupported build)"); return; }
+    if (!PinMappedAt(SDK_PIN_RoundCall, game))
     {
         if (now - g_roundFirstTry < 60000) return;
         g_roundState = -1;

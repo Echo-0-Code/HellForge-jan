@@ -200,7 +200,7 @@ static const char* BoosterSwitch(uintptr_t game, uint8_t* table)
 /* The move on game.dll at game (the native fixture's image too); 1 once done or refused. */
 static int InstallBoostersAt(uintptr_t game)
 {
-    if (strcmp(g_build, "25480438")) return RefuseBoosters("the game build is not the reviewed one");
+    if (!BuildReviewed()) return RefuseBoosters("the game build is not the reviewed one");
     uintptr_t vanilla = game + BOOSTER_TABLE;
     const char* why = BoosterSitesFailed(game);
     if (why != NULL) return RefuseBoosters(why);

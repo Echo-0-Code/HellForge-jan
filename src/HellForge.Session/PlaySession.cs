@@ -359,6 +359,8 @@ sealed partial class PlaySession(PlayOptions options)
     void StageMods(string profileDirectory)
     {
         var loaderPlan = Path.Combine(run, "modloader-plan.txt");
+        // for mods-stage here and the backend after it
+        Environment.SetEnvironmentVariable(BackendKey.Variable, BackendKey.New());
         // --modset: the gameplay mods with their content hashes, for the backend (mod sync); --session-mods: the mods the
         // session runs, which the backend can change without a restart (LiveMods); --sync: after a mod sync, the host's mods
         // instead of the player's own (ModSyncSession).
@@ -1046,6 +1048,9 @@ sealed partial class PlaySession(PlayOptions options)
             // gone: SandboxStats).
             var sandboxStats = Directory.CreateDirectory(Path.Combine(gameOut, "sandbox-stats")).FullName;
             Environment.SetEnvironmentVariable("HELLFORGE_SANDBOX_STATS", sandboxStats);
+            // a low-integrity game can read the user's files, so the saved Steam sign-ins are closed to it first
+            foreach (var login in new[] { PrivateFile.SteamLogin, PrivateFile.MigratorSteamLogin })
+                Try("steamLoginHideError", () => PrivateFile.HideFromSandbox(login));
             lowToken = LowIntegrityHelper.CreateLowToken();
             result["sandbox"] = true;
             SetUpOverlayProbe();

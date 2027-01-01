@@ -46,9 +46,14 @@ public static class ModAssets
     static readonly System.Collections.Concurrent.ConcurrentDictionary<string, (long Length, DateTime Written, List<string> Outputs)> outputsKnown =
         new(StringComparer.OrdinalIgnoreCase);
 
+    // The most one recipe may make. A few hundred bytes of recipe can name any size, and a friend's or a downloaded mod's
+    // is built before anyone looked at it.
+    public const long MaxOutputBytes = 8L << 30;
+
     // The files a recipe makes, relative to the mod folder with '/': each a game patch file, at a safe path, once.
     public static List<string> CheckOutputs(Recipe recipe)
     {
+        var total = 0L;
         var paths = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in recipe.Files)
@@ -61,6 +66,8 @@ public static class ModAssets
             if (!seen.Add(path)) throw new InvalidDataException($"{Recipe.FileName}: it makes {Visible(path)} twice.");
             if (file.Size < 0 || file.Sha256.Length != 64 || !file.Sha256.All(Uri.IsHexDigit))
                 throw new InvalidDataException($"{Recipe.FileName}: {Visible(path)} has no valid size and SHA-256.");
+            if (file.Size > MaxOutputBytes - total) throw new InvalidDataException($"{Recipe.FileName}: it makes more than {MaxOutputBytes >> 30} GB of files.");
+            total += file.Size;
             paths.Add(path);
         }
         return paths;
@@ -109,7 +116,8 @@ public static class ModAssets
     // overwritten. Throws MissingBuildsException when the given builds lack parts the recipe needs (nothing is changed),
     // InvalidDataException when the recipe is broken or does not rebuild. True when it made the mod ready: rebuilt, or
     // found every file already the recipe's (only the record was missing).
-    public static bool Ensure(string folder, Func<IReadOnlyList<IGameResources>> games, Action<string>? log = null)
+    public static bool Ensure(string folder, Func<IReadOnlyList<IGameResources>> games, Action<string>? log = null,
+        CancellationToken cancel = default)
     {
         var info = Read(folder);
         if (!info.HasRecipe || info.Ready) return false;
@@ -135,6 +143,7 @@ public static class ModAssets
             return true;
         }
         var staging = Path.Combine(folder, PartialPrefix + Guid.NewGuid().ToString("N")[..8]);
+        DiskSpace.Require((folder, recipe.Files.Sum(f => f.Size)));
         var given = games();
         try
         {
@@ -148,7 +157,7 @@ public static class ModAssets
                         var target = Path.Combine(staging, file.Path.Replace('/', Path.DirectorySeparatorChar));
                         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                         return File.Create(target);
-                    });
+                    }, cancel: cancel);
                 }
                 catch (RecipeRebuilder.MissingSourceException)
                 {
@@ -250,7 +259,8 @@ public static class ModAssets
         return Prepare(folders, () => GameBuilds.Local(install), log);
     }
 
-    public static List<Problem> Prepare(IEnumerable<string> folders, Func<IReadOnlyList<LocalBuild>> builds, Action<string>? log = null)
+    public static List<Problem> Prepare(IEnumerable<string> folders, Func<IReadOnlyList<LocalBuild>> builds, Action<string>? log = null,
+        CancellationToken cancel = default)
     {
         var problems = new List<Problem>();
         List<IGameResources>? games = null;
@@ -262,7 +272,7 @@ public static class ModAssets
                 catch (Exception error) when (error is IOException or UnauthorizedAccessException) { continue; }
                 try
                 {
-                    Ensure(folder, () => games ??= builds().Select(GameBuilds.Open).ToList(), log);
+                    Ensure(folder, () => games ??= builds().Select(GameBuilds.Open).ToList(), log, cancel);
                 }
                 catch (MissingBuildsException missing)
                 {

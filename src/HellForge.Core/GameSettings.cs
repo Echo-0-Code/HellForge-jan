@@ -218,8 +218,7 @@ public static partial class GameSettings
             if (File.Exists(to + BackupSuffix)) File.Delete(to + BackupSuffix);
             created.Add(Path.GetRelativePath(profileData, to));
         }
-        File.Copy(from, to + ".partial", overwrite: true);
-        File.Move(to + ".partial", to, overwrite: true);
+        SafeFile.Copy(from, to);
     }
 
     // Whether the profile has an import UndoImport can take back.

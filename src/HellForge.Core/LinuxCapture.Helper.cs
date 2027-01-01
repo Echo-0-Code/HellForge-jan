@@ -61,7 +61,8 @@ public static partial class LinuxCapture
 
     public static HelperSetupResult InstallHelper(string installRoot, string pkexecPath = PkexecPath,
         string bashPath = BashPath) =>
-        RunHelperInstaller(installRoot, remove: false, pkexecPath, bashPath, HelperProblem, HelperCheckProblem);
+        ChangedHelperScript(installRoot) is { } changed ? Fallback(remove: false, installRoot, changed + " is not the one this HellForge came with. Reinstall HellForge.")
+            : RunHelperInstaller(installRoot, remove: false, pkexecPath, bashPath, HelperProblem, HelperCheckProblem);
 
     internal static HelperSetupResult InstallHelper(string installRoot, string pkexecPath, string bashPath,
         Func<string, string?>? verify, Func<string?>? check = null) =>
@@ -69,14 +70,29 @@ public static partial class LinuxCapture
 
     public static HelperSetupResult RemoveHelper(string installRoot, string pkexecPath = PkexecPath,
         string bashPath = BashPath) =>
-        RunHelperInstaller(installRoot, remove: true, pkexecPath, bashPath,
-            _ => HelperInstalled() ? "the helper, relay, hashes or sudoers rule is still present" : null);
+        ChangedHelperScript(installRoot) is { } changed ? Fallback(remove: true, installRoot, changed + " is not the one this HellForge came with. Reinstall HellForge.")
+            : RunHelperInstaller(installRoot, remove: true, pkexecPath, bashPath, _ => HelperInstalled() ? "the helper, relay, hashes or sudoers rule is still present" : null);
 
     internal static HelperSetupResult RemoveHelper(string installRoot, string pkexecPath, string bashPath,
         Func<string, string?>? verify) =>
         RunHelperInstaller(installRoot, remove: true, pkexecPath, bashPath, verify);
 
     // verify: the installed files against the shipped ones. check: sudo runs the installed helper without a password.
+    // The scripts that run as root lie in a folder the user can write, so they must be the ones built into this program:
+    // the name of one that is not, or null.
+    internal static string? ChangedHelperScript(string installRoot)
+    {
+        foreach (var name in new[] { HelperInstaller, "capture-helper.sh" })
+        {
+            using var built = typeof(LinuxCapture).Assembly.GetManifestResourceStream("HellForge.Core." + name) ?? throw new InvalidOperationException(name + " is not built in.");
+            using var copy = new MemoryStream();
+            built.CopyTo(copy);
+            try { if (!File.ReadAllBytes(Path.Combine(installRoot, "app", "linux", name)).AsSpan().SequenceEqual(copy.GetBuffer().AsSpan(0, (int)copy.Length))) return name; }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return name; }
+        }
+        return null;
+    }
+
     static HelperSetupResult RunHelperInstaller(string installRoot, bool remove, string pkexecPath, string bashPath,
         Func<string, string?>? verify, Func<string?>? check = null)
     {

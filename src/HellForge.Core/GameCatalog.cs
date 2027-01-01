@@ -100,8 +100,7 @@ public static class GameCatalog
             {
                 var source = Path.Combine(Default(installRoot), Path.GetFileName(target));
                 if (!File.Exists(source)) return SyncFirst + " (HellForge's default catalogue, " + source + ", is missing: repair HellForge.)";
-                File.Copy(source, target + ".tmp", overwrite: true);
-                File.Move(target + ".tmp", target, overwrite: true);
+                SafeFile.Copy(source, target);
             }
             File.WriteAllText(FallbackMarker(installRoot), new JsonObject { ["writtenUtc"] = DateTime.UtcNow.ToString("O") }.ToJsonString());
             return null;
@@ -216,14 +215,8 @@ public static class GameCatalog
     static void Write(string installRoot, Assembled assembled)
     {
         System.IO.Directory.CreateDirectory(Directory(installRoot));
-        WriteAtomically(ProgressionData(installRoot), assembled.ProgressionData.ToJsonString());
-        WriteAtomically(ItemCatalog(installRoot), assembled.ItemCatalog.ToJsonString());
-    }
-
-    static void WriteAtomically(string path, string text)
-    {
-        File.WriteAllText(path + ".tmp", text);
-        File.Move(path + ".tmp", path, overwrite: true);
+        SafeFile.Write(ProgressionData(installRoot), assembled.ProgressionData.ToJsonString());
+        SafeFile.Write(ItemCatalog(installRoot), assembled.ItemCatalog.ToJsonString());
     }
 
     static HashSet<string> Keys(JsonElement pinned, string name, Func<JsonElement, string> key) =>

@@ -289,7 +289,7 @@ public sealed class MultiplayerHost : IAsyncDisposable
     // when this session has no such setting to change.
     bool AllowForSession(string what)
     {
-        if (what == "strangers") { strangers?.AllowForSession(); return strangers != null; }
+        if (what == "strangers") return strangers?.Allowed == true;
         if (Sync is not { } sync) return false;
         sync.ShowEditedStatsThisSession = true;
         return true;

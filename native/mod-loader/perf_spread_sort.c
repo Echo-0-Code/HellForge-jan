@@ -120,7 +120,7 @@ static int PerfSpreadSortInstallAt(uintptr_t game)
 static void PerfSpreadSortInstall(void)
 {
     if (g_psState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_psState = -1; return; }
+    if (!BuildReviewed()) { g_psState = -1; return; }
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (game == 0 || !PsPinned(game))
     {

@@ -409,7 +409,7 @@ static void ChannelInstall(uintptr_t game)
 {
     RpcInstall(game); /* rpc.c: the dispatch hook, once a mod listens */
     if (g_channelState != 0 || game == 0) return;
-    if (strcmp(g_build, "25480438")) { g_channelState = -1; Note("channel: game build %s is not reviewed; no mod channel", g_build); return; }
+    if (!BuildReviewed()) { g_channelState = -1; Note("channel: game build %s is not reviewed; no mod channel", g_build); return; }
     ULONGLONG now = GetTickCount64();
     if (g_channelFirstTry == 0) g_channelFirstTry = now;
     const GameFunction* handle = &kLaunchFunctions[L_HANDLE];

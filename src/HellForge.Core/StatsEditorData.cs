@@ -245,20 +245,14 @@ public static class StatsEditorData
         }
         Directory.CreateDirectory(folder);
         var path = Path.Combine(folder, StatsData.FileName);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
+        // The manifest first: a save cut short leaves a folder Load reads as no edits, never one it refuses.
+        if (revision == "missing")
         {
-            // The manifest first: a save cut short leaves a folder Load reads as no edits, never one it refuses.
-            if (revision == "missing")
-            {
-                var manifest = new JsonObject { ["format"] = 1, ["id"] = ModId, ["name"] = "Local Stats", ["version"] = "1.0.0",
-                    ["description"] = "Stats saved by the HellForge arsenal editor.", ["gameplay"] = true, ["editor"] = Marker };
-                File.WriteAllText(Path.Combine(folder, ModCatalog.ManifestName), manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
-            }
-            File.WriteAllText(temporary, text);
-            File.Move(temporary, path, overwrite: true);
+            var manifest = new JsonObject { ["format"] = 1, ["id"] = ModId, ["name"] = "Local Stats", ["version"] = "1.0.0",
+                ["description"] = "Stats saved by the HellForge arsenal editor.", ["gameplay"] = true, ["editor"] = Marker };
+            SafeFile.Write(Path.Combine(folder, ModCatalog.ManifestName), manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
         }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        SafeFile.Write(path, text);
         return Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
     }
 

@@ -97,9 +97,7 @@ public static class SteamOwnershipRecord
         }.ToJsonString();
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllText(path + ".partial", text);
-            File.Move(path + ".partial", path, overwrite: true);
+            SafeFile.Write(path, text);
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return false; }

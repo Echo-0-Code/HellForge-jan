@@ -8,16 +8,12 @@
 #define OG_FUNCTION 0xF30B60u
 #define OG_FUNCTION_SIZE 0x70Cu
 #define OG_FUNCTION_HASH 0xACFFFEC68543D9A0ull /* FNV-1a of all of it: the frame, the dead hit buffer, the loop */
-#define OG_ENTER 0xF31004u       /* two NOPs, after the candidate's box is in xmm6, xmm8, xmm15, xmm13 */
 #define OG_LOOP 0xF31010u        /* the loop body: edi the record, r14 the item's base, r15d the count */
-#define OG_STEP 0xF31130u        /* inc edi; cmp edi, r15d; jae end */
 #define OG_BACK 0xF3113Bu        /* mov r14, [rbp-0x50]; jmp body */
 #define OG_END 0xF311F8u         /* no record decided the test */
 #define OG_MEMSET_AT 0xF3251Eu   /* the job's start: rcx its region, r8 cap x 0x130, then the call */
 #define OG_MEMSET_CALL 0xF3253Bu /* call memset: the job zeroes its region before its first record */
 #define OG_MEMSET 0x208AAA0u
-static const uint8_t kOgEnterPin[] = {0x0f,0x1f,0x40,0x00,0x0f,0x1f,0x84,0x00,0x00,0x00,0x00,0x00};
-static const uint8_t kOgStepPin[] = {0xff,0xc7,0x41,0x3b,0xff,0x0f,0x83,0xbd,0x00,0x00,0x00};
 static const uint8_t kOgMemsetPin[] = {0x49,0x8b,0x4a,0x20,0x48,0x89,0x4d,0x60,0xf3,0x48,0x0f,0x2a,0xc0,0x41,0x8b,0x42,0x38,
     0x4c,0x69,0xc0,0x30,0x01,0x00,0x00,0xf3,0x0f,0x11,0x45,0x6c,0xe8,0x60,0x85,0x15,0x01};
 
@@ -381,8 +377,8 @@ static int OverlapGridPinned(uintptr_t game)
         if (HookedCode(game + OG_FUNCTION + at, code, size)) return 0;
         for (uint32_t i = 0; i < size; i++) hash = (hash ^ code[i]) * 0x100000001B3ull;
     }
-    int pinned = hash == OG_FUNCTION_HASH && PinMatches(game + OG_ENTER, kOgEnterPin, sizeof kOgEnterPin) &&
-        PinMatches(game + OG_STEP, kOgStepPin, sizeof kOgStepPin) && PinMatches(game + OG_MEMSET_AT, kOgMemsetPin, sizeof kOgMemsetPin);
+    int pinned = hash == OG_FUNCTION_HASH && PinMappedAt(SDK_PIN_OgEnter, game) &&
+        PinMappedAt(SDK_PIN_OgStep, game) && PinMatches(game + OG_MEMSET_AT, kOgMemsetPin, sizeof kOgMemsetPin);
     for (size_t i = 0; i < OG_WRITERS && pinned; i++) pinned = PinMatches(game + kOgWriters[i].rva, kOgWriters[i].pin, kOgWriters[i].size);
     return pinned;
 }
@@ -429,10 +425,10 @@ static int OverlapGridInstallAt(uintptr_t game)
 static void OverlapGridWatch(void)
 {
     if (g_ogState != 0) return;
-    if (strcmp(g_build, "25480438"))
+    if (!BuildReviewed())
     {
         g_ogState = -1;
-        Note("performance fix overlap-grid: not installed; build %s is not the reviewed 25480438", g_build);
+        Note("performance fix overlap-grid: not installed; build %s is not the reviewed " SDK_PINS_BUILD, g_build);
         return;
     }
     uintptr_t game = ApiModuleBase("game.dll", NULL);

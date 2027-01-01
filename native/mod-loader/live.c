@@ -628,7 +628,7 @@ static int LiveExtraWrite(const LiveExtraEdit* c, uint32_t* now, const char** wh
     if (table < 0 || !LiveExtraKind(c->kind)) { *why = "not an entity delta or status multiplier"; return 0; }
     if (!g_statsExtraDone[table]) { *why = "its table is not loaded yet"; return 0; }
     AcquireSRWLockExclusive(&g_statsLock);
-    uintptr_t at = !strcmp(g_build, "25480438") ? StatsExtraRow(&e) : 0;
+    uintptr_t at = BuildReviewed() ? StatsExtraRow(&e) : 0;
     if (!at || SafeRead(at, now, c->bytes))
     {
         ReleaseSRWLockExclusive(&g_statsLock);

@@ -7,7 +7,7 @@ static uint8_t* CodesFixtureGame(void)
     uint8_t* game = VirtualAlloc(NULL, 0x1840000, MEM_RESERVE, PAGE_NOACCESS);
     assert(game != NULL);
     for (size_t i = 0; i < sizeof pages / sizeof pages[0]; i++) assert(VirtualAlloc(game + pages[i], 0x1000, MEM_COMMIT, PAGE_READWRITE) != NULL);
-    for (size_t i = 0; i < sizeof kCodePins / sizeof kCodePins[0]; i++) memcpy(game + kCodePins[i].rva, kCodePins[i].bytes, kCodePins[i].length);
+    PinSetPlant(SDK_PINS_StratagemCodes, game, NULL);
     return game;
 }
 
@@ -41,7 +41,7 @@ static void StratagemCodesFixture(void)
     int state = g_codesState;
 
     /* a changed reader refuses every code edit, and no row is touched */
-    game[kCodePins[3].rva] ^= 0xFF;
+    game[PinSetAt(SDK_PINS_StratagemCodes, 3)->rva] ^= 0xFF;
     g_codesState = 0;
     assert(CodesInstallAt((uintptr_t)game, (uintptr_t)table) == -1);
     uint64_t now; memcpy(&now, hellbomb + SCODE_ROW_CODE, 8);
@@ -50,7 +50,7 @@ static void StratagemCodesFixture(void)
     probe.record = 0x55u;
     const char* why = NULL;
     assert(CodesField(&probe, &why) == 0 && strstr(why, "refused"));
-    game[kCodePins[3].rva] ^= 0xFF;
+    game[PinSetAt(SDK_PINS_StratagemCodes, 3)->rva] ^= 0xFF;
 
     /* installed: the row points at HellForge's array, the same directions, and its packed field is the code */
     g_codesState = 0;

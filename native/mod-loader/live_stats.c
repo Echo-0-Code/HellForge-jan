@@ -31,7 +31,7 @@ static uintptr_t TxnTableAddress(StatEdit* e, int* later, const char** why)
     if (extra >= 0)
     {
         if (!g_statsExtraDone[extra]) { *later = 1; return 0; }
-        uintptr_t at = strcmp(g_build, "25480438") ? 0 : StatsExtraRow(e);
+        uintptr_t at = !BuildReviewed() ? 0 : StatsExtraRow(e);
         if (!at) *why = "settings allocation or delta ownership/layout is not uniquely as reviewed";
         return at;
     }
@@ -50,7 +50,7 @@ static uintptr_t TxnStatAddress(StatEdit* e, int* later, const char** why)
     int expect = e->hasExpect, own = e->own;
     e->hasExpect = 0; /* checked against the bottom of the field's layers instead (TxnBottom) */
     e->own = 0;       /* the record it has now: an own line's copy is made once the change is checked (live_own.c) */
-    uintptr_t at = strcmp(g_build, "25480438") ? 0 : StatsComponent(e, g_liveEntityState());
+    uintptr_t at = !BuildReviewed() ? 0 : StatsComponent(e, g_liveEntityState());
     e->hasExpect = expect;
     e->own = own;
     if (!at) *why = "component layout or ownership differs from the reviewed record";

@@ -104,24 +104,24 @@ static void MfRecordsRefusals(uint8_t* game)
     uintptr_t g = (uintptr_t)game, em, records;
     int32_t at[MF_FIELDS], v, other = (-0x7FFF0 + 24 + 8) / 8, past = INT32_MAX;
     EvpPlayer players[EVT_MAX_PLAYERS];
-    const EvpPin* lookup = NULL;
-    for (size_t i = 0; i < sizeof kEvpWeaponPins / sizeof kEvpWeaponPins[0]; i++) if (kEvpWeaponPins[i].rva == 0xFD9DDBu) lookup = &kEvpWeaponPins[i];
+    const SdkPin* lookup = PinSetAt(SDK_PINS_EventWeapon, 0);
+    for (size_t i = 1; lookup != NULL && lookup->rva != 0xFD9DDBu; i++) lookup = PinSetAt(SDK_PINS_EventWeapon, i);
     assert(lookup != NULL);
     MfLayout(at, 2);
     MfStage(game, at);
-    assert(MfFieldOf(g, MF_ENTITY_RECORDS, &v) && v == -0x7FFF0 && MfPinMatches(g, lookup->rva, lookup->bytes, lookup->size));
+    assert(MfFieldOf(g, MF_ENTITY_RECORDS, &v) && v == -0x7FFF0 && PinReads(lookup, g, 1));
     memcpy(game + 0xFD9C49u + 10, &other, 4); /* the network lookup one record on: a mover that missed a site, or is at work */
     assert(!MfFieldOf(g, MF_ENTITY_RECORDS, &v) && EvpPlayers(g, players) == EVP_LAYOUT && !EvpRecords(g, &em, &records));
-    assert(EvpEntityResource(g, 0x400005u, NULL) == 0 && MfPinState(g, lookup->rva, lookup->bytes, lookup->size) == -1);
-    assert(!EvpProve(g, 0, kEvpPlayerPins, sizeof kEvpPlayerPins / sizeof kEvpPlayerPins[0]));
+    assert(EvpEntityResource(g, 0x400005u, NULL) == 0 && !PinReads(lookup, g, 1));
+    assert(PinSetDiffers(SDK_PINS_EventPlayers, g, 0) != NULL);
     MfStage(game, at);
     memcpy(game + 0xFD9B88u + 5, &past, 4); /* 24 times this is past what a displacement holds */
     assert(!MfFieldOf(g, MF_ENTITY_RECORDS, &v));
     MfStage(game, at);
     game[0xFD9DD4u + 7] ^= 1; /* another instruction where the anchor was */
-    assert(!MfFieldOf(g, MF_ENTITY_RECORDS, &v) && !MfPinMatches(g, lookup->rva, lookup->bytes, lookup->size));
+    assert(!MfFieldOf(g, MF_ENTITY_RECORDS, &v) && !PinReads(lookup, g, 1));
     MfStage(game, at);
-    assert(MfFieldOf(g, MF_ENTITY_RECORDS, &v) && v == -0x7FFF0 && EvpProve(g, 0, kEvpPlayerPins, sizeof kEvpPlayerPins / sizeof kEvpPlayerPins[0]));
+    assert(MfFieldOf(g, MF_ENTITY_RECORDS, &v) && v == -0x7FFF0 && PinSetDiffers(SDK_PINS_EventPlayers, g, 0) == NULL);
 }
 
 static int g_mfHeard;
@@ -134,14 +134,13 @@ static void MfFieldsCheck(uint8_t* game)
     int32_t at[MF_FIELDS], v;
     for (size_t i = 0; i < sizeof kPassivePins / sizeof kPassivePins[0]; i++) memcpy(game + kPassivePins[i].rva, kPassivePins[i].bytes, kPassivePins[i].size);
     for (size_t i = 0; i < sizeof kPerkPins / sizeof kPerkPins[0]; i++) memcpy(game + kPerkPins[i].rva, kPerkPins[i].bytes, kPerkPins[i].size);
-    for (size_t i = 0; i < sizeof kEvpPlayerPins / sizeof kEvpPlayerPins[0]; i++) memcpy(game + kEvpPlayerPins[i].rva, kEvpPlayerPins[i].bytes, kEvpPlayerPins[i].size);
-    for (size_t i = 0; i < sizeof kEvpStatPins / sizeof kEvpStatPins[0]; i++) memcpy(game + kEvpStatPins[i].rva, kEvpStatPins[i].bytes, kEvpStatPins[i].size);
+    PinSetPlant(SDK_PINS_EventPlayers, game, NULL);
+    PinSetPlant(SDK_PINS_EventStat, game, NULL);
     static const uint8_t resupply[] = {0x42, 0x8b, 0x84, 0x10, 0x88, 0xe8, 0x53, 0x00};
     memcpy(game + 0xA431B1u, resupply, sizeof resupply);
     uintptr_t g = (uintptr_t)game;
     /* the game's own bytes: every site of the table is that instruction, and reads its field's vanilla number */
-    for (size_t i = 0; i < sizeof kEvpWeaponPins / sizeof kEvpWeaponPins[0]; i++)
-        if (!kEvpWeaponPins[i].exe) memcpy(game + kEvpWeaponPins[i].rva, kEvpWeaponPins[i].bytes, kEvpWeaponPins[i].size);
+    PinSetPlant(SDK_PINS_EventWeapon, game, NULL);
     assert(sizeof kMfGameBytes / sizeof kMfGameBytes[0] == MF_SITES);
     for (size_t i = 0; i < MF_SITES; i++)
     {
@@ -156,11 +155,11 @@ static void MfFieldsCheck(uint8_t* game)
         for (int f = 0; f < MF_FIELDS; f++) assert(MfFieldOf(g, f, &v) && v == at[f]);
         g_passivesProven = 0; g_perksProven = 0;
         assert(PassivesProve(g) && PerksProve(g)); /* the pins match with the displacements moved */
-        assert(EvpProve(g, 0, kEvpPlayerPins, sizeof kEvpPlayerPins / sizeof kEvpPlayerPins[0]) &&
-            EvpProve(g, 0, kEvpStatPins, sizeof kEvpStatPins / sizeof kEvpStatPins[0]));
+        assert(PinSetDiffers(SDK_PINS_EventPlayers, g, 0) == NULL &&
+            PinSetDiffers(SDK_PINS_EventStat, g, 0) == NULL);
         assert(ActBytes(g + 0xA431B1u, "428b841088e85300", 0xA431B1u));
-        for (size_t i = 0; i < sizeof kEvpWeaponPins / sizeof kEvpWeaponPins[0]; i++) /* the descriptor lookup's among them */
-            assert(kEvpWeaponPins[i].exe || MfPinMatches(g, kEvpWeaponPins[i].rva, kEvpWeaponPins[i].bytes, kEvpWeaponPins[i].size));
+        const SdkPin* p; /* the descriptor lookup's among them */
+        for (size_t i = 0; (p = PinSetAt(SDK_PINS_EventWeapon, i)) != NULL; i++) assert(!PinOfGame(p) || PinReads(p, g, 1));
     }
     MfRecordsRefusals(game);
     /* a site that disagrees with its anchor: the field and the pins over it are refused */

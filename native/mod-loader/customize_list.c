@@ -23,11 +23,6 @@
 #define CL_BLOCK 0x8E8D00u          /* the weapon's item block and its count, which the build frees and allocates */
 #define CL_FRAME_BYTES 0x8E9000u
 #define CL_FRAMES 8
-#define CL_BUILD 0x1493770u
-#define CL_CLOSE 0x1493100u
-#define CL_HANDOFF 0x19FD660u       /* (ui, list): the UI keeps the list it is handed */
-#define CL_SET_PICK 0x1494250u      /* (S, slot, item) */
-#define CL_MARK 0x19FE500u          /* (ui, hash): marks an entry unlocked in the UI's list */
 /* The build appends with no bound of its own, so the frame holds every card a weapon can have. */
 _Static_assert(CL_FIELDS + CL_SHIFT >= CL_ENTRIES + CL_ENTRY * CL_ROOM, "the longest build stays clear of the fields");
 _Static_assert(CL_FIELDS + CL_SHIFT + 0x40u <= CL_COMMIT && CL_COMMIT <= (CL_BLOCK & ~0xFFFu), "the fields' pages are committed");
@@ -112,11 +107,6 @@ static const ClField kClFields[] = {
     {0x1A07E74u, 6, 2, {0x8b,0x90,0x40,0x06,0x00,0x00}}};
 /* cmp eax, 0x40 in the UI's walks of its list */
 static const uint32_t kClBounds[] = {0x19FE56Cu, 0x19FE659u, 0x1A00247u, 0x1A01C07u, 0x1A24F39u, 0x1A24FB9u};
-static const uint8_t kClBuildPin[] = {0x40, 0x53, 0x41, 0x56, 0x41, 0x57, 0x48, 0x81, 0xEC, 0x20, 0x01, 0x00, 0x00};
-static const uint8_t kClClosePin[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10};
-static const uint8_t kClHandoffPin[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x74, 0x24, 0x10};
-static const uint8_t kClSetPickPin[] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x7C, 0x24, 0x10, 0x8B, 0xC2};
-static const uint8_t kClMarkPin[] = {0x48, 0x89, 0x5C, 0x24, 0x18, 0x55, 0x48, 0x83, 0xEC, 0x20};
 _Static_assert(sizeof kClFields / sizeof *kClFields == 75, "every instruction that reaches the fields");
 
 typedef void (*ClBuildFn)(uint8_t* screen, const uint32_t* weapon);
@@ -270,9 +260,9 @@ static int ClPins(uintptr_t game)
     static const uint8_t bound[3] = {0x83, 0xF8, 0x40};
     for (size_t i = 0; i < sizeof kClBounds / sizeof *kClBounds; i++)
         if (!PinMatches(game + kClBounds[i], bound, 3)) return 0;
-    return PinMatches(game + CL_BUILD, kClBuildPin, sizeof kClBuildPin) && PinMatches(game + CL_CLOSE, kClClosePin, sizeof kClClosePin) &&
-        PinMatches(game + CL_HANDOFF, kClHandoffPin, sizeof kClHandoffPin) && PinMatches(game + CL_SET_PICK, kClSetPickPin, sizeof kClSetPickPin) &&
-        PinMatches(game + CL_MARK, kClMarkPin, sizeof kClMarkPin);
+    return PinMappedAt(SDK_PIN_ClBuild, game) && PinMappedAt(SDK_PIN_ClClose, game) &&
+        PinMappedAt(SDK_PIN_ClHandoff, game) && PinMappedAt(SDK_PIN_ClSetPick, game) &&
+        PinMappedAt(SDK_PIN_ClMark, game);
 }
 
 typedef struct { const char* what; uint32_t rva; void* detour; void** original; } ClHook;
@@ -346,7 +336,7 @@ static void CustomizeListInstall(void)
 {
     if (g_clState) return;
     g_clState = -1;
-    if (strcmp(g_build, "25480438")) return;
+    if (!BuildReviewed()) return;
     if (!ClWanted()) { Note("customize list: off (HELLFORGE_CUSTOMIZE_LIST=0); a weapon shows 64 cards"); return; }
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     const char* why = NULL;

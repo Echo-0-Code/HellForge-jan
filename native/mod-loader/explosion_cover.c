@@ -6,9 +6,6 @@
  * does not check keep its ways. Each machine does it for the explosions it simulates, as the game runs the check there.
  * All of it is pinned. Included by hellforge_modloader.c after shield_block.c. HELLFORGE_EXPLOSION_COVER=off turns it off. */
 
-#define COVER_PRODUCE 0x129DD30u      /* ProduceDamage */
-#define COVER_GATHER 0x13C6180u       /* ExplosionGather */
-#define COVER_CHECK 0x13C6A50u        /* the line-of-sight check of one queued entry and ray */
 #define COVER_EXPLOSIONS 0x346D558u   /* the explosion system (ExplosionQueue) */
 #define COVER_COMBAT 0x347CF38u       /* CombatQueues */
 #define COVER_LOS_COUNT 0x9828u
@@ -27,27 +24,6 @@
 #define COVER_HIT_TARGET 0x20u        /* the hit event's target */
 #define COVER_HELD 256u
 #define COVER_STALE 600u              /* gathers without its entry: the queue was cleared (a mission ended) */
-
-static const CodePin kCoverPins[] = {
-    {COVER_PRODUCE, 24, {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57}},
-    {0x129DD77u, 7, {0x4C, 0x8B, 0x35, 0xBA, 0xF1, 0x1D, 0x02}},                   /* r14 = CombatQueues */
-    {0x129E71Cu, 7, {0x4C, 0x8B, 0x05, 0x35, 0xEE, 0x1C, 0x02}},                   /* r8 = the explosion system */
-    {0x129E733u, 7, {0x45, 0x8B, 0x88, 0x28, 0x98, 0x00, 0x00}},                   /* its line-of-sight count */
-    {0x129E781u, 7, {0x41, 0x81, 0xF9, 0x00, 0x01, 0x00, 0x00}},                   /* 256 at most */
-    {0x129E78Eu, 7, {0x49, 0x69, 0xD1, 0xB0, 0x00, 0x00, 0x00}},                   /* 0xB0 each */
-    {0x129E7A9u, 9, {0x42, 0xC6, 0x84, 0x02, 0xA0, 0x98, 0x00, 0x00, 0x01}},       /* +0x70: a damage event */
-    {0x129EBE9u, 7, {0x41, 0x8B, 0x8E, 0x30, 0x11, 0x20, 0x00}},                   /* the knockback count */
-    {0x129EC00u, 6, {0x81, 0xF9, 0x00, 0x10, 0x00, 0x00}},                         /* 4096 at most */
-    {0x129EC1Bu, 4, {0x48, 0xC1, 0xE7, 0x06}},                                     /* 0x40 each */
-    {0x129EC2Eu, 12, {0x41, 0x8B, 0x47, 0x20, 0x42, 0x89, 0x84, 0x37, 0x24, 0x51, 0x15, 0x00}}, /* +4: the hit's target */
-    {COVER_GATHER, 15, {0x4C, 0x8B, 0xDC, 0x55, 0x53, 0x56, 0x41, 0x54, 0x49, 0x8D, 0xAB, 0xF8, 0xF6, 0xFF, 0xFF}},
-    {0x13C6651u, 7, {0x44, 0x39, 0xA6, 0x2C, 0x98, 0x00, 0x00}},                   /* the gather decides the kicked ones */
-    {0x13C6686u, 12, {0x44, 0x8B, 0x83, 0xA4, 0x00, 0x00, 0x00, 0xE8, 0xBE, 0x03, 0x00, 0x00}}, /* check(entry, +0xA4) */
-    {0x13C6696u, 7, {0x44, 0x8B, 0x83, 0xA8, 0x00, 0x00, 0x00}},                   /* else check(entry, +0xA8) */
-    {COVER_CHECK, 24, {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x20, 0x57, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57}},
-    {0x12A74CCu, 7, {0x49, 0x8D, 0xB5, 0x50, 0x51, 0x15, 0x00}},                   /* the drain reads the knockbacks there */
-    {0x12A781Du, 7, {0x49, 0x8D, 0x95, 0x20, 0x51, 0x15, 0x00}},
-};
 
 typedef void (*CoverProduceFn)(uint64_t unused, float* values, uint8_t* hit, uint32_t key);
 typedef void (*CoverGatherFn)(uint8_t* explosions);
@@ -201,15 +177,15 @@ static void ExplosionCoverInstall(void)
         Note("explosion cover: off (HELLFORGE_EXPLOSION_COVER); explosions knock Helldivers down behind cover as the game does");
         return;
     }
-    if (strcmp(g_build, "25480438")) { g_coverState = -1; return; }
-    for (size_t i = 0; i < sizeof kCoverPins / sizeof kCoverPins[0]; i++)
-        if (!PinMatches(game + kCoverPins[i].rva, kCoverPins[i].bytes, kCoverPins[i].length))
-        {
-            if (now - g_coverFirstTry < 60000) return;
-            g_coverState = -1;
-            Note("explosion cover: game.dll+%X is not the reviewed code; explosions keep the game's knockback", kCoverPins[i].rva);
-            return;
-        }
+    if (!BuildReviewed()) { g_coverState = -1; return; }
+    const SdkPin* differs = PinSetDiffers(SDK_PINS_ExplosionCover, game, 0);
+    if (differs != NULL)
+    {
+        if (now - g_coverFirstTry < 60000) return;
+        g_coverState = -1;
+        Note("explosion cover: game.dll+%X is not the reviewed code; explosions keep the game's knockback", differs->rva);
+        return;
+    }
     g_coverGame = game;
     g_coverCheck = (CoverCheckFn)(game + COVER_CHECK);
     if (LoaderHook("explosion cover (damage)", game + COVER_PRODUCE, (void*)CoverProduceDetour, (void**)&g_coverProduce)) { g_coverState = -1; return; }

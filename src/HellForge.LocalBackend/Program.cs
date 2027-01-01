@@ -235,7 +235,7 @@ try
         StartupFixtures = startupFixtures, Profile = profile, ItemCatalog = options.GetValueOrDefault("--item-catalog"),
         FixtureOverride = options.GetValueOrDefault("--fixture-override"), CaptureMissionBodies = options.GetValueOrDefault("--capture-mission-bodies") == "true",
         WarClock = warClock, AccountKeys = accountKeys, LiveWar = liveWar, HellForgeWar = hellforgeWar, Presence = presence, RegisteredItems = registeredItems, ModWarbonds = modWarbonds, LocalAccount = steamAccount, OpenWar = openWar, WarSeed = warSeed,
-        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Settlements = settlements, Browse = browse, Planets = planets, GameSignedIn = () => gameSignIn.TrySetResult(),
+        DealSubfactions = dealSubfactions, DealSeaf = dealSeaf, LiveMods = liveMods, Pickups = pickups, Settlements = settlements, Browse = browse, Key = HellForge.Core.BackendKey.OfSession, Planets = planets, GameSignedIn = () => gameSignIn.TrySetResult(),
         // --war-script <file>: major orders, dispatches, reward mail and war additions (WarServices); read again as it changes
         WarScript = options.GetValueOrDefault("--war-script") is { } warScript ? Path.GetFullPath(warScript) : null,
         HostMissionValues = () => Volatile.Read(ref missionStats)?.HostMissionValues,
@@ -313,7 +313,9 @@ try
         ["profile"] = profile?.FilePath, ["profileCreated"] = profile?.Created, ["lifetimeSeconds"] = lifetimeSeconds
     };
     var json = ready.ToJsonString();
-    await File.WriteAllTextAsync(Path.Combine(evidence, "ready.json"), json);
+    // the key goes to the file only, not to the console, whose output is kept in a log
+    if (HellForge.Core.BackendKey.OfSession is { } key) ready["key"] = key;
+    await File.WriteAllTextAsync(Path.Combine(evidence, "ready.json"), ready.ToJsonString());
     Console.WriteLine(json);
     await app.WaitForShutdownAsync(lifetime.Token);
     await File.WriteAllTextAsync(Path.Combine(evidence, "stopped.json"),

@@ -49,17 +49,19 @@ public sealed class ModsHold : IDisposable
         return hold;
     }
 
-    // What HellForge writes into mods/ during a session: the mod settings (mod sync's "block"), the Local Stats file and
-    // the editor lock (the in-game editor and the launcher's STATS page), the in-game editor's own files (its settings,
-    // mod content values, presets, the host's files the backend puts beside it), the synced store's downloads, and the
-    // temporary files each writes first. A Local Stats manifest written during the session is checked by Check.
+    // What HellForge writes into mods/ during a session: the mod settings (mod sync's "block") and the Local Stats file with
+    // their locks, the in-game editor's own files (its settings, mod content values, presets, the host's files the backend
+    // puts beside it), the synced store's downloads, and the temporary files each writes first. A Local Stats manifest
+    // written during the session is checked by Check.
     public static bool Writable(string relative)
     {
         var path = relative.Replace('\\', '/');
         var name = Path.GetFileName(path);
         var bare = Bare(name);
         var folder = Path.GetDirectoryName(path)?.Replace('\\', '/') ?? "";
-        if (folder.Length == 0) return bare is ModSettings.FileName or ModSettings.LegacyFileName or ".hellforge-stats-editor.lock" || ModSettings.IsModpackFile(bare); // ModSettings deletes the legacy file
+        if (folder.Length == 0) // ModSettings deletes the legacy file
+            return bare is ModSettings.FileName or ModSettings.LegacyFileName or ".hellforge-stats-editor.lock" || bare == SafeFile.LockName(ModSettings.FileName) ||
+                ModSettings.IsModpackFile(bare);
         if (folder.Equals(ModCatalog.LocalStatsId, StringComparison.OrdinalIgnoreCase)) return bare == StatsData.FileName;
         if (folder.Equals(BundledMods.EditorFolder, StringComparison.OrdinalIgnoreCase))
             return bare is "editor-settings.json" or "mod-stats.json" or "host-stats.json" or "host-mod-stats.json" or "host-mounts.json";
@@ -75,7 +77,7 @@ public sealed class ModsHold : IDisposable
             if (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
             {
                 var bare = name[..^suffix.Length];
-                // StatsEditorData writes <file>.<32 hex digits>.tmp
+                // SafeFile writes <file>.<32 hex digits>.tmp
                 var dot = bare.LastIndexOf('.');
                 if (suffix == ".tmp" && dot > 0 && bare.Length - dot - 1 == 32 && bare[(dot + 1)..].All(Uri.IsHexDigit)) bare = bare[..dot];
                 return bare;

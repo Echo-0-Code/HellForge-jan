@@ -67,7 +67,7 @@ static void InstallTips(void)
     HookText(); /* set_text's texts, when no other mod text has hooked the lookup yet */
     if (g_tipsState || (g_tipsAddedCount == 0 && g_tipsRemovedCount == 0)) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
-    if (strcmp(g_build, "25480438") || !game || !PinMapped(SDK_PIN_TipsNext) || !PinMapped(SDK_PIN_TipsPick) || SafeRead(game + TIPS_LIST, g_tipsVanilla, sizeof g_tipsVanilla))
+    if (!BuildReviewed() || !game || !PinMapped(SDK_PIN_TipsNext) || !PinMapped(SDK_PIN_TipsPick) || SafeRead(game + TIPS_LIST, g_tipsVanilla, sizeof g_tipsVanilla))
     {
         g_tipsState = -1;
         Note("tips: off; the loading screen tips do not match the reviewed build (mods' tips not shown)");

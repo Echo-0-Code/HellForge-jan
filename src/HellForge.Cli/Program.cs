@@ -37,8 +37,8 @@ try
             check-stats --mod <mod folder>
             sdk-headers --repo <HellForge source folder> [--mode write | check]
             new-mod --id <owner.mod-name> --name <name> (--install <folder> | --out <folder>)
-            build-mod --mod <mod folder>
-            package-mod --mod <mod folder> [--out <folder>] [--history yes]
+            build-mod --mod <mod folder> [--install <installation>]
+            package-mod --mod <mod folder> [--out <folder>] [--history yes] [--install <installation>]
             assets-check --mod <mod folder> [--install <folder>] [--history yes]
             assets-strip --mod <mod folder> [--out <folder>] [--install <folder>] [--history yes]
             assets-rebuild --mod <mod folder> [--install <folder>] [--steam yes]
@@ -190,8 +190,8 @@ try
         "sdk-headers" => ["--repo", "--mode"],
         "editor-data" => ["--out", "--install", "--game"],
         "new-mod" => ["--id", "--name", "--install", "--out"],
-        "build-mod" => ["--mod"],
-        "package-mod" => ["--mod", "--out", "--history"],
+        "build-mod" => ["--mod", "--install"],
+        "package-mod" => ["--mod", "--out", "--history", "--install"],
         "assets-check" => ["--mod", "--install", "--history"],
         "assets-rebuild" => ["--mod", "--install", "--steam"],
         "steam-signout" => [],
@@ -235,6 +235,7 @@ try
     }
     string Required(string key) => options.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
         ? value : throw new ArgumentException($"Missing {key}.");
+    ModSdk BuildSdk() => ModSdk.ForBuilds(options.GetValueOrDefault("--install"));
     string Sha(string key)
     {
         var value = Required(key);
@@ -549,7 +550,7 @@ try
             if (options.TryGetValue("--plan", out var planPath))
                 File.WriteAllText(planPath, ModLoaderPlan.Text(code, Path.GetFullPath(Required("--logs")), EntityProfile.Current, SupportedBuild.Current.BuildId,
                     ModSettings.ForgeCreditChance(modInstall.Mods) ?? ModSettings.DefaultForgeCreditChance, modWarbonds,
-                    modInstall.BackendPort));
+                    modInstall.BackendPort) + BackendKey.PlanLine(BackendKey.OfSession));
             // The gameplay mods with their content hashes, for the backend (mod sync: joiners whose mods differ get it), and
             // the digest's mods one by one (ModlistDiff's wire form), so a refused co-op join can say which differ.
             steps.Mark("mods-stage loader plan");
@@ -655,7 +656,7 @@ try
             var inInstall = options.TryGetValue("--install", out var newModInstall);
             if (inInstall == options.ContainsKey("--out")) throw new ArgumentException("Pass --install <installation> or --out <folder>.");
             var place = Path.GetFullPath(inInstall ? newModInstall! : Required("--out"));
-            var sdk = ModSdk.Find(place) ?? ModSdk.Find(Directory.GetCurrentDirectory()) ?? throw new IOException("The mod SDK was not found.");
+            var sdk = ModSdk.ForBuilds(inInstall ? place : null);
             var parent = inInstall ? new InstallLayout(place) is { Exists: true } layout ? layout.Mods : throw new InvalidDataException($"{place} is not a HellForge installation.") : place;
             var created = ModKit.Create(sdk, parent, Required("--id"), Required("--name"), inInstall ? "" : "$env{USERPROFILE}/Documents/HellForge");
             result = new { folder = created, tools = ModKit.ToolsReady(sdk) ? "ready" : "missing: run mod-tools" };
@@ -674,12 +675,12 @@ try
             {
                 // as a session does: the pinned Zig fetched on first need, then the session's build (compiled again even when
                 // its unchanged sources did not compile before: Build now on the Mods page runs this on Linux)
-                var (ready, buildProblems) = ModBuilds.Prepare(layout, ModSdk.Find(modFolder), [built], SupportedBuild.Current.BuildId, Console.Error.WriteLine,
+                var (ready, buildProblems) = ModBuilds.Prepare(layout, BuildSdk(), [built], SupportedBuild.Current.BuildId, Console.Error.WriteLine,
                     new(RebuildFailed: true));
                 if (buildProblems.Count > 0) throw new InvalidDataException(string.Join("\n", buildProblems));
                 dll = ready[0].BuiltDll!;
             }
-            else dll = ModKit.Build(modFolder, output: Console.Error.WriteLine);
+            else dll = ModKit.Build(modFolder, BuildSdk(), output: Console.Error.WriteLine);
             result = new { built.Id, dll, kilobytes = new FileInfo(dll).Length / 1024, stats = built.Stats.Count, cached = layout != null && built.HasSource };
             break;
         }
@@ -695,10 +696,10 @@ try
             {
                 if (layout != null)
                 {
-                    var (_, buildProblems) = ModBuilds.Prepare(layout, ModSdk.Find(modFolder), [mod], SupportedBuild.Current.BuildId, Console.Error.WriteLine);
+                    var (_, buildProblems) = ModBuilds.Prepare(layout, BuildSdk(), [mod], SupportedBuild.Current.BuildId, Console.Error.WriteLine);
                     if (buildProblems.Count > 0) throw new InvalidDataException(string.Join("\n", buildProblems));
                 }
-                else ModKit.Build(modFolder, into: Path.Combine(Path.GetTempPath(), $"hellforge-package-{Guid.NewGuid():N}.dll"), output: Console.Error.WriteLine);
+                else ModKit.Build(modFolder, BuildSdk(), into: Path.Combine(Path.GetTempPath(), $"hellforge-package-{Guid.NewGuid():N}.dll"), output: Console.Error.WriteLine);
             }
             var outFolder = options.TryGetValue("--out", out var packageOut) ? packageOut
                 : layout?.Exports ?? throw new ArgumentException("Pass --out <folder>: the mod is not in an installation's mods folder.");

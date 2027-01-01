@@ -127,8 +127,6 @@ static const uint32_t kActStatuses[] = {5, 6, 32, 37, 38, 39, 42, 43, 44, 45, 67
 
 static int ActHealNow(HfMod* mod, uintptr_t game, float amount)
 {
-    static const ActPin pins[] = {{0, 0x91EA17u, "41f644241401"}, {0, 0x91EA3Cu, "e80f860000"}, {0, 0x91EA86u, "0f4cc8"},
-        {0, 0x4A441Au, "4c8b156722e802"}, {0, 0x91D694u, "8b4514"}};
     if (!(amount > 0.0f) || amount > 100000.0f) { ApiLog(mod, "heal: the amount must be above 0"); return 0; }
     ActHealth h; const char* why;
     uint32_t avatar = ActLocalAvatar(game, 0, &h, &why);
@@ -137,7 +135,7 @@ static int ActHealNow(HfMod* mod, uintptr_t game, float amount)
     if (h.health >= h.max) return HF_ACT_DONE;
     uintptr_t fn = ActFunction(mod, game, &g_actHeal, "heal");
     if (!fn) return 0;
-    if (!ActPins(game, pins, sizeof pins / sizeof pins[0])) { ApiLog(mod, "heal: the health code is not the reviewed one"); return 0; }
+    if (PinSetDiffers(SDK_PINS_HealCode, game, (uintptr_t)GetModuleHandleW(NULL)) != NULL) { ApiLog(mod, "heal: the health code is not the reviewed one"); return 0; }
     float applied = amount < (float)(h.max - h.health) ? amount : (float)(h.max - h.health);
     ((void (*)(void*, uint32_t, float))fn)((void*)h.manager, avatar, applied / (float)h.max);
     return HF_ACT_DONE;
@@ -145,15 +143,13 @@ static int ActHealNow(HfMod* mod, uintptr_t game, float amount)
 
 static int ActHealLimbNow(HfMod* mod, uintptr_t game, uint32_t limb)
 {
-    static const ActPin pins[] = {{0, 0x65B2FDu, "3b151d89e202"}, {0, 0x65B303u, "418bf0"}, {0, 0x65B306u, "4c8b3d7bb3cc02"},
-        {0, 0x65B30Du, "8bda"}, {0, 0x65B3BCu, "4289948df8000000"}};
     if (limb > HF_LIMB_RIGHT_LEG) { ApiLog(mod, "heal_limb: no limb %u", limb); return 0; }
     ActHealth h; const char* why;
     uint32_t avatar = ActLocalAvatar(game, 0, &h, &why);
     if (!avatar) { ApiLog(mod, "heal_limb: %s", why); return 0; }
     uintptr_t fn = ActFunction(mod, game, &g_actRestoreZone, "heal_limb");
     if (!fn) return 0;
-    if (!ActPins(game, pins, sizeof pins / sizeof pins[0])) { ApiLog(mod, "heal_limb: the limb code is not the reviewed one"); return 0; }
+    if (PinSetDiffers(SDK_PINS_LimbCode, game, (uintptr_t)GetModuleHandleW(NULL)) != NULL) { ApiLog(mod, "heal_limb: the limb code is not the reviewed one"); return 0; }
     ((void (*)(void*, uint32_t, uint32_t))fn)(NULL, avatar, kActZones[limb]);
     return HF_ACT_DONE;
 }
@@ -164,7 +160,7 @@ static int ActLimbState(HfMod* mod, uint32_t entity, uint32_t limb, HfLimbState*
     ActHealth h;
     if (out == NULL || limb > HF_LIMB_RIGHT_LEG) return 0;
     memset(out, 0, sizeof *out);
-    if (!game || strcmp(g_build, "25480438") || !ActHealthOf(game, entity, &h) || h.resource != ACT_AVATAR) { ApiLog(mod, "limb_state: no Helldiver %u", entity); return 0; }
+    if (!game || !BuildReviewed() || !ActHealthOf(game, entity, &h) || h.resource != ACT_AVATAR) { ApiLog(mod, "limb_state: no Helldiver %u", entity); return 0; }
     uint32_t word;
     if (SafeRead(h.record + 0xF8 + 4 * limb, &out->health, 4) || SafeRead(h.record + 0x20, &word, 4)) return 0;
     out->max_health = kActLimbMax[limb];
@@ -176,7 +172,6 @@ typedef void (*QueueDamageFn)(void*, uint32_t, uint32_t, uint32_t, uint32_t, uin
     const float*, const float*, uint32_t, uint32_t, uint32_t, float);
 static int ActInjureNow(HfMod* mod, uintptr_t game, uint32_t limb, int32_t damage)
 {
-    static const ActPin checks[] = {{1, 0x799DF0u, "8bea"}, {1, 0x799E62u, "b8ffffffff"}, {0, 0x11AE1DAu, "418d5006"}};
     if (limb > HF_LIMB_RIGHT_LEG) { ApiLog(mod, "injure: no limb %u", limb); return 0; }
     if (damage < 1 || damage > kActLimbMax[limb]) { ApiLog(mod, "injure: damage %d is outside 1 .. %d", damage, kActLimbMax[limb]); return 0; }
     if (!ActMission(game, NULL, NULL)) { ApiLog(mod, "injure: not in a mission"); return 0; }
@@ -186,7 +181,7 @@ static int ActInjureNow(HfMod* mod, uintptr_t game, uint32_t limb, int32_t damag
     uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL), api, actorFn, system, em, records;
     uint32_t slot;
     if (!EvpPtr(game + 0x3326310u, &api) || api != exe + 0x27CD4C0u || !EvpPtr(api + 0x10, &actorFn) || actorFn != exe + 0x799DE0u ||
-        !ActBytes(actorFn, "48896c2420564881ec80000000498bf08bea", 0) || !ActPins(game, checks, sizeof checks / sizeof checks[0]))
+        !ActBytes(actorFn, "48896c2420564881ec80000000498bf08bea", 0) || PinSetDiffers(SDK_PINS_ActorLookup, game, (uintptr_t)GetModuleHandleW(NULL)) != NULL)
     { ApiLog(mod, "injure: the engine's actor lookup is not the reviewed one"); return 0; }
     uintptr_t fn = ActFunction(mod, game, &g_actQueueDamage, "injure");
     if (!fn) return 0;
@@ -211,7 +206,6 @@ static int ActStatusApplies(uint32_t status)
 static void SeOwnStatus(uint32_t entity, uint32_t status, float buildup);
 static int ActStatusNow(HfMod* mod, uintptr_t game, uint32_t target, uint32_t status, float buildup)
 {
-    static const ActPin pins[] = {{0, 0x129F218u, "8b8634112000"}, {0, 0x129F21Eu, "3d00100000"}};
     int host = 0;
     if (!ActStatusApplies(status)) { ApiLog(mod, "apply_status: %u is not a status HellForge applies (HF_STATUS_...)", status); return 0; }
     if (!(buildup > 0.0f) || buildup > 1000.0f) { ApiLog(mod, "apply_status: the buildup must be above 0, at most 1000"); return 0; }
@@ -222,7 +216,7 @@ static int ActStatusNow(HfMod* mod, uintptr_t game, uint32_t target, uint32_t st
     if (!EvpAlive(target)) { ApiLog(mod, "apply_status: entity %u is gone", target); return 0; }
     uintptr_t fn = ActFunction(mod, game, &g_actStatus, "apply_status"), queue, manager, row;
     if (!fn) return 0;
-    if (!ActPins(game, pins, sizeof pins / sizeof pins[0])) { ApiLog(mod, "apply_status: the status queue is not the reviewed one"); return 0; }
+    if (PinSetDiffers(SDK_PINS_StatusQueue, game, (uintptr_t)GetModuleHandleW(NULL)) != NULL) { ApiLog(mod, "apply_status: the status queue is not the reviewed one"); return 0; }
     if (!EvpPtr(game + 0x347CF38u, &queue) || EvpU32(queue + 0x201134, 4096) >= 4096) { ApiLog(mod, "apply_status: the status queue is full"); return 0; }
     if (!EvpPtr(game + 0x3326620u, &manager) || !EvpPtr(game + 0x37C5C50u + status * 8, &row) || EvpU32(row, 0) != status)
     { ApiLog(mod, "apply_status: status %u is not loaded", status); return 0; }
@@ -233,7 +227,6 @@ static int ActStatusNow(HfMod* mod, uintptr_t game, uint32_t target, uint32_t st
 
 static int ActVelocityNow(HfMod* mod, uintptr_t game, const float* delta)
 {
-    static const ActPin pins[] = {{0, 0x4A75DEu, "488b8bc8480000"}, {0, 0x4A75FCu, "4969d084000000"}, {0, 0x4A7603u, "f20f110411"}};
     for (int k = 0; k < 3; k++) if (!isfinite(delta[k]) || fabsf(delta[k]) > 25.0f) { ApiLog(mod, "add_velocity: each part at most 25 m/s"); return 0; }
     ActHealth h; const char* why;
     uint32_t avatar = ActLocalAvatar(game, 0, &h, &why);
@@ -241,7 +234,7 @@ static int ActVelocityNow(HfMod* mod, uintptr_t game, const float* delta)
     uintptr_t fn = ActFunction(mod, game, &g_actVelocity, "add_velocity"), motion, descriptors, descriptor, records;
     uint32_t index;
     if (!fn) return 0;
-    if (!ActPins(game, pins, sizeof pins / sizeof pins[0]) || !EvpPtr(game + 0x3326558u, &motion) || !EvpHash(motion + 0x48A0, avatar, 8, 4, &index) ||
+    if (PinSetDiffers(SDK_PINS_Velocity, game, (uintptr_t)GetModuleHandleW(NULL)) != NULL || !EvpPtr(game + 0x3326558u, &motion) || !EvpHash(motion + 0x48A0, avatar, 8, 4, &index) ||
         index >= EvpU32(motion + 0x4880, 0) || index >= 0x10000 || !EvpPtr(motion + 0x48B8, &descriptors) ||
         !EvpPtr(descriptors + (uintptr_t)index * 8, &descriptor) || EvpU32(descriptor + 8, 0) != avatar || !(EvpU32(descriptor + 0x14, 0) & 1) ||
         !EvpPtr(motion + 0x48C8, &records)) { ApiLog(mod, "add_velocity: the Helldiver has no motion record"); return 0; }
@@ -311,15 +304,13 @@ static uintptr_t ActFreeContext(HfMod* mod, uintptr_t game, uint32_t avatar, uin
 }
 static int ActResupplyNow(HfMod* mod, uintptr_t game)
 {
-    static const ActPin pins[] = {{0, 0x9AD94Au, "83f817"}, {0, 0xA4385Au, "8b4824"}, {0, 0xA431B1u, "428b841088e85300"},
-        {0, 0xA43301u, "48b900025b87f79a9d1f"}, {0, 0xA4331Bu, "48b80000010001000000"}};
     if (!ActMission(game, NULL, NULL)) { ApiLog(mod, "resupply_from_pack: not in a mission"); return 0; }
     ActHealth h; const char* why;
     uint32_t avatar = ActLocalAvatar(game, 0, &h, &why);
     if (!avatar) { ApiLog(mod, "resupply_from_pack: %s", why); return 0; }
     uintptr_t needs = ActFunction(mod, game, &g_actNeedsAmmo, "resupply_from_pack"), start = ActFunction(mod, game, &g_actStartAction, "resupply_from_pack");
     if (!needs || !start) return 0;
-    if (!ActPins(game, pins, sizeof pins / sizeof pins[0])) { ApiLog(mod, "resupply_from_pack: the Supply Pack's code is not the reviewed one"); return 0; }
+    if (PinSetDiffers(SDK_PINS_SupplyPack, game, (uintptr_t)GetModuleHandleW(NULL)) != NULL) { ApiLog(mod, "resupply_from_pack: the Supply Pack's code is not the reviewed one"); return 0; }
     uint32_t supplies, none;
     if (!ActSupplyPack(mod, game, avatar, &supplies)) return 0;
     if (supplies < 1) { ApiLog(mod, "resupply_from_pack: the Supply Pack is empty"); return 0; }
@@ -406,12 +397,10 @@ static int ActProjectileNow(HfMod* mod, uintptr_t game, uint32_t type, const flo
 
 static int ActCreditNow(HfMod* mod, uintptr_t game, uint32_t entity)
 {
-    static const ActPin pins[] = {{0, 0x129C716u, "41837904ff"}, {0, 0x129C72Eu, "41b800000010"}, {0, 0x129C748u, "3dff7f0000"},
-        {0, 0x6B51AFu, "4c8b1d7a12c702"}, {0, 0x6B5229u, "498b4338"}};
     int host = 0;
     if (!ActMission(game, &host, NULL) || !host) { ApiLog(mod, "credit_to_player: only the host, in a mission"); return 0; }
     if (ActPlayerCount(game) != 1) { ApiLog(mod, "credit_to_player: solo only (another machine credits its own copy)"); return 0; }
-    if (!ActPins(game, pins, sizeof pins / sizeof pins[0])) { ApiLog(mod, "credit_to_player: the kill credit code is not the reviewed one"); return 0; }
+    if (PinSetDiffers(SDK_PINS_KillCredit, game, (uintptr_t)GetModuleHandleW(NULL)) != NULL) { ApiLog(mod, "credit_to_player: the kill credit code is not the reviewed one"); return 0; }
     uintptr_t wielders, wieldersOf, tags, tagValues, factions, masks, behaviours, handles, handle;
     uint32_t wi, ti, fi, bi;
     if (!EvpPtr(game + 0x3326730u, &wielders) || !EvpHash(wielders + 0x18, entity, 8, 4, &wi) || !EvpPtr(wielders + 0x38, &wieldersOf) ||
@@ -436,12 +425,10 @@ static int ActCreditNow(HfMod* mod, uintptr_t game, uint32_t entity)
 
 static int ActTimerNow(HfMod* mod, uintptr_t game, int frozen)
 {
-    static const ActPin pins[] = {{0, 0x94F265u, "4180bc864e19050000"}, {0, 0x94F26Eu, "0f855f0b0000"}, {0, 0x94F295u, "f3430f1184ae48190500"},
-        {0, 0x95F389u, "4488bc8e4e190500"}, {0, 0x95F8B3u, "8b817c060000"}, {0, 0x95F8F6u, "488b84deb0060000"}};
     int host = 0;
     uint32_t mode = 0;
     if (!ActMission(game, &host, &mode) || !host) { ApiLog(mod, "freeze_mission_timer: only the host, in a mission"); return 0; }
-    if (!ActPins(game, pins, sizeof pins / sizeof pins[0])) { ApiLog(mod, "freeze_mission_timer: the mission timer's code is not the reviewed one"); return 0; }
+    if (PinSetDiffers(SDK_PINS_MissionTimer, game, (uintptr_t)GetModuleHandleW(NULL)) != NULL) { ApiLog(mod, "freeze_mission_timer: the mission timer's code is not the reviewed one"); return 0; }
     uintptr_t manager, director;
     if (!EvpPtr(game + 0x3326D10u, &manager) || EvpU32(manager + 0x67C, 0) != 1 || !EvpPtr(manager + 0x6B0, &director) || EvpU32(director + 8, 0) != mode)
     { ApiLog(mod, "freeze_mission_timer: this mission has no single timer"); return 0; }
@@ -977,7 +964,7 @@ static ULONGLONG g_actLastTick;
 static int ActRun(const ActCall* c, uint32_t* entity)
 {
     uintptr_t game = ApiModuleBase("game.dll", NULL);
-    if (!game || strcmp(g_build, "25480438")) { ApiLog(c->mod, "actions: not on this game build"); return 0; }
+    if (!game || !BuildReviewed()) { ApiLog(c->mod, "actions: not on this game build"); return 0; }
     switch (c->kind)
     {
     case ACT_HEAL: return ActHealNow(c->mod, game, c->f[0]);
@@ -1049,7 +1036,7 @@ static void ActionsTick(void)
     g_actLastTick = now;
     if (g_actQueued) ActQueueRun(now);
     uintptr_t game = ApiModuleBase("game.dll", NULL);
-    if (!game || strcmp(g_build, "25480438")) return;
+    if (!game || !BuildReviewed()) return;
     ActShotsTick(game, dt);
     ActPelicansTick(game);
 }

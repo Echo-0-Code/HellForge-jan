@@ -127,20 +127,11 @@ static void AiQueryChunksFixture(void)
     g_aqtGo = CreateEventA(NULL, TRUE, FALSE, NULL);
     assert(g_aqtGame != NULL && g_aqtExe != NULL && g_aqtGo != NULL);
     uintptr_t game = (uintptr_t)g_aqtGame, exe = (uintptr_t)g_aqtExe;
-    for (size_t i = 0; i < AQ_GAME_PINS; i++) memcpy(g_aqtGame + kAqGamePins[i].rva, kAqGamePins[i].bytes, kAqGamePins[i].size);
-    for (size_t i = 0; i < AQ_EXE_PINS; i++) memcpy(g_aqtExe + kAqExePins[i].rva, kAqExePins[i].bytes, kAqExePins[i].size);
+    PinSetPlant(SDK_PINS_AiQueryChunks, g_aqtGame, g_aqtExe);
     assert(AiQueryChunksMismatch(exe, game) != NULL); /* edge-batch's part of the code still missing */
-    for (size_t i = 0; i < EB_PINS; i++) memcpy(g_aqtGame + kEbPins[i].rva, kEbPins[i].bytes, kEbPins[i].size);
+    PinSetPlant(SDK_PINS_EdgeBatch, g_aqtGame, NULL);
     assert(AiQueryChunksMismatch(exe, game) == NULL);
-    for (size_t i = 0; i < AQ_GAME_PINS; i++)
-    {
-        g_aqtGame[kAqGamePins[i].rva + kAqGamePins[i].size - 1] ^= 1;
-        assert(AiQueryChunksMismatch(exe, game) == kAqGamePins[i].what);
-        g_aqtGame[kAqGamePins[i].rva + kAqGamePins[i].size - 1] ^= 1;
-    }
-    g_aqtExe[AQ_RUN_JOB + 0x20] ^= 1;
-    assert(AiQueryChunksMismatch(exe, game) == kAqExePins[0].what);
-    g_aqtExe[AQ_RUN_JOB + 0x20] ^= 1;
+    PinSetEachRefuses(SDK_PINS_AiQueryChunks, g_aqtGame, g_aqtExe);
 
     /* refused: switched off, then code not yet decoded and never decoded; nothing is hooked */
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", "ai-query-chunks");
@@ -260,20 +251,14 @@ static void EjtFrame(int skipVehicle)
 static void EdgeJoinLateFixture(void)
 {
     uintptr_t game = (uintptr_t)g_aqtGame, exe = (uintptr_t)g_aqtExe;
-    for (size_t i = 0; i < EJ_GAME_PINS; i++) memcpy(g_aqtGame + kEjGamePins[i].rva, kEjGamePins[i].bytes, kEjGamePins[i].size);
-    for (size_t i = 0; i < EJ_EXE_PINS; i++) memcpy(g_aqtExe + kEjExePins[i].rva, kEjExePins[i].bytes, kEjExePins[i].size);
-    assert(EdgeJoinLateMismatch(exe, game) == NULL);
-    for (size_t i = 0; i < EJ_GAME_PINS; i++)
-    {
-        g_aqtGame[kEjGamePins[i].rva + kEjGamePins[i].size - 1] ^= 1;
-        assert(EdgeJoinLateMismatch(exe, game) == kEjGamePins[i].what);
-        g_aqtGame[kEjGamePins[i].rva + kEjGamePins[i].size - 1] ^= 1;
-    }
+    PinSetPlant(SDK_PINS_EdgeJoinLate, g_aqtGame, g_aqtExe);
+    assert(PinSetMismatch(SDK_PINS_EdgeJoinLate, game, exe) == NULL);
+    PinSetEachRefuses(SDK_PINS_EdgeJoinLate, g_aqtGame, g_aqtExe);
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", "edge-join-late");
     assert(EdgeJoinLateTry(exe, game, 0) == -1 && !g_ejOn);
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", NULL);
     assert(EdgeJoinLateTry(exe, game, 0) == 1 && g_ejOn);
-    assert(EdgeJoinLateMismatch(exe, game) == NULL);
+    assert(PinSetMismatch(SDK_PINS_EdgeJoinLate, game, exe) == NULL);
 
     /* stand-ins: the world update moves 7 bytes, the vehicle pass 5; the engine's pending task only yields */
     VbtFar(g_aqtGame + EJ_WORLD_UPDATE + 7, (void*)EjtWorld);

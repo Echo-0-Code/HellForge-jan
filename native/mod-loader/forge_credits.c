@@ -56,7 +56,7 @@ static void InstallForgeCreditsColour(void)
     if (g_forgeCreditsState) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     g_forgeCreditsState = -1;
-    if (strcmp(g_build, "25480438") || !game) return;
+    if (!BuildReviewed() || !game) return;
     size_t count = sizeof kForgeCreditsPatches / sizeof *kForgeCreditsPatches;
     for (size_t i = 0; i < count; i++)
         if (!PinMatches(game + kForgeCreditsPatches[i].rva, kForgeCreditsPatches[i].pin, kForgeCreditsPatches[i].length))
@@ -95,11 +95,9 @@ static void InstallForgeCreditsColour(void)
  * chance and the other positive weights shrink to fit what is left; at 100 the others are made ineligible (minimum
  * difficulty out of reach), since a roll of 0 also lands on a table of weight 0. "Guaranteed" (0x3E1512C4) is left
  * alone. Without a chance in the plan nothing is hooked and the tables stay the game's. */
-#define FORGE_CREDITS_ROLL 0xF3A800u
 #define FORGE_CREDITS_ENTITY 0x818603ED54533506ull
 #define FORGE_CREDITS_GUARANTEED 0x3E1512C4u
 #define FORGE_CREDITS_TABLES 32
-static const uint8_t kForgeCreditsRoll[] = {0x4c,0x8b,0xdc,0x53,0x56,0x57,0x41,0x54,0x41,0x57,0x48,0x81,0xec,0x30,0x01,0x00,0x00};
 typedef uintptr_t (*ForgeCreditsRollFn)(uintptr_t params, uintptr_t unused, uintptr_t context, uintptr_t r9);
 static ForgeCreditsRollFn g_forgeCreditsRollOriginal;
 static int g_forgeCreditChance = -1;
@@ -180,8 +178,8 @@ static void InstallForgeCreditsRoll(void)
     if (g_forgeCreditsRollState || g_forgeCreditChance < 0) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     g_forgeCreditsRollState = -1;
-    if (strcmp(g_build, "25480438") || !game) return;
-    if (!PinMatches(game + FORGE_CREDITS_ROLL, kForgeCreditsRoll, sizeof kForgeCreditsRoll))
+    if (!BuildReviewed() || !game) return;
+    if (!PinMappedAt(SDK_PIN_ForgeCreditsRoll, game))
     {
         Note("forge credits: loot chance not applied; the loot roll does not match the reviewed build");
         return;
@@ -217,9 +215,7 @@ static const ForgeCreditsPatch kLockedWarbondPatches[] = {
     {0x19639E7u, {0x49,0x8b,0x07,0x44,0x8b,0xff,0x48,0x89,0x43,0x30,0x8b,0x02,0x89,0x43,0x60}, 15, 0, -1, 15,
         {0x49,0x8b,0x07,0x48,0x89,0x43,0x30,0x8b,0x02,0x89,0x43,0x60,0x44,0x8b,0xf8}}};  /* r15d = variant */
 #define FC_LABEL_HOOK 0x196A229u
-#define FC_STATE_HOOK 0x1969E1Du
 #define FC_SET_VISIBLE 0x14508E0u /* (widget, visible) */
-static const uint8_t kStateHookPin[] = {0x80,0x78,0x64,0x00,0x74,0x08,0x41,0xb8,0x04,0x00,0x00,0x00}; /* cmp byte [rax+0x64],0; je; mov r8d,4 */
 static const uint8_t kLabelHookPin[] = {0xc6,0x87,0x84,0x2e,0x00,0x00,0x01};             /* mov byte [rdi+0x2E84], 1 */
 static int g_lockedWarbondsState;
 
@@ -228,7 +224,7 @@ static void InstallLockedWarbonds(void)
     if (g_lockedWarbondsState) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     g_lockedWarbondsState = -1;
-    if (strcmp(g_build, "25480438") || !game) return;
+    if (!BuildReviewed() || !game) return;
     size_t count = sizeof kLockedWarbondPatches / sizeof *kLockedWarbondPatches;
     for (size_t i = 0; i < count; i++)
         if (!PinMatches(game + kLockedWarbondPatches[i].rva, kLockedWarbondPatches[i].pin, kLockedWarbondPatches[i].length))
@@ -236,7 +232,7 @@ static void InstallLockedWarbonds(void)
             Note("forge credits: locked warbonds not applied; the code at game.dll+0x%x does not match the reviewed build", kLockedWarbondPatches[i].rva);
             return;
         }
-    if (!PinMatches(game + FC_LABEL_HOOK, kLabelHookPin, sizeof kLabelHookPin) || !PinMatches(game + FC_STATE_HOOK, kStateHookPin, sizeof kStateHookPin))
+    if (!PinMatches(game + FC_LABEL_HOOK, kLabelHookPin, sizeof kLabelHookPin) || !PinMappedAt(SDK_PIN_StateHook, game))
     {
         Note("forge credits: locked warbonds not applied; the button label code does not match the reviewed build");
         return;

@@ -141,6 +141,11 @@ static void PaidGuardFixture(void)
     char portKey[] = "backend_port", portValue[] = "41234", badPort[] = "70000";
     char* line[2] = {portKey, portValue};
     assert(PaidGuardPlanLine(line, 2) && g_paidGuardPort == 41234);
+    char keyName[] = "backend_key", key[] = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", badKey[] = "0123\r\nHost: x";
+    char* keyLine[] = {keyName, key};
+    assert(PaidGuardPlanLine(keyLine, 2) && wcslen(g_backendKeyHeader) == 17 + 64 + 2);
+    keyLine[1] = badKey;
+    assert(PaidGuardPlanLine(keyLine, 2) && g_backendKeyHeader[0] == 0);
     line[1] = badPort;
     assert(PaidGuardPlanLine(line, 2) && g_paidGuardPort == 0);
 

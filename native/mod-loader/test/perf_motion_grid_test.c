@@ -76,18 +76,12 @@ static void MotionGridFixture(void)
     uint8_t* component = (uint8_t*)VirtualAlloc(NULL, 0x18u + MGT_KINDS * 0x2430u, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     assert(g_mgtGame != NULL && component != NULL);
     uintptr_t game = (uintptr_t)g_mgtGame;
-    for (size_t i = 0; i < MG_PINS; i++) memcpy(g_mgtGame + kMgPins[i].rva, kMgPins[i].bytes, kMgPins[i].size);
+    PinSetPlant(SDK_PINS_MotionGrid, g_mgtGame, NULL);
     float one = 1.0f;
     memcpy(g_mgtGame + MGT_ONE, &one, 4);
     VbtFar(g_mgtGame + MGT_FLOOR, (void*)(double (*)(double))floor);
     FlushInstructionCache(GetCurrentProcess(), g_mgtGame, MGT_GAME);
-    assert(MotionGridMismatch(game) == NULL);
-    for (size_t i = 0; i < MG_PINS; i++)
-    {
-        g_mgtGame[kMgPins[i].rva + kMgPins[i].size - 1] ^= 1;
-        assert(MotionGridMismatch(game) == kMgPins[i].what);
-        g_mgtGame[kMgPins[i].rva + kMgPins[i].size - 1] ^= 1;
-    }
+    PinSetEachRefuses(SDK_PINS_MotionGrid, g_mgtGame, NULL);
     uintptr_t base = (uintptr_t)component + 0x18u;
     uint32_t* handles = (uint32_t*)malloc(1300 * sizeof *handles);
     assert(handles != NULL);
@@ -117,7 +111,7 @@ static void MotionGridFixture(void)
     g_mgtGame[0x134B200u + 3] ^= 1;
 
     assert(MotionGridTry(game, 0) == 1 && g_mgNext != NULL);
-    assert(MotionGridMismatch(game) == NULL); /* the pins read through the hook */
+    assert(PinSetMismatch(SDK_PINS_MotionGrid, game, 0) == NULL); /* the pins read through the hook */
 
     /* the component's set-up of both kinds: both larger, the header ours, the cell sizes and steps the game's */
     ((MgInitFn)(void*)(g_mgtGame + MG_INIT))(MgtGrid(base, 0), 2.0f);

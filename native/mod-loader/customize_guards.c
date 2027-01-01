@@ -101,7 +101,7 @@ static int CustomizeGuardsInstallAt(uintptr_t game)
 static void CustomizeGuardsInstall(void)
 {
     if (g_cgState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_cgState = -1; return; }
+    if (!BuildReviewed()) { g_cgState = -1; return; }
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (game == 0 || !PinMatches(game + CG_LOOP, kCgLoopPin, sizeof kCgLoopPin))
     {

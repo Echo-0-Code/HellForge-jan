@@ -8,23 +8,10 @@
  * alike. Eagles, Eagle Rearm and team cooldowns keep the game's ways. All of it is pinned. Included by stats.c. */
 
 #define SREARM_EAGLE_REARM 0x31u
-#define SREARM_COOLDOWN_START 0x135C2C0u
-#define SREARM_USES_FOR 0x879550u     /* uses(customization, player, type, 0): a slot's count at mission start */
 #define SREARM_CUSTOMIZATION 0x33264F8u
 #define SREARM_CLOCK 0x3326348u        /* +0x18: now, microseconds */
 #define SREARM_BURST_COOLDOWN 0.001f   /* seconds: ready again once it has arrived */
 #define SREARM_PENDING 128u
-
-static const CodePin kRearmPins[] = {
-    {SREARM_COOLDOWN_START, 24, {0x40, 0x53, 0x41, 0x54, 0x41, 0x57, 0x48, 0x83, 0xEC, 0x40, 0x48, 0x8B, 0xD9, 0x45, 0x8B, 0xE0, 0x33, 0xC9, 0x4C, 0x8B, 0xFA, 0x44, 0x8B, 0x93}},
-    {0x135C2D8u, 13, {0x00, 0xD2, 0x02, 0x00, 0x45, 0x85, 0xD2, 0x0F, 0x84, 0xD4, 0x02, 0x00, 0x00}}, /* the players: [+0x2D200], 0x1690 each */
-    {0x135C32Eu, 7, {0x8B, 0x94, 0x1F, 0xC0, 0x01, 0x00, 0x00}},                                       /* the slot's type at +0x1C0 */
-    {0x135C351u, 11, {0x48, 0x8B, 0x05, 0xF0, 0x9F, 0xFC, 0x01, 0x48, 0x8B, 0x48, 0x18}},              /* the clock, now at +0x18 */
-    {0x135C413u, 16, {0x48, 0x03, 0x84, 0x1F, 0xE0, 0x01, 0x00, 0x00, 0x48, 0x89, 0x84, 0x1F, 0xD8, 0x01, 0x00, 0x00}}, /* end = arrival + cooldown */
-    {0xB9AC82u, 10, {0xF3, 0x0F, 0x11, 0x7C, 0x24, 0x20, 0x49, 0x8B, 0xCE, 0xE8}},                       /* a use starts it */
-    {SREARM_USES_FOR, 14, {0x40, 0x53, 0x55, 0x56, 0x57, 0x41, 0x56, 0x48, 0x81, 0xEC, 0x40, 0x0A, 0x00, 0x00}},
-    {0x66F102u, 7, {0x48, 0x8B, 0x0D, 0xEF, 0x73, 0xCB, 0x02}},                                       /* the loadout's call of it: the customization */
-};
 
 typedef void (*RearmCooldownFn)(uint8_t* players, int64_t player, uint32_t slot, char stamp, float cooldown);
 typedef uint32_t (*RearmUsesFn)(uintptr_t customization, int64_t player, uint32_t type, char flag);
@@ -165,15 +152,15 @@ static void RearmInstall(void)
     ULONGLONG now = GetTickCount64();
     if (!g_rearmFirstTry) g_rearmFirstTry = now;
     if (game == 0) return;
-    if (strcmp(g_build, "25480438")) { g_rearmState = -1; return; }
-    for (size_t i = 0; i < sizeof kRearmPins / sizeof kRearmPins[0]; i++)
-        if (!PinMatches(game + kRearmPins[i].rva, kRearmPins[i].bytes, kRearmPins[i].length))
-        {
-            if (now - g_rearmFirstTry < 60000) return;
-            g_rearmState = -1;
-            Note("stratagem rearm: game.dll+%X is not the reviewed code; rearms after uses is refused", kRearmPins[i].rva);
-            return;
-        }
+    if (!BuildReviewed()) { g_rearmState = -1; return; }
+    const SdkPin* differs = PinSetDiffers(SDK_PINS_StratagemRearm, game, 0);
+    if (differs != NULL)
+    {
+        if (now - g_rearmFirstTry < 60000) return;
+        g_rearmState = -1;
+        Note("stratagem rearm: game.dll+%X is not the reviewed code; rearms after uses is refused", differs->rva);
+        return;
+    }
     g_rearmUsesFor = (RearmUsesFn)(game + SREARM_USES_FOR);
     g_rearmState = LoaderHook("stratagem rearm", game + SREARM_COOLDOWN_START, (void*)RearmCooldownDetour, (void**)&g_rearmOriginal) ? -1 : 1;
 }

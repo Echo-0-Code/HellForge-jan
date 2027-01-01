@@ -3,20 +3,14 @@
  * free (0x66A37E). One live block keeps the rest from reuse, so the heap maps new spans. When a load ends, each heap's
  * own thread moves such spans to its partial list, as its own free does with a full span (0x66A3C6). Included by
  * hellforge_modloader.c after perf_record_hash.c: PinMatches, LoaderHook, ReadState, PerfFixOn, Note, g_build. */
-#include "perf_span_rescue_pins.h"
 
 #define SR_MAP_AT 0x27B8C60u      /* rpmalloc's span map and unmap pointers; only init stores them (0x66AABF) */
 #define SR_UNMAP_AT 0x27B8C68u
 #define SR_CONFIG_REST 0x27B8C70u /* two more config pointers; one is a map-fail callback called inside rpmalloc */
-#define SR_MAP_DEFAULT 0x667850u
-#define SR_UNMAP_DEFAULT 0x667920u
 #define SR_INITIALISED 0x2360FC4u
 #define SR_MAP_COUNT 0x27B0DC0u   /* spans a map makes: 1, so every 64 KiB region holds one span */
 #define SR_GRANULARITY 0x27B0DE0u
 #define SR_SIZES 0x27B0DF0u       /* {u32 block size, u16 count, u16 class}[96] */
-#define SR_TRIM 0x6302F0u
-#define SR_RENDER_STEP 0x113010u
-#define SR_TASK_STEP 0x99DB30u
 #define SR_ENGINE 0x1A10208u      /* [engine + 0x318]: the job pool, workers [+0x90], count [+0x88], trim flag [w + 0x7D] */
 #define SR_SPAN 0x10000u
 #define SR_CLASSES 96u
@@ -384,20 +378,6 @@ static void SpanRescueTick(void)
 }
 
 /* ---- Install ------------------------------------------------------------------------------------------------------ */
-/* -1 when every pin of the group matches, else the first that does not. PinMatches reads up to 512 bytes at a time. */
-static int SrPinMatches(uintptr_t at, const uint8_t* bytes, uint32_t size)
-{
-    for (uint32_t done = 0; done < size; done += 512)
-        if (!PinMatches(at + done, bytes + done, size - done < 512 ? size - done : 512)) return 0;
-    return 1;
-}
-static int SrPinned(uintptr_t exe, int group)
-{
-    for (int i = 0; i < (int)(sizeof kSrPins / sizeof kSrPins[0]); i++)
-        if (kSrPins[i].group == group && !SrPinMatches(exe + kSrPins[i].rva, kSrPins[i].bytes, kSrPins[i].size)) return i;
-    return -1;
-}
-
 /* NULL when rpmalloc is set up as reviewed: its own span map and unmap, no other config, one span a map. The size
  * classes are copied for the scan. */
 static const char* SrReady(uintptr_t exe)
@@ -421,11 +401,11 @@ static const char* SrReady(uintptr_t exe)
 }
 
 /* One more thread kind's reach: a refused one leaves that kind's lists untaken, and no hook. */
-static int SrReach(uintptr_t exe, int group, const char* who, uint32_t rva, void* detour, void** original)
+static int SrReach(uintptr_t exe, int pins, const char* who, uint32_t rva, void* detour, void** original)
 {
     char what[80];
     snprintf(what, sizeof what, "performance fix span-rescue (%s)", who);
-    if (SrPinned(exe, group) >= 0 || LoaderHook(what, exe + rva, detour, original) || *original == NULL)
+    if (PinSetDiffers(pins, 0, exe) != NULL || LoaderHook(what, exe + rva, detour, original) || *original == NULL)
     {
         *original = NULL;
         Note("performance fix span-rescue: %s does not take its lists; its code is not the reviewed one or the hook was refused", who);
@@ -470,7 +450,7 @@ static const char* SrWrap(uintptr_t exe)
 static int SpanRescueInstallAt(uintptr_t exe, uintptr_t game)
 {
     if (g_sr.on != 0) return g_sr.on;
-    if (SrPinned(exe, 0) >= 0) return 0;
+    if (PinSetDiffers(SDK_PINS_SpanRescue, 0, exe) != NULL) return 0;
     g_sr.on = -1;
     if (!PerfFixOn("span-rescue")) return -1;
     HMODULE ntdll = GetModuleHandleA("ntdll.dll");
@@ -478,8 +458,8 @@ static int SpanRescueInstallAt(uintptr_t exe, uintptr_t game)
     const char* why = g_sr.shutdown == NULL ? "no RtlDllShutdownInProgress" : SrReady(exe);
     if (why == NULL) { g_sr.exe = exe; why = SrWrap(exe); }
     if (why != NULL) { Note("performance fix span-rescue: not installed; %s", why); return -1; }
-    int render = SrReach(exe, 1, "the renderer", SR_RENDER_STEP, (void*)SrRendered, (void**)&g_sr.render);
-    int task = SrReach(exe, 2, "threads that run Havok tasks", SR_TASK_STEP, (void*)SrTasked, (void**)&g_sr.task);
+    int render = SrReach(exe, SDK_PINS_SpanRescueRenderer, "the renderer", SR_RENDER_STEP, (void*)SrRendered, (void**)&g_sr.render);
+    int task = SrReach(exe, SDK_PINS_SpanRescueHavok, "threads that run Havok tasks", SR_TASK_STEP, (void*)SrTasked, (void**)&g_sr.task);
     g_sr.game = game;
     g_sr.on = 1;
     Note("performance fix span-rescue: on; when a load ends, full rpmalloc spans that hold blocks freed by other threads go back "
@@ -493,7 +473,7 @@ static int SpanRescueInstallAt(uintptr_t exe, uintptr_t game)
 static void SpanRescueInstall(void)
 {
     if (g_sr.on != 0 || !g_fired[HF_EVENT_GAME_LOADED] || g_tickState == 0) return;
-    const char* why = strcmp(g_build, "25480438") ? "not game build 25480438" : g_tickState < 0 ? "the game thread's update is not hooked" : NULL;
+    const char* why = !BuildReviewed() ? "not game build " SDK_PINS_BUILD : g_tickState < 0 ? "the game thread's update is not hooked" : NULL;
     if (why == NULL)
     {
         if (SpanRescueInstallAt((uintptr_t)GetModuleHandleW(NULL), ApiModuleBase("game.dll", NULL)) != 0) return;

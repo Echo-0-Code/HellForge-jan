@@ -41,12 +41,10 @@ static const uint8_t kRgComputeNullPin[] = {0x8b,0x44,0x24,0x78,0x4c,0x8b,0xb5,0
  * give slots back ([pool+0x100] counts them); r9d, the spin count, keeps rising, so each pass is the same call. With
  * no slot given back for a while (the workers stopped, as at quit), or past the budget: the old failure. */
 #define RG_POOL_EMPTY 0x623FC8u /* xor eax, eax; jmp fail: the allocator giving up */
-#define RG_POOL_RETRY 0x623FB0u /* the loop's head: reads the free list again */
 #define RG_POOL_FAIL 0x6240A9u
 #define RG_POOL_SPINS 0x21u     /* r9d at the first give-up is one more */
 #define RG_POOL_FREED 0x100u    /* lock xadd'ed by every give-back (0x62443E) */
 static const uint8_t kRgPoolPin[] = {0x33,0xc0,0xe9,0xda,0x00,0x00,0x00, 0x41,0xb8,0x01,0x00,0x00,0x00,0x89,0x03};
-static const uint8_t kRgPoolRetryPin[] = {0x41,0x8b,0x7a,0x40,0x8b,0xc7,0x25,0xff,0xff,0x7f,0x00};
 static const uint8_t kRgPoolFailPin[] = {0x48,0x8b,0x5c,0x24,0x40};
 static const uint8_t kRgPoolFreedPin[] = {0xf0,0x0f,0xc1,0xb1,0x00,0x01,0x00,0x00}; /* lock xadd [rcx+0x100], esi */
 #define RG_POOL_FREED_AT 0x62443Eu
@@ -206,7 +204,7 @@ static int RgPinned(uintptr_t exe)
         PinMatches(exe + RG_RESOLVE_NULL, kRgResolveNullPin, sizeof kRgResolveNullPin) &&
         PinMatches(exe + RG_COMPUTE_NULL, kRgComputeNullPin, sizeof kRgComputeNullPin) &&
         PinMatches(exe + RG_POOL_EMPTY, kRgPoolPin, sizeof kRgPoolPin) &&
-        PinMatches(exe + RG_POOL_RETRY, kRgPoolRetryPin, sizeof kRgPoolRetryPin) &&
+        PinMappedAt(SDK_PIN_RgPoolRetry, exe) &&
         PinMatches(exe + RG_POOL_FAIL, kRgPoolFailPin, sizeof kRgPoolFailPin) &&
         PinMatches(exe + RG_POOL_FREED_AT, kRgPoolFreedPin, sizeof kRgPoolFreedPin);
 }
@@ -269,7 +267,7 @@ static void RgPinQuit(uintptr_t exe)
 static void RenderGuardsInstall(void)
 {
     if (g_rgState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_rgState = -1; return; }
+    if (!BuildReviewed()) { g_rgState = -1; return; }
     uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
     if (!RgPinned(exe))
     {

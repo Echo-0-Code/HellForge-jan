@@ -66,6 +66,8 @@ ENGINE_SOURCES = (
     'scripts/NetworkBlock.Common.ps1',
     'scripts/OfflineControlNetworkProbe.cs',
     'scripts/Test-SteamOwnership.ps1',
+    'linux/allow-capture.sh',
+    'linux/capture-helper.sh',
     'LICENSE',
     'LICENSE-EXCEPTION',
 )

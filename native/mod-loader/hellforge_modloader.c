@@ -85,6 +85,7 @@ typedef struct Callback
 } Callback;
 
 static char g_build[32] = "unknown";
+static int BuildReviewed(void); /* whether it is the build every reviewed offset is of (mapped.c) */
 static wchar_t g_logs[MAX_PATH];
 static HANDLE g_log = INVALID_HANDLE_VALUE;
 static char g_pinModule[64];
@@ -842,7 +843,7 @@ static void WatchNetSwitch(void)
 /* the transport's code is the exe's; it gets the same 20 s as game.dll's */
 static void WatchReaper(void)
 {
-    if (!g_fired[HF_EVENT_GAME_LOADED] || g_reapState != 0 || strcmp(g_build, "25480438")) return;
+    if (!g_fired[HF_EVENT_GAME_LOADED] || g_reapState != 0 || !BuildReviewed()) return;
     static ULONGLONG reapSeen;
     if (reapSeen == 0) reapSeen = GetTickCount64();
     InstallReaper(GetTickCount64() - reapSeen >= 20000);
@@ -1091,7 +1092,7 @@ static int ReadPlan(const wchar_t* path)
     free(text);
     /* game.dll is decoded once the routing site reads as the original or the session's routing patch: the reviewed pin
      * of the build, unless the plan names one. */
-    if (g_pinCount == 0 && strcmp(g_build, "25480438") == 0)
+    if (g_pinCount == 0 && BuildReviewed())
     {
         static const char* const kPins[] = {"7575488b15fafc06024881c2e4030000", "6690488d153a1084000f1f8000000000"};
         snprintf(g_pinModule, sizeof g_pinModule, "%s", "game.dll");

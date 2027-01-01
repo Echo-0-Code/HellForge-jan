@@ -248,13 +248,6 @@ public static partial class SandboxStats
 
     static void Write(string path, JsonObject document)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        try
-        {
-            File.WriteAllText(temporary, document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
-            File.Move(temporary, path, overwrite: true);
-        }
-        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        SafeFile.Write(path, document.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 }

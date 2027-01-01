@@ -11,7 +11,7 @@
     <OutputType>Exe</OutputType>
     <AssemblyName>HellForge.CaptureProxy</AssemblyName>
   </PropertyGroup>
-  <!-- The seal and the hosts line only: HellForge.Core itself carries tens of megabytes of game mappings the capture never uses. -->
+  <!-- The seal, the hosts line and the file writer only: HellForge.Core itself carries tens of megabytes of game mappings the capture never uses. -->
   <ItemGroup>
     <Compile Include="../HellForge.Core/SnapshotSeal.cs" Link="SnapshotSeal.cs" />
     <Compile Include="../HellForge.Core/SnapshotSigner.cs" Link="SnapshotSigner.cs" />
@@ -25,5 +25,6 @@
     <Compile Include="../HellForge.Core/CaptureAccess.cs" Link="CaptureAccess.cs" />
     <Compile Include="../HellForge.Core/CaptureStart.cs" Link="CaptureStart.cs" />
     <Compile Include="../HellForge.Core/CaptureGameEnd.cs" Link="CaptureGameEnd.cs" />
+    <Compile Include="../HellForge.Core/SafeFile.cs" Link="SafeFile.cs" />
   </ItemGroup>
 </Project>

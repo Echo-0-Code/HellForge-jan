@@ -35,25 +35,20 @@ static void SteerLodFixture(void)
     g_sltGame = (uint8_t*)VirtualAlloc(NULL, SLT_GAME, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(g_sltGame != NULL);
     uintptr_t game = (uintptr_t)g_sltGame;
-    memcpy(g_sltGame + VB_STEER, kVbSteerPin, sizeof kVbSteerPin);
-    for (size_t i = 0; i < SL_PINS; i++) memcpy(g_sltGame + kSlPins[i].rva, kSlPins[i].bytes, kSlPins[i].size);
-    assert(SteerLodMismatch(game) == NULL);
+    PinPlant(SDK_PIN_VbSteer, g_sltGame);
+    PinSetPlant(SDK_PINS_SteerLod, g_sltGame, NULL);
+    assert(PinSetMismatch(SDK_PINS_SteerLod, game, 0) == NULL);
     g_sltGame[VB_STEER + 4] ^= 1;
-    assert(SteerLodMismatch(game) != NULL);
+    assert(PinSetMismatch(SDK_PINS_SteerLod, game, 0) != NULL);
     g_sltGame[VB_STEER + 4] ^= 1;
-    for (size_t i = 0; i < SL_PINS; i++)
-    {
-        g_sltGame[kSlPins[i].rva + 1] ^= 1;
-        assert(SteerLodMismatch(game) == kSlPins[i].what);
-        g_sltGame[kSlPins[i].rva + 1] ^= 1;
-    }
+    PinSetEachRefuses(SDK_PINS_SteerLod, g_sltGame, NULL);
     g_slPosition = SltPosition;
     g_slPlayers = SltPlayers;
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", "steer-lod");
     assert(SteerLodTry(game, 0) == -1 && !g_slOn);
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", NULL);
     assert(SteerLodTry(game, 0) == 1 && g_slOn);
-    assert(SteerLodMismatch(game) == NULL);
+    assert(PinSetMismatch(SDK_PINS_SteerLod, game, 0) == NULL);
     VbtFar(g_sltGame + VB_STEER + 7, (void*)SltPassBody); /* mov r11, rsp; mov [r11+8], rbx moved */
     FlushInstructionCache(GetCurrentProcess(), g_sltGame, SLT_GAME);
 

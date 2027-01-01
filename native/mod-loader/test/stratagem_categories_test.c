@@ -133,10 +133,9 @@ static void StratagemCategoriesFixture(void)
     for (uint32_t i = 0; i < STR_CATEGORY_MAX; i++) assert(g_stratagemCategories[i].section < 33);
 
     uint8_t* image = VirtualAlloc(NULL, 0x2100000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    assert(image && !StratagemCategoryPinsMatch((uintptr_t)image));
-    for (size_t i = 0; i < sizeof kCategoryPins / sizeof kCategoryPins[0]; i++)
-        memcpy(image + kCategoryPins[i].rva, kCategoryPins[i].bytes, kCategoryPins[i].size);
-    assert(StratagemCategoryPinsMatch((uintptr_t)image));
+    assert(image && PinSetDiffers(SDK_PINS_StratagemCategories, (uintptr_t)image, 0) != NULL);
+    PinSetPlant(SDK_PINS_StratagemCategories, image, NULL);
+    assert(PinSetDiffers(SDK_PINS_StratagemCategories, (uintptr_t)image, 0) == NULL);
     image[STR_CATEGORY_SORT_CALL] ^= 1;
     InstallStratagemCategories((uintptr_t)image);
     assert(!g_stratagemCategoriesActive && image[STR_CATEGORY_HEADER_CALL] == 0xE8);

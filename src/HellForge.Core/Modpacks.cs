@@ -14,27 +14,11 @@ public static partial class ModSettings
     public const string ModpackPrefix = "hellforge-mods-";
     public const string DefaultModpack = "Default";
 
-    static void ReadModpack(JsonElement root, State state)
+    static void ReadModpackName(JsonElement name, State state)
     {
-        if (!root.TryGetProperty("modpack", out var pack) || pack.ValueKind != JsonValueKind.String || !ValidModpackName(pack.GetString()!)) return;
-        state.Modpack = pack.GetString();
+        if (Text(name) is not { } pack || !ValidModpackName(pack)) return;
+        state.Modpack = pack;
         state.DefaultDisabled = new HashSet<string>(StringComparer.Ordinal);
-        AddTexts(root, "defaultDisabled", state.DefaultDisabled);
-        if (root.TryGetProperty("defaultKnown", out var known) && known.ValueKind == JsonValueKind.Array)
-        {
-            state.DefaultKnown = new HashSet<string>(StringComparer.Ordinal);
-            AddTexts(root, "defaultKnown", state.DefaultKnown);
-        }
-    }
-
-    // The pack in use is saved with every change, so its own file always shows its switches.
-    static void WriteModpack(string modsFolder, JsonObject root, State state)
-    {
-        if (state.Modpack == null) return;
-        WriteModpack(modsFolder, state.Modpack, state.Disabled, null);
-        root["modpack"] = state.Modpack;
-        root["defaultDisabled"] = new JsonArray([.. (state.DefaultDisabled ?? []).Order(StringComparer.Ordinal).Select(id => (JsonNode?)id)]);
-        if (state.DefaultKnown != null) root["defaultKnown"] = new JsonArray([.. state.DefaultKnown.Order(StringComparer.Ordinal).Select(id => (JsonNode?)id)]);
     }
 
     // A name that is a plain file name on every system, and not the default pack's.
@@ -74,10 +58,9 @@ public static partial class ModSettings
 
     // Puts a pack's switches in use (null: the default pack), after keeping the current ones in their own pack. Mods
     // installed since the target pack was left start off in it.
-    public static void SwitchModpack(string modsFolder, string? name)
+    public static void SwitchModpack(string modsFolder, string? name) => ChangeIf(modsFolder, state =>
     {
-        var state = Read(modsFolder);
-        if (string.Equals(name, state.Modpack, StringComparison.OrdinalIgnoreCase)) return;
+        if (string.Equals(name, state.Modpack, StringComparison.OrdinalIgnoreCase)) return false;
         HashSet<string> target;
         HashSet<string>? known;
         if (name == null) { target = state.DefaultDisabled ?? []; known = state.DefaultKnown; }
@@ -90,18 +73,16 @@ public static partial class ModSettings
         if (known is { } seen) target.UnionWith(installed.Where(id => !seen.Contains(id)));
         // a mod that does not load now (being edited) was seen on the way in, and stays known
         var left = state.Modpack == null ? state.DefaultKnown : KnownOf(ModpackFile(modsFolder, state.Modpack));
-        if (state.Modpack != null) WriteModpack(modsFolder, state.Modpack, state.Disabled, [.. installed.Union(left ?? [])]);
-        HashSet<string> entered = [.. installed.Union(known ?? [])];
+        HashSet<string> leftKnown = [.. installed.Union(left ?? [])], entered = [.. installed.Union(known ?? [])];
+        if (state.Modpack != null) WriteModpack(modsFolder, state.Modpack, state.Disabled, leftKnown);
+        else { state.DefaultDisabled = [.. state.Disabled]; state.DefaultKnown = leftKnown; }
         if (name != null) WriteModpack(modsFolder, name, target, entered);
-        Change(modsFolder, s =>
-        {
-            if (s.Modpack == null) { s.DefaultDisabled = [.. s.Disabled]; s.DefaultKnown = [.. installed.Union(left ?? [])]; }
-            s.Disabled.Clear();
-            s.Disabled.UnionWith(target);
-            s.Modpack = name;
-            if (name == null) { s.DefaultDisabled = null; s.DefaultKnown = entered; }
-        });
-    }
+        else { state.DefaultDisabled = null; state.DefaultKnown = entered; }
+        state.Disabled.Clear();
+        state.Disabled.UnionWith(target);
+        state.Modpack = name;
+        return true;
+    });
 
     // Deletes a named pack; when it is in use, the default pack comes back first.
     public static void DeleteModpack(string modsFolder, string name)
@@ -130,11 +111,11 @@ public static partial class ModSettings
             if (document.RootElement.ValueKind != JsonValueKind.Object || !document.RootElement.TryGetProperty("disabled", out var list) ||
                 list.ValueKind != JsonValueKind.Array)
                 throw new InvalidDataException($"The modpack file {Path.GetFileName(path)} has no \"disabled\" list; fix or delete it.");
-            AddTexts(document.RootElement, "disabled", disabled);
+            AddTexts(list, disabled);
             if (document.RootElement.TryGetProperty("known", out var mods) && mods.ValueKind == JsonValueKind.Array)
             {
                 known = new HashSet<string>(StringComparer.Ordinal);
-                AddTexts(document.RootElement, "known", known);
+                AddTexts(mods, known);
             }
         }
         catch (JsonException error)
@@ -151,10 +132,9 @@ public static partial class ModSettings
         var root = new JsonObject
         {
             ["format"] = 1,
-            ["disabled"] = new JsonArray([.. disabled.Order(StringComparer.Ordinal).Select(id => (JsonNode?)id)])
+            ["disabled"] = SortedTexts(disabled)
         };
-        if (known != null) root["known"] = new JsonArray([.. known.Order(StringComparer.Ordinal).Select(id => (JsonNode?)id)]);
-        File.WriteAllText(path + ".tmp", root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
-        File.Move(path + ".tmp", path, overwrite: true);
+        if (known != null) root["known"] = SortedTexts(known);
+        SafeFile.Write(path, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n");
     }
 }

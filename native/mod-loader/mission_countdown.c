@@ -74,7 +74,7 @@ static const uint8_t kScopeCall[] = {
 static int ScopedPinned(uintptr_t game)
 {
     uint8_t row[sizeof kScopeRowPin], tail[sizeof kScopeNextPin];
-    return game && !g_scopedRefused && !strcmp(g_build, "25480438") &&
+    return game && !g_scopedRefused && BuildReviewed() &&
         !SafeRead(game + SCOPE_LAUNCH_ROW, row, sizeof row) && !memcmp(row, kScopeRowPin, sizeof row) &&
         (g_scopedStub || (!SafeRead(game + SCOPE_LAUNCH_NEXT, tail, sizeof tail) && !memcmp(tail, kScopeNextPin, sizeof tail)));
 }

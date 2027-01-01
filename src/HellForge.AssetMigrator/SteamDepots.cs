@@ -5,6 +5,7 @@ using QRCoder;
 using SteamKit2;
 using SteamKit2.Authentication;
 using SteamKit2.CDN;
+using PrivateFile = HellForge.Core.PrivateFile;
 
 // Reads any build of the game straight from Steam's depots, for an account that owns it: a depot manifest lists every
 // file with its ~1 MB chunks, and a file opens as a seekable stream that downloads (and decrypts) only the chunks it
@@ -16,8 +17,7 @@ using SteamKit2.CDN;
 sealed class SteamDepots : IDisposable
 {
     public const uint AppId = 553850;
-    static readonly string ConfigFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "hellforge-migrator");
-    static readonly string LoginFile = Path.Combine(ConfigFolder, "steam-login.json");
+    static readonly string LoginFile = PrivateFile.MigratorSteamLogin;
     // HF_MIGRATOR_CACHE moves the manifest and chunk cache (it can grow to the disk cache limit).
     public static readonly string CacheFolder = Environment.GetEnvironmentVariable("HF_MIGRATOR_CACHE") is { Length: > 0 } custom
         ? custom
@@ -81,9 +81,7 @@ sealed class SteamDepots : IDisposable
                 throw new InvalidOperationException("Steam login timed out before it was approved. Run the login command again.");
             }
             saved = new SavedLogin(result.AccountName, result.RefreshToken);
-            Directory.CreateDirectory(ConfigFolder);
-            File.WriteAllText(LoginFile, JsonSerializer.Serialize(saved));
-            if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(LoginFile, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+            PrivateFile.Replace(LoginFile, JsonSerializer.SerializeToUtf8Bytes(saved));
         }
         await steam.LogOn(saved);
         return steam;
@@ -236,6 +234,9 @@ sealed class SteamDepots : IDisposable
     // Chunks this PC already has in an installed build's files: read from there instead of downloaded.
     public LocalChunks Local { get; } = new();
 
+    // A chunk's id is the SHA-1 of its bytes. SteamKit itself checks only an Adler-32, which anyone can match.
+    static bool IsChunk(byte[] bytes, DepotManifest.ChunkData chunk) => System.Security.Cryptography.SHA1.HashData(bytes).AsSpan().SequenceEqual(chunk.ChunkID);
+
     public async Task<byte[]> Chunk(uint depot, DepotManifest.ChunkData chunk)
     {
         var id = Convert.ToHexString(chunk.ChunkID!).ToLowerInvariant();
@@ -243,7 +244,7 @@ sealed class SteamDepots : IDisposable
         if (File.Exists(file))
         {
             var bytes = await File.ReadAllBytesAsync(file);
-            if (bytes.Length == chunk.UncompressedLength) { Interlocked.Increment(ref ChunksFromDisk); return bytes; }
+            if (bytes.Length == chunk.UncompressedLength && IsChunk(bytes, chunk)) { Interlocked.Increment(ref ChunksFromDisk); return bytes; }
         }
         if (Local.TryRead(chunk) is { } local) return local;
         var key = await DepotKey(depot);
@@ -255,6 +256,7 @@ sealed class SteamDepots : IDisposable
                 var buffer = new byte[chunk.UncompressedLength];
                 var written = await cdn.DownloadDepotChunkAsync(depot, chunk, NextServer(), buffer, key);
                 if (written != buffer.Length) throw new IOException($"chunk {id}: {written} of {buffer.Length} bytes");
+                if (!IsChunk(buffer, chunk)) throw new IOException($"chunk {id}: its contents are not what the manifest names");
                 Interlocked.Increment(ref ChunksDownloaded);
                 Interlocked.Add(ref BytesDownloaded, chunk.CompressedLength);
                 Directory.CreateDirectory(Path.GetDirectoryName(file)!);

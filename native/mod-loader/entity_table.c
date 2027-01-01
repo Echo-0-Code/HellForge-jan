@@ -142,11 +142,8 @@ static uint32_t EntityTableBlockSize(void) { return g_entityTable ? EntityTableL
 /* The safety net: with every record live, SpawnEntity's search ends on a live one and the new entity took its place.
  * Before the spawner runs, a live record at its next index sends the search on from there; with none free the spawn is
  * refused (counted, logged), as the world cannot hold it. */
-#define ET_SPAWN 0xFDC140u
 #define ET_NEXT 0xF32F14u        /* the record the next spawn takes */
 #define ET_EMPTY 0x348456Cu      /* a free record's entity id */
-static const uint8_t kEtSpawnPin[] = {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x6c,0x24,0x10,0x48,0x89,0x74,0x24,0x18,0x48,0x89,0x7c,
-    0x24,0x20,0x41,0x54,0x41,0x56};
 typedef uint64_t (*EtSpawnFn)(void* manager, uint32_t entity, uint64_t resource, uint8_t* info, uint64_t s5, uint64_t s6);
 static void* volatile g_etSpawnNext;
 static uintptr_t g_etGame;
@@ -178,7 +175,7 @@ static uint64_t EtSpawn(void* manager, uint32_t entity, uint64_t resource, uint8
 static void EntityTableGuard(uintptr_t game)
 {
     if (EntityTableOwner() != NULL) return;
-    if (!PinMatches(game + ET_SPAWN, kEtSpawnPin, sizeof kEtSpawnPin)) { Note("entity table: the spawner is not the reviewed code; no guard"); return; }
+    if (!PinMappedAt(SDK_PIN_EtSpawn, game)) { Note("entity table: the spawner is not the reviewed code; no guard"); return; }
     g_etGame = game;
     if (g_entityTable) { g_etCount = ET_COUNT_NEW; g_etAt = g_etRecords; }
     if (LoaderHook("entity table: the spawner's guard", game + ET_SPAWN, (void*)EtSpawn, (void**)&g_etSpawnNext) != 0)

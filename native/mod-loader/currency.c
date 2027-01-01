@@ -71,11 +71,13 @@ static DWORD SpendPostHttp(const wchar_t* path, const char* body, char* reply, s
     if (http == NULL || g_paidGuardPort == 0) return 0;
     DWORD status = 0, statusSize = sizeof status, got = 0;
     size_t used = 0;
+    wchar_t headers[160];
+    _snwprintf(headers, sizeof headers / sizeof headers[0], L"Content-Type: application/json\r\n%ls", g_backendKeyHeader);
     HINTERNET session = http->open(L"HellForge-loader", WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     HINTERNET link = session ? http->connect(session, L"127.0.0.1", (INTERNET_PORT)g_paidGuardPort, 0) : NULL;
     HINTERNET call = link ? http->request(link, L"POST", path, NULL, WINHTTP_NO_REFERER, WINHTTP_DEFAULT_ACCEPT_TYPES, 0) : NULL;
     if (call && http->timeouts(call, 2000, 2000, 5000, 5000) &&
-        http->send(call, L"Content-Type: application/json\r\n", (DWORD)-1, (LPVOID)body, (DWORD)strlen(body), (DWORD)strlen(body), 0) &&
+        http->send(call, headers, (DWORD)-1, (LPVOID)body, (DWORD)strlen(body), (DWORD)strlen(body), 0) &&
         http->receive(call, NULL) &&
         http->query(call, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_HEADER_NAME_BY_INDEX, &status, &statusSize, WINHTTP_NO_HEADER_INDEX))
         while (used + 1 < size && http->read(call, reply + used, (DWORD)(size - 1 - used), &got) && got > 0) used += got;

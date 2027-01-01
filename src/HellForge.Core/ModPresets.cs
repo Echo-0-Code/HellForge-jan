@@ -197,10 +197,8 @@ public static class ModPresets
 
     internal static void WriteAtomically(string path, JsonObject root)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         // a friend reads a mod list: apostrophes and accented names as they are, not as \u escapes
         var text = root.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });
-        File.WriteAllText(path + ".tmp", text + "\n");
-        File.Move(path + ".tmp", path, overwrite: true);
+        SafeFile.Write(path, text + "\n");
     }
 }

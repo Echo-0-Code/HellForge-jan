@@ -225,14 +225,7 @@ public sealed class PlanetPlan
         return new JsonObject { ["planets"] = planets }.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) + "\n";
     }
 
-    // Written whole, beside it first, so a reader never sees half a file.
-    public void Write(string path)
-    {
-        Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-        var partial = path + ".partial";
-        File.WriteAllText(partial, ToJson());
-        File.Move(partial, path, overwrite: true);
-    }
+    public void Write(string path) => SafeFile.Write(path, ToJson());
 
     // The war's effect definitions with the catalogue's (an id already there is replaced by the catalogue's).
     public static JsonNode Effects(JsonNode effects)

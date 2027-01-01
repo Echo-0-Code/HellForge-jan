@@ -216,7 +216,7 @@ static uintptr_t StatsComponent(StatEdit* e, uint8_t* state)
 static void StatsBaseline(StatEdit* e, uint8_t* state)
 {
     if (strcmp(e->kind, "component") || !e->mod->loaded) return;
-    if (strcmp(g_build, "25480438")) { StatsRefuse(e, "unsupported build"); return; }
+    if (!BuildReviewed()) { StatsRefuse(e, "unsupported build"); return; }
     int own = e->own; e->own = 0;
     uintptr_t address = StatsComponent(e, state); e->own = own;
     e->original = 0;
@@ -298,7 +298,7 @@ static uintptr_t StatsTableField(int phase, uintptr_t game, const StatEdit* e, c
     uint32_t count = phase == 0 ? (g_projectileTable ? PRJ_VANILLA + PRJ_MAX_NEW : PRJ_VANILLA)
         : phase == 1 ? (g_damageTable ? DMG_VANILLA + DMG_MAX_NEW : DMG_VANILLA) : STR_VANILLA;
     uint32_t stride = phase == 0 ? PRJ_ROW : phase == 1 ? DMG_ROW : STR_ROW;
-    if (strcmp(g_build, "25480438") || e->own || e->offset < 4 || e->offset > stride - 4 || e->offset % 4)
+    if (!BuildReviewed() || e->own || e->offset < 4 || e->offset > stride - 4 || e->offset % 4)
     { *why = "unsupported build or table layout"; return 0; }
     uintptr_t found = StatsTableRow(phase, StatsTableOf(phase, game), 1, count, e->record);
     uint8_t layout[STR_ROW];

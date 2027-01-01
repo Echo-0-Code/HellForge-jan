@@ -8,12 +8,10 @@
  * warbond_list.c. */
 #define WB_SPENT_TEXT 0xDAD34D57u
 #define WB_LOCK_TEXT 0xE631A5A8u
-#define WB_SPENT_UPDATE 0x194A700u
 #define WB_TEXT_SET 0x1441720u      /* a text element of kind 0x200000 */
 #define WB_TEXT_SET_ALT 0x143BF90u  /* of kind 0x1C0000 */
 static const uint32_t kWbLockSites[2] = {0x19751AAu, 0x19751B9u};
 static const uint8_t kWbLockPin[5] = {0xba, 0xa8, 0xa5, 0x31, 0xe6};                           /* mov edx,0xE631A5A8 */
-static const uint8_t kWbSpentUpdatePin[15] = {0x48,0x89,0x5c,0x24,0x10,0x55,0x56,0x57,0x48,0x81,0xec,0x90,0x00,0x00,0x00};
 /* requisition, Forge Credits, then the samples in kWbSampleIds' order (common, rare, super) */
 static const char* const kWbSpentTexts[5] = {"#COUNT Requisition spent", "#COUNT Forge Credits spent",
     "#COUNT Common Sample(s) spent", "#COUNT Rare Sample(s) spent", "#COUNT Super Sample(s) spent"};
@@ -24,10 +22,6 @@ static const char* const kWbLockTexts[5] = {"Spend #COUNT more requisition to un
  * +0x2F40; rcx and xmm0 live, rsp 16-aligned); the panel widget's update 0x193A530 at 0x193A6B6 (`mov edx,[rbx+0x21090]`;
  * rbx the widget, its panel at +0x21068; r8 and rax live). Each read calls a stub returning the item's own currency's
  * text for a mod item; a panel's +0 is the seasonPassItemId the page's charge sends. */
-#define WB_DEAR_SITE 0x193A6B6u
-#define WB_BUTTON_DEAR_SITE 0x1930754u
-static const uint8_t kWbDearPin[6] = {0x8b,0x93,0x90,0x10,0x02,0x00};
-static const uint8_t kWbButtonDearPin[6] = {0x8b,0x97,0x68,0x2f,0x00,0x00};
 static const char* const kWbDearTexts[5] = {"NOT ENOUGH REQUISITION", "NOT ENOUGH FORGE CREDITS", "NOT ENOUGH COMMON SAMPLES",
     "NOT ENOUGH RARE SAMPLES", "NOT ENOUGH SUPER SAMPLES"};
 static uint32_t g_wbSpentText[5], g_wbLockText[5], g_wbDearText[5];
@@ -128,10 +122,10 @@ static uint32_t WarbondButtonDearText(const uint8_t* button)
 /* After the price stubs. NULL, or why not. */
 static const char* InstallWarbondTexts(uintptr_t game)
 {
-    if (!PinMatches(game + WB_SPENT_UPDATE, kWbSpentUpdatePin, sizeof kWbSpentUpdatePin) ||
+    if (!PinMappedAt(SDK_PIN_WbSpentUpdate, game) ||
         !PinMatches(game + kWbLockSites[0], kWbLockPin, 5) || !PinMatches(game + kWbLockSites[1], kWbLockPin, 5) ||
-        !PinMatches(game + WB_DEAR_SITE, kWbDearPin, sizeof kWbDearPin) ||
-        !PinMatches(game + WB_BUTTON_DEAR_SITE, kWbButtonDearPin, sizeof kWbButtonDearPin))
+        !PinMappedAt(SDK_PIN_WbDear, game) ||
+        !PinMappedAt(SDK_PIN_WbButtonDear, game))
         return "the text code does not match the reviewed build";
     for (int i = 0; i < 5; i++)
     {

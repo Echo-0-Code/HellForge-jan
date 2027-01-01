@@ -12,19 +12,6 @@
 #define SCODE_ROW_LENGTH 0x48u
 
 typedef struct { uint32_t rva; uint8_t length; uint8_t bytes[24]; } CodePin;
-static const CodePin kCodePins[] = {
-    {0x66D8D8u, 7, {0x48, 0x81, 0xEC, 0xF0, 0x00, 0x00, 0x00}},       /* sub rsp, 0xF0: the matcher's frame */
-    {0x66DE35u, 8, {0x4C, 0x8D, 0xB4, 0x24, 0xA0, 0x00, 0x00, 0x00}}, /* lea r14, [rsp+0xA0]: the buffer after the code's */
-    {0x66DF7Eu, 21, {0x8B, 0x5A, 0x48, 0x48, 0x8D, 0x4C, 0x24, 0x70, 0x48, 0x8B, 0x52, 0x40, 0x4C, 0x8D, 0x04, 0x9D, 0x00, 0x00, 0x00, 0x00, 0xE8}}, /* length*4 bytes to rsp+0x70 */
-    {0x66E161u, 20, {0x8B, 0x7A, 0x48, 0x48, 0x8D, 0x4C, 0x24, 0x70, 0x48, 0x8B, 0x52, 0x40, 0x44, 0x8B, 0xC7, 0x49, 0xC1, 0xE0, 0x02, 0xE8}}, /* the same, per candidate */
-    {0x66DB89u, 5, {0x48, 0x8D, 0x44, 0x24, 0x70}},                   /* lea rax, [rsp+0x70]: 0xA106C0's buffer */
-    {0xA107DDu, 8, {0x44, 0x8B, 0x43, 0x48, 0x48, 0x8B, 0x53, 0x40}}, /* 0xA106C0 reads the row's length and code */
-    {0x1836C82u, 4, {0x48, 0x8D, 0x45, 0xE0}},                        /* lea rax, [rbp-0x20]: the HUD's 16-direction buffer */
-    {0x18379C9u, 4, {0x48, 0x8D, 0x45, 0xE0}},
-    {0xA903ABu, 9, {0x41, 0x8B, 0x04, 0x24, 0x83, 0xF8, 0x10, 0x0F, 0x83}}, /* the input keeps at most 16 presses */
-    {0x17EFB39u, 18, {0x48, 0x69, 0xC8, 0x58, 0x01, 0x00, 0x00, 0x48, 0x81, 0xC1, 0x30, 0x22, 0x00, 0x00, 0x48, 0x03, 0xCE, 0xE8}}, /* the arcade's arrows */
-    {0x17EFB4Fu, 7, {0xFF, 0xC7, 0x83, 0xFF, 0x0A, 0x72, 0xDD}},   /* ...10 of them (0x158 bytes each, from +0x2230) */
-};
 
 typedef struct
 {
@@ -81,16 +68,10 @@ static int CodesTablePhase(const char* kind)
 static const char* CodesPinsDiffer(uintptr_t game)
 {
     static char why[96];
-    for (size_t i = 0; i < sizeof kCodePins / sizeof kCodePins[0]; i++)
-    {
-        uint8_t now[24];
-        if (SafeRead(game + kCodePins[i].rva, now, kCodePins[i].length) || memcmp(now, kCodePins[i].bytes, kCodePins[i].length) != 0)
-        {
-            snprintf(why, sizeof why, "game.dll+%X is not the reviewed code reader", kCodePins[i].rva);
-            return why;
-        }
-    }
-    return NULL;
+    const SdkPin* p = PinSetDiffers(SDK_PINS_StratagemCodes, game, 0);
+    if (p == NULL) return NULL;
+    snprintf(why, sizeof why, "game.dll+%X is not the reviewed code reader", p->rva);
+    return why;
 }
 
 /* One vanilla row's code into its slot, the row pointed at the slot's array: 0 when the row's code is not one HellForge
@@ -114,7 +95,7 @@ static int CodesTake(CodeSlot* s, uintptr_t row)
 static int CodesInstallAt(uintptr_t game, uintptr_t table)
 {
     if (g_codesState != 0) return g_codesState;
-    const char* why = strcmp(g_build, "25480438") ? "unsupported build" : CodesPinsDiffer(game);
+    const char* why = !BuildReviewed() ? "unsupported build" : CodesPinsDiffer(game);
     if (why != NULL) { Note("stratagem codes: refused: %s; code edits are refused", why); return g_codesState = -1; }
     int taken = 0;
     for (uint32_t type = 1; type < STR_VANILLA; type++)

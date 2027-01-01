@@ -199,7 +199,7 @@ public sealed partial class ModSync
         var recipe = Recipe.LoadRecipe(partial);
         var files = recipe.Files.Where(f => outputs.Contains(f.Path)).Select(f => new ModFile(f.Path, f.Size, f.Sha256.ToUpperInvariant())).ToList();
         if (files.Count != recipe.Files.Count || files.Any(f => File.Exists(SyncedStore.Target(partial, f.Path)))) return;
-        var gaps = await Task.Run(() => RecipeHere(recipe, partial), token);
+        var gaps = await Task.Run(() => RecipeHere(recipe, partial, token), token);
         var missing = gaps.Values.Sum(g => g.Sum(r => r.Length));
         if (missing > 0)
         {
@@ -214,8 +214,9 @@ public sealed partial class ModSync
 
     // The recipe's files written from this PC's game as far as it has the parts (RecipeRebuilder.WriteWhatCan): by path,
     // the ranges it lacks.
-    Dictionary<string, List<(long Start, long Length)>> RecipeHere(Recipe recipe, string partial)
+    Dictionary<string, List<(long Start, long Length)>> RecipeHere(Recipe recipe, string partial, CancellationToken token)
     {
+        DiskSpace.Require((partial, recipe.Files.Sum(f => f.Size)));
         var games = LocalGames();
         try
         {
@@ -225,7 +226,7 @@ public sealed partial class ModSync
                 var target = SyncedStore.Target(partial, file.Path);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 return new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
-            });
+            }, cancel: token);
         }
         finally
         {

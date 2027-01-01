@@ -21,7 +21,10 @@ static uintptr_t FnMappedFor(HfMod* mod, int row, const char* what)
 }
 
 typedef struct SdkPin { const char* name; const char* module; uint32_t rva; const char* code; } SdkPin;
+typedef struct SdkPinSet { const char* name; uint16_t first, count; uint8_t moved; } SdkPinSet;
 #include "sdk_pins.h"
+
+static int BuildReviewed(void) { return strcmp(g_build, SDK_PINS_BUILD) == 0; }
 
 /* Whether a pin's code reads as reviewed in the module loaded at base (through hooks in front of it); 0 for no base. */
 static int PinMappedAt(int row, uintptr_t base)
@@ -34,5 +37,5 @@ static int PinMappedAt(int row, uintptr_t base)
 static int PinMapped(int row)
 {
     const SdkPin* p = &kSdkPins[row];
-    return PinMappedAt(row, strcmp(g_build, SDK_PINS_BUILD) ? 0 : ApiModuleBase(p->module, NULL));
+    return PinMappedAt(row, BuildReviewed() ? ApiModuleBase(p->module, NULL) : 0);
 }

@@ -2,6 +2,7 @@
 #include "../hellforge_modloader.c"
 #undef NDEBUG
 #include <assert.h>
+#include "pin_sets_test.c"
 #include "stratagem_categories_test.c"
 #include "weapon_picks_test.c"
 #include "loadout_preview_test.c"
@@ -4518,7 +4519,7 @@ static void PatternsFixture(void)
     memcpy(game + ATT_ITEM_LOOKUP, kAttItemPin, sizeof kAttItemPin);
     memcpy(game + ATT_DELTA_LOOKUP, kAttDeltaPin, sizeof kAttDeltaPin);
     memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin); memcpy(game + PAT_PACKAGE_READER, kPatReaderPin, sizeof kPatReaderPin);
-    memcpy(game + PAT_SKIN_LOOKUP, kPatSkinPin, sizeof kPatSkinPin);
+    PinPlant(SDK_PIN_PatSkin, game);
     memcpy(game + PAT_PACKAGE_LOOKUP, kPatPackagePin, sizeof kPatPackagePin);
     uintptr_t at = (uintptr_t)state; memcpy(game + REG_STATE_GLOBAL, &at, 8);
     const uint32_t arcticCamo = 0x5D125795u, podCamo = 0xB9F05F72u;
@@ -5505,6 +5506,7 @@ int main(int argc, char** argv)
     for (int i = 0; i < 2; i++) { g_mods[i].loaded = 1; g_mods[i].log = INVALID_HANDLE_VALUE; }
     strcpy(g_mods[0].id, "a"); strcpy(g_mods[1].id, "b");
     g_modCount = 2;
+    PinSetsFixture();
     FieldsFixture();
     GrowableLimitsFixture();
     LiveFixture();

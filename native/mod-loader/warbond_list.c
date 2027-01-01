@@ -142,8 +142,6 @@ static const uint8_t kWbCardBoundPins[2][17] = {
     {0x85,0xc0,0x0f,0x88,0xf1,0x01,0x00,0x00,0x83,0xf8,0x20,0x0f,0x83,0xe8,0x01,0x00,0x00}};
 #define WB_CARD_REJECT 0x196318Du
 /* The MVVM view's count: mov esi,[mgr+0x17492D4]; mov [rsp+0x24],esi (10 bytes), then test esi,esi at 0x14E08BC */
-#define WB_MVVM_COUNT 0x14E08B2u
-static const uint8_t kWbMvvmPin[10] = {0x8b,0xb1,0xd4,0x92,0x74,0x01,0x89,0x74,0x24,0x24};
 /* The pager's dots: 32 widgets (pager+0x1C50, 0x268 each) that four loops walk for the card count, read through
  * [pager+0x7AE8]. Each loop's tail (reload the pointer, compare the count, jl back) becomes a jump to a stub that also
  * stops at 32. Arrows and the highlight keep the whole count. */
@@ -172,7 +170,7 @@ static int WarbondListPins(uintptr_t game)
         if (!PinMatches(game + kWbCardBounds[i], kWbCardBoundPins[i], 17)) return 0;
     for (size_t i = 0; i < 4; i++)
         if (!PinMatches(game + kWbDotLoops[i].rva, kWbDotLoops[i].pin, kWbDotLoops[i].len)) return 0;
-    return PinMatches(game + WB_MVVM_COUNT, kWbMvvmPin, sizeof kWbMvvmPin);
+    return PinMappedAt(SDK_PIN_WbMvvm, game);
 }
 
 /* A dot loop's stub: its tail up to the count compare, cmp i,32; jge exit; the compare; jl back; jmp exit. */
