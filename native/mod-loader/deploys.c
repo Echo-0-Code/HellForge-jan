@@ -294,7 +294,7 @@ static void DeploysTick(void)
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (game == 0) return;
     if (!g_deployFirstTry) g_deployFirstTry = now;
-    if (strcmp(g_build, "25480438")) { g_deployState = -1; Note("deploys: not hooked (unsupported build)"); return; }
+    if (!BuildReviewed()) { g_deployState = -1; Note("deploys: not hooked (unsupported build)"); return; }
     int reviewed = PinMappedAt(SDK_PIN_DeployPost, game);
     for (int k = 0; k < DEPLOY_KINDS; k++) reviewed = reviewed && PinMatches(game + g_deployKinds[k].rva, kDeployResolverPin, DEPLOY_RESOLVER_PIN);
     if (!reviewed)

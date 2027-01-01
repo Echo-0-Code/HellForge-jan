@@ -338,7 +338,7 @@ static void RoundsTick(void)
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (game == 0) return;
     if (!g_roundFirstTry) g_roundFirstTry = now;
-    if (strcmp(g_build, "25480438")) { g_roundState = -1; Note("rounds: not hooked (unsupported build)"); return; }
+    if (!BuildReviewed()) { g_roundState = -1; Note("rounds: not hooked (unsupported build)"); return; }
     if (!PinMappedAt(SDK_PIN_RoundCall, game))
     {
         if (now - g_roundFirstTry < 60000) return;
