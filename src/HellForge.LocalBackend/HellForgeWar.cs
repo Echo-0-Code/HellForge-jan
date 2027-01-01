@@ -35,6 +35,7 @@ public sealed class HellForgeWar : IServedWar, IAsyncDisposable
     readonly string cachePath, server;
     readonly WarClock clock;
     readonly Action<string> log;
+    const long MaxAnswerBytes = 16 * 1024 * 1024; // a snapshot is well under 1 MiB
     readonly HttpClient http;
     readonly object gate = new();
     readonly CancellationTokenSource stop = new();
@@ -51,7 +52,7 @@ public sealed class HellForgeWar : IServedWar, IAsyncDisposable
         this.clock = clock;
         this.log = log;
         this.heartbeat = heartbeat;
-        http = new HttpClient(handler ?? new HttpClientHandler(), disposeHandler: true) { BaseAddress = new Uri(server + "/"), Timeout = FetchTimeout };
+        http = new HttpClient(handler ?? new HttpClientHandler(), disposeHandler: true) { BaseAddress = new Uri(server + "/"), Timeout = FetchTimeout, MaxResponseContentBufferSize = MaxAnswerBytes };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("HellForge/" + (typeof(HellForgeWar).Assembly.GetName().Version?.ToString(3) ?? "0"));
         http.DefaultRequestHeaders.Accept.ParseAdd("application/json");
     }

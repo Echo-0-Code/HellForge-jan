@@ -152,6 +152,100 @@ static void SpeedArcFixture(void)
     SaForget(&g_mvMod); assert(g_saCount == 0);
 }
 
+/* Another machine's craft says so and takes no inputs; handed over in the air it flies on, and goes to an asked height. */
+static void SpeedCraftFixture(void)
+{
+    static const MvUnit none;
+    const MvDef kept = g_mvDefs[0];
+    const DWORD thread = g_gameThread;
+    MvUnit* m = &g_mvUnits[0];
+    g_gameThread = GetCurrentThreadId();
+    g_mvDefs[0] = (MvDef){.mod = &g_mvMod, .def = {.entity = 77, .mode = HF_MOVE_HELI, .speed = 50, .thrust_max = 1.3f, .spool_time = 3, .land_rate = 2, .auto_land_s = 3,
+        .hover = {.height_min = 1, .height_max = 200, .climb_rate = 5, .mass = 2500, .damping = 1, .stiffness = 1}}};
+    *m = (MvUnit){.entity = 5, .def = 1, .status = HF_MOVER_REMOTE, .pos = {0, 0, 110}, .height = 80, .rideWant = -1};
+    HfMoverState s = {.size = sizeof s};
+    const HfMoverInput in = {.size = sizeof in, .throttle = 1};
+    assert(ApiMoverState(&g_mvMod, 5, &s) == HF_MOVER_REMOTE && ApiMoverInput(&g_mvMod, 5, &in) && ApiMoverHeight(&g_mvMod, 5, 20) && ApiMoverHold(&g_mvMod, 5, 1));
+    m->status = HF_MOVER_WAITING;
+    assert(!ApiMoverInput(&g_mvMod, 5, &in));
+    m->inputAge = MV_INPUT_S; m->throttle = 0;
+    assert(ApiMoverState(&g_mvMod, 5, &s) == HF_MOVER_WAITING);
+    FlTakeOver(m, &g_mvDefs[0], m->pos, 80);
+    assert(!m->engaged); /* never another's: it waits for the ground */
+    m->zSeenOk = 1;
+    FlTakeOver(m, &g_mvDefs[0], m->pos, 80);
+    assert(m->engaged && m->flDatum == 30 && m->flWant == 80 && m->flPitch == 1);
+    m->started = 1;
+    assert(!ApiMoverHeight(&g_mvMod, 5, 120));
+    for (int i = 0; i < 600; i++) FlHeliHeave(m, &g_mvDefs[0].def, m->pos, 80, 0, 1 / 60.0f); /* nobody aboard for 10 s */
+    assert(fabsf(m->flWant - 120) < 0.1f);
+    assert(!ApiMoverHeight(&g_mvMod, 5, -1));
+    FlHeliHeave(m, &g_mvDefs[0].def, m->pos, 80, 0, 1);
+    assert(m->flWant < 119); /* now it comes down */
+    g_mvUnits[0] = none; g_mvDefs[0] = kept; g_gameThread = thread;
+}
+
+/* Nozzles held past 90 brake once, then stay down until something asks for 90 or less. */
+static void SpeedNozzleFixture(void)
+{
+    const MvConf d = {.mode = HF_MOVE_PLANE, .stall_speed = 50, .auto_land_s = -1, .vtol = {.thrust = 1.1f, .nozzle_rate = 90, .nozzle_max = 98.5f, .brake_time = 2}};
+    MvUnit m = {.entity = 5, .def = 1};
+    int past = 0;
+    for (int i = 0; i < 1200; i++)
+    {
+        m.jet.want = 98.5f;
+        JtNozzles(&m, &d, 0, 1 / 60.0f);
+        if (i == 60) assert(m.jet.nozzle > 98);
+        if (i > 300 && m.jet.nozzle > 90.01f) past++;
+    }
+    assert(past == 0);
+    m.jet.want = 80; JtNozzles(&m, &d, 0, 1 / 60.0f);
+    m.jet.want = 98.5f;
+    for (int i = 0; i < 30; i++) JtNozzles(&m, &d, 0, 1 / 60.0f);
+    assert(m.jet.nozzle > 95);
+}
+
+/* A slowed mover is slower backward and sideways too; a broken plate lets a hit through to the zone behind it. */
+static void SpeedShareFixture(void)
+{
+    MvDef def = SpeedWalker();
+    MvUnit m = {.entity = 1, .def = 1, .throttle = -1, .strafe = 1};
+    m.jet.speedCut = 0.5f;
+    for (int f = 0; f < 600; f++) MvDrive(&m, &def, 1 / 60.0f);
+    assert(fabsf(m.speed + 0.5f * def.def.reverse_speed) < 1e-3f && fabsf(m.side - 0.5f * def.def.strafe_speed) < 1e-3f);
+
+    const KitZone first = g_kitZones[0], second = g_kitZones[1];
+    const LONG zones = g_kitZoneCount;
+    const MvDef kept = g_mvDefs[0];
+    g_mvDefs[0] = def; g_mvDefs[0].def.entity = 77;
+    g_kitZones[0] = (KitZone){.mod = &g_mvMod, .def = {.entity = 77, .radius = 1}};
+    g_kitZones[1] = (KitZone){.mod = &g_mvMod, .def = {.entity = 77, .radius = 2}, .slot = 1};
+    g_kitZoneCount = 2;
+    m.znHealth[0] = m.znHealth[1] = 10;
+    const float at[3] = {0, 0, 0};
+    uint32_t half;
+    assert(ZnAt(&m, at, at, &half) == &g_kitZones[0]);
+    m.znHealth[0] = 0; assert(ZnAt(&m, at, at, &half) == &g_kitZones[1]);
+    m.znHealth[1] = 0; assert(ZnAt(&m, at, at, &half) == &g_kitZones[0]);
+    g_kitZones[0] = first; g_kitZones[1] = second; g_kitZoneCount = zones; g_mvDefs[0] = kept;
+}
+
+/* The seats that hold a turret's fire; ai_drive's fight settings are only checked until the rest is accepted. */
+static void SpeedTurretFixture(void)
+{
+    HfTurretDef d, in = {.size = sizeof in, .entity = 9, .host = 8, .aimer = HF_AIM_BOTH, .seat = 2, .hold_seats = 1};
+    assert(TrRefusal(&in, &d) == NULL && TsSeats(&d) == 3);
+    d.aimer = HF_AIM_AI; assert(TsSeats(&d) == 0);
+    in.face_yaw = 90; assert(TrRefusal(&in, &d) != NULL); /* not with a host */
+    in = (HfTurretDef){.size = offsetof(HfTurretDef, face_yaw), .entity = 9, .face = HF_FACE_AWAY, .face_yaw = 90};
+    assert(TrRefusal(&in, &d) == NULL && d.face_yaw == 0);
+    const LONG fights = g_acDefCount;
+    const HfAiDrive ai = {.size = sizeof ai, .leash = 30};
+    assert(AcSet(0xABCD, &ai, 0) == NULL && g_acDefCount == fights);
+    assert(AcSet(0xABCD, &ai, 1) == NULL && g_acDefCount == fights + 1);
+    g_acDefCount = fights;
+}
+
 static void MoversSpeedFixture(void)
 {
     __typeof__(g_mvSight) const sight = g_mvSight;
@@ -163,5 +257,9 @@ static void MoversSpeedFixture(void)
     SpeedForwardFixture();
     SpeedKitFixture();
     SpeedArcFixture();
+    SpeedCraftFixture();
+    SpeedNozzleFixture();
+    SpeedShareFixture();
+    SpeedTurretFixture();
     g_mvSight = sight; g_mvWaterAt = water;
 }

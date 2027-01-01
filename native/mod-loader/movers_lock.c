@@ -74,9 +74,17 @@ static int LkKeep(MvGunLock* l, const LkEye* e, int held)
     return l->target && l->held >= e->lock->time;
 }
 
+/* Its own craft, or a Helldiver in it: a lock on friends passes them. */
+static int LkOwn(const LkEye* e, const HfFoundEnemy* f)
+{
+    uint32_t node, unit = 0, network;
+    const uint32_t craft = KitSeated(ApiModuleBase("game.dll", NULL), f->entity, &node);
+    return f->unit == e->unit || (craft && WcEntity(craft, &unit, &network) && unit == e->unit);
+}
+
 static void LkLook(MvGunLock* l, const LkEye* e)
 {
-    const HfFind q = {sizeof q, HF_FIND_HOSTILE, 0, 0, {e->from[0], e->from[1], e->from[2]}, e->lock->range, 0, 0};
+    const HfFind q = {sizeof q, e->lock->sides ? e->lock->sides : HF_FIND_HOSTILE, 0, 0, {e->from[0], e->from[1], e->from[2]}, e->lock->range, 0, 0};
     uint32_t n = ApiFindEntities(&g_mvMod, &q, g_lkFound, LK_FOUND);
     if (n > LK_FOUND) n = LK_FOUND;
     int held = -1;
@@ -84,7 +92,7 @@ static void LkLook(MvGunLock* l, const LkEye* e)
     {
         float at[3];
         LkAimPoint(&g_lkFound[i], e->from, at);
-        g_lkOff[i] = LkOff(e->view, at);
+        g_lkOff[i] = e->lock->sides && LkOwn(e, &g_lkFound[i]) ? 360 : LkOff(e->view, at);
         if (g_lkFound[i].entity == l->target) held = (int)i;
     }
     const float off = held >= 0 ? g_lkOff[held] : 360;
@@ -121,7 +129,7 @@ static const char* LkRefusal(HfGunLock* d)
     if (d->cone == 0) d->cone = 10;
     if (d->time == 0) d->time = 1.5f;
     if (!AiIn(d->range, 10, 600) || !AiIn(d->cone, 1, 60) || !AiIn(d->time, 0.1f, 30) || !AiIn(d->turn_rate, 0, 1440) ||
-        !AiIn(d->arm_distance, 0, 100) || d->targets > HF_LOCK_AIR || d->required > 1 || d->reserved)
-        return "lock: range 10 .. 600, cone 1 .. 60, time 0.1 .. 30, turn_rate 0 .. 1440, arm_distance 0 .. 100, targets ANY, GROUND or AIR, required 0 or 1, reserved 0";
+        !AiIn(d->arm_distance, 0, 100) || d->targets > HF_LOCK_AIR || d->required > 1 || d->sides & ~(HF_FIND_HOSTILE | HF_FIND_FRIENDLY | HF_FIND_NEUTRAL))
+        return "lock: range 10 .. 600, cone 1 .. 60, time 0.1 .. 30, turn_rate 0 .. 1440, arm_distance 0 .. 100, targets ANY, GROUND or AIR, required 0 or 1, sides HF_FIND_HOSTILE, _FRIENDLY or _NEUTRAL";
     return NULL;
 }

@@ -72,7 +72,8 @@ controls meanwhile. Call it on the machine that flies the plane.
 
 `mover_eject(entity, &eject)` throws this machine's Helldiver out of the craft it sits in. It works for any mover. Call
 it on the game thread, on the machine of the rider who leaves. To empty every seat, call it on every machine: where
-nobody sits in that craft, it returns 1 and logs nothing.
+nobody sits in that craft, it returns 1 and logs nothing. Entity 0 (SDK 124) opens the parachute of a Helldiver who is
+falling on foot; an `up_speed` above 0 throws them up first, so it works from the ground.
 
 | `HfMoverEject` | What it sets | Default |
 |---|---|---|
@@ -107,7 +108,8 @@ The border's `radius` depends on the difficulty. HellForge's log says it once a 
 ## Flying in
 
 `add_fly_in(&fly_in)` makes a called-in helicopter its own transport: HellForge flies it to the drop spot and lands it.
-It takes an `HF_MOVE_HELI` mover of your own mod. Call it on every machine, after `add_mover`. Give the stratagem the
+It takes an `HF_MOVE_HELI` mover of your own mod, or (SDK 124) a plane with `plane.vtol`, which comes in on its nozzles at
+up to `vtol.hover_speed`. Call it on every machine, after `add_mover`. Give the stratagem the
 payload `{craft, 0}`, with no Pelican.
 
 | `HfFlyInDef` | What it sets | Default |
@@ -130,7 +132,8 @@ The machine of the player who threw the beacon flies it. The others see it as th
 ## Carrying cargo
 
 `add_sling(&sling)` gives a helicopter a cargo hook. It lifts a load on a line and sets it down where you let go. It takes
-an `HF_MOVE_HELI` mover of your own mod. Call it on every machine, after `add_mover`.
+an `HF_MOVE_HELI` mover of your own mod. SDK 124 also takes `HF_MOVE_HOVER` and `HF_MOVE_BOAT`, which tow or hang up to
+twice their `body.mass`. Call it on every machine, after `add_mover`.
 
 | `HfSlingDef` | What it sets | Default |
 |---|---|---|
@@ -173,4 +176,6 @@ Each call changes one craft, and each needs calling on every machine:
 
 - `mover_thrust(entity, share)`: the engine's push. At 0 it glides. Hovers take it too.
 - `mover_hover_thrust(entity, share)`: the nozzles' lift alone, on top of `mover_thrust`. A lost nozzle is 0 here.
-- `mover_speed(entity, share)`: the top speed, for a plane or any mover on the ground.
+- `mover_speed(entity, share)`: the top speed, forward, back and sideways, for any mover but `HF_MOVE_GAME`.
+- `mover_height(entity, metres)` (SDK 124): a flying helicopter or hovering jet goes that high over the ground under it and
+  holds that altitude until its pilot or a mod moves the lift. A negative height lets go.

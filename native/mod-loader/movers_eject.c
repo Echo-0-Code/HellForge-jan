@@ -135,6 +135,20 @@ static int EjLeave(HfMod* mod, uintptr_t game, uint32_t entity, uint32_t avatar,
     return 1;
 }
 
+/* On foot (mover_eject's entity 0): the parachute opens where the Helldiver is; with up_speed it jumps first. 1 done. */
+static int EjJump(HfMod* mod, uintptr_t game, uint32_t avatar, float up)
+{
+    const EjSetFn push = (EjSetFn)ApiFunction(mod, "SetVelocity");
+    const uintptr_t row = EjMotion(game, avatar);
+    float v[3];
+    uint8_t air;
+    if (!push || !row || SafeRead(row, v, sizeof v) || SafeRead(row + 0xC, &air, 1) || !isfinite(v[0] + v[1] + v[2])) return 0;
+    if (!air && (up <= 0 || !EjNoGround(game, avatar))) return 0; /* standing: nothing to fall from */
+    if (up > 0) { v[2] = fmaxf(v[2], 0) + up; push(NULL, avatar, v); }
+    memcpy(g_ej.now.velocity, v, sizeof v);
+    return 1;
+}
+
 static int ApiMoverEject(HfMod* mod, uint32_t entity, const HfMoverEject* in)
 {
     if (!WcGameThread(mod, "mover_eject") || MvInDrive(mod, "mover_eject")) return 1;
@@ -144,9 +158,9 @@ static int ApiMoverEject(HfMod* mod, uint32_t entity, const HfMoverEject* in)
     const uintptr_t game = (uintptr_t)GetModuleHandleW(L"game.dll");
     ActHealth h;
     const uint32_t avatar = game ? ActLocalAvatar(game, 0, &h, &why) : 0;
-    if (!avatar || !entity || EjSeatOf(game, avatar) != entity) return 1; /* not logged: every machine asks, one rider sits there */
+    if (!avatar || EjSeatOf(game, avatar) != entity) return 1; /* not logged: every machine asks, one rider sits there */
     g_ej.def = d;
-    if (!EjLeave(mod, game, entity, avatar, h.unit)) return 1;
+    if (!entity ? !EjJump(mod, game, avatar, in != NULL ? in->up_speed : 0) : !EjLeave(mod, game, entity, avatar, h.unit)) return 1;
     g_ej.avatar = avatar;
     g_ej.now.phase = HF_EJECT_RISING;
     g_ej.now.time = g_ej.now.open = 0;

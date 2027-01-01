@@ -34,6 +34,7 @@ typedef struct SlLoad
     float par[4][3];             /* its root's parent frame: moves are written in it */
     float still, falling;
     uint32_t mine;               /* this machine moves its craft, or did when it let go: its word on where it lies counts */
+    uint64_t from;               /* else the player whose machine said it took it, or let it go: theirs counts */
 } SlLoad;
 
 static SlLoad g_slLoads[SL_LOADS];

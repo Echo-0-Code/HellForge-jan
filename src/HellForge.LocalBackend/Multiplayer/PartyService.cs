@@ -233,10 +233,13 @@ public sealed class PartyService
         }
     }
 
+    // A player's id as their game gives it, 16 characters for PlayFab's; it is kept and sent on to everyone in the network.
+    const int MaxEntityId = 128;
+
     void HandleEndpoint(ulong node, Frame frame)
     {
         var network = hosted[frame.Text(0)];
-        if (!network.Nodes.Contains(node)) return;
+        if (!network.Nodes.Contains(node) || frame.Text(3).Length > MaxEntityId) return;
         var op = frame.Text(1);
         if (EndpointId(network, node, frame.Text(2)) is not { } uid) return;
         var endpoint = new PartyEndpoint(uid, node, frame.Text(3));

@@ -317,7 +317,9 @@ typedef struct HfMoverWalk
     float turn_lever;     /* SDK 110: metres from its middle to its wheels or feet, at most 200. A turn then pushes with up to
                            * ground.grip x weight on this lever, so a long body lifts its wheels out of dips and turns on
                            * uneven ground; give body.unit_inertia its real yaw value (0: a soft push only) */
-    float reserved[2];    /* 0 */
+    uint32_t stands;      /* SDK 124: 1: moved through its physics body and standing, it keeps its resting pose until it is
+                           * driven, as tracks do, instead of rocking on its springs (0: it doesn't) */
+    float reserved;       /* 0 */
 } HfMoverWalk;
 
 /* SDK 72: a walker's, driver's or tracks' root held over the ground it travels on: a drone that flies low over its path
@@ -468,6 +470,18 @@ typedef struct HfLegsDef
 #define HF_LEG_LIFTED 1u   /* held up off the ground */
 #define HF_LEG_OFF_KNEE 2u /* SDK 103: its tibia breaks off, falls and lies there; the femur stays as a stump */
 #define HF_LEG_OFF_HIP 3u  /* SDK 103: femur and tibia break off together */
+
+/* SDK 124, legs_state: one leg of a unit with legs as it is now. Set size. */
+typedef struct HfLegState
+{
+    uint32_t size;        /* sizeof(HfLegState) */
+    uint32_t planted;     /* 1: its foot stands; 0: it swings, or the leg is lost. 0 to 1 is a footfall */
+    float foot[3];        /* its foot, world */
+    uint32_t ground_unit; /* with ground feet: the unit a planted foot was last found to stand on (0: the ground, or not known) */
+    uint32_t cut;         /* HF_LEG_OFF_KNEE or _HIP once it broke off, else 0 */
+    uint32_t disabled;    /* 1: legs_disable holds it up */
+    uint32_t barred;      /* 1: this foot finds no foothold on the way the walker wants to go, so it waits */
+} HfLegState;
 /* HfZoneState.half */
 #define HF_LEG_UPPER 1u /* hip to knee */
 #define HF_LEG_LOWER 2u /* knee to foot */
@@ -499,7 +513,8 @@ typedef struct HfGunLock
     float arm_distance;   /* metres a round flies before it steers, 0 .. 100 */
     uint32_t targets;     /* HF_LOCK_ANY, HF_LOCK_GROUND or HF_LOCK_AIR */
     uint32_t required;    /* 1: it only fires with a target locked */
-    uint32_t reserved;    /* 0 */
+    uint32_t sides;       /* SDK 124: HF_FIND_HOSTILE, _FRIENDLY and _NEUTRAL bits it locks (0: hostile only), such as a
+                           * friend for a supply dart; never its own craft or who sits in it */
 } HfGunLock;
 
 typedef struct HfFixedGunDef
@@ -645,6 +660,9 @@ typedef struct HfDamageZoneDef
     uint32_t leg;         /* add_legs' leg, 1 and up: hits within `radius` of the line hip - knee - foot, where the leg stands now
                            * (center unused) */
     const char* joint;    /* a joint's name, or "#" and its id in 8 hex digits: center is in that joint's frame, such as a turret's */
+    /* SDK 124: a zone once broken (an SDK 97 size gets the fields above). A hit in it lands in a whole zone behind it first */
+    float broken_scale;   /* `scale` from then on, such as 1 under a plate that held all of it off (0: `scale` stays) */
+    uint32_t break_explosion; /* the explosion that goes off where the last hit landed, such as its ammunition (0: none) */
 } HfDamageZoneDef;
 #define HF_DAMAGE_ZONE_DEF_SIZE_86 ((uint32_t)offsetof(HfDamageZoneDef, slow))
 

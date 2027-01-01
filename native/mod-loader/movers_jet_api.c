@@ -23,16 +23,15 @@ static int JtShare(HfMod* mod, const char* call, uint32_t entity, float share, u
 }
 
 #define JT_BIT(mode) (1u << (mode))
-#define JT_GROUND (JT_BIT(0) | JT_BIT(HF_MOVE_WALK) | JT_BIT(HF_MOVE_DRIVE) | JT_BIT(HF_MOVE_TRACKS))
 
 static int ApiMoverThrust(HfMod* mod, uint32_t entity, float share)
 {
-    return JtShare(mod, "mover_thrust", entity, share, JT_BIT(HF_MOVE_HELI) | JT_BIT(HF_MOVE_PLANE) | JT_BIT(HF_MOVE_HOVER), offsetof(MvUnit, flThrustCut));
+    return JtShare(mod, "mover_thrust", entity, share, JT_BIT(HF_MOVE_HELI) | JT_BIT(HF_MOVE_PLANE) | JT_BIT(HF_MOVE_HOVER) | JT_BIT(HF_MOVE_BOAT), offsetof(MvUnit, flThrustCut));
 }
 
 static int ApiMoverSpeed(HfMod* mod, uint32_t entity, float share)
 {
-    return JtShare(mod, "mover_speed", entity, share, JT_GROUND | JT_BIT(HF_MOVE_HOVER) | JT_BIT(HF_MOVE_PLANE), offsetof(MvUnit, jet.speedCut));
+    return JtShare(mod, "mover_speed", entity, share, ~JT_BIT(HF_MOVE_GAME), offsetof(MvUnit, jet.speedCut));
 }
 
 static int ApiMoverHoverThrust(HfMod* mod, uint32_t entity, float share)
@@ -44,7 +43,8 @@ static int ApiMoverHoverThrust(HfMod* mod, uint32_t entity, float share)
 #define JT_CHANNEL "@hellforge.jets"
 #define JT_INBOX 16u
 typedef struct JtAsk { uint32_t version, network; float degrees; uint32_t launched; } JtAsk; /* launched: its sled is used up */
-static JtAsk g_jtInbox[JT_INBOX];
+typedef struct JtInbox { uint64_t from; JtAsk ask; } JtInbox;
+static JtInbox g_jtInbox[JT_INBOX];
 static uint32_t g_jtInboxCount;
 static SRWLOCK g_jtInboxLock = SRWLOCK_INIT;
 
@@ -62,13 +62,12 @@ static void JtSend(uint32_t entity, float degrees, uint32_t launched)
 /* The live pipe's thread: kept for the next update. */
 static void JtReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 {
-    (void)from;
     JtAsk ask;
     if (bytes != sizeof ask) return;
     memcpy(&ask, data, sizeof ask);
     if (ask.version != 1 || !AiIn(ask.degrees, 0, 120)) return;
     AcquireSRWLockExclusive(&g_jtInboxLock);
-    if (g_jtInboxCount < JT_INBOX) g_jtInbox[g_jtInboxCount++] = ask;
+    if (g_jtInboxCount < JT_INBOX) g_jtInbox[g_jtInboxCount++] = (JtInbox){from, ask};
     ReleaseSRWLockExclusive(&g_jtInboxLock);
 }
 
@@ -78,10 +77,13 @@ static void JtTake(void)
     AcquireSRWLockExclusive(&g_jtInboxLock);
     for (uint32_t i = 0; i < g_jtInboxCount; i++)
     {
-        MvUnit* m = MvUnitOf(ApiEntityOfNetwork(NULL, g_jtInbox[i].network));
+        const JtAsk* ask = &g_jtInbox[i].ask;
+        MvUnit* m = MvUnitOf(ApiEntityOfNetwork(NULL, ask->network));
         if (m == NULL) continue;
-        if (g_jtInbox[i].launched) { if (!m->jet.launch) m->jet.launch = HF_LAUNCH_DONE; } /* whoever moves it next doesn't put it back */
-        else if (JtVtol(&g_mvDefs[m->def - 1].def)) { m->jet.want = g_jtInbox[i].degrees; m->jet.asked = 1; }
+        /* its pilot's machine, or the one that moves it */
+        if (!PeerSeated(g_jtInbox[i].from, m->entity) && !PeerOwns(g_jtInbox[i].from, m->entity)) { PeerRefused("jets", g_jtInbox[i].from, m->entity); continue; }
+        if (ask->launched) { if (!m->jet.launch) m->jet.launch = HF_LAUNCH_DONE; } /* whoever moves it next doesn't put it back */
+        else if (JtVtol(&g_mvDefs[m->def - 1].def)) { m->jet.want = m->jet.told = ask->degrees; m->jet.asked = 1; }
     }
     g_jtInboxCount = 0;
     ReleaseSRWLockExclusive(&g_jtInboxLock);
@@ -113,8 +115,9 @@ static int ApiMoverNozzles(HfMod* mod, uint32_t entity, float degrees)
     if (jet)
     {
         degrees = MvClamp(degrees, 0, d->vtol.nozzle_max);
-        send = !m->jet.asked || fabsf(degrees - m->jet.want) > 0.05f;
-        m->jet.want = degrees; m->jet.asked = 1;
+        /* against the angle last asked: HellForge may have turned `want` down since (nobody aboard) */
+        send = !m->jet.asked || fabsf(degrees - m->jet.told) > 0.05f;
+        m->jet.want = m->jet.told = degrees; m->jet.asked = 1;
     }
     ReleaseSRWLockExclusive(&g_mvLock);
     if (d != NULL && !jet) ApiLog(mod, "mover_nozzles(%u): refused: its plane.vtol has no thrust", entity);
@@ -129,6 +132,7 @@ static int ApiMoverNose(HfMod* mod, uint32_t entity, const HfMoverNose* in)
     { ApiLog(mod, "mover_nose(%u): refused: size, pitch and yaw -60 .. 60, time 0 .. 5, brake 0 .. 100", entity); return 1; }
     AcquireSRWLockExclusive(&g_mvLock);
     MvUnit* m = JtUnit(mod, "mover_nose", entity, JT_BIT(HF_MOVE_PLANE));
+    if (m != NULL && MvElsewhere(m)) m = NULL; /* not logged: every machine may ask */
     if (m != NULL)
     {
         m->jet.noseAsk[0] = in->pitch * MV_DEG; m->jet.noseAsk[1] = in->yaw * MV_DEG;

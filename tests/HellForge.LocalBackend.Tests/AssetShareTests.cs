@@ -168,6 +168,16 @@ static class AssetShareTests
         const string relay = """{"format":1,"stratagems":{"FX-12 Shield Generator Relay":{"shield.radius":8,"shield.durability":4000}},"helldiver":{"Helldiver":{"entity.health":500}}}""";
         check(AssetShare.Deploys(relay) == "Eed13ddc480ec6910/S+0=41000000;Eed13ddc480ec6910/S+4c=457a0000" && AssetShare.Deploys(swap) == "-" && AssetShare.Deploys(null) == "-",
             "A player's deployable changes from their Local Stats: " + AssetShare.Deploys(relay));
+        // what a peer sends is only used for fields the schema has, with values they can hold: an unknown row or offset, a
+        // NaN and an endless number go, the rest of the list stays; an unreviewed field's huge value is brought into bounds
+        var kept = PeerStats.Filter("D108+c=4;D108+3fc=4;P9999+20=44610000;P276+20=7fc00000;P276+20=7f800000;P276+20=44610000", false, out var refused);
+        check(kept == "D108+c=4;P276+20=44610000" && refused == 4, $"A peer's round changes: {kept}, {refused} refused");
+        kept = PeerStats.Filter("1a=P9999+20=1,2b=D108+c=ffffffff;D108+3fc=1", true, out refused);
+        check(!kept.Contains("1a=", StringComparison.Ordinal) && !kept.Contains("ffffffff", StringComparison.Ordinal) && refused >= 2,
+            $"A lobby's round changes: {kept}, {refused} refused");
+        kept = PeerStats.Filter("Eed13ddc480ec6910/S+0=41000000;Eed13ddc480ec6910/S+fffc=1;E1/S+0=41000000", false, out refused);
+        check(kept == "Eed13ddc480ec6910/S+0=41000000" && refused == 2, $"A peer's deployable changes: {kept}, {refused} refused");
+        check(PeerStats.Filter("-", true, out refused) == "-" && refused == 0, "No changes stay no changes.");
         await using var first = new Machine(network, FirstId, root, "first", P2, log, changed);
         await using var second = new Machine(network, SecondId, root, "second", "-", log);
 

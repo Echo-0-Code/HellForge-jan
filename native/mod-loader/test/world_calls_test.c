@@ -52,6 +52,9 @@ static void WorldEffectsFixture(void)
     WcKeep(NULL, (WcEffect){NULL, 0x22, 0, 9, 50, 0});
     WcKeep(NULL, (WcEffect){NULL, 0x33, 0, 9, 51, 0});
     WcReceive(0x22, (const uint8_t*)&wire, sizeof wire);
+    wire.position[1] = NAN; WcReceive(0x22, (const uint8_t*)&wire, sizeof wire); /* no place at all, or past every map: not read */
+    wire.position[1] = 1e9f; WcReceive(0x22, (const uint8_t*)&wire, sizeof wire);
+    wire.position[1] = 0;
     assert(g_wcInboxCount == 1 && g_wcInbox[0].from == 0x22 && g_wcInbox[0].wire.handle == 9);
     WcTick(NULL, 0, NULL);
     assert(g_wcInboxCount == 0 && WcFind(NULL, 0x22, 9) == NULL && WcFind(NULL, 0x33, 9) != NULL);
@@ -67,9 +70,46 @@ static void WorldEffectsFixture(void)
     InterlockedExchange(&g_wcTicking, ticking);
 }
 
+/* Who owns a network id (channel_peer.c): the engine's table walked as its own code does, and a broken one read safely. */
+static void PeerOwnerFixture(void)
+{
+    enum { SLOTS = 8 };
+    static uint8_t session[0x700], table[SLOTS * PEER_ENTRY];
+    const uint64_t at = (uint64_t)(uintptr_t)table;
+    const uint32_t slots = SLOTS, held = 2, empty = PEER_EMPTY, end = PEER_END;
+    memcpy(session + 0x648, &at, 8); memcpy(session + 0x658, &held, 4); memcpy(session + 0x65C, &slots, 4);
+    for (uint32_t i = 0; i < SLOTS; i++) memcpy(table + i * PEER_ENTRY + 0x240, &empty, 4);
+    /* two ids of one slot: the second hangs on the first's chain */
+    uint32_t ids[2] = {0}, found = 0, home = 0;
+    for (uint32_t id = 0x1000; found < 2; id++)
+    {
+        uint32_t h = id * 0x5BD1E995u;
+        h = ((h >> 24) ^ h) * 0x5BD1E995u;
+        if (h % SLOTS == 3) ids[found++] = id;
+        home = 3;
+    }
+    const uint32_t other = 6;
+    const uint64_t a = 0x110000100000021ull, b = 0x110000100000022ull;
+    memcpy(table + home * PEER_ENTRY, &ids[0], 4); memcpy(table + home * PEER_ENTRY + 0x10, &a, 8); memcpy(table + home * PEER_ENTRY + 0x240, &other, 4);
+    memcpy(table + other * PEER_ENTRY, &ids[1], 4); memcpy(table + other * PEER_ENTRY + 0x10, &b, 8); memcpy(table + other * PEER_ENTRY + 0x240, &end, 4);
+    assert(PeerOwnerIn((uintptr_t)session, ids[0]) == a && PeerOwnerIn((uintptr_t)session, ids[1]) == b);
+    for (uint32_t id = 0; id < 0x8000; id++) if (id != ids[0] && id != ids[1]) assert(PeerOwnerIn((uintptr_t)session, id) == 0);
+    memcpy(table + other * PEER_ENTRY + 0x240, &home, 4); /* a chain that runs in a ring ends */
+    for (uint32_t id = 0; id < 0x8000; id++) if (id != ids[0] && id != ids[1]) assert(PeerOwnerIn((uintptr_t)session, id) == 0);
+    const uint32_t outside = 0x7FFFFFF0u;
+    memcpy(table + home * PEER_ENTRY + 0x240, &outside, 4);
+    assert(PeerOwnerIn((uintptr_t)session, ids[1]) == 0);
+    memset(session, 0, sizeof session);
+    assert(PeerOwnerIn((uintptr_t)session, ids[0]) == 0 && PeerOwnerIn(0, ids[0]) == 0);
+    /* nobody is host, owner or seated where the game is not the reviewed one; a network id has 15 bits */
+    assert(!PeerOwns(a, 5) && !PeerSeated(a, 5) && !PeerIsHost(a) && PeerAvatar(a) == 0);
+    assert(ApiEntityOfNetwork(NULL, 0x7FFF) == 0xFFFFFFFFu && ApiEntityOfNetwork(NULL, 0x8000) == 0xFFFFFFFFu && ApiEntityOfNetwork(NULL, 0xFFFFFFFFu) == 0xFFFFFFFFu);
+}
+
 static void WorldCallsFixture(void)
 {
     WorldEffectsFixture();
+    PeerOwnerFixture();
 
     /* find_enemies: refused without a centre, a radius or room; nothing outside a mission; nearest first */
     HfMod a = {0}; strcpy(a.id, "test.a");

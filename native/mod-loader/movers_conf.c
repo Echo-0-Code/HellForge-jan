@@ -138,6 +138,13 @@ static void MvDefaults(MvConf* d)
 /* SDK 64: heli.level_zone in radians: 0 is the default 3 degrees, negative none. */
 static float MvLevelZone(float deg) { return (deg < 0 ? 0.0f : deg > 0 ? deg : 3.0f) * MV_DEG; }
 
+/* The union's `walk` block, which wheels driven by HellForge read too; before SDK 124 it was 0 there. */
+static void MvWalkBlock(const HfMoverDef* in, MvConf* d)
+{
+    if (d->mode != HF_MOVE_WALK && (d->mode == HF_MOVE_TRACKS || !MvModeOf(d->mode)->axles)) return;
+    d->walk_lateral = in->walk.lateral; d->walk_lever = in->walk.turn_lever; d->walk_stands = in->walk.stands;
+}
+
 static void MvFromDef(const HfMoverDef* in, MvConf* d)
 {
     static const float kRad = MV_DEG;
@@ -191,8 +198,8 @@ static void MvFromDef(const HfMoverDef* in, MvConf* d)
     }
     else if (d->mode == HF_MOVE_BOAT) { d->wade_depth = in->boat.draft; d->keel = in->boat.keel; }
     if (!MvPhysical(d->mode)) { d->ride_height = in->ride.height; d->ride_climb = in->ride.climb_rate; d->ride_sink = in->ride.sink_rate; }
-    if (d->mode == HF_MOVE_WALK) { d->walk_lateral = in->walk.lateral; d->walk_lever = in->walk.turn_lever; } /* SDK 79: the union's WALK block */
-    else if (d->mode == HF_MOVE_TRACKS)
+    MvWalkBlock(in, d);
+    if (d->mode == HF_MOVE_TRACKS)
     {
         const HfMoverTracks* t = &in->tracks;
         d->tread = t->tread; d->contact = t->contact; d->side_mu = t->side_friction; d->power = t->power; d->crr = t->rolling;
@@ -326,5 +333,6 @@ static const char* MvRefusal(const HfMoverDef* in, MvConf* d)
     if (!AiIn(d->ride_height, 0, 25) || !AiIn(d->ride_climb, 0.1f, 50) || !AiIn(d->ride_sink, 0.1f, 50)) return "ride: height 0 .. 25, climb_rate and sink_rate 0.1 .. 50";
     if (!AiIn(d->walk_lateral, 0, 100)) return "walk.lateral 0 .. 100 m/s2";
     if (!AiIn(d->walk_lever, 0, 200)) return "walk.turn_lever 0 .. 200 m";
+    if (d->walk_stands > 1) return "walk.stands 0 or 1";
     return MvRestRefusal(d);
 }

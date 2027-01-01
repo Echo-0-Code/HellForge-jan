@@ -200,8 +200,8 @@ static int AcStep(AiUnit* u, AiCtx* c, const float pos[3])
     return AcIdleSpace(u, a, d, c, pos);
 }
 
-/* movers.c's ai_drive: the fighting fields, defaults filled in. An SDK 35 HfAiDrive has none (it never fights). */
-static const char* AcSet(uint64_t entity, const HfAiDrive* in)
+/* movers.c's ai_drive: the fighting fields, defaults filled in, with `keep` 0 only checked. An SDK 35 HfAiDrive has none (it never fights). */
+static const char* AcSet(uint64_t entity, const HfAiDrive* in, int keep)
 {
     HfAiDrive f;
     memset(&f, 0, sizeof f);
@@ -214,8 +214,9 @@ static const char* AcSet(uint64_t entity, const HfAiDrive* in)
         !AiIn(f.retreat_health, 0, 1) || !AiIn(f.spacing, 0, 50) || f.retreat_style > HF_RETREAT_FIGHT || f.owner > HF_OWNER_CODE)
         return "engage_range 0 .. 300, keep_distance 1 .. 200, leash 1 .. 500, react_time 0 .. 30, retreat_health 0 .. 1, spacing 0 .. 50, "
             "retreat_style RUN or FIGHT, owner ANY, CALLER or CODE";
-    for (LONG i = 0; i < g_acDefCount; i++) if (g_acDefs[i].entity == entity) { g_acDefs[i].fight = f; return NULL; }
+    for (LONG i = 0; i < g_acDefCount; i++) if (g_acDefs[i].entity == entity) { if (keep) g_acDefs[i].fight = f; return NULL; }
     if (g_acDefCount >= AC_DEFS) return "32 entities fight already";
+    if (!keep) return NULL;
     g_acDefs[g_acDefCount].entity = entity;
     g_acDefs[g_acDefCount].fight = f;
     InterlockedIncrement(&g_acDefCount);

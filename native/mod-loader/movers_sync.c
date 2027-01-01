@@ -111,20 +111,29 @@ static MvUnit* MvSyncNearest(const MvWire* w)
     return best;
 }
 
-/* This machine's copy of the sender's unit: claimed before, its network id's, or the nearest start's. */
-static MvUnit* MvSyncCopy(const MvInbox* in)
+/* The copy of the sender's unit claimed before; else NULL, and byNetwork gets its network id's copy, if any. */
+static MvUnit* MvSyncClaimed(const MvInbox* in, MvUnit** byNetwork)
 {
     const uint32_t local = in->w.network != WC_NO_NETWORK ? ApiEntityOfNetwork(NULL, in->w.network) : 0xFFFFFFFFu;
-    MvUnit* byNetwork = NULL;
     for (int i = 0; i < MV_UNITS; i++)
     {
         MvUnit* m = &g_mvUnits[i];
         if (!m->entity || !m->remote) continue;
         if (m->peerFrom == in->from && m->peerEntity == in->w.entity) return m;
-        if (m->entity == local) byNetwork = m;
+        if (m->entity == local) *byNetwork = m;
     }
-    MvUnit* m = byNetwork != NULL ? byNetwork : MvSyncNearest(&in->w);
+    return NULL;
+}
+
+/* This machine's copy of the sender's unit: claimed before, its network id's, or the nearest start's. */
+static MvUnit* MvSyncCopy(const MvInbox* in)
+{
+    MvUnit* byNetwork = NULL;
+    MvUnit* m = MvSyncClaimed(in, &byNetwork);
+    if (m != NULL) return PeerOwns(in->from, m->entity) ? m : NULL;
+    m = byNetwork != NULL ? byNetwork : MvSyncNearest(&in->w);
     if (m == NULL) return NULL;
+    if (!PeerOwns(in->from, m->entity)) { PeerRefused("movers", in->from, m->entity); return NULL; }
     m->peerFrom = in->from; m->peerEntity = in->w.entity;
     ApiLog(g_mvDefs[m->def - 1].mod, "mover: unit %u follows unit %u of machine %016llx (%s)", m->entity, in->w.entity,
         (unsigned long long)in->from, byNetwork != NULL ? "its network id" : "the nearest start");
