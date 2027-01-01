@@ -263,7 +263,7 @@ static void ViewCameraSeen(const MvUnit* m, const MvConf* d)
  * game's spot, under a tall hull, and ease back out. */
 static void ViewCameraTick(const MvUnit* m)
 {
-    const MvConf* d = &g_mvDefs[m->def - 1].def;
+    const MvConf* d = &MvDefOf(m)->def;
     if (d->cam_back <= 0 && d->cam_up == 0) return;
     const uint32_t others = d->cam_seats & ~1u, node = KitLocalNode(m, 1); /* node 1: the driver, by the game's own record too */
     if ((node > 1 && node <= 32 && (others >> (node - 1) & 1)) || ((d->cam_seats == 0 || (d->cam_seats & 1)) && (node == 1 || ViewLocalDriver(m))))
@@ -336,7 +336,7 @@ static void ViewLever(MvUnit* m, const float in[3], float dt)
  * when the seat drives as before. Under g_mvLock. */
 static int ViewSeat(MvUnit* m, const float in[3], float dt)
 {
-    const MvDef* def = m->def ? &g_mvDefs[m->def - 1] : NULL;
+    const MvDef* def = m->def ? MvDefOf(m) : NULL;
     m->seatLocal = def != NULL && def->def.mouse_steer && ViewLocalDriver(m);
     if (!m->seatLocal) { m->seatLever = 0; m->viewBearOk = 0; m->viewBearRate = 0; m->seatStrafe = 0; return 0; }
     m->seatLift = HvLiftKeys();

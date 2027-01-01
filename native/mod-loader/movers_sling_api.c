@@ -29,7 +29,7 @@ static SlRow* SlRowOf(uint64_t craft)
 
 static const HfSlingDef* SlDefOf(const MvUnit* m)
 {
-    const SlRow* row = g_slRowCount ? SlRowOf(g_mvDefs[m->def - 1].def.entity) : NULL;
+    const SlRow* row = g_slRowCount ? SlRowOf(MvDefOf(m)->def.entity) : NULL;
     return row != NULL ? &row->def : NULL;
 }
 
@@ -152,7 +152,7 @@ static void SlReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 static void SlHearTook(uint64_t from, const SlWord* word, uint32_t cargo)
 {
     const MvUnit* m = MvUnitOf(ApiEntityOfNetwork(NULL, word->craft));
-    const SlRow* row = m != NULL ? SlRowOf(g_mvDefs[m->def - 1].def.entity) : NULL;
+    const SlRow* row = m != NULL ? SlRowOf(MvDefOf(m)->def.entity) : NULL;
     const HfSlingCargo* kind = row != NULL ? SlKind(row, SlSeenAs(cargo)) : NULL;
     float w[16], hook[3], at[3];
     if (kind == NULL || ApiIsAuthority(NULL, m->entity) == 1 || !ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w)) return;
@@ -239,7 +239,7 @@ static void SlForget(const HfMod* mod)
         for (int k = 0; k < SL_LOADS; k++)
         {
             const MvUnit* m = g_slLoads[k].cargo ? MvUnitOf(g_slLoads[k].craft) : NULL;
-            if (m != NULL && g_mvDefs[m->def - 1].def.entity == g_slRows[i].def.entity) g_slLoads[k].craft = 0;
+            if (m != NULL && MvDefOf(m)->def.entity == g_slRows[i].def.entity) g_slLoads[k].craft = 0;
         }
     }
 }
@@ -307,7 +307,7 @@ static const SlRow* SlCraft(uint32_t craft, MvUnit** m, float hook[3])
 {
     float w[16];
     *m = MvUnitOf(craft);
-    const SlRow* row = *m != NULL && (*m)->unit ? SlRowOf(g_mvDefs[(*m)->def - 1].def.entity) : NULL;
+    const SlRow* row = *m != NULL && (*m)->unit ? SlRowOf(MvDefOf(*m)->def.entity) : NULL;
     if (row == NULL || !ApiJointPose(&g_mvMod, (*m)->unit, 0, HF_POSE_WORLD, w) || !isfinite(w[12])) return NULL;
     SlHook(row->def.hook, w, hook);
     return row;

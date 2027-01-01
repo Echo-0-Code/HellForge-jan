@@ -28,7 +28,7 @@ static const LgDef* LgDefOf(uint32_t entity)
  * holds its spawned entity id, so look the def up through the unit's mover def. */
 static const LgDef* LgDefOfUnit(const MvUnit* m)
 {
-    const LgDef* g = m->entity && m->def ? LgDefOf((uint32_t)g_mvDefs[m->def - 1].def.entity) : NULL;
+    const LgDef* g = m->entity && m->def ? LgDefOf((uint32_t)MvDefOf(m)->def.entity) : NULL;
     return g != NULL && !g->gone ? g : NULL;
 }
 

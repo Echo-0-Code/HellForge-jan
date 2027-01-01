@@ -48,6 +48,7 @@ static const char* MvRedefine(HfMod* mod, LONG slot, const MvConf* d, uint32_t a
     m->def = *d;
     m->slopeTan = d->max_slope >= 89.9f ? 1e9f : tanf(d->max_slope * MV_DEG);
     m->axles = axles;
+    MvOwnAgain(slot, 0);
     return NULL;
 }
 
@@ -107,6 +108,7 @@ static void MvDefsForget(const HfMod* mod)
         MvDef* next = m->next;
         if (next != NULL && next->mod == mod) { free(next); m->next = next = NULL; }
         if (m->mod != mod || m->gone) continue;
+        MvOwnAgain(i, 1);
         SeatsSet(m->mod, m->def.entity, next != NULL ? next->seats : 0);
         if (next != NULL) { *m = *next; free(next); continue; }
         m->def.drive = NULL;

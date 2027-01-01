@@ -618,6 +618,29 @@ typedef struct HfFixedGunSet
 #define HF_GUN_SET_PROJECTILE 16u
 #define HF_GUN_SET_SOUND 32u
 
+/* SDK 125, mover_set and mover_get: one unit's values. Shares are 0 .. 1; the rest are in HfMoverDef's units. */
+#define HF_MOVER_OWN -1e30f /* as the value: what the unit has without mover_set */
+#define HF_MOVER_HOLD 1u    /* 1 keeps it where it is, as mover_hold */
+#define HF_MOVER_HEIGHT 2u  /* as mover_height */
+#define HF_MOVER_NOZZLES 3u /* as mover_nozzles */
+#define HF_MOVER_THRUST_SHARE 4u       /* as mover_thrust */
+#define HF_MOVER_SPEED_SHARE 5u        /* as mover_speed */
+#define HF_MOVER_HOVER_THRUST_SHARE 6u /* as mover_hover_thrust */
+/* its def's values, for the mod that added the mover; add_mover's ranges hold */
+#define HF_MOVER_SPEED 16u         /* drive.speed */
+#define HF_MOVER_REVERSE_SPEED 17u /* drive.reverse_speed, m/s */
+#define HF_MOVER_STRAFE_SPEED 18u  /* drive.strafe_speed: a walker or hover */
+#define HF_MOVER_ACCELERATION 19u  /* drive.acceleration; not HF_MOVE_WHEELS */
+#define HF_MOVER_BRAKE 20u         /* drive.brake; not HF_MOVE_WHEELS or a plane */
+#define HF_MOVER_TURN_RATE 21u     /* turn.rate (turn.rate_top goes with it); not HF_MOVE_WHEELS */
+#define HF_MOVER_CAMERA_BACK 22u   /* camera.back */
+#define HF_MOVER_CAMERA_UP 23u     /* camera.up */
+/* its guns' (part: the gun), as fixed_gun_set */
+#define HF_MOVER_GUN_ROUNDS 32u
+#define HF_MOVER_GUN_LOCKED 33u
+#define HF_MOVER_GUN_RATE 34u
+#define HF_MOVER_GUN_SPREAD 35u
+
 #define HF_FIXED_GUN_STATE_SIZE_53 ((uint32_t)offsetof(HfFixedGunState, spin))
 #define HF_FIXED_GUN_STATE_SIZE_56 ((uint32_t)offsetof(HfFixedGunState, magazine_rounds))
 #define HF_FIXED_GUN_STATE_SIZE_80 ((uint32_t)offsetof(HfFixedGunState, lock_target))

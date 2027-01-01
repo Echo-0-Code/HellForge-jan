@@ -33,7 +33,7 @@ static int ZnTakes(const MvUnit* m, const KitZone* z, const float p[3], const fl
  * half of a leg (HF_LEG_UPPER, _LOWER), else 0. */
 static const KitZone* ZnAt(const MvUnit* m, const float p[3], const float local[3], uint32_t* half)
 {
-    const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
+    const uint64_t resource = MvDefOf(m)->def.entity;
     const KitZone* broken = NULL;
     uint32_t at = 0, brokenHalf = 0;
     for (LONG i = 0; i < g_kitZoneCount; i++, at = 0)

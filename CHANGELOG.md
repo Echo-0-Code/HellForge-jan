@@ -12,6 +12,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **Mods can change one unit's speed, brakes, turning or camera while it is out** (`mover_set` and `mover_get`, SDK 125,
+  [one unit's values](docs/modding/mover-values.md)). One call covers what nine set one value each for before.
 - **AI units of any faction can fight for their own side, each order can have its own distances** (`ai_order_ex`) **and
   mods hear every comms wheel item** (`HF_ORDER_OTHER`; SDK 124, [orders for AI units](docs/modding/ai.md)).
 - **Status effects can fill from damage by element or kind** (SDK 124, [status effects](docs/modding/status-effects.md)),

@@ -24,38 +24,3 @@ static int FlAskHeight(MvUnit* m, const MvConf* d, float metres)
     m->flAsk = MvClamp(m->pos[2] - m->height + metres - m->flDatum, -500, d->hover.height_max);
     return 1;
 }
-
-/* SDK 72: one unit's ride or hover height. A hover's target height is the one its lift input moves, so this sets it. */
-static int ApiMoverHeight(HfMod* mod, uint32_t entity, float metres)
-{
-    if (!WcGameThread(mod, "mover_height") || !isfinite(metres) || g_mvPushThread == GetCurrentThreadId()) return 1;
-    AcquireSRWLockExclusive(&g_mvLock);
-    MvUnit* m = MvUnitOf(entity);
-    const MvConf* d = m != NULL && !MvElsewhere(m) ? &g_mvDefs[m->def - 1].def : NULL;
-    int done = 0;
-    if (d != NULL && d->mode == HF_MOVE_HOVER)
-    {
-        m->targetHeight = metres < 0 ? d->hover.height : MvClamp(metres, RsLowest(d), d->hover.height_max);
-        done = 1;
-    }
-    else if (d != NULL && MvFlier(d->mode)) done = FlAskHeight(m, d, metres);
-    else if (d != NULL && !MvPhysical(d->mode) && (d->ride_height > 0 || metres > 0 || m->rideWant >= 0)) /* one raised before may go back to 0 */
-    {
-        m->rideWant = metres < 0 ? -1.0f : MvClamp(metres, 0, 25);
-        done = 1;
-    }
-    ReleaseSRWLockExclusive(&g_mvLock);
-    return !done;
-}
-
-/* SDK 66. A vehicle the game moves (HF_MOVE_GAME) takes no inputs from HellForge, so there is nothing to hold. */
-static int ApiMoverHold(HfMod* mod, uint32_t entity, uint32_t hold)
-{
-    int done = 1;
-    if (!WcGameThread(mod, "mover_hold") || g_mvPushThread == GetCurrentThreadId()) return 1;
-    AcquireSRWLockExclusive(&g_mvLock);
-    MvUnit* m = MvUnitOf(entity);
-    if (m != NULL && !MvElsewhere(m) && g_mvDefs[m->def - 1].def.mode != HF_MOVE_GAME) { m->hold = hold ? 1 : 0; done = 0; }
-    ReleaseSRWLockExclusive(&g_mvLock);
-    return done;
-}
