@@ -134,6 +134,34 @@ static void ChannelLiveOrderFixture(void)
     g_modCount = mods;
 }
 
+/* 64 messages a second at any frame rate, and a lobby change's rows all wait their turn off the game thread. */
+static void ChannelRatesFixture(void)
+{
+    HfMod* mod = &g_mods[0];
+    ChannelMod* c = ChannelFor(mod);
+    int taken = 0;
+    assert(c != NULL);
+    c->tokens = 0, c->part = 0, c->refilled = GetTickCount64();
+    for (int frame = 0; frame < 50; frame++)
+    {
+        c->refilled -= 30;
+        for (int k = 0; k < 3; k++) taken += ChannelTakeToken(c);
+    }
+    assert(taken >= 96 && taken <= 110); /* 1.5 s of 64, and what the loop itself took */
+    c->tokens = CHANNEL_RATE;
+
+    const DWORD thread = g_gameThread;
+    const int queued = g_queued;
+    const uint32_t dropped = g_queueDropped;
+    HfShareEvent e = {{sizeof e, HF_ON_SHARE, 0}, 0, 0, {0}};
+    g_gameThread = GetCurrentThreadId() + 1;
+    for (int i = 0; i < EVT_QUEUE * 3; i++) { e.key = (uint64_t)i; RaiseTo(&e.info, mod); }
+    g_gameThread = thread;
+    assert(g_queued == queued + EVT_QUEUE * 3 && g_queueDropped == dropped);
+    assert(((const HfShareEvent*)g_queue.events[g_queued - 1].data)->key == EVT_QUEUE * 3 - 1);
+    g_queued = queued;
+}
+
 static void ChannelFixture(void)
 {
     HfMod* mod = &g_mods[0];

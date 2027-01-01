@@ -243,12 +243,29 @@ static void WcShare(HfMod* mod, uint32_t handle, uint32_t network, const WcPlay*
     if (WcSend(&wire)) ApiLog(mod, "play_effect: effect %u plays here only: more than %u shared effects a second", handle, CHANNEL_RATE);
 }
 
-/* SDK 21, play_effect: an effect here and, shared, on the other machines. Its handle, or 0 (the mod's log says why). */
-static uint32_t ApiPlayEffect(HfMod* mod, const HfEffect* effect)
+#define WC_FAR 20000.0f /* m from the map's middle on each axis */
+/* Whether a position is a number and not past every map: what the engine does with others is not known. */
+static int WcOnMap(const float* at)
+{
+    for (int k = 0; k < 3; k++) if (!(fabsf(at[k]) <= WC_FAR)) return 0;
+    return 1;
+}
+
+/* Whether an effect may be played from here as it is asked for; logged when not. */
+static int WcPlayAsked(HfMod* mod, const HfEffect* effect)
 {
     if (effect == NULL || effect->size < offsetof(HfEffect, position) + sizeof effect->position)
     { ApiLog(mod, "play_effect: refused: no HfEffect, or its size is not set"); return 0; }
     if (!WcGameThread(mod, "play_effect")) return 0;
+    if (WcOnMap(effect->position)) return 1;
+    ApiLog(mod, "play_effect: refused: its position is not a number or past %.0f m", (double)WC_FAR);
+    return 0;
+}
+
+/* SDK 21, play_effect: an effect here and, shared, on the other machines. Its handle, or 0 (the mod's log says why). */
+static uint32_t ApiPlayEffect(HfMod* mod, const HfEffect* effect)
+{
+    if (!WcPlayAsked(mod, effect)) return 0;
     WcPlay p = {effect->entity, 0, effect->node && effect->node[0] ? WcIdString32(effect->node) : 0, effect->particles, {0}};
     memcpy(p.position, effect->position, sizeof p.position);
     uint32_t network = WC_NO_NETWORK;
@@ -313,7 +330,6 @@ static void WcForget(const HfMod* mod)
     }
 }
 
-#define WC_FAR 20000.0f /* m from the map's middle on each axis */
 /* Another machine's effect, as the live pipe delivers it (its thread): queued for the game thread. */
 static void WcReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 {
@@ -321,7 +337,7 @@ static void WcReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
     if (bytes != sizeof wire) return;
     memcpy(&wire, data, sizeof wire);
     if (wire.version != WC_WIRE_VERSION) return;
-    for (int k = 0; k < 3; k++) if (!(fabsf(wire.position[k]) <= WC_FAR)) return; /* not a number, or past every map */
+    if (!WcOnMap(wire.position)) return;
     AcquireSRWLockExclusive(&g_wcLock);
     if (g_wcInboxCount < WC_INBOX) g_wcInbox[g_wcInboxCount++] = (WcInbox){from, wire};
     else InterlockedIncrement(&g_wcInboxDropped);
@@ -379,7 +395,7 @@ static void WcTick(HfMod* mod, float dt, void* user)
 /* ---- find_enemies ------------------------------------------------------------------------------------------------- */
 
 typedef struct WcScan { uintptr_t descriptors, records, ext, factions, masks; uint32_t live; int factionsOk; } WcScan;
-static HfFoundEnemy g_wcFound[WC_FOUND_MAX];
+static HfFoundEnemy g_wcFound[WC_FOUND_MAX * 2]; /* past WC_FOUND_MAX: room to gather more before the farthest go */
 static SRWLOCK g_wcFoundLock = SRWLOCK_INIT;
 
 static int WcScanOf(uintptr_t game, WcScan* s)
@@ -447,16 +463,25 @@ static int WcNearer(const void* a, const void* b)
 static uint32_t SeHolders(uint32_t effect, uint32_t level, uint32_t* out, uint32_t most); /* status_effects.c */
 #define WC_HOLDERS 512u /* as many entities as carry status effects at once (SE_TARGETS) */
 
-/* The query's entities into g_wcFound, under its lock: how many there are, past its end only when they are counted. */
-static uint32_t WcCollect(const WcScan* s, const HfFind* q, const uint32_t* holders, uint32_t held)
+/* g_wcFound nearest first, without those past WC_FOUND_MAX: how many stay. */
+static uint32_t WcKeepNearest(uint32_t kept)
 {
-    uint32_t found = 0;
-    HfFoundEnemy extra; /* counted, though there is no room for it */
-    for (uint32_t i = 0; i < s->live && (found < WC_FOUND_MAX || (q->flags & HF_FIND_COUNT)); i++)
+    qsort(g_wcFound, kept, sizeof g_wcFound[0], WcNearer);
+    return kept < WC_FOUND_MAX ? kept : WC_FOUND_MAX;
+}
+
+/* The query's entities into g_wcFound, under its lock, nearest first: how many there are, the nearest WC_FOUND_MAX of
+ * them kept (*kept). */
+static uint32_t WcCollect(const WcScan* s, const HfFind* q, const uint32_t* holders, uint32_t held, uint32_t* kept)
+{
+    uint32_t found = 0, n = 0;
+    for (uint32_t i = 0; i < s->live; i++)
     {
-        HfFoundEnemy* f = found < WC_FOUND_MAX ? &g_wcFound[found] : &extra;
-        if (WcFoundAt(s, i, q, f) && (!q->effect || WcHolds(holders, held, f->entity))) found++;
+        if (!WcFoundAt(s, i, q, &g_wcFound[n]) || (q->effect && !WcHolds(holders, held, g_wcFound[n].entity))) continue;
+        found++;
+        if (++n == WC_FOUND_MAX * 2) n = WcKeepNearest(n);
     }
+    *kept = WcKeepNearest(n);
     return found;
 }
 
@@ -473,8 +498,8 @@ static uint32_t WcFindLiving(HfMod* mod, const char* what, const HfFind* q, HfFo
     uint32_t holders[WC_HOLDERS], held = q->effect ? SeHolders(q->effect, q->effect_level, holders, WC_HOLDERS) : 0;
     if (q->effect && !held) return 0;
     AcquireSRWLockExclusive(&g_wcFoundLock);
-    const uint32_t all = WcCollect(&s, q, holders, held), found = all < WC_FOUND_MAX ? all : WC_FOUND_MAX;
-    qsort(g_wcFound, found, sizeof g_wcFound[0], WcNearer);
+    uint32_t found;
+    const uint32_t all = WcCollect(&s, q, holders, held, &found);
     uint32_t written = found < capacity ? found : capacity;
     if (written) memcpy(out, g_wcFound, sizeof out[0] * written);
     ReleaseSRWLockExclusive(&g_wcFoundLock);

@@ -2086,6 +2086,37 @@ static void MoversBorderFixture(void)
     memset(&g_br, 0, sizeof g_br);
 }
 
+/* Seats a mod closes and opens again: the bit comes back once nobody can be in that seat. */
+static void MoversSeatsReopenFixture(void)
+{
+    MvUnit m = {0};
+    assert(SeatsMaskFor(&m, 0xF, 0x4, 0) == 0xB);           /* four seats, the third closed */
+    assert(SeatsMaskFor(&m, 0xA, 0x4, 0) == 0xA);           /* the driver got in */
+    assert(SeatsMaskFor(&m, 0xA, 0, 2) == 0xA);             /* opened with a second rider, who can only be in it */
+    assert(SeatsMaskFor(&m, 0xA, 0, -1) == 0xA);            /* or when the riders don't read */
+    assert(SeatsMaskFor(&m, 0xA, 0, 1) == 0xE && m.seatsShut == 0);
+    assert(SeatsMaskFor(&m, 0xE, 0, 1) == 0xE);
+}
+
+/* A turret of a mod that shut its sight (aimed by the player), then gives it to the AI without a range. */
+static void TurretSightBackFixture(void)
+{
+    static HfMod mod, other;
+    const SdkComponent* c = SdkComponentNamed("SensorEye");
+    const SdkField* f = SdkFieldNamed(c, "range");
+    const int saved = g_editCount;
+    const float own = 60, game = 75, shut = 0;
+    assert(c && f && TrRangeBefore(&mod, 0x77, "range") == 0);
+    assert(EditRoom());
+    g_edits[g_editCount] = (FieldEdit){.mod = &mod, .kind = EDIT_SET, .entity = 0x77, .component = c, .field = f, .hasBefore = 1};
+    memcpy(g_edits[g_editCount].value, &shut, 4), memcpy(g_edits[g_editCount++].before, &game, 4);
+    assert(TrRangeBefore(&mod, 0x77, "range") == 75 && TrRangeBefore(&other, 0x77, "range") == 0 && TrRangeBefore(&mod, 0x77, "side_range") == 0);
+    g_edits[saved + 1] = g_edits[saved], g_editCount++;
+    memcpy(g_edits[saved].value, &own, 4), memcpy(g_edits[saved + 1].before, &own, 4);
+    assert(TrRangeBefore(&mod, 0x77, "range") == 60);
+    g_editCount = saved;
+}
+
 /* A rider switching seats is on the new seat's joint (+0x14 = +0x18) before the game calls them seated (+0x18 = -1): the
  * camera follows from there on, the guns wait. One getting off or waiting for the host's answer is told apart. */
 static void MoversSettlingFixture(void)
@@ -2563,6 +2594,8 @@ static void MoversFixture(void)
     SlingFixture();
     DeckFixture();
     MoversSettlingFixture();
+    MoversSeatsReopenFixture();
+    TurretSightBackFixture();
     MoversStandingOnSeatFixture();
     MoversSeatArcFixture();
     MoversEjectFixture();

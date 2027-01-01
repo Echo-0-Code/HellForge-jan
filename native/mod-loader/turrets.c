@@ -117,6 +117,25 @@ static int TrAim(HfMod* mod, const HfTurretDef* d)
     return failed;
 }
 
+/* The range the sensor had before a PLAYER or CUSTOM definition of this mod shut it: the mod's own last one, else the game's.
+ * 0: the mod never set it. */
+static float TrRangeBefore(const HfMod* mod, uint64_t entity, const char* name)
+{
+    const SdkComponent* c = SdkComponentNamed("SensorEye");
+    const SdkField* f = SdkFieldNamed(c, name);
+    float range = 0;
+    AcquireSRWLockExclusive(&g_fieldsLock);
+    for (int i = g_editCount - 1; f != NULL && i >= 0 && !(range > 0); i--)
+    {
+        const FieldEdit* e = &g_edits[i];
+        if (e->mod != mod || e->live || e->kind != EDIT_SET || e->entity != entity || e->component != c || e->field->offset != f->offset) continue;
+        memcpy(&range, e->value, sizeof range);
+        if (!(range > 0) && e->hasBefore) memcpy(&range, e->before, sizeof range);
+    }
+    ReleaseSRWLockExclusive(&g_fieldsLock);
+    return range > 0 ? range : 0;
+}
+
 /* Its sight: one range all round unless side or rear is shorter. PLAYER and CUSTOM shut the sight rather than the
  * behaviour: the behaviour also deploys, animates and feeds the gun, which a seat or a mod still needs. */
 static int TrSight(HfMod* mod, const HfTurretDef* d)
@@ -126,6 +145,9 @@ static int TrSight(HfMod* mod, const HfTurretDef* d)
     if (blind)
         return TrSet(mod, e, "SensorEye", "range", 0, HF_TYPE_F32, 0) | TrSet(mod, e, "SensorEye", "side_range", 0, HF_TYPE_F32, 0) |
             TrSet(mod, e, "SensorEye", "rear_range", 0, HF_TYPE_F32, 0);
+    if (!d->range)
+        return TrF(mod, e, "SensorEye", "range", TrRangeBefore(mod, e, "range")) | TrF(mod, e, "SensorEye", "side_range", TrRangeBefore(mod, e, "side_range")) |
+            TrF(mod, e, "SensorEye", "rear_range", TrRangeBefore(mod, e, "rear_range"));
     return TrF(mod, e, "SensorEye", "range", d->range) | TrF(mod, e, "SensorEye", "side_range", d->side_range ? d->side_range : d->range) |
         TrF(mod, e, "SensorEye", "rear_range", d->rear_range ? d->rear_range : d->range);
 }

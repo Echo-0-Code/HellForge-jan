@@ -9,7 +9,8 @@
  *              and only when a mod listens to its kind (nothing is hooked for kinds no mod uses). */
 
 #define EVT_COPY 64 /* listeners Dispatch copies on its stack; more are copied to the heap */
-#define EVT_QUEUE 1024 /* a mod channel sharereset drops 512 rows at once: room for its removals and the snapshot's */
+#define EVT_QUEUE 1024       /* events the queue first has room for; it grows when more wait */
+#define EVT_QUEUE_MAX 16384  /* a lobby change drops every mod's shared rows at once, up to HF_SHARE_ROWS each */
 #define EVT_KINDS 32
 #define EVT_DATA sizeof(HfMessageEvent) /* the largest event's size (its data[HF_MESSAGE_MAX]) */
 
@@ -21,7 +22,8 @@ static uint64_t g_updates;                    /* game updates since the loader s
 static DWORD g_gameThread;                    /* the game thread's id, once its update has run */
 static SRWLOCK g_eventsLock = SRWLOCK_INIT;
 typedef struct QueuedEvent { HfMod* only; uint8_t data[EVT_DATA]; } QueuedEvent;
-static QueuedEvent g_queue[EVT_QUEUE];
+typedef struct EventQueue { QueuedEvent* events; int capacity; } EventQueue;
+static EventQueue g_queue;
 static int g_queued;
 static uint32_t g_queueDropped;
 static volatile LONG g_listening;            /* bit k: a mod listens to kind k (read on the hooks' hot paths) */
@@ -53,13 +55,24 @@ static void DispatchTo(HfEventInfo* event, HfMod* only)
 }
 static void Dispatch(HfEventInfo* event) { DispatchTo(event, NULL); }
 
+/* Room for one more queued event: 1 when there is. Under g_eventsLock. */
+static int QueueRoom(void)
+{
+    if (g_queued < g_queue.capacity) return 1;
+    const int capacity = g_queue.capacity ? g_queue.capacity * 2 : EVT_QUEUE;
+    QueuedEvent* events = capacity <= EVT_QUEUE_MAX ? realloc(g_queue.events, sizeof *events * (size_t)capacity) : NULL;
+    if (events == NULL) return 0;
+    g_queue = (EventQueue){events, capacity};
+    return 1;
+}
+
 /* Raises an event: delivered now on the game thread, else queued for its next update. `only` limits it to one mod. */
 static void RaiseTo(HfEventInfo* event, HfMod* only)
 {
     if (event->size > EVT_DATA) return;
     if (g_gameThread != 0 && GetCurrentThreadId() == g_gameThread) { DispatchTo(event, only); return; }
     AcquireSRWLockExclusive(&g_eventsLock);
-    if (g_queued < EVT_QUEUE) { g_queue[g_queued].only = only; memcpy(g_queue[g_queued++].data, event, event->size); }
+    if (QueueRoom()) { g_queue.events[g_queued].only = only; memcpy(g_queue.events[g_queued++].data, event, event->size); }
     else g_queueDropped++;
     ReleaseSRWLockExclusive(&g_eventsLock);
 }
@@ -81,16 +94,18 @@ static void EventsTick(void)
     g_updates++;
     if (g_queued)
     {
-        static QueuedEvent pending[EVT_QUEUE];
+        static EventQueue spare; /* the two take turns: what a listener raises waits in the other */
         AcquireSRWLockExclusive(&g_eventsLock);
         int n = g_queued;
-        memcpy(pending, g_queue, sizeof pending[0] * n);
+        const EventQueue pending = g_queue;
+        g_queue = spare;
+        spare = pending;
         g_queued = 0;
         uint32_t dropped = g_queueDropped;
         g_queueDropped = 0;
         ReleaseSRWLockExclusive(&g_eventsLock);
         if (dropped) Note("events: %u event(s) dropped (the queue was full)", dropped);
-        for (int i = 0; i < n; i++) DispatchTo((HfEventInfo*)pending[i].data, pending[i].only);
+        for (int i = 0; i < n; i++) DispatchTo((HfEventInfo*)pending.events[i].data, pending.events[i].only);
     }
     EventSourcesTick();
     AiStartWanted();

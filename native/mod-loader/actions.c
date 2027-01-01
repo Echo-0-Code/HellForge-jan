@@ -415,6 +415,9 @@ static int ActCreditNow(HfMod* mod, uintptr_t game, uint32_t entity)
     return HF_ACT_DONE;
 }
 
+static const HfMod* g_actTimerMod; /* who froze the mission timer, in the mission g_actTimerMode */
+static uint32_t g_actTimerMode;
+
 static int ActTimerNow(HfMod* mod, uintptr_t game, int frozen)
 {
     int host = 0;
@@ -429,7 +432,20 @@ static int ActTimerNow(HfMod* mod, uintptr_t game, int frozen)
     if (SafeRead(slot + 4, &expired, 1) || SafeRead(slot + 6, &pause, 1) || pause > 1) return 0;
     if (frozen && expired) { ApiLog(mod, "freeze_mission_timer: the timer has run out"); return 0; }
     if (pause != want) *(volatile uint8_t*)(slot + 6) = want;
+    g_actTimerMod = frozen ? mod : NULL;
+    g_actTimerMode = mode;
     return HF_ACT_DONE;
+}
+
+/* A mod taken out live, on the game thread: the mission timer it froze runs again. */
+static void ActTimerForget(HfMod* mod)
+{
+    int host = 0;
+    uint32_t mode = 0;
+    const uintptr_t game = ApiModuleBase("game.dll", NULL);
+    if (g_actTimerMod != mod) return;
+    g_actTimerMod = NULL;
+    if (game && ActMission(game, &host, &mode) && host && mode == g_actTimerMode) ActTimerNow(mod, game, 0);
 }
 
 /* ---- Pelicans ---------------------------------------------------------------------------------------------------- */

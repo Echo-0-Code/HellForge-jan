@@ -133,7 +133,9 @@ static bool ProjectileFields()
         "Runtime slot reuse rebinds live rows but never their persisted identity");
     ok &= Check(c.Setting("ProjectileDamage", 357, 4) == aDamage && c.Setting("ProjectileDamage", 351, 4) == bDamage,
         "Damage links also follow declaration identity when IDs change");
+    const auto shown = c.pagesVersion;
     c.SyncModProjectiles({});
+    ok &= Check(c.pagesVersion != shown, "A sync tells kept lists to be made again");
     ok &= Check(!c.Setting("ProjectileSettings", 351, 32) && !c.Setting("ProjectileSettings", 357, 32) &&
         !c.Entry(first->category, first->target, first->key) && c.Of("projectiles").size() == 1,
         "Unloading removes clients' indexes without removing the donor");

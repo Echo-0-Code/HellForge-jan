@@ -20,6 +20,25 @@ static void* SlotKeep(void* next, const void* from, size_t size)
     return next;
 }
 
+/* A table row of one entity, its HfMod* first, with what waits for it in *next. Under the table's lock. 0: out of memory. */
+static int SlotRowPut(const HfMod* mod, void* row, const void* value, size_t size, void** next)
+{
+    if (SlotWaits(*(HfMod* const*)row, mod)) return (*next = SlotKeep(*next, value, size)) != NULL;
+    memcpy(row, value, size);
+    return 1;
+}
+
+/* A mod taken out: the row waiting for its place moves in, or goes when it is the mod's own. 1 when one moved in. */
+static int SlotRowForget(const HfMod* mod, void* row, size_t size, void** next)
+{
+    const int own = *next != NULL && *(HfMod* const*)*next == mod, taken = *next != NULL && *(HfMod* const*)row == mod;
+    if (!own && !taken) return 0;
+    if (!own) memcpy(row, *next, size);
+    free(*next);
+    *next = NULL;
+    return !own;
+}
+
 typedef struct SlotCopy { void* to; const void* from; size_t size; SRWLOCK* lock; } SlotCopy;
 static void SlotCopyRun(void* arg)
 {

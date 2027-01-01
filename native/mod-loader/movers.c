@@ -85,6 +85,7 @@ typedef struct MvUnit
     double syncAge;
     MvWire sync;
     /* SDK 47 (movers_kit.c): its fixed guns and damage zones, by their slot on its mover */
+    uint32_t seatsShut, seatsSeen; /* movers_seats.c: the free seats it closed, and every seat seen free */
     uint32_t kitInit, kitSeen, gunRounds[MV_KIT_SLOTS], gunBurst[MV_KIT_SLOTS], gunFiring[MV_KIT_SLOTS], gunSeated[MV_KIT_SLOTS];
     float gunWait[MV_KIT_SLOTS], znSink, znSpin, znSweep, znQuiet, znContact[MV_ZONE_SLOTS]; /* znSink, znSpin: m/s, rad/s a broken zone forces */
     uint8_t gunHeld[MV_KIT_SLOTS], gunLock[MV_KIT_SLOTS], hold; /* SDK 66: fixed_gun_lock, mover_hold */
@@ -910,7 +911,7 @@ static int MvCalls(float dt)
 static void MvTick(HfMod* mod, float dt, void* user)
 {
     (void)mod; (void)user;
-    if (!MvCalls(dt)) return;
+    if (!MvCalls(dt) || !(dt > 0)) return; /* a stalled frame's 0: the drives divide by it */
     AcquireSRWLockExclusive(&g_mvLock);
     MvSyncTake();
     JtTake();
@@ -940,6 +941,13 @@ static void MvTick(HfMod* mod, float dt, void* user)
     DrBlasts(); /* movers_drop.c: and for landings */
 }
 
+/* A place for one more unit, or NULL. Under g_mvLock. */
+static MvUnit* MvFreeUnit(void)
+{
+    for (int i = 0; i < MV_UNITS; i++) if (!g_mvUnits[i].entity) return &g_mvUnits[i];
+    return NULL;
+}
+
 static void FiSpawned(MvUnit* m); /* movers_fly_in.c */
 static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
 {
@@ -950,24 +958,23 @@ static void MvSpawned(HfMod* mod, const HfSpawnEvent* e, void* user)
         /* every machine follows it: a hover where it is simulated (a client may drive it), the others as copies */
         if (g_mvDefs[d].def.entity != e->resource || g_mvDefs[d].gone) continue;
         AcquireSRWLockExclusive(&g_mvLock);
-        for (int i = 0; i < MV_UNITS; i++)
-            if (!g_mvUnits[i].entity)
-            {
-                MvUnit* m = &g_mvUnits[i];
-                memset(m, 0, sizeof *m);
-                m->entity = e->entity; m->def = (uint32_t)d + 1;
-                m->boostLeft = g_mvDefs[d].def.boost_time; m->targetHeight = g_mvDefs[d].def.hover.height;
-                m->seatAge = 1e9; /* no seat has driven it: the lift keys wait for one */
-                m->rideWant = -1.0f; /* its def's ride height */
-                m->inputAge = 1e9; /* nor a mod: a zero age would read as a mod driving it for MV_INPUT_S */
-                m->remote = !e->authority && !MvPhysical(g_mvDefs[d].def.mode);
-                m->placed = g_mvPlacing;
-                if (g_mvPlacing && g_mvSetting) m->set = *g_mvSetting;
-                FiSpawned(m);
-                DrSpawned(m, e->resource, e->authority);
-                break;
-            }
+        MvUnit* m = MvFreeUnit();
+        if (m != NULL)
+        {
+            memset(m, 0, sizeof *m);
+            m->entity = e->entity; m->def = (uint32_t)d + 1;
+            m->boostLeft = g_mvDefs[d].def.boost_time; m->targetHeight = g_mvDefs[d].def.hover.height;
+            m->seatAge = 1e9; /* no seat has driven it: the lift keys wait for one */
+            m->rideWant = -1.0f; /* its def's ride height */
+            m->inputAge = 1e9; /* nor a mod: a zero age would read as a mod driving it for MV_INPUT_S */
+            m->remote = !e->authority && !MvPhysical(g_mvDefs[d].def.mode);
+            m->placed = g_mvPlacing;
+            if (g_mvPlacing && g_mvSetting) m->set = *g_mvSetting;
+            FiSpawned(m);
+            DrSpawned(m, e->resource, e->authority);
+        }
         ReleaseSRWLockExclusive(&g_mvLock);
+        if (m == NULL) ApiLog(g_mvDefs[d].mod, "mover: unit %u is not moved: %d are out already, the most there is room for", e->entity, MV_UNITS);
         return;
     }
 }
@@ -1083,6 +1090,7 @@ static int ApiMoverInput(HfMod* mod, uint32_t entity, const HfMoverInput* in)
     memset(&all, 0, sizeof all);
     memcpy(&all, in, in->size < sizeof all ? in->size : sizeof all);
     in = &all;
+    if (!isfinite(all.throttle + all.steer + all.strafe + all.lift + all.boost)) return 1; /* MvClamp lets a NaN through, and it would reach the body */
     AcquireSRWLockExclusive(&g_mvLock);
     MvUnit* m = MvUnitOf(entity);
     if (m != NULL && MvElsewhere(m)) m = NULL; /* the machine that moves it takes its inputs */
@@ -1177,6 +1185,9 @@ static void MvForget(const HfMod* mod)
     MvDefsForget(mod);
     KitForget(mod);
     LgForget(mod);
+    CrForget(mod);
+    FiForget(mod);
+    DrForget(mod);
     SlForget(mod);
     DkForget(mod);
     BrForget(mod);
