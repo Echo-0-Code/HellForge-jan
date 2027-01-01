@@ -55,7 +55,10 @@ Three more effects for [`add_damage_zone`](movers.md#damage-zones):
 | `HF_ZONE_GUN_OUT` | `guns`, 0 for every gun | Stops fixed gun N + 1 for each bit N |
 
 - `repair_zones` ends all three.
-- `HF_ZONE_SLOW` works on movers HellForge drives, not on `HF_MOVE_WHEELS`, `HF_MOVE_GAME` or a helicopter.
+- `HF_ZONE_SLOW` works on every mover except `HF_MOVE_GAME`.
+- `broken_scale` (SDK 124) replaces `scale` once a zone is broken, such as 1 under an armour plate that held everything
+  off. A hit in a broken zone lands in a whole zone behind it first.
+- `break_explosion` (SDK 124) goes off where the last hit landed, such as its ammunition.
 - They act on the machine that moves the vehicle. The host fires the guns, so `HF_ZONE_GUN_OUT` needs a vehicle the
   host moves.
 

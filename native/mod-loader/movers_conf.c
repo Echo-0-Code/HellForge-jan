@@ -138,10 +138,10 @@ static void MvDefaults(MvConf* d)
 /* SDK 64: heli.level_zone in radians: 0 is the default 3 degrees, negative none. */
 static float MvLevelZone(float deg) { return (deg < 0 ? 0.0f : deg > 0 ? deg : 3.0f) * MV_DEG; }
 
-/* The union's `walk` block, which wheels driven by HellForge read too; before SDK 124 it was 0 there. */
+/* The union's `walk` block, which HF_MOVE_DRIVE reads too, with a drivetrain or without; before SDK 124 it was 0 there. */
 static void MvWalkBlock(const HfMoverDef* in, MvConf* d)
 {
-    if (d->mode != HF_MOVE_WALK && (d->mode == HF_MOVE_TRACKS || !MvModeOf(d->mode)->axles)) return;
+    if (d->mode != HF_MOVE_WALK && d->mode != HF_MOVE_DRIVE && (d->mode == HF_MOVE_TRACKS || !MvModeOf(d->mode)->axles)) return;
     d->walk_lateral = in->walk.lateral; d->walk_lever = in->walk.turn_lever; d->walk_stands = in->walk.stands;
 }
 

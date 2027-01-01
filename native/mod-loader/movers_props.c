@@ -42,14 +42,18 @@ static const char* MpHeight(MvUnit* m, const MvConf* d, float metres)
 }
 static float MpHeightNow(const MvUnit* m) { return m->height; }
 
-/* SDK 86. HellForge sends it to the others (MpTell), when it is not the angle last asked: HellForge may have turned `want`
- * down since (nobody aboard). */
+/* SDK 86. HellForge sends it to the others (g_mpSend), when it is not the angle last asked: HellForge may have turned `want`
+ * down since (nobody aboard). The same angle goes out again after a second: the machine that moves it put its nozzles down
+ * while nobody sat in it, and would keep them so. */
+#define MP_TELL_MS 1000u
 static int g_mpSend;
 static const char* MpNozzles(MvUnit* m, const MvConf* d, float degrees)
 {
     if (!JtVtol(d)) return "its plane.vtol has no thrust";
     degrees = MvClamp(degrees, 0, d->vtol.nozzle_max);
-    g_mpSend = !m->jet.asked || fabsf(degrees - m->jet.told) > 0.05f;
+    const ULONGLONG now = GetTickCount64();
+    g_mpSend = !m->jet.asked || fabsf(degrees - m->jet.told) > 0.05f || now - m->jet.toldAt >= MP_TELL_MS;
+    if (g_mpSend) m->jet.toldAt = now;
     m->jet.want = m->jet.told = degrees;
     m->jet.asked = 1;
     return NULL;
