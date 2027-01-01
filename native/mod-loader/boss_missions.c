@@ -3,7 +3,7 @@
  * A boss mission is a copy of one of the game's Eliminate missions, by faction, in a mission row the game leaves
  * disabled, so the game places the site and completes it itself. The mod only swaps its unit in for the target. */
 
-#define BOSS_MAX 12u /* an operation lists 32 missions; the fullest Terminid one has 19 of the game's */
+#define BOSS_MAX 16u /* an operation lists 32 missions; the fullest Terminid one has 19 of the game's, so it takes 13 */
 #define BOSS_GROUP 64u /* most targets one boss_mission_group call names */
 #define BOSS_OBJECTIVE_MANAGER 0x3326DA0u
 #define BOSS_RECORD 0x1078u
@@ -36,7 +36,7 @@ static const BossTemplate kBossTemplates[] = {
 
 /* Disabled rows no operation lists, in the order they are taken: the Terminid ones, then Automaton and Illuminate ones
  * (the whole row is written over, only its id stays). */
-static const uint8_t kBossRows[BOSS_MAX] = {75, 76, 106, 112, 70, 73, 2, 9, 11, 19, 117, 121};
+static const uint8_t kBossRows[BOSS_MAX] = {75, 76, 106, 112, 70, 73, 2, 9, 11, 19, 117, 121, 13, 20, 124, 126};
 
 static const ActPin kBossPins[] = {
     {0, BOSS_LINK, "4055415541574883ec60488b41504c8be9448bc2"},

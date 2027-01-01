@@ -50,7 +50,7 @@ On `dev`, since 0.5.0-beta.
 - **A boss mission can have its own ground** (`boss_mission_shape`, SDK 120, [level shape](docs/modding/level-shape.md)):
   the shape applies to that mission's maps only, and most of the tall trees can be left out.
 - **Boss missions can have several targets** (`boss_mission_group`, SDK 119, [boss missions](docs/modding/boss-missions.md)),
-  be withdrawn and move their map pin. There is room for twelve.
+  be withdrawn and move their map pin. There is room for sixteen.
 - **Mods can set the shape of the ground** (`level_shape`, SDK 118, [level shape](docs/modding/level-shape.md)): flat
   stages, hills or a boss arena on generated maps, without rocks, outposts or points of interest if wanted.
 - **A mod's model can bring its own animations to a game unit** (`clips`,
