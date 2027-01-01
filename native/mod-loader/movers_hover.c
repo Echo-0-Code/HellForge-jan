@@ -735,7 +735,7 @@ static void HvSeat(uintptr_t record, uintptr_t input, uintptr_t leverAt, float d
     if (m->remote) { if (mode != HF_MOVE_WHEELS) HvNoGears(input, leverAt, 0); return; }
     if (!AiIn(in[0], -1.01f, 1.01f) || !AiIn(in[1], -0.01f, 1.01f) || !AiIn(in[2], -0.01f, 1.01f)) return;
     if (mode == HF_MOVE_WHEELS) { WhSeat(m, input, in); return; } /* SDK 60: the game reads them right after */
-    HvNoGears(input, leverAt, 1);
+    HvNoGears(input, leverAt, !MvElsewhere(m)); /* a joiner's keys go on to the machine that moves it */
     if (!ViewSeat(m, in, dt)) HvSeatKeys(m, in); /* mouse_steer: its throttle lever and A/D, while this machine's Helldiver drives */
 }
 
