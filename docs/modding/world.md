@@ -33,10 +33,10 @@ includes.
 - The manifest needs `"sdk": 21` (28 for the SDK 28 calls), and the code checks `hf->size` before each call.
 - `play_effect` and `stop_effect` run on the game thread only: in a game event, or in an `on_game_thread` callback
   ([the game thread](runtime.md#the-game-thread)). Elsewhere they are refused, and your log says so.
-- `line_of_sight`, `get_ping`, `set_projectile` and `entity_unit` run on the game thread only too.
+- `line_of_sight`, `get_ping` and `set_projectile` run on the game thread only too.
 - `find_enemies`, `find_entities`, `find_projectiles`, `faction_of`, `side_of` and `armory_weapon` may be called from
   any thread.
-- `joint_pose` reads on the game thread or in an `on_pose` or `on_render` callback.
+- `joint_pose` and `entity_unit` read on the game thread or in an `on_pose` or `on_render` callback.
 
 ```c
 #define HAS(hf, call) ((hf)->size >= offsetof(HfApi, call) + sizeof (hf)->call)
@@ -46,7 +46,7 @@ if (!HAS(hf, armory_weapon)) { hf->log(mod, "needs HellForge with SDK 21"); retu
 ## An entity's unit
 
 `entity_unit(mod, entity)` (SDK 126) gives the unit that draws an entity, for `joint_pose`, `pose_joint` and the
-engine's own functions. It is 0 when the entity or its unit is gone, and off the game thread.
+engine's own functions. It is 0 when the entity or its unit is gone.
 
 Ask for it in every frame you use it. The engine reads through a unit's handle without a check, so a kept one crashes
 the game in the frame after its entity went, as when a mission ends.

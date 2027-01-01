@@ -447,7 +447,9 @@ if (api->size >= offsetof(HfApi, set_weapon_package) + sizeof(void*))
 | `HF_KEY_MAP` | with the map open too, for keys that drive or fly |
 | `HF_KEY_ANY` | whenever the game's window is in front |
 
-It says "held", so keep the last answer to act once a press. Your own screens get their keys from
+`screens_open(mod)` tells what is open, as `HF_OPEN_CHAT`, `_MAP`, `_MENU` and `_SCREEN` bits, to hide a readout of yours.
+
+`key_held` says "held", so keep the last answer to act once a press. Your own screens get their keys from
 [`HfInput`](overlay.md#hfinput) instead.
 
 ## The session, the player and other mods

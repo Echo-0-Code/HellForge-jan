@@ -269,6 +269,7 @@
     {"name": "mover_set", "sdk": 126},
     {"name": "mover_get", "sdk": 126},
     {"name": "entity_unit", "sdk": 126},
-    {"name": "key_held", "sdk": 126}
+    {"name": "key_held", "sdk": 126},
+    {"name": "screens_open", "sdk": 126}
   ]
 }
