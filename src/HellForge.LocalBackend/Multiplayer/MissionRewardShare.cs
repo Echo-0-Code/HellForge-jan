@@ -509,7 +509,7 @@ public sealed class MissionRewardShare
         var result = new MissionRewardRelay.Result(frame.Text(2), frame.Int(3), frame.Text(4) == "1",
             frame.Int(5), frame.Int(6), frame.Int(7), frame.Int(8),
             Enumerable.Range(PackagesAt, frame.Count - PackagesAt).Select(frame.UInt).ToArray(),
-            new(amounts[0], amounts[1], amounts[2..]));
+            new MissionRewardRelay.Payout(amounts[0], amounts[1], amounts[2..]).Limited());
         if (!result.Valid || !CoopProfileIdentity.ValidId(recipientProfileId)) return;
         var localProfileId = LocalProfileId();
         if (localProfileId == null || recipientProfileId != localProfileId)

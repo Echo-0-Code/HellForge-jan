@@ -15,6 +15,21 @@ public sealed class MissionRewardRelay
         internal bool Valid => Items is { } items && items.Length == MissionService.CompletionItems.Length &&
             items.Append(Xp).Append(OperationXp).All(n => n is >= 0 and <= uint.MaxValue);
 
+        // The most one mission pays a guest, whatever its host sends: 20 times the highest mission's experience, a full
+        // wallet of requisition, medals or samples, and 1,000 Forge Credits. A host's own reward edits up to this still count.
+        const long MostXp = 50_000;
+        static long Most(uint item) => item switch
+        {
+            MissionService.RequisitionMixId => 50_000,
+            MissionService.MedalsMixId => 250,
+            Result.CommonId => 500,
+            Result.RareId => 250,
+            Result.SuperId => 100,
+            _ => 1_000
+        };
+        internal Payout Limited() => new(Math.Min(Xp, MostXp), Math.Min(OperationXp, MostXp),
+            [.. MissionService.CompletionItems.Zip(Items, (item, amount) => Math.Min(amount, Most(item.Id)))]);
+
         // The flat schedule, for a delivery without a payout of its own.
         internal static Payout Flat(Result result) => new(MissionService.Rewards.Experience(result.Difficulty, result.Success, result.Objectives), 0,
             [.. MissionService.CompletionItems.Select(item => !result.Success ? 0 : item.Id switch

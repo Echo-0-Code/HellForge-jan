@@ -577,11 +577,9 @@ static void AiTakeInbox(void)
     {
         uint32_t speaker = ApiEntityOfNetwork(NULL, inbox[i].network);
         if (speaker == 0xFFFFFFFFu) continue;
-        /* The caller's player: the speaker's own player slot, else the pipe's sender, so HF_OWNER_CALLER units obey remote callers. */
-        uint64_t peer = 0;
-        AiPlayerAvatar(0, &peer, speaker);
-        if (!peer) peer = from[i];
-        AiHeardOrder(inbox[i].order, speaker, peer, 0, "HellForge's order line");
+        /* a player gives orders with their own Helldiver's voice only */
+        if (PeerAvatar(from[i]) != speaker) { PeerRefused("orders", from[i], speaker); continue; }
+        AiHeardOrder(inbox[i].order, speaker, from[i], 0, "HellForge's order line");
     }
 }
 

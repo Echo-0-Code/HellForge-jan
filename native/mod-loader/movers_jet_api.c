@@ -44,7 +44,8 @@ static int ApiMoverHoverThrust(HfMod* mod, uint32_t entity, float share)
 #define JT_CHANNEL "@hellforge.jets"
 #define JT_INBOX 16u
 typedef struct JtAsk { uint32_t version, network; float degrees; uint32_t launched; } JtAsk; /* launched: its sled is used up */
-static JtAsk g_jtInbox[JT_INBOX];
+typedef struct JtInbox { uint64_t from; JtAsk ask; } JtInbox;
+static JtInbox g_jtInbox[JT_INBOX];
 static uint32_t g_jtInboxCount;
 static SRWLOCK g_jtInboxLock = SRWLOCK_INIT;
 
@@ -62,13 +63,12 @@ static void JtSend(uint32_t entity, float degrees, uint32_t launched)
 /* The live pipe's thread: kept for the next update. */
 static void JtReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 {
-    (void)from;
     JtAsk ask;
     if (bytes != sizeof ask) return;
     memcpy(&ask, data, sizeof ask);
     if (ask.version != 1 || !AiIn(ask.degrees, 0, 120)) return;
     AcquireSRWLockExclusive(&g_jtInboxLock);
-    if (g_jtInboxCount < JT_INBOX) g_jtInbox[g_jtInboxCount++] = ask;
+    if (g_jtInboxCount < JT_INBOX) g_jtInbox[g_jtInboxCount++] = (JtInbox){from, ask};
     ReleaseSRWLockExclusive(&g_jtInboxLock);
 }
 
@@ -78,10 +78,13 @@ static void JtTake(void)
     AcquireSRWLockExclusive(&g_jtInboxLock);
     for (uint32_t i = 0; i < g_jtInboxCount; i++)
     {
-        MvUnit* m = MvUnitOf(ApiEntityOfNetwork(NULL, g_jtInbox[i].network));
+        const JtAsk* ask = &g_jtInbox[i].ask;
+        MvUnit* m = MvUnitOf(ApiEntityOfNetwork(NULL, ask->network));
         if (m == NULL) continue;
-        if (g_jtInbox[i].launched) { if (!m->jet.launch) m->jet.launch = HF_LAUNCH_DONE; } /* whoever moves it next doesn't put it back */
-        else if (JtVtol(&g_mvDefs[m->def - 1].def)) { m->jet.want = g_jtInbox[i].degrees; m->jet.asked = 1; }
+        /* its pilot's machine, or the one that moves it */
+        if (!PeerSeated(g_jtInbox[i].from, m->entity) && !PeerOwns(g_jtInbox[i].from, m->entity)) { PeerRefused("jets", g_jtInbox[i].from, m->entity); continue; }
+        if (ask->launched) { if (!m->jet.launch) m->jet.launch = HF_LAUNCH_DONE; } /* whoever moves it next doesn't put it back */
+        else if (JtVtol(&g_mvDefs[m->def - 1].def)) { m->jet.want = ask->degrees; m->jet.asked = 1; }
     }
     g_jtInboxCount = 0;
     ReleaseSRWLockExclusive(&g_jtInboxLock);

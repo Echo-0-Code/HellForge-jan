@@ -15,7 +15,8 @@ static SlRow g_slRows[MV_DEFS]; /* these two under g_mvLock */
 static uint32_t g_slRowCount;
 static SlSeen g_slSeen[SL_SEEN]; /* spawned entities of kinds a sling takes */
 static uint32_t g_slSeenNext;
-static SlWord g_slInbox[SL_INBOX];
+typedef struct SlInbox { uint64_t from; SlWord word; } SlInbox;
+static SlInbox g_slInbox[SL_INBOX];
 static uint32_t g_slInboxCount;
 static SRWLOCK g_slInboxLock = SRWLOCK_INIT;
 
@@ -134,38 +135,48 @@ static void SlSend(uint32_t what, uint32_t craft, const SlLoad* l)
 /* The live pipe's thread: kept for the next update. */
 static void SlReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 {
-    (void)from;
     SlWord word;
     if (bytes != sizeof word) return;
     memcpy(&word, data, sizeof word);
     if (word.version != 1 || word.what < SL_TOOK || word.what > SL_LIES) return;
     for (int k = 0; k < 3; k++) if (!AiIn(word.p[k], -20000, 20000) || !AiIn(word.v[k], -500, 500)) return;
     AcquireSRWLockExclusive(&g_slInboxLock);
-    if (g_slInboxCount < SL_INBOX) g_slInbox[g_slInboxCount++] = word;
+    if (g_slInboxCount < SL_INBOX) g_slInbox[g_slInboxCount++] = (SlInbox){from, word};
     ReleaseSRWLockExclusive(&g_slInboxLock);
 }
 
 /* Another machine's craft took it: it hangs there here too. A craft this machine flies is its own to tell. */
-static void SlHearTook(const SlWord* word, uint32_t cargo)
+#define SL_TAKE_SLACK 50.0f /* m: how far a craft or its cargo may lag here behind its own machine */
+#define SL_FALL_MOST 1000.0f /* m: and a load it let go, from where it shows here */
+static void SlHearTook(uint64_t from, const SlWord* word, uint32_t cargo)
 {
     const MvUnit* m = MvUnitOf(ApiEntityOfNetwork(NULL, word->craft));
     const SlRow* row = m != NULL ? SlRowOf(g_mvDefs[m->def - 1].def.entity) : NULL;
     const HfSlingCargo* kind = row != NULL ? SlKind(row, SlSeenAs(cargo)) : NULL;
-    float w[16], hook[3];
+    float w[16], hook[3], at[3];
     if (kind == NULL || ApiIsAuthority(NULL, m->entity) == 1 || !ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w)) return;
+    if (!PeerOwns(from, m->entity) && !PeerSeated(from, m->entity)) { PeerRefused("sling", from, m->entity); return; }
     SlHook(row->def.hook, w, hook);
+    if (SlAway(cargo, kind, hook, at) > row->def.reach + row->def.line + SL_TAKE_SLACK) { PeerRefused("sling reach", from, cargo); return; }
     SlLoad* old = SlLoadOf(m->entity);
     if (old != NULL && old->cargo != cargo) old->craft = 0;
     const char* why = SlTakeOn(row, m, cargo, kind, hook);
     if (why != NULL) ApiLog(row->mod, "sling: craft %u took entity %u elsewhere, not shown here: %s", m->entity, cargo, why);
+    SlLoad* l = SlLoadFor(cargo);
+    if (why == NULL && l != NULL) l->from = from;
 }
 
-static void SlHear(const SlWord* word)
+static void SlHear(uint64_t from, const SlWord* word)
 {
     const uint32_t cargo = ApiEntityOfNetwork(NULL, word->cargo);
-    if (word->what == SL_TOOK) { SlHearTook(word, cargo); return; }
+    if (word->what == SL_TOOK) { SlHearTook(from, word, cargo); return; }
     SlLoad* l = SlLoadFor(cargo);
     if (l == NULL || l->mine) return;
+    /* who took it, or whose craft carries it now (its pilot may have changed) */
+    if (from != l->from && !(l->craft && (PeerOwns(from, l->craft) || PeerSeated(from, l->craft)))) { PeerRefused("sling", from, cargo); return; }
+    const float x = word->p[0] - l->p[0], y = word->p[1] - l->p[1], z = word->p[2] - l->p[2];
+    if (x * x + y * y + z * z > SL_FALL_MOST * SL_FALL_MOST) { PeerRefused("sling reach", from, cargo); return; }
+    l->from = from;
     memcpy(l->p, word->p, sizeof l->p);
     memcpy(l->v, word->v, sizeof l->v);
     l->craft = 0;
@@ -178,7 +189,7 @@ static void SlHear(const SlWord* word)
 static void SlTake(void)
 {
     AcquireSRWLockExclusive(&g_slInboxLock);
-    for (uint32_t i = 0; i < g_slInboxCount; i++) SlHear(&g_slInbox[i]);
+    for (uint32_t i = 0; i < g_slInboxCount; i++) SlHear(g_slInbox[i].from, &g_slInbox[i].word);
     g_slInboxCount = 0;
     ReleaseSRWLockExclusive(&g_slInboxLock);
 }

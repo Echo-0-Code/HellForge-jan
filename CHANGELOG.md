@@ -412,6 +412,9 @@ On `dev`, since 0.5.0-beta.
 - **Walkers whose model has x forward** look for the way past an obstacle, fall over and are pushed on the right side.
 - **Fixed guns and damage zones added later** start full on units that are already out.
 - **A mod taken out while the game runs** takes its decks, firing arcs, border times and supply racks with it.
+- **What other players' games send is now checked before it is used.** Shared stat changes must name a stat HellForge
+  knows, with a value it can hold. Only a craft's pilot or owner can steer, fire or move it on your machine, and only a
+  player's own game gives orders in their name. A host's mission reward is limited to one very good mission's worth.
 - **A walker's foot no longer hangs in the air for a moment as it steps down a steep drop**: its body now comes down
   quickly when a foot can't reach the ground.
 - **A helicopter that lands with cargo on its line no longer destroys it.** The load goes aside, and the craft comes
