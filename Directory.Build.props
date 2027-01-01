@@ -10,15 +10,14 @@
     <!-- The engine's version (the session runner, local backend, mod loader and stand-ins: scripts/Build-Engine.ps1's
          hellforge-engine-<version>.zip and its engine.json), one line per engine change. -->
     <EngineVersion>0.1.58</EngineVersion>
-  </PropertyGroup>
-  <!-- The projects that name other people's packages keep a packages.lock.json with each package's checksum, and CI
-       refuses a package that differs. It names both platforms, so a publish for one of them fits it too, and leaves out the
-       single-file analyzer, which would add a package of the .NET SDK's own version.
-       After a version change `dotnet restore <project>` writes the new lock. -->
-  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'HellForge.Core' or '$(MSBuildProjectName)' == 'HellForge.Launcher' or '$(MSBuildProjectName)' == 'HellForge.AssetMigrator' or '$(MSBuildProjectName)' == 'HellForge.SteamDownload'">
-    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
-    <RuntimeIdentifiers>win-x64;linux-x64</RuntimeIdentifiers>
-    <RestoreLockedMode Condition="'$(CI)' == 'true'">true</RestoreLockedMode>
-    <EnableSingleFileAnalyzer>false</EnableSingleFileAnalyzer>
+    <!-- The projects that name other people's packages keep a packages.lock.json with each package's checksum, and CI
+         refuses a package that differs. It names both platforms, so a publish for one of them fits it too, and leaves out
+         the single-file analyzer, which would add a package of the .NET SDK's own version. After a version change
+         `dotnet restore <project>` writes the new lock. One property group: the build scripts read EngineVersion from it. -->
+    <LocksPackages Condition="'$(MSBuildProjectName)' == 'HellForge.Core' or '$(MSBuildProjectName)' == 'HellForge.Launcher' or '$(MSBuildProjectName)' == 'HellForge.AssetMigrator' or '$(MSBuildProjectName)' == 'HellForge.SteamDownload'">true</LocksPackages>
+    <RestorePackagesWithLockFile Condition="'$(LocksPackages)' == 'true'">true</RestorePackagesWithLockFile>
+    <RestoreLockedMode Condition="'$(LocksPackages)' == 'true' and '$(CI)' == 'true'">true</RestoreLockedMode>
+    <RuntimeIdentifiers Condition="'$(LocksPackages)' == 'true'">win-x64;linux-x64</RuntimeIdentifiers>
+    <EnableSingleFileAnalyzer Condition="'$(LocksPackages)' == 'true'">false</EnableSingleFileAnalyzer>
   </PropertyGroup>
 </Project>
