@@ -26,15 +26,6 @@ public sealed record DataSpec(IReadOnlyList<DataPatch> Patches, IReadOnlyList<st
     // Weapon paints declared as data (DataPaint); their colour tables are a package patch of Patches.
     public IReadOnlyList<DataPaint> Paints { get; init; } = [];
 }
-// A patch for game archives, or (Package) a package of the mod's own: a whole archive of its own id, loaded at session
-// start or only when asked for (load_package, or a record that names it).
-// With Mod, a patch of edits to resources another mod ships (ModPatches): written for each bundle that mod ships them in
-// and staged right after that mod's own patches, so it stands for that mod's version whatever the load order.
-public sealed record DataPatch(IReadOnlyList<string> Archives, IReadOnlyList<DataResource> Resources, ModDataPackage? Package = null)
-{
-    public string? Mod { get; init; }
-}
-public sealed record ModDataPackage(string Name, ulong Id, bool Session);
 public abstract record DataResource(string Where)
 {
     public bool Steam { get; init; }
@@ -229,14 +220,16 @@ public static partial class DataSpecs
             var at = $"patches[{p++}]";
             Fields(patch, at, "archives", "package", "load", "resources");
             var resources = new List<DataResource>();
+            var own = new SortedSet<string>(StringComparer.Ordinal);
             var r = 0;
             foreach (var resource in Items(patch, "resources", at))
-                resources.Add(Resource(resource, $"{at}.resources[{r++}]", folder, inputs));
+                resources.Add(Resource(resource, $"{at}.resources[{r++}]", folder, own));
+            inputs.UnionWith(own);
             if (resources.Count == 0) throw new InvalidDataException($"{at}: resources are missing.");
             if (ModPatch(patch, at, resources) is { } modPatch) { patches.Add(modPatch); continue; }
             var package = ReadPackage(patch, at);
             var archives = package != null ? [] : ReadArchives(patch, at);
-            patches.Add(new(archives, resources, package));
+            patches.Add(new(archives, resources, package) { Source = PatchSource.Of(patch, package, resources, own) });
         }
         if (paintPatch != null) patches.Add(paintPatch);
         if (patches.Count == 0) throw new InvalidDataException("patches are missing.");

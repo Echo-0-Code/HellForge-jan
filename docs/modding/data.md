@@ -463,6 +463,8 @@ The game loads it by that id like its own loose archives, so your resources load
 - Its id must not be an archive of the game's, and two mods may not use one package.
 - All mods of a session together have at most 1024 packages (64 before SDK 109).
 - A mod with a package cannot be added or changed while the game runs; it waits for the next session.
+- A new version of the mod builds only the packages whose lines or files changed. So give each weapon or creature of a
+  big mod its own. One with an edit, a shader, a stacked layer, or a resource from Steam or a past build is always built.
 
 ### Checks
 

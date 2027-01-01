@@ -202,10 +202,12 @@ public static class ModSets
     // The files of a mod as the digest counts them, hashed. A zipped mod's hashes are its zip's (ModArchives.Shipped), its
     // sizes those of its unpacked folder: a file the mod changed there as it ran is sent as it is now and fails the
     // joiner's check, rather than counting differently.
-    public static List<ModFile> Files(ModManifest mod) =>
+    // kept: hashes of unchanged files may come from FileHashes, for comparing mods on this machine.
+    public static List<ModFile> Files(ModManifest mod, bool kept = false) =>
         [.. ModCatalog.DigestFiles(mod).Select(file =>
         {
             var full = Path.Combine(mod.Folder, file.Path);
+            if (kept && file.Sha256 == null) return new ModFile(file.Path, new FileInfo(full).Length, FileHashes.Sha256(full));
             if (file.Sha256 != null) return new ModFile(file.Path, File.Exists(full) ? new FileInfo(full).Length : 0, file.Sha256);
             using var stream = ModCatalog.OpenShared(full); // a file another program has open (issue 18)
             return new ModFile(file.Path, stream.Length, Convert.ToHexString(SHA256.HashData(stream)));

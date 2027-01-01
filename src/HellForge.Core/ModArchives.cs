@@ -106,7 +106,7 @@ public static class ModArchives
     // A cache file written whole through a partial of its own, as another process may write it at the same time (the last
     // one stays). Best effort: when another process holds the file, it keeps its old contents and the partial goes. Each
     // failed write left its partial: a launcher listing the mods every 5 s while it held the file made 720 an hour (#331).
-    static void WriteWhole(string path, string text)
+    internal static void WriteWhole(string path, string text)
     {
         var partial = path + "." + Guid.NewGuid().ToString("N")[..8] + PartialSuffix;
         try
@@ -131,7 +131,7 @@ public static class ModArchives
         try
         {
             if (!Directory.Exists(cache)) return;
-            foreach (var name in new[] { HashesName, ShippedName })
+            foreach (var name in new[] { HashesName, ShippedName, FileHashes.StoreName })
                 foreach (var partial in Directory.EnumerateFiles(cache, name + ".*" + PartialSuffix))
                     if (DateTime.UtcNow - File.GetLastWriteTimeUtc(partial) > TimeSpan.FromMinutes(1)) File.Delete(partial);
         }

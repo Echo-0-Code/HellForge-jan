@@ -33,8 +33,12 @@ public static class ModDataBuilder
     public const string AfterFolder = "after";
 
     // What a build takes from the session's other mods: their patches a spec may edit, and the stacked layers (LayerStack)
-    // seen by this mod; without layers, the mod's own.
-    public sealed record SessionMods(IReadOnlyDictionary<string, ModPatches>? Patches, LayerStack? Layers = null);
+    // seen by this mod; without layers, the mod's own. Kept: packages an earlier build made the same (KeptPackages.Find), not
+    // built again.
+    public sealed record SessionMods(IReadOnlyDictionary<string, ModPatches>? Patches, LayerStack? Layers = null)
+    {
+        internal IReadOnlyDictionary<string, string> Kept { get; init; } = new Dictionary<string, string>();
+    }
 
     public static List<string> Build(DataSpec spec, string modFolder, GameDataReader game, string output, GameDataReader? steam = null,
         SessionMods? session = null, List<string>? notes = null)
@@ -403,9 +407,11 @@ public static class ModDataBuilder
 
         var built = new List<(IReadOnlyList<string> Archives, bool Whole, byte[] Archive, byte[] Gpu, byte[] Stream)>();
         var added = new HashSet<ResourceKey>();
+        var kept = session?.Kept ?? new Dictionary<string, string>();
         for (var p = 0; p < spec.Patches.Count; p++)
         {
             var patch = spec.Patches[p];
+            if (patch.Package is { } same && kept.ContainsKey(PackageFile(same))) continue;
             if (patch.Mod is { } id) { AddModPatch(p, patch, id); continue; }
             var (archive, gpu, stream) = ResourceArchive.Write(PatchResources(patch, added));
             built.Add((patch.Package is { } package ? [PackageFile(package)] : patch.Archives, patch.Package != null, archive, gpu, stream));
@@ -416,6 +422,7 @@ public static class ModDataBuilder
         var taken = game.Find(added).Keys.Select(k => k.ToString()).Order(StringComparer.Ordinal).ToList();
         if (taken.Count > 0) throw new InvalidDataException("these names are the game's own resources; give them names of the mod's: " + string.Join(", ", taken) + ".");
         var files = WriteFiles(output, built);
+        files.AddRange(KeptPackages.Place(kept, output));
         foreach (var (id, archives) in after)
             files.AddRange(WriteFiles(Path.Combine(output, AfterFolder, id), archives).Select(f => $"{AfterFolder}/{id}/{f}"));
         return files;
@@ -808,7 +815,7 @@ public static class ModDataCache
     }
 
     // The layers the session's data mods add, in load order; a spec that does not load is reported when its mod is built.
-    static LayerStack Layers(IReadOnlyList<ModManifest> mods)
+    public static LayerStack Layers(IReadOnlyList<ModManifest> mods)
     {
         var specs = new List<(string, string, DataSpec)>();
         foreach (var mod in mods.Where(m => m.HasDataSpec))
@@ -853,6 +860,7 @@ public static class ModDataCache
         var key = Key(spec, mod.Folder, Path.Combine(install.Game, "data"), steamData, sources, (LayerStack.Uses(spec) ? layers.Stamp() : "") + layers.EditStamp(spec));
         var cache = Path.Combine(Folder(install), mod.Id);
         var target = Path.Combine(cache, key);
+        FileHashes.Save();
         if (Recorded(target) is { Files: not null } record) return (target, record.Files, false, record.Notes ?? []);
         log?.Invoke($"Building the data of {mod.Id} from the game data...");
         var staging = target + ".partial-" + Guid.NewGuid().ToString("N")[..8];
@@ -860,9 +868,12 @@ public static class ModDataCache
         {
             using var steam = steamData == null ? null : new GameDataReader(steamData);
             var notes = new List<string>();
-            var files = ModDataBuilder.Build(spec, mod.Folder, game(), staging, steam, new(sources.ToDictionary(s => s.Key, s => new ModPatches(s.Value), StringComparer.Ordinal), layers), notes);
+            var packages = KeptPackages.Keys(spec, mod.Folder, BuildText(Path.Combine(install.Game, "data")));
+            var kept = KeptPackages.Find(packages, Earlier(cache), log);
+            var files = ModDataBuilder.Build(spec, mod.Folder, game(), staging, steam, new(sources.ToDictionary(s => s.Key, s => new ModPatches(s.Value), StringComparer.Ordinal), layers) { Kept = kept }, notes);
             foreach (var note in notes) log?.Invoke($"{mod.Id}: {note}");
-            File.WriteAllText(Path.Combine(staging, Record), JsonSerializer.Serialize(new BuildRecord(ModDataBuilder.Version, key, mod.Id, files, notes),
+            File.WriteAllText(Path.Combine(staging, Record), JsonSerializer.Serialize(new BuildRecord(ModDataBuilder.Version, key, mod.Id, files, notes)
+                { Packages = KeptPackages.Record(packages, staging) },
                 new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase }) + "\n");
             try { Directory.Move(staging, target); }
             catch (IOException) when (Directory.Exists(target)) { Directory.Delete(staging, recursive: true); }
@@ -902,16 +913,30 @@ public static class ModDataCache
         return Path.Combine(steam.Report.Source, "data");
     }
 
-    sealed record BuildRecord(int Builder, string Key, string Mod, List<string> Files, List<string>? Notes);
+    // Packages: each one's own key, by its archive's name, so the next version of the mod keeps those it did not change.
+    sealed record BuildRecord(int Builder, string Key, string Mod, List<string> Files, List<string>? Notes)
+    {
+        public Dictionary<string, BuiltPackage>? Packages { get; init; }
+    }
+
+    // The cache's builds of other versions of the mod, with what each recorded of its packages.
+    static IEnumerable<(string Folder, IReadOnlyDictionary<string, BuiltPackage> Packages)> Earlier(string cache) =>
+        (Directory.Exists(cache) ? Directory.GetDirectories(cache) : [])
+            .Where(d => !Path.GetFileName(d).Contains(".partial-", StringComparison.Ordinal))
+            .Select(d => (d, (IReadOnlyDictionary<string, BuiltPackage>)(Recorded(d)?.Packages ?? [])));
+
+    // What every key holds of the builder and the game copy.
+    static string BuildText(string gameData) => $"builder {ModDataBuilder.Version}\nbuild {SupportedBuild.Current.BuildId}\n" +
+        $"index {FileHash(Path.Combine(gameData, GameDataReader.IndexFile))}\n";
+
+    internal static string Hex(StringBuilder text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
 
     // layers: the stacked layers' stamp (LayerStack.Stamp), for a spec whose build depends on other mods' layers.
     public static string Key(DataSpec spec, string modFolder, string gameData, string? steamData = null, IReadOnlyDictionary<string, ModManifest>? sources = null,
         string? layers = null)
     {
         var text = new StringBuilder();
-        text.Append("builder ").Append(ModDataBuilder.Version).Append('\n');
-        text.Append("build ").Append(SupportedBuild.Current.BuildId).Append('\n');
-        text.Append("index ").Append(FileHash(Path.Combine(gameData, GameDataReader.IndexFile))).Append('\n');
+        text.Append(BuildText(gameData));
         if (steamData != null) text.Append("steam index ").Append(FileHash(Path.Combine(steamData, GameDataReader.IndexFile))).Append('\n');
         text.Append("spec ").Append(FileHash(Path.Combine(modFolder, DataSpecs.FileName))).Append('\n');
         if (spec.Builds.Count > 0) text.Append(BuildResources.Stamp(modFolder, spec));
@@ -919,12 +944,8 @@ public static class ModDataCache
         foreach (var id in spec.Mods)
             text.Append("mod ").Append(id).Append(' ').Append(sources?.GetValueOrDefault(id) is { } source ? ModPatches.Stamp(source) : "absent").Append('\n');
         if (layers != null) text.Append(layers);
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())))[..16];
+        return Hex(text);
     }
 
-    static string FileHash(string path)
-    {
-        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        return Convert.ToHexStringLower(SHA256.HashData(stream));
-    }
+    internal static string FileHash(string path) => FileHashes.Sha256(path).ToLowerInvariant();
 }

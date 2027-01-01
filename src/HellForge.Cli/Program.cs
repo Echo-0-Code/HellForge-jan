@@ -813,8 +813,9 @@ try
                 GameDataReader? game = null;
                 try
                 {
-                    var enabled = ModCatalog.Load(dataInstall.Mods).Mods.Where(m => m.Enabled).ToList();
-                    var (folder, files, built, notes) = ModDataCache.Ensure(dataInstall, mod, () => game = new GameDataReader(Path.Combine(dataInstall.Game, "data")), Console.Error.WriteLine, enabled);
+                    // this copy in the place of the installed one, so the key is the one the session looks for
+                    var enabled = ModCatalog.LoadOrder(ModCatalog.Load(dataInstall.Mods).Mods.Where(m => m.Enabled)).Select(m => m.Id == mod.Id ? mod : m).ToList();
+                    var (folder, files, built, notes) = ModDataCache.Ensure(dataInstall, mod, () => game = new GameDataReader(Path.Combine(dataInstall.Game, "data")), Console.Error.WriteLine, enabled, ModDataCache.Layers(enabled));
                     result = new { mod = mod.Id, built, folder, files, notes };
                 }
                 finally { game?.Dispose(); }

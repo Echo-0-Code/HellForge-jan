@@ -503,9 +503,10 @@ public static partial class ModCatalog
         // the players' to sort out (which mod wins a conflict); what mods add is numbered by mod id, the same for everyone.
         foreach (var mod in mods.Where(Counted).OrderBy(m => m.Id, StringComparer.Ordinal))
         {
-            var files = ModSets.Files(mod);
+            var files = ModSets.Files(mod, kept: true);
             yield return (mod, files, ModSets.Block(mod, files));
         }
+        FileHashes.Save();
     }
 
     // The mods the digest counts: shared gameplay mods except Local Stats. A per-player mod is each player's own, like the

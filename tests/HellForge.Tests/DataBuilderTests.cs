@@ -1614,6 +1614,90 @@ static class DataBuilderTests
             catch (InvalidDataException error) { check(error.Message.Contains(id) && File.ReadAllText(Path.Combine(gameData, id)) == "the game's own", "Refused for another reason: " + error.Message); }
             File.Delete(Path.Combine(gameData, id));
         });
+
+        test("A new version of a mod builds only the packages it changed, and keeps the others' files", () =>
+        {
+            var install = new InstallLayout(Path.Combine(root, "kept-packages-install"));
+            install.Create("12345");
+            var gameData = Path.Combine(install.Game, "data");
+            WriteGameData(gameData);
+            var folder = Path.Combine(install.Root, "mods", "kept-mod");
+            Directory.CreateDirectory(folder);
+            File.WriteAllText(Path.Combine(folder, ModCatalog.ManifestName), """{"format":1,"id":"test.kept","name":"Kept","version":"1"}""");
+            void Png1(string name, byte tint) { var pixels = IconPixels(); pixels[0] = tint; File.WriteAllBytes(Path.Combine(folder, name), Png(pixels)); }
+            void Spec(string colour = "[0,0.35,1]", string more = "") => File.WriteAllText(Path.Combine(folder, DataSpecs.FileName), """
+                {"format":1,"patches":[
+                  {"package":"test/kept/a","load":"request","resources":[{"icon":"a.png","name":"test/kept/icon_a"},
+                    {"type":"material","copy":"0x1111","name":"test/kept/material","colours":{"0xB4138578":COLOUR}}]},
+                  {"package":"test/kept/b","resources":[{"icon":"b.png","name":"test/kept/icon_b"}]},
+                  {"archives":["1111111111111111"],"resources":[{"icon":"b.png","name":"test/kept/icon_c"}]}MORE]}
+                """.Replace("COLOUR", colour).Replace("MORE", more));
+            string Id(string name) => EngineHash.Murmur64A(System.Text.Encoding.UTF8.GetBytes("test/kept/" + name)).ToString("x16");
+            Png1("a.png", 1); Png1("b.png", 2); Spec();
+            using var game = new GameDataReader(gameData);
+            var said = new List<string>();
+            (string Folder, bool Built) Ensure()
+            {
+                said.Clear();
+                var made = ModDataCache.Ensure(install, ModCatalog.Load(install.Mods).Mods.Single(), () => game, said.Add);
+                // whatever was kept, the folder is what a build from nothing makes
+                var clean = Path.Combine(root, "kept-clean-" + Guid.NewGuid().ToString("N"));
+                var files = ModDataBuilder.Build(DataSpecs.Load(folder)!, folder, game, clean);
+                check(files.Order().SequenceEqual(made.Files.Order()) && files.All(f => File.ReadAllBytes(Path.Combine(clean, f)).SequenceEqual(File.ReadAllBytes(Path.Combine(made.Folder, f)))),
+                    "The data differs from a whole build's.");
+                return (made.Folder, made.Built);
+            }
+            bool Kept(int count) => said.Any(l => l.Contains($"{count} of ")) || count == 0 && !said.Any(l => l.Contains("and kept"));
+            DateTime Written(string at, string name) => File.GetLastWriteTimeUtc(Path.Combine(at, Id(name)));
+            var first = Ensure();
+            check(first.Built && Kept(0), "A first build kept something: " + string.Join(" | ", said));
+            var (a, b) = (Written(first.Folder, "a"), Written(first.Folder, "b"));
+
+            Png1("b.png", 3);
+            var second = Ensure();
+            check(second.Built && Kept(1) && Written(second.Folder, "a") == a && Written(second.Folder, "b") != b, "A changed picture did not build its package alone: " + string.Join(" | ", said));
+            check(!Directory.Exists(first.Folder), "The earlier build stayed.");
+            b = Written(second.Folder, "b");
+            Spec("[1,0.35,0]");
+            var third = Ensure();
+            check(third.Built && Kept(1) && Written(third.Folder, "a") != a && Written(third.Folder, "b") == b, "A changed line did not build its package alone: " + string.Join(" | ", said));
+            Spec("[1,0.35,0]", """,{"package":"test/kept/d","resources":[{"icon":"a.png","name":"test/kept/icon_d"}]}""");
+            check(Ensure().Built && Kept(2), "A new package built the others again: " + string.Join(" | ", said));
+            Spec("[1,0.35,0]");
+            var fewer = Ensure();
+            check(fewer.Built && Kept(2) && !File.Exists(Path.Combine(fewer.Folder, Id("d"))), "A package the mod dropped stayed, or the others were built again.");
+
+            // staged files are links to these: one written over is no longer what was built
+            File.WriteAllBytes(Path.Combine(fewer.Folder, Id("a") + ".gpu_resources"), [1, 2, 3]);
+            Png1("b.png", 4);
+            check(Ensure().Built && Kept(0), "A package written over since its build was kept: " + string.Join(" | ", said));
+        });
+
+        test("Hashes of a folder mod's big files are kept while the files are unchanged, and the modlist code follows a change", () =>
+        {
+            var mods = Path.Combine(root, "file-hashes", "mods");
+            var folder = Path.Combine(mods, "big-mod");
+            Directory.CreateDirectory(folder);
+            Directory.CreateDirectory(Path.Combine(mods, ModArchives.UnpackedFolder));
+            File.WriteAllText(Path.Combine(folder, ModCatalog.ManifestName), """{"format":1,"id":"test.big","name":"Big","version":"1","code":{"dll":"big.dll","sdk":1}}""");
+            File.WriteAllBytes(Path.Combine(folder, "big.dll"), [1]);
+            var big = Path.Combine(folder, "big.bin");
+            void Write(byte value, DateTime time) { File.WriteAllBytes(big, [.. Enumerable.Repeat(value, 300 * 1024)]); File.SetLastWriteTimeUtc(big, time); }
+            string Hash(byte value) => Convert.ToHexString(SHA256.HashData(Enumerable.Repeat(value, 300 * 1024).ToArray()));
+            var old = DateTime.UtcNow.AddHours(-1);
+            Write(1, old);
+            var digest = ModCatalog.Digest(ModCatalog.Load(mods).Mods);
+            check(FileHashes.Sha256(big) == Hash(1) && File.Exists(Path.Combine(mods, ModArchives.UnpackedFolder, FileHashes.StoreName)), "The hash is wrong, or was not saved.");
+            Write(2, old);
+            check(FileHashes.Sha256(big) == Hash(1), "An unchanged size and time read the file again."); /* what it trusts */
+            check(ModSets.Files(ModCatalog.Load(mods).Mods.Single()).Single(f => f.Path == "big.bin").Sha256 == Hash(2), "What mod sync checks came from a kept hash.");
+            Write(2, old.AddSeconds(1));
+            check(FileHashes.Sha256(big) == Hash(2) && ModCatalog.Digest(ModCatalog.Load(mods).Mods) != digest, "A changed file kept its old hash.");
+            Write(3, DateTime.UtcNow);
+            check(FileHashes.Sha256(big) == Hash(3), "A new file's hash is wrong.");
+            Write(4, File.GetLastWriteTimeUtc(big));
+            check(FileHashes.Sha256(big) == Hash(4), "A file written twice within a moment kept its first hash.");
+        });
     }
 
     // The synthetic game data: archive 1111111111111111 with a unit naming a material, the material naming a colour

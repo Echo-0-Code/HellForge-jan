@@ -375,6 +375,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Changed
 
+- **Updating a big mod builds only what changed.** HellForge keeps the data packages a new version left as they were, and no
+  longer reads every file of a folder mod again at each start ([packages](docs/modding/data.md#packages-of-your-own)).
 - **Large models take less video memory.** HellForge writes vertices that a model's meshes have in common only once. Most
   models on the M-102 FRV take about half, and look the same.
 - **A plane's wings share their load.** A banked turn now takes its part of `plane.pull_up`, and near `stall_speed` a
