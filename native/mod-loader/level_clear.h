@@ -148,7 +148,8 @@ static void LsPlan(uint64_t context, const LsData* data, float extent, const HfL
     HfLevelClear clear = {0, 0, 0};
     LsMiddle(SafeRead, data, extent, &m.middleX, &m.middleY);
     const uint32_t count = LsSites(LsStateOf(context), m.middleX, m.middleY, sites, NULL);
-    m.map = (HfLevelMap){sizeof m.map, count, sites, extent, LsGround, LsBorder(context, extent)};
+    m.map = (HfLevelMap){sizeof m.map, count, sites, extent, LsGround, LsBorder(context, extent), 0, 0};
+    m.map.mission = BossMissionSetUp(mod, &m.map.difficulty);
     shape->plan(&m.map, &clear, shape->user);
     if (!(clear.radius > 0 && clear.radius <= LS_CLEAR_MOST)) clear.radius = 0;
     g_lsClear.radius = 0;

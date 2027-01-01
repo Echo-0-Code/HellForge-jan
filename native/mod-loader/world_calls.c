@@ -54,7 +54,7 @@ static int g_wcState;              /* 0 not checked, 1 every slot as reviewed, -
 static uintptr_t g_wcFn[WC_SLOTS];
 static SRWLOCK g_wcLock = SRWLOCK_INIT;
 
-typedef struct WcEffect { HfMod* mod; uint64_t peer, order; uint32_t handle, id, flags; } WcEffect; /* peer 0: this machine's */
+typedef struct WcEffect { HfMod* mod; uint64_t peer, order; uint32_t handle, id, flags, unit; } WcEffect; /* peer 0: this machine's; unit: what carries it, 0 the world */
 static WcEffect g_wcEffects[WC_EFFECTS];
 static uint32_t g_wcNextHandle = 1;
 static uint64_t g_wcNextOrder;
@@ -142,6 +142,14 @@ static uint32_t WcPlayHere(const WcPlay* p, const char** why)
     return id;
 }
 
+/* With the table full, the records of effects that went with their unit leave it. Under g_wcLock, on the game thread. */
+static void WcSweep(void)
+{
+    for (int i = 0; i < WC_EFFECTS; i++) if (!g_wcEffects[i].handle) return;
+    for (int i = 0; i < WC_EFFECTS; i++)
+        if (g_wcEffects[i].unit && !(((WcAliveFn)g_wcFn[WC_ALIVE])(g_wcEffects[i].unit) & 1)) memset(&g_wcEffects[i], 0, sizeof g_wcEffects[i]);
+}
+
 /* A slot for a new effect: a free one, else the one stored longest ago, handed back in *evicted so the caller can
  * stop it (nothing could after its record is gone). Under g_wcLock. */
 static WcEffect* WcSlotFree(WcEffect* evicted)
@@ -164,7 +172,8 @@ static WcEffect* WcFind(HfMod* mod, uint64_t peer, uint32_t handle)
     return NULL;
 }
 
-/* A line for the other machines, under the effects' own budget (CHANNEL_RATE a second): 0 queued, 1 not. */
+/* A line for the other machines, plays under the effects' own budget (CHANNEL_RATE a second): 0 queued, 1 not. A stop is
+ * always sent: each ends one play, and a lost one leaves a looping effect on the other machines. */
 static int WcSend(const WcWire* wire)
 {
     char hex[sizeof *wire * 2 + 1], line[64 + sizeof hex];
@@ -175,8 +184,8 @@ static int WcSend(const WcWire* wire)
     ReleaseSRWLockShared(&g_sessionLock);
     if (role == HF_SESSION_SOLO) return 0; /* nobody else plays it */
     if (now - g_wcRefilled >= 1000) { g_wcTokens = CHANNEL_RATE; g_wcRefilled = now; }
-    if (g_wcTokens == 0) return 1;
-    g_wcTokens--;
+    if (wire->op != WC_OP_STOP && g_wcTokens == 0) return 1;
+    if (wire->op != WC_OP_STOP) g_wcTokens--;
     ChannelHex((const uint8_t*)wire, sizeof *wire, hex);
     snprintf(line, sizeof line, "send\t%s\tall\t%s", WC_CHANNEL, hex);
     return LiveQueue(line) ? 0 : 1;
@@ -217,11 +226,13 @@ static void WcFollowState(uint32_t state)
 static void WcKeep(HfMod* mod, WcEffect e)
 {
     static volatile LONG said;
+    if (e.flags & HF_EFFECT_ONCE) return; /* it ends by itself: nothing to remember */
     uint32_t state = ReadState(ApiModuleBase("game.dll", NULL));
     WcEffect evicted;
     AcquireSRWLockExclusive(&g_wcLock);
     WcFollowState(state);
     e.order = g_wcNextOrder++;
+    WcSweep();
     *WcSlotFree(&evicted) = e;
     ReleaseSRWLockExclusive(&g_wcLock);
     if (!evicted.handle) return;
@@ -237,9 +248,9 @@ static void WcKeep(HfMod* mod, WcEffect e)
 }
 
 /* The other machines' copy of a shared effect, by the entity's network id. */
-static void WcShare(HfMod* mod, uint32_t handle, uint32_t network, const WcPlay* p)
+static void WcShare(HfMod* mod, uint32_t handle, uint32_t network, const WcPlay* p, uint32_t how)
 {
-    WcWire wire = {WC_WIRE_VERSION, WC_OP_PLAY, 0, handle, network, p->nodeName, 0, p->particles, {0}};
+    WcWire wire = {WC_WIRE_VERSION, WC_OP_PLAY, 0, handle, network, p->nodeName, how, p->particles, {0}};
     memcpy(wire.position, p->position, sizeof wire.position);
     if (WcSend(&wire)) ApiLog(mod, "play_effect: effect %u plays here only: more than %u shared effects a second", handle, CHANNEL_RATE);
 }
@@ -263,9 +274,10 @@ static uint32_t ApiPlayEffect(HfMod* mod, const HfEffect* effect)
     uint32_t handle = g_wcNextHandle++;
     if (g_wcNextHandle == 0) g_wcNextHandle = 1;
     ReleaseSRWLockExclusive(&g_wcLock);
-    WcKeep(mod, (WcEffect){mod, 0, 0, handle, id, effect->flags});
+    const uint32_t once = effect->flags & HF_EFFECT_ONCE;
+    WcKeep(mod, (WcEffect){mod, 0, 0, handle, id, effect->flags, p.unit});
     if (InterlockedExchange(&g_wcTicking, 1) == 0) ApiOnGameThread(&g_wcMod, WcTick, NULL);
-    if (effect->flags & HF_EFFECT_SHARED) WcShare(mod, handle, network, &p);
+    if (effect->flags & HF_EFFECT_SHARED) WcShare(mod, handle, network, &p, once);
     return handle;
 }
 
@@ -291,9 +303,26 @@ static int ApiStopEffect(HfMod* mod, uint32_t handle, uint32_t how)
     if (e.flags & HF_EFFECT_SHARED)
     {
         WcWire wire = {WC_WIRE_VERSION, WC_OP_STOP, 0, handle, WC_NO_NETWORK, 0, how, 0, {0}};
-        if (WcSend(&wire)) ApiLog(mod, "stop_effect: effect %u stops here only: more than %u shared effects a second", handle, CHANNEL_RATE);
+        if (WcSend(&wire)) ApiLog(mod, "stop_effect: effect %u stops here only: the line to the other machines is full", handle);
     }
     return 0;
+}
+
+/* A mod taken out (live_code.c, on the game thread): its effects stop, here and where they are shared. */
+static void WcForget(const HfMod* mod)
+{
+    for (int i = 0; i < WC_EFFECTS; i++)
+    {
+        AcquireSRWLockExclusive(&g_wcLock);
+        WcEffect e = g_wcEffects[i];
+        const int its = e.handle && e.mod == mod && e.peer == 0;
+        if (its) memset(&g_wcEffects[i], 0, sizeof g_wcEffects[i]);
+        ReleaseSRWLockExclusive(&g_wcLock);
+        if (!its) continue;
+        WcEnd(&e, HF_EFFECT_STOP);
+        WcWire wire = {WC_WIRE_VERSION, WC_OP_STOP, 0, e.handle, WC_NO_NETWORK, 0, HF_EFFECT_STOP, 0, {0}};
+        if (e.flags & HF_EFFECT_SHARED) WcSend(&wire);
+    }
 }
 
 #define WC_FAR 20000.0f /* m from the map's middle on each axis */
@@ -329,7 +358,7 @@ static void WcPlayRemote(const WcInbox* in)
     const char* why = NULL;
     uint32_t id = WcPlayHere(&p, &why);
     if (!id) { Note("effects: another player's effect %u does not play here: %s", w->handle, why ? why : "the engine made none"); return; }
-    WcKeep(NULL, (WcEffect){NULL, in->from, 0, w->handle, id, 0});
+    WcKeep(NULL, (WcEffect){NULL, in->from, 0, w->handle, id, w->how & HF_EFFECT_ONCE, p.unit});
 }
 
 static void WcStopRemote(const WcInbox* in)
@@ -415,13 +444,35 @@ static int WcFoundAt(const WcScan* s, uint32_t i, const HfFind* q, HfFoundEnemy*
     return 1;
 }
 
+static int WcHolds(const uint32_t* holders, uint32_t count, uint32_t entity)
+{
+    for (uint32_t i = 0; i < count; i++) if (holders[i] == entity) return 1;
+    return 0;
+}
+
 static int WcNearer(const void* a, const void* b)
 {
     float x = ((const HfFoundEnemy*)a)->distance, y = ((const HfFoundEnemy*)b)->distance;
     return x < y ? -1 : x > y;
 }
 
-/* The query's entities, nearest first: how many were written to out. */
+static uint32_t SeHolders(uint32_t effect, uint32_t level, uint32_t* out, uint32_t most); /* status_effects.c */
+#define WC_HOLDERS 512u /* as many entities as carry status effects at once (SE_TARGETS) */
+
+/* The query's entities into g_wcFound, under its lock: how many there are, past its end only when they are counted. */
+static uint32_t WcCollect(const WcScan* s, const HfFind* q, const uint32_t* holders, uint32_t held)
+{
+    uint32_t found = 0;
+    HfFoundEnemy extra; /* counted, though there is no room for it */
+    for (uint32_t i = 0; i < s->live && (found < WC_FOUND_MAX || (q->flags & HF_FIND_COUNT)); i++)
+    {
+        HfFoundEnemy* f = found < WC_FOUND_MAX ? &g_wcFound[found] : &extra;
+        if (WcFoundAt(s, i, q, f) && (!q->effect || WcHolds(holders, held, f->entity))) found++;
+    }
+    return found;
+}
+
+/* The query's entities, nearest first: how many were written to out, or with HF_FIND_COUNT how many there are. */
 static uint32_t WcFindLiving(HfMod* mod, const char* what, const HfFind* q, HfFoundEnemy* out, uint32_t capacity)
 {
     uintptr_t game = ApiModuleBase("game.dll", NULL);
@@ -430,14 +481,16 @@ static uint32_t WcFindLiving(HfMod* mod, const char* what, const HfFind* q, HfFo
     /* The health manager is built once at game start (0x551b60), so the ship reads it as safely as a mission. */
     const uint32_t state = game ? ReadState(game) : 0;
     if ((state != HF_STATE_MISSION && state != HF_STATE_SHIP) || !WcScanOf(game, &s)) return 0;
+    /* before the lock: an on_level callback asks with the effects' own lock held */
+    uint32_t holders[WC_HOLDERS], held = q->effect ? SeHolders(q->effect, q->effect_level, holders, WC_HOLDERS) : 0;
+    if (q->effect && !held) return 0;
     AcquireSRWLockExclusive(&g_wcFoundLock);
-    uint32_t found = 0;
-    for (uint32_t i = 0; i < s.live && found < WC_FOUND_MAX; i++) found += (uint32_t)WcFoundAt(&s, i, q, &g_wcFound[found]);
+    const uint32_t all = WcCollect(&s, q, holders, held), found = all < WC_FOUND_MAX ? all : WC_FOUND_MAX;
     qsort(g_wcFound, found, sizeof g_wcFound[0], WcNearer);
     uint32_t written = found < capacity ? found : capacity;
     if (written) memcpy(out, g_wcFound, sizeof out[0] * written);
     ReleaseSRWLockExclusive(&g_wcFoundLock);
-    return written;
+    return q->flags & HF_FIND_COUNT ? all : written;
 }
 
 /* SDK 21, find_enemies: how many enemies were written to out, nearest first. */
@@ -448,7 +501,8 @@ static uint32_t ApiFindEnemies(HfMod* mod, const float centre[3], float radius, 
     return WcFindLiving(mod, "find_enemies", &q, out, capacity);
 }
 
-/* SDK 27, find_entities: find_enemies for any sides, seen from any faction; SDK 58 also by type and faction. */
+/* SDK 27, find_entities: find_enemies for any sides, seen from any faction; SDK 58 also by type and faction, SDK 124 by
+ * status effect. */
 static uint32_t ApiFindEntities(HfMod* mod, const HfFind* query, HfFoundEnemy* out, uint32_t capacity)
 {
     HfFind q = {0};

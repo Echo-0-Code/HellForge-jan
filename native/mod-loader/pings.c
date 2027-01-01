@@ -21,7 +21,7 @@ static int PgAims(uint32_t type) { return type <= 8 || (type >= 16 && type <= 18
 /* Seconds since the ping, or since its first answer. */
 static float PgSince(const PgEntry* e) { return e->flags & PG_NOT_ANSWERED ? e->age : e->age + PG_ANSWER_AGE; }
 
-/* The player's newest ping that shows, or NULL. The ring is in the order of the first pings. Only a unit pinged again after
+/* The player's newest ping that shows (0: anyone's), or NULL. The ring is in the order of the first pings. Only a unit pinged again after
  * its marker went breaks that: it keeps its place and starts at age 0. So an earlier entry is newer when its age is lower,
  * and an answered one's age says nothing about when it was pinged. */
 static const PgEntry* PgNewest(const PgSystem* s, uint32_t player)
@@ -31,7 +31,7 @@ static const PgEntry* PgNewest(const PgSystem* s, uint32_t player)
     for (uint32_t i = s->oldest; i != s->end; i = (i + 1) % PG_RING)
     {
         const PgEntry* e = &s->ring[i];
-        if (e->pinger != player || !PgAims(e->type) || !(e->age < e->life)) continue;
+        if ((player && e->pinger != player) || !PgAims(e->type) || !(e->age < e->life)) continue;
         if (best == NULL || !(best->flags & PG_NOT_ANSWERED) || PgSince(best) >= PgSince(e)) best = e;
     }
     return best;
@@ -57,6 +57,7 @@ static void PgTell(const PgEntry* e, uint32_t entity, HfPing* ping)
     memcpy(ping->position, e->position, sizeof ping->position);
     ping->age = PgSince(e);
     ping->seconds_left = e->life - e->age;
+    if (ping->size >= sizeof *ping) ping->player = e->pinger;
 }
 
 static int ApiGetPing(HfMod* mod, uint32_t player, HfPing* ping)
@@ -66,7 +67,7 @@ static int ApiGetPing(HfMod* mod, uint32_t player, HfPing* ping)
     uintptr_t system;
     uint32_t none, unit;
     PgSystem s;
-    if (ping == NULL || ping->size < sizeof *ping || !player || !game || !PgReviewed()) return 1;
+    if (ping == NULL || ping->size < offsetof(HfPing, player) || !game || !PgReviewed()) return 1;
     if (!EvpPtr(game + SDK_GLOBAL_MarkerSystem, &system) || SafeRead(system, &s, sizeof s) || SafeRead(game + ABL_HANDLE_NONE, &none, 4)) return 1;
     const PgEntry* e = player != none ? PgNewest(&s, player) : NULL;
     if (e == NULL) return 1;

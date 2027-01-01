@@ -15,6 +15,7 @@
 #include "handover_test.c" /* after channel_test.c: its synthetic game.dll */
 #include "movers_test.c"
 #include "pings_test.c"
+#include "world_fixes_test.c"
 #include "rpc_test.c"
 #include "world_calls_test.c"
 #include "armory_tabs_test.c"
@@ -5546,6 +5547,7 @@ int main(int argc, char** argv)
     HandoverFixture();
     MoversFixture();
     PingsFixture();
+    WorldFixesFixture();
     RpcFixture();
     WorldCallsFixture();
     ApiTextsFixture();

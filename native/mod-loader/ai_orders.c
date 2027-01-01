@@ -13,6 +13,7 @@
 #define AI_HEARD 16
 #define AI_CHANNEL "@hellforge.ai" /* no mod can have it: mod ids start with a letter or digit */
 #define AI_WIRE_VERSION 1u
+#define AI_WIRE_ITEM 2u /* a wheel item with no order of its own: the line ends with its id (an older HellForge drops it) */
 #define AI_BEHAVIOURS SDK_GLOBAL_BehaviourManager /* behaviour records: map +0x40, infos +0x58, records +0x60 stride 0x1F8 */
 #define AI_AGENTS 0x3326418u       /* path agents: map +0x30, records +0x50 stride 0xA8 (+0x60 goal, +0x90 a request pending) */
 #define AI_COMMS 0x3317C30u        /* the comms items, 0x20 bytes each, +0 the id */
@@ -31,16 +32,17 @@
 #define AI_TRAIL_STEP_M 4.0f        /* a new trail point after it moved this far */
 #define AI_CORNERS 16
 #define AI_REASK_S 2.0              /* a steered unit's failed route is asked again after this */
+#define AI_FREE_M 5.0f               /* this much headway on the straight way: the next snag is a new one */
 #define AI_FAR_M 16.0f              /* this far past the follow distance, a unit walks the trail */
 
-typedef struct AiRule { HfMod* mod; HfAiObey def; } AiRule;
+typedef struct AiRule { HfMod* mod; HfAiObey def; HfMod* nextMod; HfAiObey next; } AiRule; /* next: a live set-up's, until the version before is taken out */
 typedef struct AiUnit
 {
     HfMod* mod;
     uint32_t entity, rider, rule; /* rule: its ai_obey row + 1, 0 none */
     uint32_t order, target, status, issued, tries, detour, moved, spared, selfKills;
     float point[3], goal[3], sent[3], detourAt[3], lastPos[3], headwayFrom[3];
-    float follow, hold;
+    float follow, hold, headway; /* headway: metres on the straight way since its last snag */
     float trail[AI_TRAIL][3];
     uint32_t trailCount, onTrail;
     uint64_t peer;               /* FOLLOW: the followed Helldiver's player, to follow again after a respawn */
@@ -50,7 +52,8 @@ typedef struct AiUnit
     double sinceSent, sinceHeadway, retryIn, sinceLog;
 } AiUnit;
 typedef struct AiHeard { uint32_t speaker, order; ULONGLONG at; } AiHeard;
-typedef struct AiWire { uint8_t version, order; uint16_t reserved; uint32_t network; } AiWire;
+typedef struct AiWire { uint8_t version, order; uint16_t reserved; uint32_t network, item; } AiWire; /* item: AI_WIRE_ITEM only */
+#define AI_WIRE_V1 offsetof(AiWire, item)
 typedef struct AiCtx { uint8_t* info; uint8_t* p; } AiCtx;
 typedef void (*AiMoveFn)(AiCtx* ctx, const float* point);
 typedef void (*AiStopFn)(AiCtx* ctx);
@@ -66,6 +69,7 @@ static AiWire g_aiInbox[32];
 static uint64_t g_aiInboxFrom[32]; /* the pipe's sender of each inbox order */
 static uint32_t g_aiInboxCount;
 static SRWLOCK g_aiLock = SRWLOCK_INIT;      /* the units, held by the game thread's whole update */
+static volatile DWORD g_aiHolder;            /* the thread whose update holds g_aiLock: a mod's listener it reaches may ask again */
 static SRWLOCK g_aiInboxLock = SRWLOCK_INIT;
 static HfMod g_aiMod;
 static int MvWhere(uint32_t entity, float out[3]); /* movers.c: a mover's unit this machine moves */
@@ -73,6 +77,11 @@ static int MvPending(uint32_t entity);
 static int MvSettling(uint32_t entity);
 static int AcStep(AiUnit* u, AiCtx* c, const float pos[3]); /* ai_combat.c: SDK 37 fighting */
 static int AcObeys(const AiUnit* u, uint64_t peer);
+static int AcHears(uint64_t resource, uint64_t caller, uint64_t peer);
+static uint64_t AcCaller(uint32_t entity);
+static void AcSetCaller(uint32_t entity, uint64_t peer);
+static void AcRuleNext(uint64_t resource);
+static void AcRuleDrop(uint64_t resource);
 static void AcForget(uint32_t entity);
 static int AcReversing(uint32_t entity);
 static const char* AcSet(uint64_t entity, const HfAiDrive* in, int keep); static int MvAiDriven(uint64_t resource); /* movers.c */
@@ -87,6 +96,21 @@ static AiStopFn g_aiStop;
 static AiOwnPosFn g_aiOwnPos;
 static AiWheelFn g_aiWheelNext;
 
+/* g_aiLock, once per thread: the update calls the game, whose damage listeners may call ai_state or ai_order. 1 taken here. */
+static int AiEnter(void)
+{
+    const DWORD self = GetCurrentThreadId();
+    if (g_aiHolder == self) return 0;
+    AcquireSRWLockExclusive(&g_aiLock);
+    g_aiHolder = self;
+    return 1;
+}
+static void AiLeave(int taken)
+{
+    if (!taken) return;
+    g_aiHolder = 0;
+    ReleaseSRWLockExclusive(&g_aiLock);
+}
 
 /* ---- the game's records ---- */
 
@@ -220,6 +244,7 @@ static void AiNoHeadway(AiUnit* u, AiCtx* c, const float pos[3], const float wan
         AiDetourPoint(pos, want, u->tries, u->detourAt);
         u->detour = 1;
         u->issued = 0;
+        u->headway = 0;
         AiLog(u, "no headway for %.0f s toward %.1f %.1f %.1f (path agent's goal %.1f %.1f %.1f): detour %u to %.1f %.1f %.1f",
             AI_STUCK_S, (double)want[0], (double)want[1], (double)want[2], (double)goal[0], (double)goal[1], (double)goal[2], u->tries,
             (double)u->detourAt[0], (double)u->detourAt[1], (double)u->detourAt[2]);
@@ -232,6 +257,14 @@ static void AiNoHeadway(AiUnit* u, AiCtx* c, const float pos[3], const float wan
     AiHalt(u, c);
     AiLog(u, "can't reach %.1f %.1f %.1f: standing at %.1f %.1f %.1f, trying again in %.0f s", (double)want[0], (double)want[1],
         (double)want[2], (double)pos[0], (double)pos[1], (double)pos[2], AI_RETRY_S);
+}
+
+/* It moved on. Enough of it on the straight way, and the next snag counts from the first detour again. */
+static void AiHeadway(AiUnit* u, const float pos[3], int settling)
+{
+    if (!settling && !u->detour && (u->headway += AiFlat(pos, u->headwayFrom)) >= AI_FREE_M) { u->headway = 0; u->tries = 0; }
+    memcpy(u->headwayFrom, pos, 12);
+    u->sinceHeadway = 0;
 }
 
 /* Toward `want` (the order's point now), around failed paths. */
@@ -248,7 +281,7 @@ static void AiSteer(AiUnit* u, AiCtx* c, const float pos[3], const float want[3]
     if (!u->issued || AiDist(aim, u->sent) > slack || replaced) AiSend(u, c, aim);
     u->status = u->detour ? HF_AI_DETOUR : HF_AI_MOVING;
     const int settling = u->route && MvSettling(u->entity); /* a mover starting, or turning on the spot */
-    if (settling || AiFlat(pos, u->headwayFrom) > 1.0f) { memcpy(u->headwayFrom, pos, 12); u->sinceHeadway = 0; return; }
+    if (settling || AiFlat(pos, u->headwayFrom) > 1.0f) { AiHeadway(u, pos, settling); return; }
     if ((u->sinceHeadway += AI_STEP_S) >= AI_STUCK_S) AiNoHeadway(u, c, pos, want);
 }
 
@@ -418,6 +451,14 @@ static AiUnit* AiUnitOf(uint32_t entity, int create)
     return empty;
 }
 
+/* The distances its orders keep: its rule's, or the defaults. */
+static void AiDistances(AiUnit* u)
+{
+    const HfAiObey* rule = u->rule ? &g_aiRules[u->rule - 1].def : NULL;
+    u->follow = rule ? rule->follow_distance : 6.0f;
+    u->hold = rule ? rule->hold_radius : 3.0f;
+}
+
 /* An order for one unit (under g_aiLock, game thread). */
 static void AiSetOrder(AiUnit* u, uint32_t order, uint32_t target, const float point[3], const char* from)
 {
@@ -426,6 +467,11 @@ static void AiSetOrder(AiUnit* u, uint32_t order, uint32_t target, const float p
     int here = AiCtxOf(u->entity, &c) && AiOwnPos(&c, pos);
     const int moved = !here && MvWhere(u->entity, pos); /* no brain record: a Hold keeps it where its mover has it */
     if (here) AiHalt(u, &c); /* the last order's point is no longer wanted */
+    if (here || moved) memcpy(u->lastPos, pos, 12);
+    memcpy(u->sent, u->lastPos, 12); /* until the next step sends it, it stays: not toward the last order's point */
+    memcpy(u->goal, u->lastPos, 12);
+    u->corners = 0;
+    AiDistances(u);
     u->order = order;
     u->target = order == HF_ORDER_FOLLOW ? target : 0;
     u->peer = 0;
@@ -433,7 +479,7 @@ static void AiSetOrder(AiUnit* u, uint32_t order, uint32_t target, const float p
     if (order == HF_ORDER_HOLD && point == NULL) memcpy(u->point, pos, 12);
     else if (point != NULL) memcpy(u->point, point, 12);
     u->status = order ? HF_AI_MOVING : HF_AI_IDLE;
-    u->tries = 0; u->detour = 0; u->issued = 0; u->sinceHeadway = 0; u->sinceLog = AI_LOG_S;
+    u->tries = 0; u->detour = 0; u->issued = 0; u->sinceHeadway = 0; u->headway = 0; u->sinceLog = AI_LOG_S;
     u->trailCount = 0; u->onTrail = 0;
     static const char* orders[] = {"none", "FOLLOW", "HOLD", "GOTO"};
     AiLog(u, "order %s from %s (behaviour %u)%s", orders[order & 3], from, here ? AiBehaviour(&c) : 0,
@@ -442,7 +488,7 @@ static void AiSetOrder(AiUnit* u, uint32_t order, uint32_t target, const float p
 
 /* ---- orders heard ---- */
 
-/* 1 when the same speaker gave the same order in the last 1.5 s (another route brought it already). */
+/* 1 when the same speaker gave the same order (or picked the same item) in the last 1.5 s: another route brought it. */
 static int AiHeardBefore(uint32_t speaker, uint32_t order)
 {
     ULONGLONG now = GetTickCount64();
@@ -464,6 +510,11 @@ static uint32_t AiOrderOf(uint32_t id)
     return HF_ORDER_NONE;
 }
 
+static uint32_t AiItemOf(uint32_t order)
+{
+    return order == HF_ORDER_FOLLOW ? AI_COMMS_FOLLOW : order == HF_ORDER_HOLD ? AI_COMMS_HOLD : AI_COMMS_SUPPLY;
+}
+
 /* Why a rule's unit does not hear an order given at `from`: NULL when it does, "" for a reason not worth a line.
  * A unit with no brain record is a mover's (AiSettled took it so): its place is its mover's, and MvWhere answers
  * only on the machine that moves it. */
@@ -471,6 +522,7 @@ static const char* AiDeaf(const AiUnit* u, const AiRule* r, const float from[3],
 {
     AiCtx c;
     float pos[3];
+    if (ModGone(r->mod)) return "";
     if (AiCtxOf(u->entity, &c))
     {
         if (!AiAuthority(&c)) return "another machine simulates it";
@@ -485,28 +537,36 @@ static const char* AiDeaf(const AiUnit* u, const AiRule* r, const float from[3],
 static void AiWatchHeard(uint32_t order, uint32_t speaker, uint64_t peer, const float from[3]); /* ai_adopt.c */
 static void AiWatchAdd(uint32_t entity, uint64_t resource, uint32_t order, uint32_t speaker, uint64_t peer);
 
-/* The game thread: an order from a speaker (a Helldiver), raised once and handed to the units that obey. */
-static void AiHeardOrder(uint32_t order, uint32_t speaker, uint64_t peer, int local, const char* route)
+/* A wheel order to every unit that obeys, here and over a later hand-over. */
+static void AiToldAll(uint32_t order, uint32_t speaker, uint64_t peer, const float from[3], const char* route)
 {
-    if (!order || !speaker || AiHeardBefore(speaker, order)) return;
-    HfOrderEvent e = {{sizeof e, HF_ON_ORDER, 0}, order, speaker, peer, {0, 0, 0}, (uint32_t)local};
-    int placed = AiWhere(speaker, e.position);
-    const char* line = order == HF_ORDER_FOLLOW ? "Follow me" : order == HF_ORDER_HOLD ? "Hold position" : "Need supplies";
-    Note("ai: %s from Helldiver %u (%s)", line, speaker, route);
-    if (AnyListener(HF_ON_ORDER)) Raise(&e.info);
-    if (!placed || order == HF_ORDER_SUPPLY) return; /* a call for the mods' code: no unit walks to it by itself */
-    AcquireSRWLockExclusive(&g_aiLock);
-    AiWatchHeard(order, speaker, peer, e.position);
+    const int taken = AiEnter();
+    AiWatchHeard(order, speaker, peer, from);
     for (int i = 0; i < AI_UNITS; i++)
     {
         AiUnit* u = &g_aiUnits[i];
         if (!u->entity || !u->rule) continue;
         const AiRule* r = &g_aiRules[u->rule - 1];
-        const char* deaf = AiDeaf(u, r, e.position, peer);
+        const char* deaf = AiDeaf(u, r, from, peer);
         if (deaf == NULL) AiSetOrder(u, order, speaker, NULL, route);
         else if (deaf[0]) AiLog(u, "order from %s not taken: %s", route, deaf);
     }
-    ReleaseSRWLockExclusive(&g_aiLock);
+    AiLeave(taken);
+}
+
+/* The game thread: an order from a speaker (a Helldiver), raised once and handed to the units that obey. item: the
+ * wheel item's id, for HF_ORDER_OTHER. 1 when it is a new one. */
+static int AiHeardOrder(uint32_t order, uint32_t item, uint32_t speaker, uint64_t peer, int local, const char* route)
+{
+    if (order != HF_ORDER_OTHER) item = AiItemOf(order);
+    if (!order || !speaker || !item || AiHeardBefore(speaker, item)) return 0;
+    HfOrderEvent e = {{sizeof e, HF_ON_ORDER, 0}, order, speaker, peer, {0, 0, 0}, (uint32_t)local, item};
+    int placed = AiWhere(speaker, e.position);
+    static const char* lines[] = {"", "Follow me", "Hold position", "", "Need supplies"};
+    if (order != HF_ORDER_OTHER) Note("ai: %s from Helldiver %u (%s)", lines[order], speaker, route);
+    if (AnyListener(HF_ON_ORDER)) Raise(&e.info);
+    if (placed && order <= HF_ORDER_HOLD) AiToldAll(order, speaker, peer, e.position, route); /* others: a call for the mods' code */
+    return 1;
 }
 
 #include "ai_comms.c" /* the other wheel items' ids */
@@ -516,21 +576,22 @@ static uint64_t AiWheelDetour(void* state, uint32_t item, uint64_t r8, uint64_t 
     uint32_t id = 0;
     if (item < 4096) SafeRead(g_aiGame + AI_COMMS + (uintptr_t)item * 0x20, &id, 4);
     uint32_t order = AiOrderOf(id);
-    if (!order && id) AiCommsNote(item, id);
+    if (!order && id) { AiCommsNote(item, id); order = HF_ORDER_OTHER; }
     if (order)
     {
         uint64_t peer = 0;
         uint32_t network = WC_NO_NETWORK, avatar = AiLocalAvatar(&peer, &network);
-        if (avatar) AiHeardOrder(order, avatar, peer, 1, "this machine's comms wheel");
+        const int fresh = avatar && AiHeardOrder(order, id, avatar, peer, 1, "this machine's comms wheel");
+        const int other = order == HF_ORDER_OTHER; /* sent once per 1.5 s and item, so a spun wheel does not flood the line */
         uint32_t role;
         AcquireSRWLockShared(&g_sessionLock);
         role = g_session.role;
         ReleaseSRWLockShared(&g_sessionLock);
-        if (avatar && network != WC_NO_NETWORK && role != HF_SESSION_SOLO)
+        if (avatar && network != WC_NO_NETWORK && role != HF_SESSION_SOLO && (fresh || !other))
         {
-            AiWire wire = {AI_WIRE_VERSION, (uint8_t)order, 0, network};
+            AiWire wire = {(uint8_t)(other ? AI_WIRE_ITEM : AI_WIRE_VERSION), (uint8_t)order, 0, network, id};
             char hex[sizeof wire * 2 + 1], line[64 + sizeof hex];
-            ChannelHex((const uint8_t*)&wire, sizeof wire, hex);
+            ChannelHex((const uint8_t*)&wire, other ? sizeof wire : AI_WIRE_V1, hex);
             snprintf(line, sizeof line, "send\t%s\tall\t%s", AI_CHANNEL, hex);
             LiveQueue(line);
         }
@@ -547,17 +608,18 @@ static int AiRpc(HfMod* mod, const HfRpcEvent* e, void* user)
     memcpy(&network, e->args[0].value, 4);
     memcpy(&id, e->args[1].value, 4);
     uint32_t order = AiOrderOf(id), speaker = order ? ApiEntityOfNetwork(NULL, (uint32_t)network) : 0xFFFFFFFFu;
-    if (order && speaker != 0xFFFFFFFFu) AiHeardOrder(order, speaker, e->sender, 0, "the game's comms message");
+    if (order && speaker != 0xFFFFFFFFu) AiHeardOrder(order, 0, speaker, e->sender, 0, "the game's comms message");
     return HF_RPC_KEEP;
 }
 
 /* The other machines' wheel orders, as the live pipe delivers them (its thread): queued for the game thread. */
 static void AiReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 {
-    AiWire wire;
-    if (bytes != sizeof wire) return;
-    memcpy(&wire, data, sizeof wire);
-    if (wire.version != AI_WIRE_VERSION || (wire.order < HF_ORDER_FOLLOW || wire.order > HF_ORDER_SUPPLY || wire.order == HF_ORDER_GOTO)) return;
+    AiWire wire = {0};
+    if (bytes != AI_WIRE_V1 && bytes != sizeof wire) return;
+    memcpy(&wire, data, bytes);
+    const int known = wire.order == HF_ORDER_FOLLOW || wire.order == HF_ORDER_HOLD || wire.order == HF_ORDER_SUPPLY;
+    if (bytes == AI_WIRE_V1 ? wire.version != AI_WIRE_VERSION || !known : wire.version != AI_WIRE_ITEM || wire.order != HF_ORDER_OTHER || !wire.item || AiOrderOf(wire.item)) return;
     AcquireSRWLockExclusive(&g_aiInboxLock);
     if (g_aiInboxCount < 32) { g_aiInboxFrom[g_aiInboxCount] = from; g_aiInbox[g_aiInboxCount++] = wire; }
     ReleaseSRWLockExclusive(&g_aiInboxLock);
@@ -579,7 +641,7 @@ static void AiTakeInbox(void)
         if (speaker == 0xFFFFFFFFu) continue;
         /* a player gives orders with their own Helldiver's voice only */
         if (PeerAvatar(from[i]) != speaker) { PeerRefused("orders", from[i], speaker); continue; }
-        AiHeardOrder(inbox[i].order, speaker, from[i], 0, "HellForge's order line");
+        AiHeardOrder(inbox[i].order, inbox[i].item, speaker, from[i], 0, "HellForge's order line");
     }
 }
 
@@ -679,7 +741,7 @@ static const char* AiHowWalked(const AiUnit* u)
 
 static void AiStartOrder(AiUnit* u, const AiRule* rule, const float pos[3])
 {
-    if (rule->def.start_order != HF_ORDER_FOLLOW) return;
+    if (rule->def.start_order != HF_ORDER_FOLLOW || u->order != HF_ORDER_NONE) return; /* the mod ordered it since its spawn */
     uint32_t player = AiNearestPlayer(pos);
     AiSetOrder(u, HF_ORDER_FOLLOW, player, NULL, "its start order"); /* with nobody standing it waits, then follows */
 }
@@ -697,7 +759,8 @@ static void AiSettled(uint32_t entity, uint64_t resource)
     if (brain && AiNativeObeys(AiBehaviour(&c))) { ApiLog(rule->mod, "ai: unit %u runs a S.E.A.F. brain, which obeys the wheel itself", entity); return; }
     AiUnit* u = AiUnitOf(entity, 1);
     if (u == NULL) { ApiLog(rule->mod, "ai: unit %u not taken: %d units already obey", entity, AI_UNITS); return; }
-    u->mod = rule->mod; u->rule = (uint32_t)r + 1; u->follow = rule->def.follow_distance; u->hold = rule->def.hold_radius;
+    u->mod = rule->mod; u->rule = (uint32_t)r + 1;
+    if (u->order == HF_ORDER_NONE) AiDistances(u); /* an order it has already keeps its own */
     u->rider = AiRiderOf(entity, rule->def.rider, pos);
     memcpy(u->lastPos, pos, 12);
     if ((!brain || !AiAgentOf(entity)) && !u->route) u->route = AiOpenRoute(rule->def.nav_preset);
@@ -712,7 +775,7 @@ static void AiSettled(uint32_t entity, uint64_t resource)
 static int AiWantsDamage(void) { return g_aiRuleCount > 0; }
 
 /* Whether a network id is an obeying unit or its rider. Read without g_aiLock: the damage consumer can run inside the
- * unit update that holds it, and a stale id only lets one hit through. */
+ * unit update that holds it, a stale id only lets one hit through. */
 static AiUnit* AiDealer(uint32_t network)
 {
     uint32_t entity = network && network != 0x7FFF ? ApiEntityOfNetwork(&g_aiMod, network) : 0;
@@ -836,13 +899,13 @@ static void AiTick(HfMod* mod, float dt, void* user)
     g_aiClock += dt;
     if ((g_aiStep += dt) < AI_STEP_S) return;
     g_aiStep = 0;
-    AcquireSRWLockExclusive(&g_aiLock);
+    const int taken = AiEnter();
     for (int i = 0; i < AI_PENDING; i++)
         if (g_aiPending[i].entity && g_aiClock >= g_aiPending[i].at) { AiSettled(g_aiPending[i].entity, g_aiPending[i].resource); g_aiPending[i].entity = 0; }
     for (int i = 0; i < AI_UNITS; i++)
         if (g_aiUnits[i].entity && !AiUnitStep(&g_aiUnits[i])) AiForget(&g_aiUnits[i]);
     AiAdoptStep(AI_STEP_S);
-    ReleaseSRWLockExclusive(&g_aiLock);
+    AiLeave(taken);
 }
 
 static void AiStartTick(void);
@@ -875,24 +938,83 @@ static const char* AiObeyRefusal(const HfAiObey* obey, HfAiObey* d)
     return NULL;
 }
 
+/* The entity's rule, a removed mod's slot, or a new one; -1 none free. */
+static LONG AiRuleSlot(uint64_t entity)
+{
+    LONG freed = -1;
+    for (LONG i = 0; i < g_aiRuleCount; i++)
+    {
+        if (g_aiRules[i].def.entity == entity) return i;
+        if (!g_aiRules[i].def.entity && freed < 0) freed = i;
+    }
+    return freed >= 0 ? freed : g_aiRuleCount < AI_RULES ? g_aiRuleCount : -1;
+}
+
+/* The entity's rule is replaced in its slot when its mod is gone or is this mod again. A live reload's waits there: the
+ * old version still runs, and the new one may yet be refused. */
 static const char* AiAddRule(HfMod* mod, const HfAiObey* d)
 {
     const char* why = NULL;
-    AcquireSRWLockExclusive(&g_aiLock);
-    /* The entity's rule is replaced in its slot when its mod is gone or is this mod again: a live reload runs the
-       new version's init while the old one still runs, and its values must win. */
-    LONG slot = -1;
-    for (LONG i = 0; i < g_aiRuleCount && !why; i++)
+    const int taken = AiEnter();
+    const LONG slot = AiRuleSlot(d->entity);
+    AiRule* rule = slot >= 0 ? &g_aiRules[slot] : NULL;
+    if (rule == NULL) why = "32 entities obey already";
+    else if (rule->mod != NULL && !ModGone(rule->mod) && strcmp(rule->mod->id, mod->id) != 0) why = "that entity obeys already";
+    else if (SlotWaits(rule->mod, mod)) { rule->nextMod = mod; rule->next = *d; }
+    else
     {
-        if (g_aiRules[i].def.entity != d->entity) continue;
-        if (!ModGone(g_aiRules[i].mod) && strcmp(g_aiRules[i].mod->id, mod->id) != 0) why = "that entity obeys already";
-        else if (slot < 0) slot = i;
+        rule->mod = mod;
+        rule->def = *d;
+        if (slot == g_aiRuleCount) InterlockedIncrement(&g_aiRuleCount);
+        for (int i = 0; i < AI_UNITS; i++) if (g_aiUnits[i].rule == (uint32_t)slot + 1) g_aiUnits[i].mod = mod;
     }
-    if (!why && slot < 0 && g_aiRuleCount >= AI_RULES) why = "32 entities obey already";
-    if (!why && slot >= 0) { g_aiRules[slot].mod = mod; g_aiRules[slot].def = *d; }
-    else if (!why) { g_aiRules[g_aiRuleCount].mod = mod; g_aiRules[g_aiRuleCount].def = *d; InterlockedIncrement(&g_aiRuleCount); }
-    ReleaseSRWLockExclusive(&g_aiLock);
+    AiLeave(taken);
     return why;
+}
+
+/* ai_drive's fight settings wait as the rule they belong to does. */
+static int AiRuleWaits(uint64_t entity)
+{
+    for (LONG i = 0; i < g_aiRuleCount; i++) if (g_aiRules[i].def.entity == entity) return g_aiRules[i].nextMod != NULL;
+    return 0;
+}
+
+/* The running version of a mod taken out, NULL when there is none. */
+static HfMod* AiSuccessor(const HfMod* mod)
+{
+    for (int i = 0; i < g_modCount; i++)
+        if (&g_mods[i] != mod && g_mods[i].loaded && !ModGone(&g_mods[i]) && !strcmp(g_mods[i].id, mod->id)) return &g_mods[i];
+    return NULL;
+}
+
+/* One rule of a mod taken out: the waiting version's moves in, or the slot is free. */
+static void AiRuleForget(AiRule* rule, const HfMod* mod)
+{
+    if (rule->nextMod == mod) { rule->nextMod = NULL; AcRuleDrop(rule->def.entity); }
+    if (rule->mod != mod) return;
+    const uint64_t entity = rule->def.entity;
+    const AiRule moved = {rule->nextMod, rule->next, NULL, {0}};
+    *rule = moved.mod ? moved : (AiRule){0};
+    AcRuleNext(entity);
+}
+
+/* A mod taken out (live_code.c, on the game thread): its rules and units go to its other version, or the rules leave and
+ * the units go back to their own brains. */
+static void AiModForget(const HfMod* mod)
+{
+    const int taken = AiEnter();
+    HfMod* next = AiSuccessor(mod);
+    for (LONG r = 0; r < g_aiRuleCount; r++) AiRuleForget(&g_aiRules[r], mod);
+    for (int i = 0; i < AI_UNITS; i++)
+    {
+        AiUnit* u = &g_aiUnits[i];
+        AiCtx c;
+        if (!u->entity || u->mod != mod) continue;
+        if (next != NULL && (!u->rule || g_aiRules[u->rule - 1].mod != NULL)) { u->mod = next; continue; }
+        if (AiCtxOf(u->entity, &c)) AiHalt(u, &c);
+        AiForget(u);
+    }
+    AiLeave(taken);
 }
 
 /* SDK 31, ai_obey: units of an entity obey the comms wheel. 0 done, 1 refused (the mod's log says why). */
@@ -917,31 +1039,49 @@ static const char* AiOrderRefusal(uint32_t entity, uint32_t order, uint32_t targ
         return "an order HF_ORDER_..., FOLLOW with a living target, GOTO with a point";
     if (!EvpAlive(entity)) return "no living unit";
     /* A unit HellForge already routes for an ai_obey rule (a sentry the mod walks) needs no path agent of its own. */
-    AcquireSRWLockShared(&g_aiLock);
+    const int taken = AiEnter();
     const AiUnit* known = AiUnitOf(entity, 0);
     const int routed = known != NULL && (known->rule || known->route);
-    ReleaseSRWLockShared(&g_aiLock);
+    AiLeave(taken);
     const int brain = AiCtxOf(entity, &c);
     if (!routed && (!brain || !AiAgentOf(entity))) return "no unit with a brain and a path agent, and not a unit of an ai_obey rule";
     if (brain && !AiAuthority(&c)) return "another machine simulates it (order it there)";
     return NULL;
 }
 
-/* SDK 31, ai_order: on the game thread of the machine that simulates the unit. 0 done, 1 refused. */
-static int ApiAiOrder(HfMod* mod, uint32_t entity, uint32_t order, uint32_t target, const float point[3])
+/* ai_order with distances of the order's own; 0 keeps the rule's, or the defaults. */
+static int AiGive(HfMod* mod, uint32_t entity, uint32_t order, uint32_t target, const float point[3], float follow, float hold)
 {
     if (!WcGameThread(mod, "ai_order")) return 1;
     AiStartTick();
     const char* why = AiOrderRefusal(entity, order, target, point);
     if (why) { ApiLog(mod, "ai_order(%u): refused: %s", entity, why); return 1; }
-    AcquireSRWLockExclusive(&g_aiLock);
+    const int taken = AiEnter();
     AiUnit* u = AiUnitOf(entity, order != HF_ORDER_NONE);
     if (u != NULL && !u->rule) u->mod = mod;
     if (u != NULL) AiSetOrder(u, order, target, order == HF_ORDER_FOLLOW ? NULL : point, "the mod");
+    if (u != NULL && follow > 0) u->follow = follow;
+    if (u != NULL && hold > 0) u->hold = hold;
     if (u != NULL && order == HF_ORDER_NONE && !u->rule) memset(u, 0, sizeof *u);
-    ReleaseSRWLockExclusive(&g_aiLock);
+    AiLeave(taken);
     if (u == NULL && order != HF_ORDER_NONE) { ApiLog(mod, "ai_order(%u): refused: %d units have orders already", entity, AI_UNITS); return 1; }
     return 0;
+}
+
+/* SDK 31, ai_order: on the game thread of the machine that simulates the unit. 0 done, 1 refused. */
+static int ApiAiOrder(HfMod* mod, uint32_t entity, uint32_t order, uint32_t target, const float point[3])
+{
+    return AiGive(mod, entity, order, target, point, 0, 0);
+}
+
+/* SDK 124, ai_order_ex: ai_order with a follow distance and hold radius for this order. */
+static int ApiAiOrderEx(HfMod* mod, uint32_t entity, const HfAiOrder* in)
+{
+    if (in == NULL || in->size < sizeof *in) { ApiLog(mod, "ai_order_ex(%u): refused: no HfAiOrder, or its size is not set", entity); return 1; }
+    if ((in->follow_distance != 0 && !AiIn(in->follow_distance, 1, 50)) || (in->hold_radius != 0 && !AiIn(in->hold_radius, 0.5f, 50)))
+    { ApiLog(mod, "ai_order_ex(%u): refused: follow_distance 1 .. 50, hold_radius 0.5 .. 50", entity); return 1; }
+    const int placed = in->order == HF_ORDER_GOTO || (in->order == HF_ORDER_HOLD && in->at_point);
+    return AiGive(mod, entity, in->order, in->target, placed ? in->point : NULL, in->follow_distance, in->hold_radius);
 }
 
 /* SDK 31, ai_state: a unit's order and status (HF_AI_IDLE for a unit with none). Any thread. */
@@ -951,7 +1091,8 @@ static uint32_t ApiAiState(HfMod* mod, uint32_t entity, HfAiState* state)
     HfAiState s;
     memset(&s, 0, sizeof s);
     s.size = sizeof s;
-    AcquireSRWLockShared(&g_aiLock); /* no mod code runs while the update holds it */
+    const int held = g_aiHolder == GetCurrentThreadId(); /* asked from inside the update */
+    if (!held) AcquireSRWLockShared(&g_aiLock);
     AiUnit* u = AiUnitOf(entity, 0);
     if (u != NULL)
     {
@@ -964,7 +1105,7 @@ static uint32_t ApiAiState(HfMod* mod, uint32_t entity, HfAiState* state)
         s.distance = AiFlat(u->lastPos, u->point);
         s.moving = (uint32_t)u->moved;
     }
-    ReleaseSRWLockShared(&g_aiLock);
+    if (!held) ReleaseSRWLockShared(&g_aiLock);
     if (g_aiState > 0)
     {
         AiCtx c;

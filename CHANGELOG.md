@@ -12,6 +12,10 @@ On `dev`, since 0.5.0-beta.
 
 ### Added
 
+- **AI units of any faction can fight for their own side, each order can have its own distances** (`ai_order_ex`) **and
+  mods hear every comms wheel item** (`HF_ORDER_OTHER`; SDK 124, [orders for AI units](docs/modding/ai.md)).
+- **Status effects can fill from damage by element or kind** (SDK 124, [status effects](docs/modding/status-effects.md)),
+  and `find_entities` finds or counts who has one.
 - **One call changes a fixed gun while it is out** (`fixed_gun_set`, SDK 124, [movers](docs/modding/movers.md)): its
   rounds, rate, spread, lock, projectile and shot sound, so a gun can switch ammunition.
 - **A turret can hold its fire when told to** (`turret_hold`), for more of its host's seats (`hold_seats`), and rest at any

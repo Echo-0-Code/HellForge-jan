@@ -59,6 +59,7 @@ typedef struct HfArc
 
 /* HfEffect.flags */
 #define HF_EFFECT_SHARED 0x1u /* every machine of the lobby plays it too, on its own copy of the entity */
+#define HF_EFFECT_ONCE 0x2u   /* SDK 124: it ends by itself (an impact, a flash): it takes none of the 256 places, and stop_effect does not know it */
 
 /* stop_effect's how */
 #define HF_EFFECT_STOP 0u    /* it stops spawning particles; those already out live their life */
@@ -108,6 +109,9 @@ typedef struct HfFoundEnemy
 #define HF_SIGHT_CLEAR 1u
 #define HF_SIGHT_BLOCKED 2u
 
+/* HfSight.flags */
+#define HF_SIGHT_PAST_WATER 0x1u /* water does not block: the game's own aim ray */
+
 /* What a line_of_sight ray leaves out. Zero-initialize it and set `size`. */
 typedef struct HfSight
 {
@@ -115,6 +119,7 @@ typedef struct HfSight
     uint32_t ignore[4]; /* units whose hits do not count, such as the turret's own and its wearer's (0: none) */
     float skip_from;    /* hits closer than this to `from` do not count (metres): the muzzle's own body */
     float skip_to;      /* nor hits closer than this in front of `to`: the target itself */
+    uint32_t flags;     /* SDK 124: HF_SIGHT_PAST_WATER, or 0 */
 } HfSight;
 
 /* The first hit that blocked a line_of_sight ray. */
@@ -152,6 +157,7 @@ typedef struct HfFoundProjectile
 /* HfFind.flags */
 #define HF_FIND_HURT 0x1u       /* only those below their max health */
 #define HF_FIND_NOT_DOWNED 0x2u /* leave the downed out */
+#define HF_FIND_COUNT 0x4u      /* SDK 124: answer how many there are, also past the array's end (out may be NULL with capacity 0) */
 
 /* A find_entities query. Zero-initialize it and set `size`. Its answers are HfFoundEnemy records. */
 typedef struct HfFind
@@ -159,11 +165,14 @@ typedef struct HfFind
     uint32_t size;      /* sizeof(HfFind) */
     uint32_t sides;     /* HF_FIND_...: which sides, seen from `toward` */
     uint32_t toward;    /* the faction mask they are on a side of (0: HF_FACTION_HELLDIVERS) */
-    uint32_t flags;     /* HF_FIND_HURT, HF_FIND_NOT_DOWNED */
+    uint32_t flags;     /* HF_FIND_HURT, HF_FIND_NOT_DOWNED, HF_FIND_COUNT */
     float centre[3];
     float radius;       /* metres */
     uint64_t resource;  /* SDK 58: only entities of this type (HF_ENTITY_..., or the entity a mod added); 0: any */
     uint32_t faction;   /* SDK 58: only entities whose faction mask shares a bit with this one; 0: any */
+    uint32_t reserved;  /* 0 */
+    uint32_t effect;    /* SDK 124: only entities with this status effect (add_status_effect's handle); 0: any */
+    uint32_t effect_level; /* SDK 124: at this level or above; 0: any level above 0 */
 } HfFind;
 
 /* A joint's pose in its parent's frame, as the engine keeps it: three axis rows, the offset from the parent, the
@@ -341,6 +350,7 @@ typedef struct HfPing
     float position[3];    /* m, world: the pinged unit's own position now, or the point */
     float age;            /* seconds since the ping, or since a squad member last answered it */
     float seconds_left;   /* until its marker goes; thousands when it stays as long as the unit does */
+    uint32_t player;      /* SDK 124: whose it is (the avatar entity), for get_ping with player 0 */
 } HfPing;
 
 /* A transport Pelican called in (spawn_pelican): it flies in from the approach point, hovers over the position and

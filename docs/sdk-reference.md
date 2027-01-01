@@ -418,7 +418,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 89 (world.md, hellforge_world.h)
 
-- `get_ping`: `int (HfMod* mod, uint32_t player, HfPing* ping)`. get_ping: the newest ping on units or the ground of the Helldiver `player` (its avatar entity) that still shows, on any machine. 0 with *ping filled, 1 when there is none. Game thread.
+- `get_ping`: `int (HfMod* mod, uint32_t player, HfPing* ping)`. get_ping: the newest ping on units or the ground of the Helldiver `player` (its avatar entity) that still shows, on any machine; player 0 (SDK 124): of anyone. 0 with *ping filled, 1 when there is none. Game thread.
 
 ### SDK 90 (jets.md, hellforge_flight.h)
 
@@ -491,7 +491,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 119: boss missions with several targets (docs/modding/boss-missions.md; check hf->size)
 
-- `boss_mission_group`: `int (HfMod* mod, uint32_t mission, const uint32_t* entities, uint32_t count, int more)`. boss_mission_group: the mod's spawned entities join the objective's targets, in place of the placed Bile Titan. While `more` is not 0 further groups are to come and the mission is not done. Host, game thread. 1 done, 0 not yet (ask again) or refused. boss_mission_current: the handle of this mod's boss mission set up now, else 0; difficulty (may be NULL) gets the set-up mission's difficulty, 0 when unknown. Game thread.
+- `boss_mission_group`: `int (HfMod* mod, uint32_t mission, const uint32_t* entities, uint32_t count, int more)`. boss_mission_group: the mod's spawned entities join the objective's targets, in place of the placed Bile Titan. While `more` is not 0 further groups are to come and the mission is not done. Host, game thread. 1 done, 0 not yet (ask again) or refused. Dead targets stay listed: 256 in one mission in all, then it is refused (logged once). boss_mission_current: the handle of this mod's boss mission set up now, else 0; difficulty (may be NULL) gets the set-up mission's difficulty, 0 when unknown. Game thread.
 - `boss_mission_current`: `uint32_t (HfMod* mod, uint32_t* difficulty)`
 - `boss_mission_offer`: `int (HfMod* mod, uint32_t mission, int offered)`. boss_mission_offer: whether the operations offer this boss mission (they do at first). Game thread. 1 done. boss_mission_marker: moves this machine's map pin of the running boss mission's objective. Game thread. 1 done.
 - `boss_mission_marker`: `int (HfMod* mod, uint32_t mission, const float position[3])`
@@ -505,6 +505,8 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 - `fixed_gun_set`: `int (HfMod* mod, uint32_t entity, uint32_t gun, const HfFixedGunSet* set)`. fixed_gun_set: changes what set->what names on one unit's gun (gun 0: every gun of it): its rounds, lock, rate, spread, projectile or shot sound. fixed_gun_lock, _rate, _spread and _set_rounds do the same for one value each. On the host (a shot sound: on every machine). 0 done, 1 refused, not a mover's unit or no such gun.
 - `turret_hold`: `int (HfMod* mod, uint32_t entity, uint32_t hold)`. turret_hold: hold 1: the AI of one spawned add_turret unit (its HfSpawnEvent.entity) lets its target go and holds its fire until hold 0. Game thread, on the host. 0 done, 1 refused (logged): not such a unit here.
 - `legs_state`: `int (HfMod* mod, uint32_t entity, uint32_t leg, HfLegState* state)`. legs_state: one leg (0 .. 7) of a spawned unit with add_legs as it is now: its foot, whether it stands, on what, and whether it found no foothold. Set state->size first. Game thread, any machine. 1 filled in, 0 no such leg here.
+- `ai_order_ex`: `int (HfMod* mod, uint32_t entity, const HfAiOrder* order)`. ai_order_ex (ai.md): ai_order with a follow distance and hold radius of this order's own. 0 done, 1 refused (logged).
+- `damage_hit`: `int (HfMod* mod, HfHitInfo* info)`. damage_hit (world.md): in an hf_on_damage(_pre) callback, the hit behind it. 1 filled in, 0 not known.
 
 ## Functions
 

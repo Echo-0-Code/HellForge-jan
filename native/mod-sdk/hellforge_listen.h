@@ -61,7 +61,7 @@ static inline int hf_on_mission_end(HfMod* mod, HfStateListener listener, void* 
 static inline int hf_on_player_spawn(HfMod* mod, HfPlayerListener listener, void* user, int32_t priority) { return hf_subscribe_(mod, HF_ON_PLAYER_SPAWN, HF_LISTENER_(listener), user, priority); }
 /* HF_ON_PLAYER_DOWN: a player died and waits to be reinforced. */
 static inline int hf_on_player_down(HfMod* mod, HfPlayerListener listener, void* user, int32_t priority) { return hf_subscribe_(mod, HF_ON_PLAYER_DOWN, HF_LISTENER_(listener), user, priority); }
-/* HF_ON_DAMAGE: damage this machine's game applies, before armour and multipliers. */
+/* HF_ON_DAMAGE: damage this machine's game applies: what the armour it hit let through, before the target's multipliers. */
 static inline int hf_on_damage(HfMod* mod, HfDamageListener listener, void* user, int32_t priority) { return hf_subscribe_(mod, HF_ON_DAMAGE, HF_LISTENER_(listener), user, priority); }
 /* HF_ON_DAMAGE_PRE (SDK 11): damage about to apply; the listener may change event->damage.amount or set cancel. */
 static inline int hf_on_damage_pre(HfMod* mod, HfDamagePreListener listener, void* user, int32_t priority) { return hf_subscribe_(mod, HF_ON_DAMAGE_PRE, HF_LISTENER_(listener), user, priority); }

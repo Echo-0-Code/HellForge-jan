@@ -75,6 +75,7 @@ HfLevelShape shape = {sizeof shape, HF_LEVEL_PLAN, Stage, NULL, 0.0f, Plan};
 - `sites` are the objectives, the extraction, outposts and points of interest. `kind` marks the objectives, and with
   `HF_LEVEL_SITE_TARGET` the place where a boss mission's target stands.
 - `border` (SDK 122) is the distance from the map's middle to the mission's border, 0 when it does not read.
+- `difficulty` and `mission` (SDK 124) say what the map is for. `mission` is your boss mission's handle, 0 for any other.
 - The circle may be 500 m wide each way from its middle (SDK 121: 400 m).
 - Keep your spot away from the other sites; what belongs to one stays, even inside the circle.
 - Use nothing random: every player's machine makes the same map and has to pick the same spot.

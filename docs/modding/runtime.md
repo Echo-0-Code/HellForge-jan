@@ -170,7 +170,8 @@ The kinds:
 
 Inside a damage callback, `damage_penetration` (SDK 76) gives the hit's armour penetration, the DamageInfo row's
 direct-angle value. A mod can then weigh it against an armour of its own. It is `HF_PENETRATION_UNKNOWN` for a hit
-made on another machine.
+made on another machine. `damage_hit` (SDK 124) also gives the damage before armour, the share the armour let through
+and whether it was a round.
 
 ### Rules for events
 

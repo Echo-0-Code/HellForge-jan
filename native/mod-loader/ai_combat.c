@@ -7,7 +7,7 @@
 #define AC_UNITS 64
 #define AC_FOES 8
 
-typedef struct AcDef { uint64_t entity; HfAiDrive fight; } AcDef;
+typedef struct AcDef { uint64_t entity; HfAiDrive fight; int waits; HfAiDrive next; } AcDef; /* next: as AiRule's */
 typedef struct AcUnit
 {
     uint32_t entity, foe, retreating, reversing, placed, spacing; /* spacing: stepping off a friend */
@@ -20,11 +20,25 @@ static AcDef g_acDefs[AC_DEFS];
 static volatile LONG g_acDefCount;
 static AcUnit g_acUnits[AC_UNITS];
 
-static const AcDef* AcDefOf(const AiUnit* u)
+static AcDef* AcDefFor(uint64_t resource)
 {
-    const uint64_t resource = u->rule ? g_aiRules[u->rule - 1].def.entity : 0;
     for (LONG i = 0; resource && i < g_acDefCount; i++) if (g_acDefs[i].entity == resource) return &g_acDefs[i];
     return NULL;
+}
+static const AcDef* AcDefOf(const AiUnit* u) { return AcDefFor(u->rule ? g_aiRules[u->rule - 1].def.entity : 0); }
+
+/* AiModForget: the settings that waited move in, or the entity fights no more. AcRuleDrop: the waiting ones go. */
+static void AcRuleNext(uint64_t resource)
+{
+    AcDef* d = AcDefFor(resource);
+    if (d == NULL) return;
+    if (d->waits) { d->fight = d->next; d->waits = 0; }
+    else memset(d, 0, sizeof *d);
+}
+static void AcRuleDrop(uint64_t resource)
+{
+    AcDef* d = AcDefFor(resource);
+    if (d != NULL) d->waits = 0;
 }
 
 static AcUnit* AcUnitOf(uint32_t entity, int create)
@@ -54,13 +68,35 @@ static int AcReversing(uint32_t entity)
     return 0;
 }
 
-/* ai_orders.c: whether a wheel order from `peer` reaches it. */
+/* Whether a wheel order from `peer` reaches a unit of the entity whose caller is `caller` (0: not known). */
+static int AcHears(uint64_t resource, uint64_t caller, uint64_t peer)
+{
+    const AcDef* d = AcDefFor(resource);
+    return d == NULL || d->fight.owner == HF_OWNER_ANY || (d->fight.owner == HF_OWNER_CALLER && caller && caller == peer);
+}
+
+/* The player who called it, 0 when not known: kept over a hand-over to another machine (ai_adopt.c). */
+static uint64_t AcCaller(uint32_t entity)
+{
+    const AcUnit* a = AcUnitOf(entity, 0);
+    return a != NULL ? a->owner : 0;
+}
+static void AcSetCaller(uint32_t entity, uint64_t peer)
+{
+    AcUnit* a = peer ? AcUnitOf(entity, 1) : NULL;
+    if (a != NULL) a->owner = peer;
+}
+
 static int AcObeys(const AiUnit* u, uint64_t peer)
 {
-    const AcDef* d = AcDefOf(u);
-    const AcUnit* a = AcUnitOf(u->entity, 0);
-    if (d == NULL || d->fight.owner == HF_OWNER_ANY) return 1;
-    return d->fight.owner == HF_OWNER_CALLER && a != NULL && a->owner == peer;
+    return AcHears(u->rule ? g_aiRules[u->rule - 1].def.entity : 0, AcCaller(u->entity), peer);
+}
+
+/* Who its friends and foes are seen from: its own side, the Helldivers' when it has none. */
+static uint32_t AcSide(uint32_t entity)
+{
+    const uint32_t mask = ApiFactionOf(&g_aiMod, entity);
+    return mask ? mask : HF_FACTION_HELLDIVERS;
 }
 
 /* Where its orders keep it: whom it follows, its hold point, or where it came. */
@@ -101,7 +137,7 @@ static int AcIsPlayer(uint32_t entity)
 static int AcSpace(const AiUnit* u, float spacing, float want[3])
 {
     if (spacing <= 0) return 0;
-    HfFind q = {sizeof q, HF_FIND_FRIENDLY, HF_FACTION_HELLDIVERS, 0, {want[0], want[1], want[2]}, spacing};
+    HfFind q = {sizeof q, HF_FIND_FRIENDLY, AcSide(u->entity), 0, {want[0], want[1], want[2]}, spacing};
     HfFoundEnemy mates[AC_FOES];
     const uint32_t n = ApiFindEntities(&g_aiMod, &q, mates, AC_FOES);
     int moved = 0;
@@ -175,6 +211,16 @@ static int AcIdleSpace(AiUnit* u, AcUnit* a, const AcDef* d, AiCtx* c, const flo
     return 1;
 }
 
+/* Its enemies within `reach`, nearest first, and the one it may fight: the nearest inside its leash, NULL for none. */
+static const HfFoundEnemy* AcPick(const AiUnit* u, const AcDef* d, const float pos[3], const float anchor[3], float reach, HfFoundEnemy foes[AC_FOES], uint32_t* seen)
+{
+    HfFind q = {sizeof q, HF_FIND_HOSTILE, AcSide(u->entity), 0, {pos[0], pos[1], pos[2]}, reach};
+    *seen = ApiFindEntities(&g_aiMod, &q, foes, AC_FOES);
+    for (uint32_t i = 0; i < *seen; i++)
+        if (AiFlat(anchor, foes[i].position) <= d->fight.leash + d->fight.keep_distance) return &foes[i];
+    return NULL;
+}
+
 /* ai_orders.c, every AI step: 1 when it fights (it chose the point), 0 when its orders move it. */
 static int AcStep(AiUnit* u, AiCtx* c, const float pos[3])
 {
@@ -185,19 +231,27 @@ static int AcStep(AiUnit* u, AiCtx* c, const float pos[3])
     if (!a->owner) AiPlayerAvatar(0, &a->owner, AiNearestPlayer(pos)); /* its caller stands nearest when it lands */
     a->reversing = 0;
     const float reach = d->fight.engage_range > 0 ? d->fight.engage_range : 30.0f;
-    HfFoundEnemy foes[1];
-    const int seen = ApiFindEnemies(&g_aiMod, pos, reach, foes, 1) > 0;
+    HfFoundEnemy foes[AC_FOES];
+    uint32_t seen;
     float anchor[3];
     AcAnchor(u, a, anchor);
+    const HfFoundEnemy* foe = AcPick(u, d, pos, anchor, reach, foes, &seen);
     if (seen && d->fight.retreat_health > 0 && (a->retreating ? 0.1f : 0.0f) + d->fight.retreat_health > AcHealth(u->entity, pos))
     { AcRetreat(u, a, d, c, pos, foes, anchor); return 1; }
     if (a->retreating) AiLog(u, "stops retreating");
     a->retreating = 0;
     a->inRange = seen && d->fight.engage_range > 0 ? a->inRange + AI_STEP_S : 0;
-    if (a->inRange >= d->fight.react_time && seen && AiFlat(anchor, foes->position) <= d->fight.leash + d->fight.keep_distance)
-    { AcEngage(u, a, d, c, pos, foes, anchor); return 1; }
+    if (a->inRange >= d->fight.react_time && foe != NULL) { AcEngage(u, a, d, c, pos, foe, anchor); return 1; }
     if (a->foe) { AiLog(u, "back to its orders"); a->foe = 0; u->issued = 0; }
     return AcIdleSpace(u, a, d, c, pos);
+}
+
+/* A slot a removed mod left, or the next one; NULL when all are taken. */
+static AcDef* AcDefFree(void)
+{
+    LONG at = 0;
+    while (at < g_acDefCount && g_acDefs[at].entity) at++;
+    return at < AC_DEFS ? &g_acDefs[at] : NULL;
 }
 
 /* movers.c's ai_drive: the fighting fields, defaults filled in, with `keep` 0 only checked. An SDK 35 HfAiDrive has none (it never fights). */
@@ -214,11 +268,13 @@ static const char* AcSet(uint64_t entity, const HfAiDrive* in, int keep)
         !AiIn(f.retreat_health, 0, 1) || !AiIn(f.spacing, 0, 50) || f.retreat_style > HF_RETREAT_FIGHT || f.owner > HF_OWNER_CODE)
         return "engage_range 0 .. 300, keep_distance 1 .. 200, leash 1 .. 500, react_time 0 .. 30, retreat_health 0 .. 1, spacing 0 .. 50, "
             "retreat_style RUN or FIGHT, owner ANY, CALLER or CODE";
-    for (LONG i = 0; i < g_acDefCount; i++) if (g_acDefs[i].entity == entity) { if (keep) g_acDefs[i].fight = f; return NULL; }
-    if (g_acDefCount >= AC_DEFS) return "32 entities fight already";
+    AcDef* d = AcDefFor(entity);
+    if (d == NULL) d = AcDefFree();
+    if (d == NULL) return "32 entities fight already";
     if (!keep) return NULL;
-    g_acDefs[g_acDefCount].entity = entity;
-    g_acDefs[g_acDefCount].fight = f;
-    InterlockedIncrement(&g_acDefCount);
+    if (AiRuleWaits(entity)) { d->next = f; d->waits = 1; }
+    else d->fight = f;
+    d->entity = entity;
+    if (d == &g_acDefs[g_acDefCount]) InterlockedIncrement(&g_acDefCount);
     return NULL;
 }

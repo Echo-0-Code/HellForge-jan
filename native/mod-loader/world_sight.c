@@ -68,7 +68,7 @@ static const char* WsSightWhyNot(uintptr_t game, const float* from, const float*
 {
     const char* why = NULL;
     if (from == NULL || to == NULL) return "no from or to";
-    if (how && how->size < sizeof *how) return "its HfSight's size is not set";
+    if (how && how->size < offsetof(HfSight, flags)) return "its HfSight's size is not set";
     if (g_gameThread == 0 || GetCurrentThreadId() != g_gameThread) return "call it on the game thread";
     if (!game || ReadState(game) != HF_STATE_MISSION) return "not in a mission";
     if (!WsSightReady()) return "the engine's raycast is not the reviewed one";
@@ -126,7 +126,8 @@ static uint32_t WsSight(HfMod* mod, const float from[3], const float to[3], cons
 
 static uint32_t ApiLineOfSight(HfMod* mod, const float from[3], const float to[3], const HfSight* how, HfSightHit* hit)
 {
-    return WsSight(mod, from, to, how, hit, WS_RAY_C);
+    const uint32_t flags = how && how->size >= sizeof *how ? how->flags : 0;
+    return WsSight(mod, from, to, how, hit, flags & HF_SIGHT_PAST_WATER ? WS_RAY_AIM : WS_RAY_C);
 }
 
 /* ---- find_projectiles and set_projectile ---------------------------------------------------------------------------- */

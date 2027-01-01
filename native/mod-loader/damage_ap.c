@@ -7,8 +7,9 @@
  * round's amount out again from the hit: damage +0x98 x speed factor +0x94 x the armour's share. */
 
 #define DAP_HITS 512
+#define DAP_KEEP_MS 3000u /* a hit is drained within a few updates: an older one has its key and target by chance */
 typedef void (*DapProduceFn)(uint64_t unused, float* values, uint8_t* hit, uint32_t key);
-typedef struct DapHit { uint32_t key, target, penetration, used; float raw, share; int bullet; } DapHit; /* raw: before armour; share: what the armour it hit let through */
+typedef struct DapHit { uint32_t key, target, penetration, used; float raw, share; int bullet; ULONGLONG at; } DapHit; /* raw: before armour; share: what the armour it hit let through */
 
 static DapHit g_dapHits[DAP_HITS]; /* the game thread: hits are made and drained there */
 static uint32_t g_dapNext;
@@ -20,7 +21,7 @@ static void DapProduceDetour(uint64_t unused, float* values, uint8_t* hit, uint3
     if (hit != NULL)
     {
         DapHit* h = &g_dapHits[g_dapNext++ % DAP_HITS];
-        h->key = key; h->used = 1;
+        h->key = key; h->used = 1; h->at = GetTickCount64();
         memcpy(&h->target, hit + 0x20, 4);
         uint32_t kind; float speed, damage, ap; /* four floats, the penetration too */
         memcpy(&kind, hit, 4); memcpy(&speed, hit + 0x94, 4); memcpy(&damage, hit + 0x98, 4); memcpy(&ap, hit + 0x9C, 4);
@@ -48,7 +49,7 @@ static const DapHit* DapHitOf(const uint8_t* event)
     for (uint32_t i = 0; i < DAP_HITS; i++)
     {
         const DapHit* h = &g_dapHits[(g_dapNext - 1 - i) % DAP_HITS];
-        if (h->used && h->key == key && h->target == target) return h;
+        if (h->used && h->key == key && h->target == target) return GetTickCount64() - h->at < DAP_KEEP_MS ? h : NULL;
     }
     return NULL;
 }
@@ -60,6 +61,17 @@ static uint32_t ApiDamagePenetration(HfMod* mod)
     if (event == NULL || GetCurrentThreadId() != g_gameThread) return HF_PENETRATION_UNKNOWN;
     const DapHit* h = DapHitOf(event);
     return h ? h->penetration : HF_PENETRATION_UNKNOWN;
+}
+
+/* SDK 124, damage_hit: 1 with the hit filled in, 0 as damage_penetration answers unknown. */
+static int ApiDamageHit(HfMod* mod, HfHitInfo* info)
+{
+    const uint8_t* event = g_dapEvent;
+    if (info == NULL || info->size < sizeof *info) { ApiLog(mod, "damage_hit: refused: no HfHitInfo, or its size is not set"); return 0; }
+    const DapHit* h = event != NULL && GetCurrentThreadId() == g_gameThread ? DapHitOf(event) : NULL;
+    if (h == NULL) return 0;
+    *info = (HfHitInfo){sizeof *info, h->penetration, h->raw, h->share, h->bullet ? 1u : 0u};
+    return 1;
 }
 
 /* What a round's hit deals to armour of class `armor`, by the game's own rule: all of it above the class, 0.65 at it,

@@ -17,26 +17,30 @@
 
 /* A vanilla status that fills the meter: each ApplyStatus of `status` on an entity this machine owns adds its buildup
  * times scale. with_status (0: none) must land on the same entity in the same game update for it to count, as a
- * cryo round's slow and stun do. */
+ * cryo round's slow and stun do. SDK 124: a code of HF_FEED_ELEMENT or HF_FEED_DAMAGE_KIND counts the damage of each hit
+ * of that element or kind instead. */
+#define HF_FEED_ELEMENT(element) (0x10000000u | (element)) /* HfDamageEvent.element */
+#define HF_FEED_DAMAGE_KIND(kind) (0x20000000u | (kind))   /* HfDamageEvent.kind, 0 to 7 */
 typedef struct HfEffectFeed
 {
-    uint32_t status;      /* HF_STATUS_... (its buildup is what counts) */
-    uint32_t with_status; /* 0, or the status it must arrive with */
-    float scale;          /* meter per buildup, 0.001 .. 1000 */
+    uint32_t status;      /* HF_STATUS_... (its buildup is what counts), or an HF_FEED_ code (the hit's damage) */
+    uint32_t with_status; /* 0, or the status or code it must arrive with */
+    float scale;          /* meter per buildup or point of damage, 0.001 .. 1000 */
 } HfEffectFeed;
 
 /* A level: from `enter` up, until the meter falls below `leave` (at most enter: no flicker at the edge) and at least
  * hold_s after it started. damage_taken scales the damage the entity takes at this level (0 or 1: unchanged). */
 typedef struct HfEffectLevel
 {
-    float enter, leave;   /* meter, above 0 and at most full; each level's enter above the one before */
+    float enter, leave;   /* meter, above 0 and at most full; each level's enter above the one before; leave 0: as enter */
     float hold_s;         /* 0 .. 600 */
     float damage_taken;   /* 0.1 .. 10, or 0 */
     uint32_t flags;       /* HF_EFFECT_SPEND */
 } HfEffectLevel;
 
 /* Every level change of an entity, on the game thread: from and to are levels (0 none). remote 1 when the change came
- * from another player's game (HF_EFFECT_SHARED_LOOK): only the look follows it there. */
+ * from another player's game (HF_EFFECT_SHARED_LOOK): only the look follows it there. An entity that dies or loses its
+ * unit goes to 0 first (SDK 124). */
 typedef void (*HfEffectCallback)(HfMod* mod, uint32_t effect, uint32_t entity, uint32_t from, uint32_t to, int remote, void* user);
 
 typedef struct HfStatusEffect

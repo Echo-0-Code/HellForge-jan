@@ -15,6 +15,7 @@
 #define HF_ORDER_HOLD 2u   /* stay at a point (Hold position): walk back to it when pushed off */
 #define HF_ORDER_GOTO 3u   /* walk to a point, then hold there */
 #define HF_ORDER_SUPPLY 4u /* SDK 73: Need supplies. Only in HfOrderEvent: no unit takes it, ai_order refuses it */
+#define HF_ORDER_OTHER 5u  /* SDK 124: any other wheel item (Mark, Yes, Thanks): HfOrderEvent.item says which. Only there */
 
 /* HfAiState.status */
 #define HF_AI_IDLE 0u        /* no order */
@@ -26,15 +27,16 @@
 
 /* HF_ON_ORDER (SDK 31): a player gave an order on the comms wheel, on every machine of the lobby. HellForge raises it
  * once an order, however it arrives (this machine's wheel, the game's own message, HellForge's). */
-#define HF_ON_ORDER 19 /* HfOrderEvent: a player gave Follow me, Hold position or Need supplies (every machine) */
+#define HF_ON_ORDER 19 /* HfOrderEvent: a player picked an item on the comms wheel (every machine) */
 typedef struct HfOrderEvent
 {
     HfEventInfo info;
-    uint32_t order;       /* HF_ORDER_FOLLOW, HF_ORDER_HOLD or HF_ORDER_SUPPLY */
+    uint32_t order;       /* HF_ORDER_FOLLOW, HF_ORDER_HOLD, HF_ORDER_SUPPLY or (SDK 124) HF_ORDER_OTHER */
     uint32_t speaker;     /* the speaking player's Helldiver, 0 when it does not resolve here */
     uint64_t peer;        /* the speaking player's peer, 0 when unknown */
     float position[3];    /* the Helldiver's position (zero when speaker is 0) */
     uint32_t local;       /* 1: this machine's player */
+    uint32_t item;        /* SDK 124 (check info.size): the wheel item's id; the log names each one the first time it is picked */
 } HfOrderEvent;
 
 /* Units of one entity that obey the comms wheel with no code of the mod's (ai_obey). Zero-initialize it and set size;
@@ -54,6 +56,18 @@ typedef struct HfAiObey
      * HF_NAV_VEHICLE_WIDE. The mod walks it to ai_state's point; HellForge only routes it. */
     uint32_t nav_preset;
 } HfAiObey;
+
+/* SDK 124, ai_order_ex: an order with distances of its own. Zero-initialize it and set size. */
+typedef struct HfAiOrder
+{
+    uint32_t size;         /* sizeof(HfAiOrder) */
+    uint32_t order;        /* HF_ORDER_NONE, _FOLLOW, _HOLD or _GOTO */
+    uint32_t target;       /* FOLLOW: the entity to keep near */
+    uint32_t at_point;     /* HOLD: 1 holds at point, 0 where it stands */
+    float point[3];        /* GOTO, or HOLD with at_point */
+    float follow_distance; /* metres it keeps from target (1 .. 50); 0: its ai_obey's, or 6 */
+    float hold_radius;     /* metres it may stray from its point (0.5 .. 50); 0: its ai_obey's, or 3 */
+} HfAiOrder;
 
 /* What ai_state answers. */
 typedef struct HfAiState

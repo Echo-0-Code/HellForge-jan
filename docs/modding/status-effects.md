@@ -61,7 +61,7 @@ g_cryo = api->add_status_effect(mod, &cryo);
 | `HF_EFFECT_SPEND` | reaching the level empties the meter; gains during its hold are not counted |
 | `HF_EFFECT_SHARED_LOOK` | the other players' games show the level too |
 
-The callback runs on the game thread for every level change. With several effects on one entity, their
+The callback runs on the game thread for every level change, and with level 0 when the entity dies. With several effects on one entity, their
 `damage_taken` multiply.
 
 ## Fill the meter
@@ -70,6 +70,8 @@ The callback runs on the game thread for every level change. With several effect
   `with_status` set, only hits that bring both statuses to one entity in one game update count. That is how a cryo
   round tells itself apart: it applies the flamer slow (67) and a stun together.
   A status a mod applies itself with `apply_status` feeds no meter.
+- **From damage** (SDK 124). `HF_FEED_ELEMENT(e)` or `HF_FEED_DAMAGE_KIND(k)` as the `status` adds `damage * scale` for
+  every hit of that element or kind, such as a stagger from explosions.
 - **From the mod.** `add_effect_buildup(mod, effect, entity, amount)` adds to the meter, or drains it with a negative
   amount. Call it on the machine that owns the entity (the host, for enemies).
 

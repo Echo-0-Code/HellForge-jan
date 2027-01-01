@@ -23,5 +23,5 @@ static void ApiInit(void)
         ApiLevelShape,
         ApiBossMissionGroup, ApiBossMissionCurrent, ApiBossMissionOffer, ApiBossMissionMarker,
         ApiBossMissionShape,
-        ApiFixedGunSet, ApiTurretHold, ApiLegsState};
+        ApiFixedGunSet, ApiTurretHold, ApiLegsState, ApiAiOrderEx, ApiDamageHit};
 }

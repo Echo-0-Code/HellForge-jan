@@ -38,7 +38,9 @@ static const ActPin kBossPins[] = {
 
 typedef struct BossMission
 {
-    const HfMod* mod;
+    const HfMod* mod;    /* NULL: taken out, its row kept for the same mod and name */
+    char owner[64], title[96];
+    struct BossMission* next; /* a live set-up's, until the version before is taken out */
     uint32_t name, briefing, lowest, highest, side;
     float weight, enemies;
     uint32_t row, id;
@@ -49,7 +51,7 @@ static BossMission g_bosses[BOSS_MAX];
 static volatile LONG g_bossCount;
 static int g_bossPins; /* 0 not checked, 1 as reviewed, -1 not */
 /* The taken target in the running mission, and what is changed while it runs. */
-static struct { uintptr_t level; uint32_t record, entry; int taken, grouped; } g_bossRun;
+static struct { uintptr_t level; uint32_t record, entry; int taken, grouped, full; } g_bossRun;
 static uint8_t (*g_bossUnitAlive)(uint32_t unit);
 #define BOSS_TEXTS 4
 static struct { uintptr_t row; uint32_t before[8], after[8]; uintptr_t text[BOSS_TEXTS]; uint32_t textBefore[BOSS_TEXTS]; } g_bossApplied;
@@ -90,6 +92,37 @@ static uintptr_t BossGame(void)
     return g_bossPins > 0 ? game : 0;
 }
 
+static void BossOffered(uintptr_t game, BossMission* b, int offered);
+
+/* A slot taken by the same mod's mission again: the tick writes it over the old one's row, which keeps its id. */
+static void BossRenew(BossMission* b, const BossMission* fresh)
+{
+    const uint32_t row = b->row, id = b->id;
+    *b = *fresh;
+    b->row = row;
+    b->id = id;
+    b->state = 0;
+}
+
+/* The slot of the mod's mission of that name, a new one's when it has none. */
+static LONG BossSlot(const HfMod* mod, const char* name)
+{
+    LONG at = 0;
+    while (at < g_bossCount && (strcmp(g_bosses[at].owner, mod->id) || strncmp(g_bosses[at].title, name, sizeof g_bosses[0].title - 1))) at++;
+    return at;
+}
+
+/* Into its slot, or kept there until the version before is taken out. 0 out of memory. */
+static int BossKeep(LONG at, const BossMission* b, int waits)
+{
+    if (at == g_bossCount) { g_bosses[at] = *b; InterlockedIncrement(&g_bossCount); return 1; }
+    BossMission* old = &g_bosses[at];
+    if (!waits) { BossRenew(old, b); return 1; }
+    BossMission* next = (BossMission*)SlotKeep(old->next, b, sizeof *b);
+    if (next != NULL) old->next = next;
+    return next != NULL;
+}
+
 static uint32_t ApiAddBossMission(HfMod* mod, const HfBossMission* def)
 {
     if (mod == NULL || def == NULL || def->size < sizeof *def || def->name == NULL || def->name[0] == 0)
@@ -97,7 +130,10 @@ static uint32_t ApiAddBossMission(HfMod* mod, const HfBossMission* def)
     if (def->lowest < 1 || def->highest > DIF_VANILLA || def->lowest > def->highest || !(def->weight > 0.0f && def->weight <= 100.0f) ||
         !(def->enemies >= 0.0f && def->enemies <= 1.0f) || def->side_objectives > 31)
     { ApiLog(mod, "add_boss_mission(%s): refused: difficulties 1 to 10, weight above 0 to 100, enemies 0 to 1", def->name); return 0; }
-    const LONG count = g_bossCount;
+    const LONG count = BossSlot(mod, def->name);
+    const HfMod* holder = count < g_bossCount ? g_bosses[count].mod : NULL;
+    const int waits = SlotWaits(holder, mod);
+    if (holder != NULL && !waits && !ModGone(holder)) { ApiLog(mod, "add_boss_mission(%s): refused: the mod has one of that name", def->name); return 0; }
     if (count >= (LONG)BOSS_MAX) { ApiLog(mod, "add_boss_mission(%s): refused: no room for another", def->name); return 0; }
     char key[32];
     BossMission b = {.mod = mod, .lowest = def->lowest, .highest = def->highest, .side = def->side_objectives,
@@ -110,9 +146,25 @@ static uint32_t ApiAddBossMission(HfMod* mod, const HfBossMission* def)
         snprintf(key, sizeof key, "boss-%ld-briefing", count);
         b.briefing = ApiAddText(mod, key, def->briefing);
     }
-    g_bosses[count] = b;
-    InterlockedIncrement(&g_bossCount);
-    return (uint32_t)count + 1;
+    snprintf(b.owner, sizeof b.owner, "%s", mod->id);
+    snprintf(b.title, sizeof b.title, "%s", def->name);
+    return BossKeep(count, &b, waits) ? (uint32_t)count + 1 : 0;
+}
+
+/* A mod taken out (live_code.c, on the game thread): its missions are its new version's, or are offered no more. */
+static void BossForget(const HfMod* mod)
+{
+    for (LONG i = 0; i < g_bossCount; i++)
+    {
+        BossMission* b = &g_bosses[i];
+        BossMission* next = b->next;
+        if (next != NULL && next->mod == mod) { free(next); b->next = next = NULL; }
+        if (b->mod != mod) continue;
+        b->next = NULL;
+        if (next != NULL) BossRenew(b, next);
+        else { BossOffered(BossGame(), b, 0); b->mod = NULL; }
+        free(next);
+    }
 }
 
 static int BossListed(uintptr_t game, uint32_t id)
@@ -165,10 +217,11 @@ static const char* BossCopy(uintptr_t game, const BossMission* b, uint32_t* high
     if (SafeRead(game + DIF_MISSIONS + BOSS_TEMPLATE_ROW * DIF_MISSION_ROW, row, DIF_MISSION_ROW)) return "the missions are unreadable";
     memcpy(head, row, sizeof head);
     if (head[0] != BOSS_TEMPLATE_ID || head[2] != 2 || row[0x34] != 1) return "the mission it copies is not the reviewed one";
-    *at = BossFreeRow(game, id);
+    const int again = *at != 0; /* its own row, written once before */
+    if (!again) *at = BossFreeRow(game, id);
     if (!*at) return "no mission row is free";
     const uintptr_t to = game + DIF_MISSIONS + (uintptr_t)*at * DIF_MISSION_ROW;
-    if (SafeRead(to + 0xC, g_bossRowRange[*at], 8)) return "the missions are unreadable";
+    if (!again && SafeRead(to + 0xC, g_bossRowRange[*at], 8)) return "the missions are unreadable";
     if (*high == DIF_VANILLA && g_difficultyAdded && g_difficultyState == 1) *high = DIF_VANILLA + 1; /* as the game's own rows are widened */
     memcpy(row, id, 4);
     row[4] = b->hidden ? 0 : 1;
@@ -192,14 +245,14 @@ static uint32_t BossFaction(uintptr_t game, uint32_t mission)
     return 0;
 }
 
-/* Into the first empty place of an operation's 32 {mission id, f32 weight} at +0x38. 1 written. */
+/* Into its own or the first empty place of an operation's 32 {mission id, f32 weight} at +0x38. 1 written. */
 static int BossOffer(uintptr_t operation, uint32_t id, float weight)
 {
     for (uint32_t k = 0; k < 32; k++)
     {
         uint32_t listed = 0, entry[2] = {id, 0};
         if (SafeRead(operation + 0x38 + 8 * k, &listed, 4)) return 0;
-        if (listed) continue;
+        if (listed && listed != id) continue;
         memcpy(&entry[1], &weight, 4);
         return !ApiWrite(operation + 0x38 + 8 * k, entry, sizeof entry);
     }
@@ -209,7 +262,7 @@ static int BossOffer(uintptr_t operation, uint32_t id, float weight)
 /* Into a free row, and into every operation whose first mission is a Terminid one. */
 static void BossInstall(uintptr_t game, BossMission* b)
 {
-    uint32_t high = b->highest, row = 0, id = 0, operations = 0;
+    uint32_t high = b->highest, row = b->row, id = b->id, operations = 0;
     b->state = -1;
     const char* why = BossCopy(game, b, &high, &row, &id);
     if (why != NULL) { ApiLog((HfMod*)b->mod, "add_boss_mission: not added: %s", why); return; }
@@ -236,7 +289,7 @@ static BossMission* BossCurrent(uintptr_t game, uintptr_t* levelOut, uint32_t* d
     *levelOut = level;
     *difficulty = d;
     for (LONG i = 0; i < g_bossCount; i++)
-        if (g_bosses[i].state == 1 && g_bosses[i].row == index) return &g_bosses[i];
+        if (g_bosses[i].state == 1 && g_bosses[i].mod != NULL && g_bosses[i].row == index) return &g_bosses[i];
     return NULL;
 }
 
@@ -252,9 +305,21 @@ static int BossMissionNow(void)
     return b != NULL ? (int)(b - g_bosses) : -1;
 }
 
+/* For level_shape.c: the mod's boss mission set up now (its handle, 0 none), and the set-up mission's difficulty. */
+static uint32_t BossMissionSetUp(const HfMod* mod, uint32_t* difficulty)
+{
+    uintptr_t level;
+    const uintptr_t game = BossGame();
+    *difficulty = 0;
+    const BossMission* b = game ? BossCurrent(game, &level, difficulty) : NULL;
+    return b != NULL && b->mod == mod ? (uint32_t)(b - g_bosses) + 1 : 0;
+}
+
 static int BossMissionOf(const HfMod* mod, uint32_t mission)
 {
-    return mission != 0 && mission <= (uint32_t)g_bossCount && g_bosses[mission - 1].mod == mod;
+    if (mod == NULL || mission == 0 || mission > (uint32_t)g_bossCount) return 0;
+    const BossMission* b = &g_bosses[mission - 1];
+    return b->mod == mod || (b->next != NULL && b->next->mod == mod);
 }
 
 static uintptr_t BossSettings(uintptr_t game)
@@ -542,6 +607,11 @@ static int BossGroup(uintptr_t game, const uint32_t* units, uint32_t count, int 
     const uint32_t site = BossSiteUnit(manager, record), extra = more ? 1u : 0u;
     if (BossGroupRefused(count, more, site)) return 0;
     uint32_t total = BossKept(at, listed, site, of, list);
+    if (total <= BOSS_ENTRIES && total + count + extra > BOSS_ENTRIES && !g_bossRun.full)
+    {
+        g_bossRun.full = 1;
+        Note("boss_mission_group: refused for the rest of this mission: %u targets are listed, dead ones too, and %u is the most", total, BOSS_ENTRIES);
+    }
     if (total > BOSS_ENTRIES || total + count + extra > BOSS_ENTRIES || total + count == 0) return 0;
     for (uint32_t i = 0; i < count; i++) BossSetEntry(list[total + i], units[i], 8u, of);
     if (count && !BossAskDeath(game, manager, record, at, (const uint32_t(*)[4])&list[total], count)) return 0;

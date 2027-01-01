@@ -30,6 +30,9 @@ typedef struct HfLevelMap
     /* The mean of the game's own ground heights within `radius` of a spot; the nearest height when none is so close. */
     float (*ground)(const struct HfLevelMap* map, float x, float y, float radius);
     float border; /* SDK 122: m from the map's middle to the mission's border; 0 when it does not read */
+    /* SDK 124 (check size): what the map is for. */
+    uint32_t difficulty;      /* 1 to 10, 11 a mod's own; 0 when it does not read */
+    uint32_t mission;         /* this mod's boss mission (add_boss_mission's handle); 0 any other mission */
 } HfLevelMap;
 
 /* SDK 121. A circle kept free: no structures, rock groups or scattered trees stand in it. Objectives, the extraction

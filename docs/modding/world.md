@@ -70,6 +70,9 @@ static void OnSpawn(HfMod* mod, const HfPlayerEvent* e, void* user)
 }
 ```
 
+HellForge keeps 256 effects to stop later. Give an impact or a flash `HF_EFFECT_ONCE` (SDK 124): it takes no place, and
+never pushes out a looping one.
+
 Stop it when the vent closes. `HF_EFFECT_STOP` lets the particles already out fade, and `HF_EFFECT_DESTROY` removes
 them at once:
 
@@ -144,6 +147,8 @@ HfSightHit hit;
 uint32_t seen = hf->line_of_sight(mod, muzzle, target, &how, &hit);
 if (seen == HF_SIGHT_BLOCKED) hf->log(mod, "blocked %.1f m out by unit %u", hit.distance, hit.unit);
 ```
+
+Water blocks the ray. With `HF_SIGHT_PAST_WATER` in `flags` (SDK 124) it does not.
 
 | Answer | Meaning |
 | --- | --- |
@@ -232,6 +237,9 @@ q.radius = 20.0f;
 HfFoundEnemy hurt[8];
 uint32_t n = hf->find_entities(mod, &q, hurt, 8);
 ```
+
+Since SDK 124 a query can name a status effect (`effect`, `effect_level`), and `HF_FIND_COUNT` answers how many there
+are instead of how many fit.
 
 SDK 58 adds two filters to `HfFind`. `resource` keeps one entity type, and `faction` keeps entities whose mask shares a
 bit with it. Each answer's flags also carry its side: `HF_FOUND_HOSTILE`, `HF_FOUND_FRIENDLY` or `HF_FOUND_NEUTRAL`. A

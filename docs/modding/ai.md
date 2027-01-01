@@ -97,6 +97,9 @@ if (api->ai_order(mod, unit, HF_ORDER_GOTO, 0, there) == 0)
 }
 ```
 
+`ai_order_ex` (SDK 124) takes an `HfAiOrder` with a `follow_distance` and `hold_radius` for that order alone. Use it to give
+each unit of a squad its own ring around a Helldiver. The next order goes back to the values of `ai_obey`.
+
 ## Hear the wheel's orders
 
 `hf_on_order` calls back for each Follow me, Hold position and Need supplies, on every machine. `HfOrderEvent` names
@@ -104,6 +107,9 @@ the speaker's Helldiver, its peer and position, and whether it was this machine'
 
 Need supplies (`HF_ORDER_SUPPLY`, SDK 73) reaches only the mod's code: no unit walks to it by itself, and `ai_order`
 refuses it. Other machines hear it only when they run HellForge SDK 73 or later.
+
+Every other wheel item, such as Mark or Thanks, comes as `HF_ORDER_OTHER` (SDK 124) with its id in `item`.
+`modloader.log` names each id the first time it is picked.
 
 ```c
 static void Ordered(HfMod* mod, const HfOrderEvent* e, void* user)

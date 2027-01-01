@@ -10,6 +10,8 @@
 
 #define BOSS_SHAPES 12 /* BOSS_MAX (boss_missions.c, included later) */
 static int BossMissionNow(void);                                 /* boss_missions.c */
+static uint32_t BossMissionSetUp(const HfMod* mod, uint32_t* difficulty); /* boss_missions.c */
+static int SlotWaits(const HfMod* owner, const HfMod* mod); /* live_slots.c */
 static int BossMissionOf(const HfMod* mod, uint32_t mission);    /* boss_missions.c */
 
 #define LS_RENDER_CASE 0xC16257u /* the dispatcher's RenderHeightmapVoronoi case: record + 8 to 0xF499B0 */
@@ -48,6 +50,8 @@ static LsSpawnFn g_lsSpawnNext;
 static SRWLOCK g_lsLock = SRWLOCK_INIT;
 static HfLevelShape g_lsShape; /* g_lsLock */
 static HfMod* g_lsMod;         /* g_lsLock: NULL, off */
+static HfLevelShape g_lsWaitShape; /* g_lsLock: a live set-up's, until the version before is taken out */
+static HfMod* g_lsWaitMod;
 static HfLevelShape g_lsMission[BOSS_SHAPES]; /* g_lsLock: a boss mission's own, by its index */
 static HfMod* g_lsMissionMod[BOSS_SHAPES];    /* g_lsLock */
 static LsTree g_lsTrees[LS_MAX_TREES];        /* only added to; the generator writes, scatter jobs read */
@@ -210,6 +214,7 @@ static void LsShapeNow(uint64_t records, uint64_t context, uint32_t end, const H
         LsData data;
         LsDone done;
         if ((s->flags & HF_LEVEL_PLAN) && LsDataOf(SafeRead, (uintptr_t)record, &data)) LsPlan(context, &data, (float)extent, s, mod);
+        if (s->height == NULL) return;
         if (!LsDataOf(SafeRead, (uintptr_t)record, &data) || !LsApply(SafeRead, &data, (float)extent, s->height, s->user, &done))
         {
             ApiLog(mod, "level_shape: the height arrays do not read; the game's ground stays");
@@ -271,7 +276,7 @@ static uint64_t LsDispatch(uint64_t records, uint64_t context, uint64_t index, u
         ApiLog(mod, "level_shape: generator step %u (op %u) left out", i, op);
         return 0;
     }
-    if (shape.height != NULL && (op == LS_OP_HEIGHTS_DONE ||
+    if ((shape.height != NULL || (shape.flags & HF_LEVEL_PLAN)) && (op == LS_OP_HEIGHTS_DONE ||
         (op == LS_OP_RENDER && !LsProgramHas(records, (uint32_t)end, LS_OP_HEIGHTS_DONE))))
         LsShapeNow(records, context, (uint32_t)end, &shape, mod);
     return LsNext(records, context, index, end, phase, mask);
@@ -325,19 +330,25 @@ static const char* LsReady(const HfLevelShape* shape)
     return NULL;
 }
 
+static int LsTaken(const HfMod* mod) { return g_lsMod != NULL && g_lsMod != mod && !ModGone(g_lsMod) && !SlotWaits(g_lsMod, mod); }
+
+/* g_lsLock held. A live set-up's shape waits until the version before is taken out (LsForget). */
+static void LsSet(HfMod* mod, const HfLevelShape* shape)
+{
+    const int waits = SlotWaits(g_lsMod, mod);
+    if (shape != NULL) *(waits ? &g_lsWaitShape : &g_lsShape) = *shape;
+    *(waits ? &g_lsWaitMod : &g_lsMod) = shape != NULL ? mod : NULL;
+}
+
 static int ApiLevelShape(HfMod* mod, const HfLevelShape* shape)
 {
     if (mod == NULL || ModGone(mod)) return 1;
     HfLevelShape read;
     const char* why = shape != NULL ? LsRead1(shape, &read) : NULL;
     AcquireSRWLockExclusive(&g_lsLock);
-    if (why == NULL && g_lsMod != NULL && g_lsMod != mod && !ModGone(g_lsMod)) why = "another mod has set the ground's shape";
+    if (why == NULL && LsTaken(mod)) why = "another mod has set the ground's shape";
     if (why == NULL && shape != NULL) why = LsReady(&read);
-    if (why == NULL)
-    {
-        if (shape != NULL) g_lsShape = read;
-        g_lsMod = shape != NULL ? mod : NULL;
-    }
+    if (why == NULL) LsSet(mod, shape != NULL ? &read : NULL);
     ReleaseSRWLockExclusive(&g_lsLock);
     if (why != NULL) ApiLog(mod, "level_shape: refused: %s", why);
     return why != NULL;
@@ -361,11 +372,17 @@ static int ApiBossMissionShape(HfMod* mod, uint32_t mission, const HfLevelShape*
     return why != NULL;
 }
 
-/* The mod is taken out: its function goes with it. */
+/* The mod is taken out: its function goes with it, and its new version's shape moves in. */
 static void LsForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_lsLock);
-    if (g_lsMod == mod) g_lsMod = NULL;
+    if (g_lsWaitMod == mod) g_lsWaitMod = NULL;
+    if (g_lsMod == mod)
+    {
+        g_lsMod = g_lsWaitMod;
+        if (g_lsWaitMod != NULL) g_lsShape = g_lsWaitShape;
+        g_lsWaitMod = NULL;
+    }
     if (g_lsClearMod == mod)
     {
         g_lsClear.radius = 0;

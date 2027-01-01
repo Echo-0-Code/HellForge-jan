@@ -1919,7 +1919,7 @@ typedef struct HfApi
     int (*seat_arc_state)(HfMod* mod, HfSeatArcState* state); /* any thread */
     /* ---- SDK 89 (world.md, hellforge_world.h) ---- */
     /* get_ping: the newest ping on units or the ground of the Helldiver `player` (its avatar entity) that still shows, on
-     * any machine. 0 with *ping filled, 1 when there is none. Game thread. */
+     * any machine; player 0 (SDK 124): of anyone. 0 with *ping filled, 1 when there is none. Game thread. */
     int (*get_ping)(HfMod* mod, uint32_t player, HfPing* ping);
     /* ---- SDK 90 (jets.md, hellforge_flight.h) ---- */
     /* add_fly_in: a helicopter that is its stratagem's own transport comes from a distance and lands at the drop spot.
@@ -2032,7 +2032,7 @@ typedef struct HfApi
     /* ---- SDK 119: boss missions with several targets (docs/modding/boss-missions.md; check hf->size) -------------- */
     /* boss_mission_group: the mod's spawned entities join the objective's targets, in place of the placed Bile Titan.
      * While `more` is not 0 further groups are to come and the mission is not done. Host, game thread. 1 done, 0 not yet
-     * (ask again) or refused.
+     * (ask again) or refused. Dead targets stay listed: 256 in one mission in all, then it is refused (logged once).
      * boss_mission_current: the handle of this mod's boss mission set up now, else 0; difficulty (may be NULL) gets the
      * set-up mission's difficulty, 0 when unknown. Game thread. */
     int (*boss_mission_group)(HfMod* mod, uint32_t mission, const uint32_t* entities, uint32_t count, int more);
@@ -2058,6 +2058,10 @@ typedef struct HfApi
     /* legs_state: one leg (0 .. 7) of a spawned unit with add_legs as it is now: its foot, whether it stands, on what, and
      * whether it found no foothold. Set state->size first. Game thread, any machine. 1 filled in, 0 no such leg here. */
     int (*legs_state)(HfMod* mod, uint32_t entity, uint32_t leg, HfLegState* state);
+    /* ai_order_ex (ai.md): ai_order with a follow distance and hold radius of this order's own. 0 done, 1 refused (logged). */
+    int (*ai_order_ex)(HfMod* mod, uint32_t entity, const HfAiOrder* order);
+    /* damage_hit (world.md): in an hf_on_damage(_pre) callback, the hit behind it. 1 filled in, 0 not known. */
+    int (*damage_hit)(HfMod* mod, HfHitInfo* info);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

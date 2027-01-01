@@ -415,6 +415,20 @@ static void SeForget(SeTarget* t)
     memset(t, 0, sizeof *t);
 }
 
+/* Its entity died or lost its unit: every level it still has ends, so a mod stops what it started at level up. */
+static void SeEnd(SeTarget* t)
+{
+    for (int i = 0; i < SE_SLOTS; i++)
+    {
+        SeSlot* s = &t->slots[i];
+        if (s->effect == 0 || s->level == 0) continue;
+        const SeEffect* e = &g_se[s->effect - 1];
+        const uint32_t from = s->level;
+        s->level = 0;
+        if (e->def.on_level && !SeGone(e)) e->def.on_level(e->mod, s->effect, t->entity, from, 0, s->remote, e->def.user);
+    }
+}
+
 /* ---- meters and levels ---- */
 
 /* Tells the other machines its level. 0 when this second's send budget is spent: the slot stays unsent and
@@ -451,6 +465,9 @@ static void SeLevelChanged(SeTarget* t, SeSlot* s, uint32_t level)
     if (e->def.on_level && !SeGone(e)) e->def.on_level(e->mod, s->effect, t->entity, from, level, s->remote, e->def.user);
 }
 
+/* Below what its level ends; 0 in a definition: as it came. */
+static float SeLeave(const HfEffectLevel* l) { return l->leave > 0 ? l->leave : l->enter; }
+
 /* The level the meter makes now: up as soon as an enter is reached; down one level an update, only below the level's
  * leave and after its hold, so each level on the way down shows for its own hold (a thawing freeze keeps its rime). */
 static uint32_t SeLevelFor(const SeEffect* e, const SeSlot* s)
@@ -458,7 +475,7 @@ static uint32_t SeLevelFor(const SeEffect* e, const SeSlot* s)
     uint32_t level = s->level;
     while (level < e->def.level_count && s->meter >= e->def.levels[level].enter) level++;
     if (level > s->level) return level;
-    if (level > 0 && g_seClock - s->levelSince >= e->def.levels[level - 1].hold_s && s->meter < e->def.levels[level - 1].leave) level--;
+    if (level > 0 && g_seClock - s->levelSince >= e->def.levels[level - 1].hold_s && s->meter < SeLeave(&e->def.levels[level - 1])) level--;
     return level;
 }
 
@@ -679,7 +696,7 @@ static void SeTick(HfMod* mod, float dt, void* user)
     {
         SeTarget* t = &g_seTargets[i];
         if (t->entity == 0) continue;
-        if (SeUnitOf(t->entity) != t->unit) { SeForget(t); continue; }
+        if (SeUnitOf(t->entity) != t->unit) { SeEnd(t); SeForget(t); continue; }
         if (!SeTargetTick(t, dt)) { if (t->dirty) SeShow(t); memset(t, 0, sizeof *t); continue; }
         if (t->dirty) SeShow(t);
         float scale = SeDamageScale(t);
@@ -694,12 +711,26 @@ static void SeTick(HfMod* mod, float dt, void* user)
 /* The update's own thread already holds the targets (a callback asking); any other waits for the update to end. */
 static int SeOnTickThread(void) { return g_seInTick && g_gameThread != 0 && GetCurrentThreadId() == g_gameThread; }
 
-/* For the damage consumer (event_sources.c): an entity's damage scaled by its effects' levels, on this machine. */
+#define SE_FEED_HITS (HF_FEED_ELEMENT(0) | HF_FEED_DAMAGE_KIND(0))
+/* For the damage consumer (event_sources.c): an entity's damage scaled by its effects' levels, on this machine, and the
+ * hits that feed a meter. */
 static int SeWantsDamage(void)
 {
     for (LONG i = 0; i < g_seCount; i++)
+        for (uint32_t f = 0; f < g_se[i].def.feed_count; f++) if (g_se[i].def.feeds[f].status & SE_FEED_HITS) return 1;
+    for (LONG i = 0; i < g_seCount; i++)
         for (uint32_t l = 0; l < g_se[i].def.level_count; l++) if (g_se[i].def.levels[l].damage_taken > 0) return 1;
     return 0;
+}
+
+/* A hit noted under the codes some effect counts: its element and its kind. */
+static void SeFeedHit(uint32_t entity, const uint8_t* event, uint32_t kind, int32_t amount)
+{
+    uint32_t element;
+    memcpy(&element, event + 8, 4);
+    const uint32_t codes[2] = {HF_FEED_ELEMENT(element), HF_FEED_DAMAGE_KIND(kind)};
+    for (int i = 0; entity && i < 2; i++)
+        if (SeFeedsStatus(codes[i])) SeQueue((SeNote){entity, codes[i], 0, (float)amount, g_seUpdate});
 }
 
 static void SeDamage(uint8_t* event)
@@ -708,6 +739,7 @@ static void SeDamage(uint8_t* event)
     int32_t amount;
     memcpy(&entity, event, 4); memcpy(&kind, event + 4, 4); memcpy(&amount, event + 0x2C, 4);
     if (amount <= 0 || kind > 7) return; /* -1 kills; drowning and bleeding out are not hits */
+    SeFeedHit(entity, event, kind, amount);
     for (LONG i = 0; i < g_seDamageCount; i++)
         if (g_seDamage[i].entity == entity)
         {
@@ -725,8 +757,8 @@ static int SeIn(float v, float low, float high) { return v >= low && v <= high; 
 static const char* SeLevelRefusal(const HfStatusEffect* d, uint32_t i)
 {
     const HfEffectLevel* l = &d->levels[i];
-    if (!(l->enter > 0) || !SeIn(l->leave, -1e30f, l->enter) || l->enter > d->full || (i && !(l->enter > d->levels[i - 1].enter)))
-        return "each level's enter above 0 and the level before, at most full, and leave at most enter";
+    if (!(l->enter > 0) || !SeIn(l->leave, 0, l->enter) || l->enter > d->full || (i && !(l->enter > d->levels[i - 1].enter)))
+        return "each level's enter above 0 and the level before, at most full, and leave 0 (as enter) to enter";
     if (!SeIn(l->hold_s, 0, 600) || (l->damage_taken != 0 && !SeIn(l->damage_taken, 0.1f, 10))) return "a level's hold_s 0 .. 600 and damage_taken 0 or 0.1 .. 10";
     return NULL;
 }
@@ -902,6 +934,23 @@ static int ApiAddEffectBuildup(HfMod* mod, uint32_t effect, uint32_t entity, flo
     if (entity == 0 || entity == 0xFFFFFFFFu || !isfinite(amount) || amount == 0) { ApiLog(mod, "add_effect_buildup: refused: an entity and a finite amount other than 0"); return 1; }
     SeQueue((SeNote){entity, 0, effect, amount, g_seUpdate});
     return 0;
+}
+
+/* world_calls.c, find_entities: the entities with that effect at `level` (0: any) or above, at most `most`. */
+_Static_assert(SE_TARGETS <= WC_HOLDERS, "find_entities has room for every entity with an effect");
+static uint32_t SeHolders(uint32_t effect, uint32_t level, uint32_t* out, uint32_t most)
+{
+    const int lock = !SeOnTickThread();
+    uint32_t n = 0;
+    if (lock) AcquireSRWLockShared(&g_seTargetLock);
+    for (int i = 0; i < SE_TARGETS && n < most; i++)
+        for (int k = 0; g_seTargets[i].entity && k < SE_SLOTS; k++)
+        {
+            const SeSlot* s = &g_seTargets[i].slots[k];
+            if (s->effect == effect && s->level && s->level >= level) { out[n++] = g_seTargets[i].entity; break; }
+        }
+    if (lock) ReleaseSRWLockShared(&g_seTargetLock);
+    return n;
 }
 
 static uint32_t ApiEffectState(HfMod* mod, uint32_t effect, uint32_t entity, HfEffectState* state)
