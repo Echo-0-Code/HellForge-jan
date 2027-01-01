@@ -90,6 +90,16 @@ static void BossInstallTest(uintptr_t game)
     assert(second.state == 1 && second.row == 106);
 }
 
+/* Every boss mission has a row of its own in the game's table. */
+static void BossRowsTest(void)
+{
+    for (uint32_t i = 0; i < BOSS_MAX; i++)
+    {
+        assert(kBossRows[i] != 0 && kBossRows[i] < DIF_MISSION_ROWS);
+        for (uint32_t k = 0; k < i; k++) assert(kBossRows[i] != kBossRows[k]);
+    }
+}
+
 /* An Automaton one: into the operations whose first mission is theirs, the objective drawn at its difficulties too. */
 static void BossFactionTest(uintptr_t game)
 {
@@ -263,6 +273,7 @@ static void BossMissionsFixture(void)
     BossFakeGame(game);
     memcpy((void*)(game + DIF_OBJECTIVES + 11 * DIF_OBJECTIVE_ROW + BOSS_OBJECTIVE_UNIT), &kBossTemplates[0].objective, 8);
     BossInstallTest(game);
+    BossRowsTest();
     BossFactionTest(game);
     BossTakeTest(game);
     BossGroupTest(game);
