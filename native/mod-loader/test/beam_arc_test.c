@@ -57,7 +57,7 @@ static void RowKindFixture(RowKind* k, uint32_t damageAt)
     AddedRowStats(table, own, k->stride, (uintptr_t)made);
     HfContent shown;
     assert(ContentOfKind(k == &g_beams ? HF_KIND_WEAPON_BEAM : HF_KIND_ARC, own, &shown) && shown.base == 3 && shown.link == 11);
-    assert(RowNamed(k, k->added[0].name) == own && RowNamed(k, "none") == 0);
+    assert(ContentNamed(k->content, k->added[0].name) == own && ContentNamed(k->content, "none") == 0);
 
     /* too late */
     k->state = 0;

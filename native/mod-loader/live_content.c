@@ -1,5 +1,5 @@
 /* Numbered content in a live change (live_mods.c, SDK 16: docs/modding/live.md "Content"): what a mod set up while the
- * game runs registers (stratagems and their selection categories, projectiles, damage, behaviours, abilities; weapons and
+ * game runs registers (stratagems and their selection categories, and the other kinds of content_rows.h; weapons and
  * entities: live_registry.c) is numbered as a boot of the change's mods would number it, installed once the change is
  * checked, and made owned. What a mod taken out registered stays where it is, out of the catalogue, content() and the
  * player's items (a tombstone: rows the game may still hold stay valid). Included by live_mods.c.
@@ -36,21 +36,16 @@
 #include "loadout_scrub.c" /* the loadout without what a removed mod added */
 
 #define LC_MAX 1024 /* entries of any numbered kind HellForge has room for (weapons and entities grow: their tombs are Weapon.tomb) */
-/* table: the settings table edits name its rows in by their number (fields.c), or NULL */
-typedef struct LiveKind { const char* name; void* entries; size_t stride, nameAt; uint32_t* count; uint32_t max, first; const char* table; } LiveKind;
 _Static_assert(offsetof(Stratagem, mod) == 0 && offsetof(Projectile, mod) == 0 && offsetof(Damage, mod) == 0 && offsetof(Behaviour, mod) == 0 &&
-    offsetof(Ability, mod) == 0, "every content entry begins with its mod");
-_Static_assert(STR_MAX_NEW <= LC_MAX && PRJ_MAX_NEW <= LC_MAX && DMG_MAX_NEW <= LC_MAX && BHV_MAX <= LC_MAX && ABL_MAX <= LC_MAX,
-    "a kind's flags fit");
-static const LiveKind kLiveKinds[LC_KINDS] = {
-    {"stratagem", g_stratagems, sizeof(Stratagem), offsetof(Stratagem, name), &g_stratagemCount, STR_MAX_NEW, STR_VANILLA, "StratagemDefinition"},
-    {"projectile", g_projectiles, sizeof(Projectile), offsetof(Projectile, name), &g_projectileCount, PRJ_MAX_NEW, PRJ_VANILLA, "ProjectileSettings"},
-    {"damage", g_damages, sizeof(Damage), offsetof(Damage, name), &g_damageCount, DMG_MAX_NEW, DMG_VANILLA, "DamageInfo"},
-    {"behaviour", g_behaviours, sizeof(Behaviour), 0, &g_behaviourCount, BHV_MAX, BHV_FIRST, NULL}, /* unnamed: its mod's, by place */
-    {"ability", g_abilities, sizeof(Ability), 0, &g_abilityCount, ABL_MAX, ABL_FIRST, NULL},
-};
+    offsetof(Ability, mod) == 0 && offsetof(Explosion, mod) == 0 && offsetof(AddedRow, mod) == 0 && offsetof(Booster, mod) == 0 &&
+    offsetof(Attachment, mod) == 0 && offsetof(Pattern, mod) == 0, "every content row begins with its mod");
+_Static_assert(STR_MAX_NEW <= LC_MAX && PRJ_MAX_NEW <= LC_MAX && DMG_MAX_NEW <= LC_MAX && BHV_MAX <= LC_MAX && ABL_MAX <= LC_MAX &&
+    EXP_MAX_NEW <= LC_MAX && BA_MAX_NEW <= LC_MAX && BST_MAX_NEW <= LC_MAX && ATT_MAX <= LC_MAX && PAT_MAX <= LC_MAX, "a kind's flags fit");
+static const ContentKind* const kContentKinds[LC_ALL] = {&kStratagemKind, &kProjectileKind, &kDamageKind, &kBehaviourKind, &kAbilityKind, &kExplosionKind,
+    &kBeamKind, &kArcKind, NULL, &kBoosterKind, &kAttachmentKind, &kPatternKind};
 
-static uint8_t g_lcTomb[LC_KINDS][LC_MAX];      /* entries a mod taken out left (LC_WEAPON's: Weapon.tomb) */
+static uint8_t g_lcTomb[LC_ALL][LC_MAX];        /* entries a mod taken out left (LC_WEAPON's: Weapon.tomb) */
+static HfMod* g_lcBack[LC_ALL - LC_BOOSTER][LC_MAX]; /* the set-up that named an earlier load's entry (LiveReturn) */
 static uint32_t g_lcBefore[LC_KINDS];          /* the entries before the change's set-ups; after them, the set-ups' */
 static uint8_t* g_lcShadow[LC_KINDS];          /* stand-ins, by index, for entries of mods taken out */
 /* How each stand-in stands in (0: none): the entry's new version, the entry back at its tombstone, or another mod's
@@ -72,13 +67,13 @@ static int LiveLeaves(const HfMod* mod)
     return 0;
 }
 
-static uint8_t* LiveAt(int kind, uint32_t index) { return (uint8_t*)kLiveKinds[kind].entries + index * kLiveKinds[kind].stride; }
+static uint8_t* LiveAt(int kind, uint32_t index) { return (uint8_t*)kContentKinds[kind]->rows + index * kContentKinds[kind]->stride; }
 static HfMod* LiveModAt(int kind, uint32_t index) { return kind == LC_WEAPON ? g_weapons[index].mod : *(HfMod**)LiveAt(kind, index); }
 
 static int LiveTomb(int kind, uint32_t index)
 {
     if (kind == LC_WEAPON) return index < (uint32_t)g_weaponCount && g_weapons[index].tomb;
-    return kind >= 0 && kind < LC_KINDS && index < LC_MAX && g_lcTomb[kind][index];
+    return kind >= 0 && kind < LC_ALL && index < LC_MAX && g_lcTomb[kind][index];
 }
 static void LiveEntomb(int kind, uint32_t index) { if (kind < LC_KINDS && index < LC_MAX) g_lcTomb[kind][index] = 1; }
 static int LiveGone(int kind, uint32_t index) { return LiveTomb(kind, index) || (g_lcOpen && LiveLeaves(LiveModAt(kind, index))); }
@@ -86,7 +81,7 @@ static int LiveGone(int kind, uint32_t index) { return LiveTomb(kind, index) || 
 /* The mod whose entry this is after the change: a stand-in's, else the entry's when its mod stays; NULL when it leaves. */
 static HfMod* LiveAfter(int kind, uint32_t index)
 {
-    if (g_lcShadowed[kind][index]) return *(HfMod**)(g_lcShadow[kind] + index * kLiveKinds[kind].stride);
+    if (g_lcShadowed[kind][index]) return *(HfMod**)(g_lcShadow[kind] + index * kContentKinds[kind]->stride);
     HfMod* mod = LiveModAt(kind, index);
     return LiveTomb(kind, index) || mod == NULL || mod->removed || LiveLeaves(mod) ? NULL : mod;
 }
@@ -95,7 +90,7 @@ static HfMod* LiveAfter(int kind, uint32_t index)
  * with lower ids, then its own so far. */
 static uint32_t LiveNumbered(int kind, const HfMod* mod)
 {
-    uint32_t numbered = 0, count = *kLiveKinds[kind].count;
+    uint32_t numbered = 0, count = *kContentKinds[kind]->count;
     for (uint32_t i = 0; i < count; i++)
     {
         const HfMod* after = LiveAfter(kind, i);
@@ -108,8 +103,8 @@ static uint32_t LiveNumbered(int kind, const HfMod* mod)
  * registration of the change takes over no longer names it. */
 static int LiveTombNamed(int kind, const char* name)
 {
-    const LiveKind* k = &kLiveKinds[kind];
-    for (uint32_t i = 0; i < g_lcBefore[kind] && k->nameAt != 0 && name != NULL; i++)
+    const ContentKind* k = kContentKinds[kind];
+    for (uint32_t i = 0; i < g_lcBefore[kind] && k->nameSize != 0 && name != NULL; i++)
         if (LiveTomb(kind, i) && !g_lcShadowed[kind][i] && !strcmp((const char*)LiveAt(kind, i) + k->nameAt, name)) return (int)i;
     return -1;
 }
@@ -120,13 +115,42 @@ static int LiveTombNamed(int kind, const char* name)
  * (a stratagem's stable id must name one type). */
 static int LiveStandsIn(int kind, uint32_t index, const HfMod* mod, const char* name)
 {
-    const LiveKind* k = &kLiveKinds[kind];
+    const ContentKind* k = kContentKinds[kind];
     const uint8_t* entry = LiveAt(kind, index);
     const HfMod* old = *(HfMod* const*)entry;
     int tomb = LiveTomb(kind, index);
     if (g_lcShadowed[kind][index] || old == NULL || (!tomb && !LiveLeaves(old))) return 0;
-    if (!strcmp(old->id, mod->id) && (k->nameAt == 0 || (name != NULL && !strcmp((const char*)entry + k->nameAt, name)))) return tomb ? LC_STAND_BACK : LC_STAND_SAME;
+    if (!strcmp(old->id, mod->id) && (k->nameSize == 0 || (name != NULL && !strcmp((const char*)entry + k->nameAt, name)))) return tomb ? LC_STAND_BACK : LC_STAND_SAME;
     return LiveTombNamed(kind, name) >= 0 ? 0 : LC_STAND_OVER;
+}
+
+static void* LiveReturn(const ContentKind* k, HfMod* mod, const char* name)
+{
+    if (!ContentLive(mod) && !g_fired[k->closes]) return NULL; /* a start: a second of the name is refused as taken */
+    for (uint32_t i = 0; i < *k->count; i++)
+    {
+        HfMod* owner = LiveModAt(k->kind, i);
+        if (!ContentSameName(k, i, name) || owner == NULL || strcmp(owner->id, mod->id) != 0) continue;
+        if (g_lcOpen) g_lcBack[k->kind - LC_BOOSTER][i] = mod;
+        ApiLog(mod, "%s(%s): in the game from this mod's earlier load, kept (a change of it shows after a restart)", k->call, name);
+        return ContentPlace(k, i);
+    }
+    return NULL;
+}
+
+/* The entries only a start can add, once the change is made: theirs again that a set-up named, else out with their mod. */
+static void LiveReturned(void)
+{
+    for (int kind = LC_BOOSTER; kind < LC_ALL; kind++)
+        for (uint32_t i = 0; i < *kContentKinds[kind]->count; i++)
+        {
+            HfMod* back = g_lcBack[kind - LC_BOOSTER][i];
+            uint8_t* row = ContentPlace(kContentKinds[kind], i);
+            if (back == NULL) { if (LiveLeaves(*(HfMod**)row)) g_lcTomb[kind][i] = 1; continue; }
+            *(HfMod**)row = back;
+            if (kContentKinds[kind]->logAt != 0) *(HfMod**)(row + kContentKinds[kind]->logAt) = back;
+            g_lcTomb[kind][i] = 0;
+        }
 }
 
 static void LiveRefuse(HfMod* mod, const char* kind, const char* name, const char* why)
@@ -147,7 +171,7 @@ static void LiveRefuseRoom(HfMod* mod, const char* what, const char* name, const
 /* Why a registration cannot take number index (what holds it), in why. */
 static void LiveHeldWhy(int kind, uint32_t index, const char* name, char* why, size_t size)
 {
-    const LiveKind* k = &kLiveKinds[kind];
+    const ContentKind* k = kContentKinds[kind];
     int back = LiveTombNamed(kind, name);
     if (back >= 0 && (uint32_t)back != index)
         snprintf(why, size, "a boot of these mods numbers it %u, but it was %u before its mod was taken out this session", k->first + index, k->first + (uint32_t)back);
@@ -157,7 +181,7 @@ static void LiveHeldWhy(int kind, uint32_t index, const char* name, char* why, s
 
 static void* LiveEntry(int kind, HfMod* mod, const char* name, uint32_t* index)
 {
-    const LiveKind* k = &kLiveKinds[kind];
+    const ContentKind* k = kContentKinds[kind];
     uint32_t at = g_lcOpen ? LiveNumbered(kind, mod) : 0, count = *k->count;
     int stand = 0;
     char why[160];
@@ -180,7 +204,7 @@ static void* LiveEntry(int kind, HfMod* mod, const char* name, uint32_t* index)
  * where it is. NULL, or "<reason>\t<why>". */
 static const char* LiveKindCheck(int kind, char* why, size_t size)
 {
-    const LiveKind* k = &kLiveKinds[kind];
+    const ContentKind* k = kContentKinds[kind];
     uint32_t order[LC_MAX], n = 0, count = *k->count;
     for (uint32_t i = 0; i < count && n < LC_MAX; i++) if (LiveAfter(kind, i) != NULL) order[n++] = i;
     for (uint32_t i = 1; i < n; i++)
@@ -212,7 +236,7 @@ static int LiveRowEdit(const FieldEdit* e, int kind, uint32_t number)
 {
     if (!e->table || e->entity != number) return 0;
     if (kind == LC_PROJECTILE && (e->component == &kCopyLink || e->component == &kCopyDamage)) return 1;
-    return kLiveKinds[kind].table != NULL && !strcmp(e->component->component, kLiveKinds[kind].table);
+    return kContentKinds[kind]->table != NULL && !strcmp(e->component->component, kContentKinds[kind]->table);
 }
 
 /* An edit of a row that would stay with the row a takeover replaces, where a boot of these mods applies it to the new
@@ -234,7 +258,7 @@ static const HfMod* LiveRowEdited(int kind, uint32_t number)
  * game holds none of the old one's packages (loadout_scrub.c ScrubTakeover). NULL, or "<reason>\t<why>". */
 static const char* LiveTakeoverRefused(int kind, uint32_t index, char* why, size_t size)
 {
-    const LiveKind* k = &kLiveKinds[kind];
+    const ContentKind* k = kContentKinds[kind];
     const HfMod* editor = LiveRowEdited(kind, k->first + index);
     if (editor != NULL)
     {
@@ -288,11 +312,12 @@ static const char* LiveContentBegin(char* why, size_t size)
 {
     for (int kind = 0; kind < LC_KINDS; kind++)
     {
-        g_lcBefore[kind] = *kLiveKinds[kind].count;
+        g_lcBefore[kind] = *kContentKinds[kind]->count;
         memset(g_lcShadowed[kind], 0, sizeof g_lcShadowed[kind]);
-        if (g_lcShadow[kind] == NULL) g_lcShadow[kind] = (uint8_t*)calloc(kLiveKinds[kind].max, kLiveKinds[kind].stride);
+        if (g_lcShadow[kind] == NULL) g_lcShadow[kind] = (uint8_t*)calloc(kContentKinds[kind]->max, kContentKinds[kind]->stride);
         if (g_lcShadow[kind] == NULL) { snprintf(why, size, "capacity\tno memory for the change's content"); return why; }
     }
+    memset(g_lcBack, 0, sizeof g_lcBack);
     g_lcTextsBefore = g_textCount;
     g_lcWeaponsBefore = g_weaponCount;
     g_lcCategoriesBefore = g_stratagemCategoryCount;
@@ -308,10 +333,11 @@ static void LiveContentUnstage(void)
     if (!g_lcOpen) return;
     for (int kind = 0; kind < LC_KINDS; kind++)
     {
-        *kLiveKinds[kind].count = g_lcBefore[kind];
+        *kContentKinds[kind]->count = g_lcBefore[kind];
         memset(g_lcShadowed[kind], 0, sizeof g_lcShadowed[kind]);
     }
     g_weaponCount = g_lcWeaponsBefore;
+    if (g_explosionsIn > g_explosionCount) g_explosionsIn = g_explosionCount; /* LiveExplosions counted the change's */
     g_stratagemCategoryCount = g_lcCategoriesBefore;
     if (g_difficultyLive) { g_difficultyLive = g_difficultyAdded = 0; memset(&g_difficulty, 0, sizeof g_difficulty); }
     /* the set-ups' texts go unserved; never freed (ApiContent may have handed one out), their slots taken again */
@@ -405,7 +431,7 @@ static void LiveFreeze(void)
         for (uint32_t i = 0; i < g_lcBefore[kind]; i++)
             if (g_lcShadowed[kind][i])
             {
-                memcpy(LiveAt(kind, i), g_lcShadow[kind] + i * kLiveKinds[kind].stride, kLiveKinds[kind].stride);
+                memcpy(LiveAt(kind, i), g_lcShadow[kind] + i * kContentKinds[kind]->stride, kContentKinds[kind]->stride);
                 g_lcTomb[kind][i] = 0;
             }
     LiveWritesMake();
@@ -419,7 +445,7 @@ static void LiveFreeze(void)
 /* Whether the change registers anything of this kind: an entry after the set-ups began, or a stand-in. */
 static int LiveChanged(int kind)
 {
-    if (*kLiveKinds[kind].count > g_lcBefore[kind]) return 1;
+    if (*kContentKinds[kind]->count > g_lcBefore[kind]) return 1;
     for (uint32_t i = 0; i < g_lcBefore[kind]; i++) if (g_lcShadowed[kind][i]) return 1;
     return 0;
 }
@@ -428,12 +454,12 @@ static int LiveChanged(int kind)
  * itself) and home, where it lives once made. 0 when there are no more. */
 static int LiveNext(int kind, uint32_t* index, uint8_t** entry, uint8_t** home)
 {
-    for (uint32_t i = *index; i < *kLiveKinds[kind].count; i++)
+    for (uint32_t i = *index; i < *kContentKinds[kind]->count; i++)
     {
         if (i < g_lcBefore[kind] && !g_lcShadowed[kind][i]) continue;
         *index = i;
         *home = LiveAt(kind, i);
-        *entry = i < g_lcBefore[kind] ? g_lcShadow[kind] + i * kLiveKinds[kind].stride : *home;
+        *entry = i < g_lcBefore[kind] ? g_lcShadow[kind] + i * kContentKinds[kind]->stride : *home;
         return 1;
     }
     return 0;
@@ -443,13 +469,13 @@ static int LiveNext(int kind, uint32_t* index, uint8_t** entry, uint8_t** home)
  * the kind installs; "<reason>\t<why>" when the game has not finished installing it yet. */
 static const char* LiveKindState(int kind, int state, char* why, size_t size)
 {
-    if (state == 0) { snprintf(why, size, "state\tthe game has not installed its %ss yet; try again in a moment", kLiveKinds[kind].name); return why; }
+    if (state == 0) { snprintf(why, size, "state\tthe game has not installed its %ss yet; try again in a moment", kContentKinds[kind]->name); return why; }
     if (state < 0)
     {
         uint8_t *entry, *home;
         for (uint32_t i = 0; LiveNext(kind, &i, &entry, &home); i++)
-            ApiLog(*(HfMod**)entry, "%s %u not installed: %ss were refused when the game started (modloader.log)", kLiveKinds[kind].name, kLiveKinds[kind].first + i,
-                kLiveKinds[kind].name);
+            ApiLog(*(HfMod**)entry, "%s %u not installed: %ss were refused when the game started (modloader.log)", kContentKinds[kind]->name, kContentKinds[kind]->first + i,
+                kContentKinds[kind]->name);
     }
     return NULL;
 }
@@ -465,7 +491,7 @@ static uint8_t* LiveSpareRow(uint8_t** pool, uint32_t* used, size_t row, uint32_
 typedef struct LivePlan
 {
     uintptr_t game;
-    uint8_t *stratagems, *projectiles, *damage; /* a list moved by this change: its block */
+    uint8_t *stratagems, *projectiles, *damage, *explosions, *added[2]; /* a list this change writes to: its block (added: beams, arcs) */
     int behaviourStubs, abilityStubs, categories, launch, difficulty;
     OwnBatch items;
     Scrub scrub;          /* what the change takes out that the loadout may hold */
@@ -581,6 +607,59 @@ static const char* LiveDamage(LivePlan* plan, char* why, size_t size)
     }
     if (g_damageTable == NULL && (failed = DamageMove(plan->game, table, LivePut)) != NULL) return LiveFailed(why, size, "damage", failed);
     if (g_damageTable == NULL) plan->damage = table;
+    return NULL;
+}
+
+/* A beam or arc list's rows, built and named in the list: its first move, or the one HellForge has moved already. */
+static const char* LiveAddedRows(LivePlan* plan, int kind, RowKind* rows, char* why, size_t size)
+{
+    const char *refused, *failed = NULL;
+    if (!LiveKindInstalls(kind, rows->state, why, size, &refused)) return refused;
+    uint8_t* list = rows->list;
+    if (list == NULL && !RowSitesReviewed(rows, plan->game)) return LiveFailed(why, size, rows->what, "an instruction addressing the list is not the reviewed one");
+    if (list == NULL && (list = RowListMake(rows, plan->game, 0, &failed)) == NULL) return LiveFailed(why, size, rows->what, failed);
+    static uint8_t* spare[LC_KINDS];
+    static uint32_t spareUsed[LC_KINDS];
+    uint8_t *entry, *home;
+    for (uint32_t i = 0; LiveNext(kind, &i, &entry, &home); i++)
+    {
+        AddedRow* a = (AddedRow*)entry;
+        uint8_t* row = LiveSpareRow(&spare[kind], &spareUsed[kind], rows->stride, BA_MAX_NEW * 2);
+        if (row == NULL || (failed = AddedRowMake(rows, a, row, plan->game)) != NULL) return LiveFailed(why, size, a->name, failed);
+        LivePut((uintptr_t)list + (size_t)a->type * 8, &a->row, 8);
+    }
+    if (rows->list == NULL && (failed = RowListSwitch(rows, plan->game, list, LivePut)) != NULL) return LiveFailed(why, size, rows->what, failed);
+    plan->added[kind == LC_ARC] = list;
+    return NULL;
+}
+static const char* LiveArcs(LivePlan* plan, char* why, size_t size) { return LiveAddedRows(plan, LC_ARC, &g_arcs, why, size); }
+static const char* LiveBeams(LivePlan* plan, char* why, size_t size) { return LiveAddedRows(plan, LC_BEAM, &g_beams, why, size); }
+
+/* Explosions: as the arcs, then the type bounds, and the co-op field widened past the game's 9 bits. */
+static const char* LiveExplosions(LivePlan* plan, char* why, size_t size)
+{
+    const char *refused, *failed = NULL;
+    uintptr_t field = 0;
+    if (!LiveKindInstalls(LC_EXPLOSION, g_explosionState, why, size, &refused)) return refused;
+    const int first = g_explosionTable == NULL;
+    if (first && (failed = ExplosionSitesFailed(plan->game)) != NULL) return LiveFailed(why, size, "explosions", failed);
+    if (g_explosionCount > EXP_NARROW_MAX && g_explosionsIn <= EXP_NARROW_MAX && (!ExplosionField(&field, 1) || field == 0))
+        return LiveFailed(why, size, "explosions", "the explosion type's co-op field cannot widen");
+    uint8_t* table = first ? ExplosionList(plan->game, 0, &failed) : g_explosionTable;
+    if (table == NULL) return LiveFailed(why, size, "explosions", failed);
+    static uint8_t* spare;
+    static uint32_t spareUsed;
+    uint8_t *entry, *home;
+    for (uint32_t i = 0; LiveNext(LC_EXPLOSION, &i, &entry, &home); i++)
+    {
+        Explosion* e = (Explosion*)entry;
+        uint8_t* row = LiveSpareRow(&spare, &spareUsed, EXP_ROW, EXP_MAX_NEW * 2);
+        if (row == NULL || (failed = ExplosionRow(e, row, plan->game)) != NULL) return LiveFailed(why, size, e->name, failed);
+        LivePut((uintptr_t)table + (size_t)e->type * 8, &e->row, 8);
+    }
+    if ((failed = ExplosionSwitch(plan->game, first ? table : NULL, field, g_explosionCount, LivePut)) != NULL) return LiveFailed(why, size, "explosions", failed);
+    g_explosionsIn = g_explosionCount; /* the projectiles and weapons of this change may name them */
+    plan->explosions = table;
     return NULL;
 }
 
@@ -833,7 +912,7 @@ static const char* LiveWritesFit(LivePlan* plan, char* why, size_t size)
  * its own writes not fitting can refuse the change. */
 static const char* LivePrepare(LivePlan* plan, char* why, size_t size)
 {
-    static const char* (*const kinds[])(LivePlan*, char*, size_t) = {LiveDamage, LiveProjectiles, LiveStratagems, LiveBehaviours, LiveAbilities,
+    static const char* (*const kinds[])(LivePlan*, char*, size_t) = {LiveDamage, LiveArcs, LiveBeams, LiveExplosions, LiveProjectiles, LiveStratagems, LiveBehaviours, LiveAbilities,
         LiveRegistryPrepare, LiveScrubCheck, LiveWritesFit, LiveDifficulty, LiveWritesFit};
     for (size_t k = 0; k < sizeof kinds / sizeof kinds[0]; k++)
     {
@@ -850,6 +929,9 @@ static void LiveInstalled(const LivePlan* plan)
     if (plan->stratagems) StratagemsInstalled(plan->stratagems, plan->game, STR_VANILLA + g_stratagemCount, 0);
     HookText();
     if (plan->damage) { g_damageTable = plan->damage; DamageInstalledLog(); }
+    if (plan->added[1]) { g_arcs.list = plan->added[1]; RowsInstalledLog(&g_arcs); }
+    if (plan->added[0]) { g_beams.list = plan->added[0]; RowsInstalledLog(&g_beams); }
+    if (plan->explosions) { g_explosionTable = plan->explosions; ExplosionsInstalledLog(); }
     if (plan->projectiles) { g_projectileTable = plan->projectiles; ProjectilesInstalledLog(); }
     if (plan->behaviourStubs) { g_behaviourState = 0; InstallBehaviours(plan->game); }
     if (plan->abilityStubs) { g_abilityState = 0; g_abilityFirstTry = GetTickCount64() - 60000; InstallAbilities(plan->game); }
@@ -887,8 +969,8 @@ static void LiveEditsFollow(void)
 {
     AcquireSRWLockExclusive(&g_fieldsLock);
     for (int kind = 0; kind < LC_KINDS; kind++)
-        for (uint32_t i = 0; i < g_lcBefore[kind] && kLiveKinds[kind].table != NULL; i++)
-            if (g_lcShadowed[kind][i] == LC_STAND_OVER) LiveRowEditsFollow(kind, kLiveKinds[kind].first + i);
+        for (uint32_t i = 0; i < g_lcBefore[kind] && kContentKinds[kind]->table != NULL; i++)
+            if (g_lcShadowed[kind][i] == LC_STAND_OVER) LiveRowEditsFollow(kind, kContentKinds[kind]->first + i);
     ReleaseSRWLockExclusive(&g_fieldsLock);
 }
 
@@ -910,7 +992,7 @@ static int LiveSteps(LivePlan* plan)
 static const char* LiveContentMake(char* why, size_t size, int* failed)
 {
     *failed = 0;
-    if (!LiveContentAny()) { g_lcOpen = 0; TextsPublish(); return NULL; }
+    if (!LiveContentAny()) { g_lcOpen = 0; LiveReturned(); TextsPublish(); return NULL; }
     static LivePlan plan;
     LivePlanFree(&plan);
     size_t image = g_lcFixtureGameSize;
@@ -927,6 +1009,7 @@ static const char* LiveContentMake(char* why, size_t size, int* failed)
     if (plan.items.count > 0 && !OwnProve()) Note("items: the game's catalogue functions are not the reviewed ones; new items are not owned until the next session");
     LiveRegistryCarry(&plan);
     LiveRetire(&plan);
+    LiveReturned();
     if (LiveFreezeNeeded()) LiveFreeze();
     LiveInstalled(&plan);
     LiveEditsFollow();

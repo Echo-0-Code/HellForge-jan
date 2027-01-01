@@ -5394,6 +5394,7 @@ static void FieldWatchCapFixture(void)
 #include "paid_guard_test.c" /* after live_content_test.c: its fake catalogue */
 #include "currency_test.c" /* after paid_guard_test.c: its fake item table */
 #include "explosions_test.c"
+#include "content_rows_test.c" /* after live_content_test.c (ContentGame, ContentCommit) */
 #include "boosters_test.c"
 #include "beam_arc_test.c"
 
@@ -5417,10 +5418,10 @@ static void NamedStatsFixture(void)
     g_statsTablesDone[1] = 0; StatsApplyTable(1, (uintptr_t)game);
     assert(g_stats[0].applied && *(uint32_t*)(modRow + 4) == 77);
     /* by name: numbered once the mods have set up */
-    g_damageCount = 1; memset(&g_damages[0], 0, sizeof g_damages[0]);
-    strcpy(g_damages[0].name, "you.mod:burn"); g_damages[0].id = DMG_VANILLA + 2;
-    g_explosionCount = 1; memset(&g_explosions[0], 0, sizeof g_explosions[0]);
-    strcpy(g_explosions[0].name, "you.mod:blast"); g_explosions[0].type = EXP_VANILLA + 5;
+    g_damageCount = 3; memset(g_damages, 0, 3 * sizeof g_damages[0]);
+    strcpy(g_damages[2].name, "you.mod:burn"); g_damages[2].id = DMG_VANILLA + 2;
+    g_explosionCount = 6; memset(g_explosions, 0, 6 * sizeof g_explosions[0]);
+    strcpy(g_explosions[5].name, "you.mod:blast"); g_explosions[5].type = EXP_VANILLA + 5;
     char row[] = "stat	you.mod	DamageInfo	-	0000000000000000	@you.mod:burn	8	i32	00000058	-	0	1	1	you.mod:burn durable_damage";
     char ref[] = "stat	you.mod	ProjectileSettings	-	0000000000000000	276	144	u32	@e=you.mod:blast	-	0	1	1	276 terminal.impact.explosion";
     char lost[] = "stat	you.mod	DamageInfo	-	0000000000000000	@you.mod:gone	4	i32	00000001	-	0	1	1	you.mod:gone standard_damage";
@@ -5546,6 +5547,8 @@ int main(int argc, char** argv)
     WeaponPackagesFixture();
     StratagemCapFixture();
     ExplosionsFixture();
+    ContentKindsFixture();
+    LiveRowsFixture();
     ExplosionsWidthFixture();
     BoostersFixture();
     ExplosionCoverFixture();

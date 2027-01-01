@@ -23,8 +23,6 @@ typedef struct StatEdit
     char recordName[128], valueName[128];
     char valueKind;
 } StatEdit;
-static uint64_t ProjectileTypeNamed(const char* name); /* fields.c */
-static uint64_t DamageNamed(const char* name);
 /* The bytes a stats edit or observation reads and writes: 1 (u8) or 4. */
 static uint32_t StatSize(const StatEdit* e) { return e->size == 1 ? 1u : 4u; }
 static int RefStat(StatEdit* e, uintptr_t address, uint32_t original);
@@ -343,7 +341,8 @@ static char StatsRowContent(const char* kind)
 
 static uint64_t StatsContentNamed(char content, const char* name)
 {
-    return content == 'p' ? ProjectileTypeNamed(name) : content == 'd' ? DamageNamed(name) : content == 'e' ? ExplosionNamed(name) : 0;
+    return content == 'p' ? ContentNamed(&kProjectileKind, name) : content == 'd' ? ContentNamed(&kDamageKind, name)
+        : content == 'e' ? ContentNamed(&kExplosionKind, name) : 0;
 }
 
 static const char* StatsContentWord(char content) { return content == 'p' ? "projectile" : content == 'd' ? "damage type" : "explosion"; }

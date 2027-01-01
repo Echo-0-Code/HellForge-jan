@@ -34,6 +34,8 @@ typedef struct Pattern
     uint32_t collections;   /* the collections it joined (a bit each) */
 } Pattern;
 static Pattern g_patterns[PAT_MAX];
+static const ContentKind kPatternKind = {LC_PATTERN, "pattern", "add_pattern", "patterns", 0, g_patterns, sizeof(Pattern), offsetof(Pattern, name),
+    sizeof g_patterns[0].name, 0, 0, (uint32_t*)&g_patternCount, PAT_MAX, 0, NULL, HF_EVENT_ENTITIES_READY, offsetof(Pattern, copy) + offsetof(DeltaCopy, log), NULL};
 
 /* HellForge's copy of each collection's skins: the game's, then the mods'. */
 typedef struct PatCollection
@@ -503,20 +505,10 @@ static uint32_t PatAddUnit(HfMod* mod, const HfPattern* def, const char* key)
  * restart) and their id comes back. 0 for a new one (logged). */
 static uint32_t PatLive(HfMod* mod, const HfPattern* def)
 {
-    for (int i = 0; i < g_attachmentCount; i++)
-        if (g_attachments[i].pattern && !strcmp(g_attachments[i].name, def->name) && g_attachments[i].mod && !strcmp(g_attachments[i].mod->id, mod->id))
-        {
-            g_attachments[i].mod = mod, g_attachments[i].copy.log = mod;
-            ApiLog(mod, "add_pattern(%s): in the game from this mod's earlier load, kept (a changed look shows after a restart)", def->name);
-            return g_attachments[i].id;
-        }
-    for (int i = 0; i < g_patternCount; i++)
-        if (!strcmp(g_patterns[i].name, def->name) && g_patterns[i].mod && !strcmp(g_patterns[i].mod->id, mod->id))
-        {
-            g_patterns[i].mod = mod, g_patterns[i].copy.log = mod;
-            ApiLog(mod, "add_pattern(%s): in the game from this mod's earlier load, kept (a changed look shows after a restart)", def->name);
-            return g_patterns[i].id;
-        }
+    const Attachment* paint = (const Attachment*)LiveReturn(&kAttachmentKind, mod, def->name);
+    if (paint != NULL && paint->pattern) return paint->id;
+    const Pattern* skin = (const Pattern*)LiveReturn(&kPatternKind, mod, def->name);
+    if (skin != NULL) return skin->id;
     ApiLog(mod, "add_pattern(%s): too late; a new pattern joins at the next start (call it from hellforge_mod_init)", def->name);
     return 0;
 }
@@ -549,10 +541,10 @@ static int PatternItems(char* text, int n, int size)
     n += snprintf(text + n, size - n, ",\"patterns\":[");
     int listed = 0;
     for (int i = 0; i < g_attachmentCount && n < size - REG_ITEM_ROOM; i++)
-        if (g_attachments[i].state >= 0 && g_attachments[i].pattern) n = PatWeaponItem(text, n, size, &g_attachments[i], listed++ == 0);
+        if (g_attachments[i].state >= 0 && g_attachments[i].pattern && !LiveTomb(LC_ATTACHMENT, (uint32_t)i)) n = PatWeaponItem(text, n, size, &g_attachments[i], listed++ == 0);
     char mod[6 * 80 + 1];
     for (int i = 0; i < g_patternCount && n < size - REG_ITEM_ROOM; i++)
-        if (g_patterns[i].state >= 0)
+        if (g_patterns[i].state >= 0 && !LiveTomb(LC_PATTERN, (uint32_t)i))
             n += snprintf(text + n, size - n, "%s{\"mixId\":%u,\"copyOf\":%u,\"kind\":\"unit\",\"mod\":\"%s\"}", listed++ ? "," : "", g_patterns[i].id,
                 g_patterns[i].base, JsonText(g_patterns[i].mod->id, mod, sizeof mod));
     return n + snprintf(text + n, size - n, "]");

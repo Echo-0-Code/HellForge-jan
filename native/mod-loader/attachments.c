@@ -71,6 +71,9 @@ typedef struct Attachment
 } Attachment;
 static Attachment g_attachments[ATT_MAX];
 static int g_attachmentCount;
+static const ContentKind kAttachmentKind = {LC_ATTACHMENT, "attachment", "add_attachment", "attachments and weapon patterns", 0, g_attachments, sizeof(Attachment),
+    offsetof(Attachment, name), sizeof g_attachments[0].name, 0, 0, (uint32_t*)&g_attachmentCount, ATT_MAX, 0, NULL, HF_EVENT_ENTITIES_READY,
+    offsetof(Attachment, copy) + offsetof(DeltaCopy, log), NULL};
 static uint8_t g_attItems[ATT_MAX * ATT_ITEM];
 static struct { uint8_t* items; uint32_t count; uint32_t pad; } g_attBlock = {g_attItems, 0, 0};
 static uint8_t* g_attGrownFrom;   /* the game's delta storage the grown one copies */
@@ -729,8 +732,9 @@ static uint32_t ApiAddAttachment(HfMod* mod, const HfAttachment* def)
 {
     if (mod == NULL || def == NULL || def->size < ATT_SDK17_SIZE) { ApiLog(mod, "add_attachment: no attachment, or its size is not set (HfAttachment a = {sizeof a})"); return 0; }
     if (def->name == NULL || def->name[0] == 0 || strlen(def->name) >= sizeof g_attachments[0].name) { ApiLog(mod, "add_attachment: it needs a name (under 96 bytes)"); return 0; }
-    if (g_fired[HF_EVENT_ENTITIES_READY]) { ApiLog(mod, "add_attachment(%s): too late; call it from hellforge_mod_init", def->name); return 0; }
-    if (g_attachmentCount == ATT_MAX) { ApiLog(mod, "add_attachment(%s): mods added %d attachments and weapon patterns already", def->name, ATT_MAX); return 0; }
+    const Attachment* kept = (const Attachment*)LiveReturn(&kAttachmentKind, mod, def->name);
+    if (kept != NULL) return kept->pattern ? 0 : kept->id;
+    if (ContentClosed(&kAttachmentKind, mod, def->name)) return 0;
     Attachment a = {0};
     a.mod = mod;
     a.base = def->base;
@@ -757,7 +761,7 @@ static int PatternContent(uint32_t* index, uint32_t size, HfContent* c)
     for (int i = 0; i < g_attachmentCount; i++)
     {
         const Attachment* a = &g_attachments[i];
-        if (!a->pattern || a->state < 0 || (*index)-- != 0) continue;
+        if (!a->pattern || a->state < 0 || LiveTomb(LC_ATTACHMENT, (uint32_t)i) || (*index)-- != 0) continue;
         *c = (HfContent){size, HF_KIND_WEAPON_PATTERN, a->id, a->base, 0, a->mod->id, a->mod->folder, a->name, a->title[0] ? a->title : NULL};
         c->colours = a->colourCount ? (const float (*)[3])a->colours : NULL;
         c->colour_count = a->colourCount;
@@ -775,7 +779,7 @@ static int AttachmentItems(char* text, int n, int size)
     for (int i = 0; i < g_attachmentCount && n < size - REG_ITEM_ROOM; i++)
     {
         const Attachment* a = &g_attachments[i];
-        if (a->state < 0 || a->pattern) continue;
+        if (a->state < 0 || a->pattern || LiveTomb(LC_ATTACHMENT, (uint32_t)i)) continue;
         char mod[6 * 80 + 1];
         n += snprintf(text + n, size - n, "%s{\"mixId\":%u,\"copyOf\":%u,\"mod\":\"%s\",\"weapons\":[", listed++ ? "," : "", a->id, a->base,
             JsonText(a->mod->id, mod, sizeof mod));

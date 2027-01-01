@@ -38,20 +38,19 @@ typedef struct Booster
 static Booster g_boosters[BST_MAX_NEW];
 static uint32_t g_boosterCount;
 static int g_boosterState; /* 0 waiting, 1 installed, -1 refused */
+static const ContentKind kBoosterKind = {LC_BOOSTER, "booster", "add_booster", "boosters", HF_KIND_BOOSTER, g_boosters, sizeof(Booster), offsetof(Booster, name),
+    sizeof g_boosters[0].name, offsetof(Booster, id), 0, &g_boosterCount, BST_MAX_NEW, BST_FIRST, &g_boosterState, HF_EVENT_GAME_LOADED, 0, NULL};
 static uint8_t (*g_boosterActive)(uint64_t unused, uint32_t booster);
 
 /* 1 (logged) when the booster cannot be added: too late, too many, no vanilla base, a taken name or id. */
 static int BoosterRefused(HfMod* mod, const HfBooster* def, const char* name, uint32_t id)
 {
-    if (g_boosterState != 0 || g_fired[HF_EVENT_GAME_LOADED]) { ApiLog(mod, "add_booster(%s): too late; call it from hellforge_mod_init", name); return 1; }
-    if (g_boosterCount >= BST_MAX_NEW) { ApiLog(mod, "add_booster(%s): mods added %u boosters already (the game sends a booster in 5 bits)", name, BST_MAX_NEW); return 1; }
+    if (ContentClosed(&kBoosterKind, mod, name)) return 1;
     if (def->base == 0 || def->base >= BOOSTER_ROWS) { ApiLog(mod, "add_booster(%s): base %u is not a vanilla booster (1 .. 20)", name, def->base); return 1; }
     if (def->flags & ~HF_BOOSTER_BASE_EFFECT) { ApiLog(mod, "add_booster(%s): flags take HF_BOOSTER_... only", name); return 1; }
     for (uint32_t i = 0; i < BOOSTER_ROWS; i++)
         if (kBoosterIds[i] == id) { ApiLog(mod, "add_booster(%s): its name hashes to a game booster's id; choose another", name); return 1; }
-    for (uint32_t i = 0; i < g_boosterCount; i++)
-        if (g_boosters[i].id == id || strcmp(g_boosters[i].name, name) == 0) { ApiLog(mod, "add_booster(%s): already added by %s", name, g_boosters[i].mod->id); return 1; }
-    return 0;
+    return ContentTaken(&kBoosterKind, mod, name, id);
 }
 
 static uint32_t ApiAddBooster(HfMod* mod, const HfBooster* def)
@@ -62,27 +61,26 @@ static uint32_t ApiAddBooster(HfMod* mod, const HfBooster* def)
     if (name == NULL || name[0] == 0 || strlen(name) >= sizeof g_boosters[0].name) { ApiLog(mod, "add_booster: it needs a name (under 192 bytes)"); return 0; }
     uint32_t id = (uint32_t)(Murmur64A(name, strlen(name)) >> 32);
     if (id == 0) { ApiLog(mod, "add_booster(%s): its name hashes to 0; choose another", name); return 0; }
+    const Booster* kept = (const Booster*)LiveReturn(&kBoosterKind, mod, name);
+    if (kept != NULL) return kept->value;
     if (BoosterRefused(mod, def, name, id)) return 0;
-    Booster b = {0};
-    b.mod = mod;
-    snprintf(b.name, sizeof b.name, "%s", name);
-    if (def->title != NULL) snprintf(b.title, sizeof b.title, "%s", def->title);
-    b.base = def->base;
-    b.id = id;
-    b.flags = def->flags;
-    b.icon = def->icon;
+    uint32_t index;
+    Booster* b = (Booster*)ContentNew(&kBoosterKind, mod, name, &index);
+    if (def->title != NULL) snprintf(b->title, sizeof b->title, "%s", def->title);
+    b->base = def->base;
+    b->id = id;
+    b->flags = def->flags;
+    b->icon = def->icon;
     char key[256];
     snprintf(key, sizeof key, "%s#text", name);
-    b.text[0] = AddText(def->title, key, 0x15);
-    b.text[1] = AddText(def->description, key, 0x16);
-    b.value = BST_FIRST + g_boosterCount;
-    g_boosters[g_boosterCount] = b;
-    MemoryBarrier(); /* the entry is whole before the count shows it */
-    g_boosterCount++;
-    ApiLog(mod, "adding booster %s as value %u (item %08x): a copy of booster %u%s", b.name, b.value, b.id, b.base,
-        b.flags & HF_BOOSTER_BASE_EFFECT ? " with its effect" : "");
+    b->text[0] = AddText(def->title, key, 0x15);
+    b->text[1] = AddText(def->description, key, 0x16);
+    b->value = BST_FIRST + index;
+    ContentAdded(&kBoosterKind, index);
+    ApiLog(mod, "adding booster %s as value %u (item %08x): a copy of booster %u%s", b->name, b->value, b->id, b->base,
+        b->flags & HF_BOOSTER_BASE_EFFECT ? " with its effect" : "");
     WriteRegisteredItems();
-    return b.value;
+    return b->value;
 }
 
 /* A new booster's row: its base's, with its own id, text and icon. Without HF_BOOSTER_BASE_EFFECT it grants no stratagem
@@ -247,6 +245,7 @@ static int BoosterItems(char* text, int n, int size, int first)
     for (uint32_t i = 0; g_boosterState != -1 && i < g_boosterCount && n < size - REG_ITEM_ROOM; i++)
     {
         const Booster* b = &g_boosters[i];
+        if (LiveTomb(LC_BOOSTER, i)) continue;
         n += snprintf(text + n, size - n, "%s{\"kind\":\"booster\",\"mixId\":%u,\"copyOf\":%u,\"copyOfValue\":%u,\"mod\":\"%s\",\"name\":\"%s\"}",
             first ? "" : ",", b->id, kBoosterIds[b->base], b->base, JsonText(b->mod->id, mod, sizeof mod), JsonText(b->name, name, sizeof name));
         first = 0;
@@ -257,20 +256,15 @@ static int BoosterItems(char* text, int n, int size, int first)
 /* The booster a mod added under this name (its value), or 0 (none, or refused). */
 static uint64_t BoosterNamed(const char* name)
 {
-    for (uint32_t i = 0; g_boosterState != -1 && i < g_boosterCount; i++) if (!strcmp(g_boosters[i].name, name)) return g_boosters[i].value;
-    return 0;
+    return g_boosterState != -1 ? ContentNamed(&kBoosterKind, name) : 0;
 }
 
 /* The index-th installed booster a mod added, into *c; 0 past the last, with index taken off for the next kind. */
 static int BoosterContent(uint32_t* index, uint32_t size, HfContent* c)
 {
     if (g_boosterState != 1) return 0;
-    if (*index < g_boosterCount)
-    {
-        const Booster* b = &g_boosters[*index];
-        *c = (HfContent){size, HF_KIND_BOOSTER, b->value, b->base, 0, b->mod->id, b->mod->folder, b->name, b->title[0] ? b->title : NULL, NULL, 0, NULL};
-        return 1;
-    }
-    *index -= g_boosterCount;
-    return 0;
+    const Booster* b = (const Booster*)ContentNth(&kBoosterKind, index);
+    if (b == NULL) return 0;
+    *c = (HfContent){size, HF_KIND_BOOSTER, b->value, b->base, 0, b->mod->id, b->mod->folder, b->name, b->title[0] ? b->title : NULL, NULL, 0, NULL};
+    return 1;
 }

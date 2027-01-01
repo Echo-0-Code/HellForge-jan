@@ -42,20 +42,20 @@ static uint32_t g_explosionCount;
 static uint32_t g_explosionsIn; /* of g_explosionCount, what installed */
 static int g_explosionState; /* 0 waiting, 1 installed, -1 refused */
 static uint8_t* g_explosionTable;
+static const ContentKind kExplosionKind = {LC_EXPLOSION, "explosion", "add_explosion", "explosion types", HF_KIND_EXPLOSION, g_explosions, sizeof(Explosion),
+    offsetof(Explosion, name), sizeof g_explosions[0].name, 0, offsetof(Explosion, row), &g_explosionCount, EXP_MAX_NEW, EXP_VANILLA, &g_explosionState,
+    HF_EVENT_PROJECTILES_READY, 0, "ExplosionSettings"};
 static int (*g_explosionFields)(uintptr_t* rows, uint32_t* count) = FieldTypes; /* the native fixture replaces it */
 
 /* Whether the definition cannot go in; the mod's log says why. arc: the one it names (0 from an older HfExplosion). */
 static int ExplosionRefused(HfMod* mod, const HfExplosion* def, const char* name, uint32_t arc)
 {
-    if (g_explosionState != 0 || g_fired[HF_EVENT_PROJECTILES_READY]) { ApiLog(mod, "add_explosion(%s): too late; call it from hellforge_mod_init", name); return 1; }
-    if (g_explosionCount >= EXP_MAX_NEW) { ApiLog(mod, "add_explosion(%s): mods added %u explosion types already", name, EXP_MAX_NEW); return 1; }
+    if (ContentClosed(&kExplosionKind, mod, name)) return 1;
     if (def->base == 0 || def->base >= EXP_VANILLA) { ApiLog(mod, "add_explosion(%s): base %u is not a vanilla explosion type (1 .. 422)", name, def->base); return 1; }
     if (def->damage != 0 && def->damage >= DMG_VANILLA + g_damageCount) { ApiLog(mod, "add_explosion(%s): damage %u is neither a vanilla damage id nor one a mod added", name, def->damage); return 1; }
     if (!(def->inner_radius >= 0.0f && def->outer_radius >= 0.0f && def->shockwave_radius >= 0.0f)) { ApiLog(mod, "add_explosion(%s): a radius is negative", name); return 1; }
     if (!BeamArcKnown(&g_arcs, arc)) { ApiLog(mod, "add_explosion(%s): arc %u is neither a vanilla type nor one a mod added", name, arc); return 1; }
-    for (uint32_t i = 0; i < g_explosionCount; i++)
-        if (strcmp(g_explosions[i].name, name) == 0) { ApiLog(mod, "add_explosion(%s): already added by %s", name, g_explosions[i].mod->id); return 1; }
-    return 0;
+    return ContentTaken(&kExplosionKind, mod, name, 0);
 }
 
 static uint32_t ApiAddExplosion(HfMod* mod, const HfExplosion* def)
@@ -66,36 +66,25 @@ static uint32_t ApiAddExplosion(HfMod* mod, const HfExplosion* def)
         return 0;
     }
     char identity[256];
-    const char* name = def->name != NULL && def->name[0] ? Identity(mod, def->name, identity, sizeof identity) : "(unnamed)";
+    const char* name = ContentName(mod, def->name, identity, sizeof identity);
     uint32_t arc = def->size >= offsetof(HfExplosion, arc) + sizeof def->arc ? def->arc : 0;
     if (ExplosionRefused(mod, def, name, arc)) return 0;
-    Explosion* e = &g_explosions[g_explosionCount];
-    memset(e, 0, sizeof *e);
-    e->mod = mod;
-    snprintf(e->name, sizeof e->name, "%s", name);
-    e->type = EXP_VANILLA + g_explosionCount;
+    uint32_t index;
+    Explosion* e = (Explosion*)ContentNew(&kExplosionKind, mod, name, &index);
+    if (e == NULL) return 0;
+    e->type = EXP_VANILLA + index;
     e->base = def->base;
     e->damage = def->damage;
     e->arc = arc;
     e->inner = def->inner_radius;
     e->outer = def->outer_radius;
     e->shockwave = def->shockwave_radius;
-    g_explosionCount++;
+    ContentAdded(&kExplosionKind, index);
     ApiLog(mod, "adding explosion %s as type %u: a copy of type %u%s", e->name, e->type, e->base, e->damage ? ", its own damage" : "");
     return e->type;
 }
 
-static uintptr_t ApiExplosionRow(uint32_t type)
-{
-    if (g_explosionState != 1 || type < EXP_VANILLA || type >= EXP_VANILLA + g_explosionsIn) return 0;
-    return (uintptr_t)g_explosions[type - EXP_VANILLA].row;
-}
-
-static uint64_t ExplosionNamed(const char* name)
-{
-    for (uint32_t i = 0; i < g_explosionCount; i++) if (!strcmp(g_explosions[i].name, name)) return g_explosions[i].type;
-    return 0;
-}
+static uintptr_t ApiExplosionRow(uint32_t type) { return ContentRow(&kExplosionKind, type); }
 
 /* Whether an explosion type resolves in this game: vanilla, or added and installed. */
 static int ExplosionUsable(uint32_t type)
@@ -206,7 +195,7 @@ static void ExplosionsInstalledLog(void)
         const Explosion* e = &g_explosions[i];
         uint32_t damage, pointers = 0;
         float inner, outer;
-        if (e->row == NULL) continue;
+        if (e->row == NULL || LiveTomb(LC_EXPLOSION, i)) continue;
         memcpy(&damage, e->row + EXP_DAMAGE_AT, 4);
         memcpy(&inner, e->row + EXP_INNER_AT, 4);
         memcpy(&outer, e->row + EXP_OUTER_AT, 4);
@@ -233,31 +222,29 @@ static int ExplosionField(uintptr_t* field, int pinsReady)
     return 1;
 }
 
-/* The moved list, whole: the vanilla pointers, the new rows and theirs. NULL, and why not. */
-static uint8_t* ExplosionList(uintptr_t game, const char** why)
+/* The moved list, whole: the vanilla pointers, the first `count` new rows and theirs. NULL, and why not. */
+static uint8_t* ExplosionList(uintptr_t game, uint32_t count, const char** why)
 {
     size_t listBytes = (size_t)(EXP_VANILLA + EXP_MAX_NEW) * 8;
-    uint8_t* table = AllocateNearGame(game, listBytes + (size_t)g_explosionsIn * EXP_ROW);
+    uint8_t* table = AllocateNearGame(game, listBytes + (size_t)count * EXP_ROW);
     *why = "no memory within 2 GB of game.dll for the moved list";
     if (table == NULL) return NULL;
     *why = "the explosion list is unreadable";
     if (SafeRead(game + EXP_TABLE, table, EXP_VANILLA * 8)) return NULL;
-    for (uint32_t i = 0; i < g_explosionsIn; i++)
+    for (uint32_t i = 0; i < count; i++)
         if ((*why = ExplosionRow(&g_explosions[i], table + listBytes + (size_t)i * EXP_ROW, game)) != NULL) return NULL;
-    for (uint32_t i = 0; i < g_explosionsIn; i++) memcpy(table + (size_t)g_explosions[i].type * 8, &g_explosions[i].row, 8);
+    for (uint32_t i = 0; i < count; i++) memcpy(table + (size_t)g_explosions[i].type * 8, &g_explosions[i].row, 8);
     return table;
 }
 
 /* The game onto the complete list: the instructions, then the bounds, so no code reads a new type before its instructions
- * read the new list; then the field. NULL, or why not. */
-static const char* ExplosionSwitch(uintptr_t game, uint8_t* table, uintptr_t field)
+ * read the new list; then the field. table: NULL when the game reads HellForge's already. NULL, or why not. */
+static const char* ExplosionSwitch(uintptr_t game, const uint8_t* table, uintptr_t field, uint32_t count, PutFn put)
 {
-    const char* why = ExplosionMove(game, table, ApiWrite);
-    if (why != NULL) return why;
-    g_explosionTable = table;
-    if ((why = ExplosionRaise(game, EXP_VANILLA + g_explosionsIn, ApiWrite)) != NULL) return why;
+    const char* why = table != NULL ? ExplosionMove(game, table, put) : NULL;
+    if (why != NULL || (why = ExplosionRaise(game, EXP_VANILLA + count, put)) != NULL) return why;
     uint8_t wide = EXP_FIELD_WIDE;
-    return field != 0 && ApiWrite(field + 13, &wide, 1) ? "could not widen the network field" : NULL;
+    return field != 0 && put(field + 13, &wide, 1) ? "could not widen the network field" : NULL;
 }
 
 /* Polled with the projectile list (InstallProjectiles) until it returns 1: moves the list, adds the rows and raises the
@@ -274,9 +261,10 @@ static int InstallExplosions(uintptr_t game, int pinsReady)
     uintptr_t field;
     if (!ExplosionField(&field, pinsReady)) return 0;
     g_explosionsIn = field != 0 || g_explosionCount <= EXP_NARROW_MAX ? g_explosionCount : EXP_NARROW_MAX;
-    uint8_t* table = ExplosionList(game, &why);
+    uint8_t* table = ExplosionList(game, g_explosionsIn, &why);
     if (table == NULL) return RefuseExplosions(why);
-    if ((why = ExplosionSwitch(game, table, field)) != NULL) return RefuseExplosions(why);
+    if ((why = ExplosionSwitch(game, table, field, g_explosionsIn, ApiWrite)) != NULL) return RefuseExplosions(why);
+    g_explosionTable = table;
     g_explosionState = 1;
     Note("explosions: the list moved to 0x%llx (%zu instructions, %zu bounds raised to %u) with %u new type(s)%s", (unsigned long long)(uintptr_t)table,
         sizeof kExplosionSites / sizeof kExplosionSites[0], sizeof kExplosionBounds / sizeof kExplosionBounds[0], EXP_VANILLA + g_explosionsIn, g_explosionsIn,
@@ -285,28 +273,3 @@ static int InstallExplosions(uintptr_t game, int pinsReady)
     return 1;
 }
 
-/* The index-th installed explosion, beam or arc a mod added, into *c; 0 past the last, with index taken off for the next
- * kind. */
-static int AddedRowContent(uint32_t* index, uint32_t size, HfContent* c)
-{
-    if (g_explosionState == 1 && *index < g_explosionsIn)
-    {
-        const Explosion* e = &g_explosions[*index];
-        *c = (HfContent){size, HF_KIND_EXPLOSION, e->type, e->base, e->damage, e->mod->id, e->mod->folder, e->name, NULL, NULL, 0, NULL};
-        return 1;
-    }
-    if (g_explosionState == 1) *index -= g_explosionsIn;
-    const RowKind* kinds[] = {&g_beams, &g_arcs};
-    for (int k = 0; k < 2; k++)
-    {
-        if (kinds[k]->state != 1) continue;
-        if (*index < kinds[k]->count)
-        {
-            const AddedRow* a = &kinds[k]->added[*index];
-            *c = (HfContent){size, k ? HF_KIND_ARC : HF_KIND_WEAPON_BEAM, a->type, a->base, a->damage, a->mod->id, a->mod->folder, a->name, NULL, NULL, 0, NULL};
-            return 1;
-        }
-        *index -= kinds[k]->count;
-    }
-    return 0;
-}

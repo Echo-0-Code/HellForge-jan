@@ -40,34 +40,37 @@ typedef struct RowKind
     uint32_t count;
     int state; /* 0 waiting, 1 installed, -1 refused */
     uint8_t* list;
+    const ContentKind* content;
 } RowKind;
 
+static const ContentKind kBeamKind, kArcKind;
 static AddedRow g_addedBeams[BA_MAX_NEW], g_addedArcs[BA_MAX_NEW];
-static RowKind g_beams = {"beam", BEAM_TABLE, BEAM_VANILLA, BEAM_ROW, BEAM_DAMAGE_AT, kBeamSites, sizeof kBeamSites / sizeof kBeamSites[0], g_addedBeams};
-static RowKind g_arcs = {"arc", ARC_TABLE, ARC_VANILLA, ARC_ROW, ARC_DAMAGE_AT, kArcSites, sizeof kArcSites / sizeof kArcSites[0], g_addedArcs};
+static RowKind g_beams = {"beam", BEAM_TABLE, BEAM_VANILLA, BEAM_ROW, BEAM_DAMAGE_AT, kBeamSites, sizeof kBeamSites / sizeof kBeamSites[0], g_addedBeams, .content = &kBeamKind};
+static RowKind g_arcs = {"arc", ARC_TABLE, ARC_VANILLA, ARC_ROW, ARC_DAMAGE_AT, kArcSites, sizeof kArcSites / sizeof kArcSites[0], g_addedArcs, .content = &kArcKind};
+static const ContentKind kBeamKind = {LC_BEAM, "beam", "add_beam", "beam types", HF_KIND_WEAPON_BEAM, g_addedBeams, sizeof(AddedRow), offsetof(AddedRow, name),
+    sizeof g_addedBeams[0].name, 0, offsetof(AddedRow, row), &g_beams.count, BA_MAX_NEW, BEAM_VANILLA, &g_beams.state, HF_EVENT_PROJECTILES_READY, 0, "BeamSettings"};
+static const ContentKind kArcKind = {LC_ARC, "arc", "add_arc", "arc types", HF_KIND_ARC, g_addedArcs, sizeof(AddedRow), offsetof(AddedRow, name),
+    sizeof g_addedArcs[0].name, 0, offsetof(AddedRow, row), &g_arcs.count, BA_MAX_NEW, ARC_VANILLA, &g_arcs.state, HF_EVENT_PROJECTILES_READY, 0, "ArcSettings"};
 
 /* A new type's entry, or 0 and the log says why. */
 static uint32_t AddRow(RowKind* k, HfMod* mod, const char* given, uint32_t base, uint32_t damage, float radius, float length)
 {
     char identity[256];
-    const char* name = given != NULL && given[0] ? Identity(mod, given, identity, sizeof identity) : "(unnamed)";
-    if (k->state != 0 || g_fired[HF_EVENT_PROJECTILES_READY]) { ApiLog(mod, "add_%s(%s): too late; call it from hellforge_mod_init", k->what, name); return 0; }
-    if (k->count >= BA_MAX_NEW) { ApiLog(mod, "add_%s(%s): mods added %u %s types already", k->what, name, BA_MAX_NEW, k->what); return 0; }
+    const char* name = ContentName(mod, given, identity, sizeof identity);
+    if (ContentClosed(k->content, mod, name)) return 0;
     if (base == 0 || base >= k->vanilla) { ApiLog(mod, "add_%s(%s): base %u is not a vanilla %s type (1 .. %u)", k->what, name, base, k->what, k->vanilla - 1); return 0; }
     if (damage != 0 && damage >= DMG_VANILLA + g_damageCount) { ApiLog(mod, "add_%s(%s): damage %u is neither a vanilla damage id nor one a mod added", k->what, name, damage); return 0; }
     if (!(radius >= 0.0f && length >= 0.0f)) { ApiLog(mod, "add_%s(%s): a size is negative", k->what, name); return 0; }
-    for (uint32_t i = 0; i < k->count; i++)
-        if (strcmp(k->added[i].name, name) == 0) { ApiLog(mod, "add_%s(%s): already added by %s", k->what, name, k->added[i].mod->id); return 0; }
-    AddedRow* a = &k->added[k->count];
-    memset(a, 0, sizeof *a);
-    a->mod = mod;
-    snprintf(a->name, sizeof a->name, "%s", name);
-    a->type = k->vanilla + k->count;
+    if (ContentTaken(k->content, mod, name, 0)) return 0;
+    uint32_t index;
+    AddedRow* a = (AddedRow*)ContentNew(k->content, mod, name, &index);
+    if (a == NULL) return 0;
+    a->type = k->vanilla + index;
     a->base = base;
     a->damage = damage;
     a->radius = radius;
     a->length = length;
-    k->count++;
+    ContentAdded(k->content, index);
     ApiLog(mod, "adding %s %s as type %u: a copy of type %u%s", k->what, a->name, a->type, base, damage ? ", its own damage" : "");
     return a->type;
 }
@@ -92,17 +95,8 @@ static uint32_t ApiAddArc(HfMod* mod, const HfArc* def)
     return AddRow(&g_arcs, mod, def->name, def->base, def->damage, 0.0f, 0.0f);
 }
 
-static uintptr_t RowOfType(const RowKind* k, uint32_t type)
-{
-    if (k->state != 1 || type < k->vanilla || type >= k->vanilla + k->count) return 0;
-    return (uintptr_t)k->added[type - k->vanilla].row;
-}
+static uintptr_t RowOfType(const RowKind* k, uint32_t type) { return ContentRow(k->content, type); }
 static uintptr_t ApiBeamRow(uint32_t type) { return RowOfType(&g_beams, type); }
-static uint64_t RowNamed(const RowKind* k, const char* name)
-{
-    for (uint32_t i = 0; i < k->count; i++) if (!strcmp(k->added[i].name, name)) return k->added[i].type;
-    return 0;
-}
 static uintptr_t ApiArcRow(uint32_t type) { return RowOfType(&g_arcs, type); }
 
 /* Whether a type's slot holds a row now: vanilla, or added and installed. Nothing else may reach a record or a row. */
@@ -151,6 +145,7 @@ static void RowsInstalledLog(const RowKind* k)
     {
         const AddedRow* a = &k->added[i];
         uint32_t damage, pointers = 0;
+        if (a->row == NULL || LiveTomb(k->content->kind, i)) continue;
         memcpy(&damage, a->row + k->damageAt, 4);
         for (uint32_t at = 0; at + 8 <= k->stride; at += 8)
         {
@@ -173,28 +168,28 @@ static int RowSitesReviewed(const RowKind* k, uintptr_t game)
     return 1;
 }
 
-/* The moved list, whole: the vanilla pointers, the new rows and theirs. NULL, and why not. */
-static uint8_t* RowListMake(RowKind* k, uintptr_t game, const char** why)
+/* The moved list, whole: the vanilla pointers, the first `count` new rows and theirs. NULL, and why not. */
+static uint8_t* RowListMake(RowKind* k, uintptr_t game, uint32_t count, const char** why)
 {
     size_t listBytes = (size_t)(k->vanilla + BA_MAX_NEW) * 8;
-    uint8_t* list = AllocateNearGame(game, listBytes + (size_t)k->count * k->stride);
+    uint8_t* list = AllocateNearGame(game, listBytes + (size_t)count * k->stride);
     *why = "no memory within 2 GB of game.dll for the moved list";
     if (list == NULL) return NULL;
     *why = "the list is unreadable";
     if (SafeRead(game + k->table, list, (size_t)k->vanilla * 8)) return NULL;
-    for (uint32_t i = 0; i < k->count; i++)
+    for (uint32_t i = 0; i < count; i++)
         if ((*why = AddedRowMake(k, &k->added[i], list + listBytes + (size_t)i * k->stride, game)) != NULL) return NULL;
-    for (uint32_t i = 0; i < k->count; i++) memcpy(list + (size_t)k->added[i].type * 8, &k->added[i].row, 8);
+    for (uint32_t i = 0; i < count; i++) memcpy(list + (size_t)k->added[i].type * 8, &k->added[i].row, 8);
     return list;
 }
 
 /* The instructions that address the list, pointed at the complete copy. NULL, or why not. */
-static const char* RowListSwitch(const RowKind* k, uintptr_t game, const uint8_t* list)
+static const char* RowListSwitch(const RowKind* k, uintptr_t game, const uint8_t* list, PutFn put)
 {
     for (size_t i = 0; i < k->siteCount; i++)
     {
         int32_t disp = SiteDisplacement((uintptr_t)list, game, &k->sites[i]);
-        if (ApiWrite(game + k->sites[i].rva + k->sites[i].dispAt, &disp, 4))
+        if (put(game + k->sites[i].rva + k->sites[i].dispAt, &disp, 4))
         {
             /* Unreachable in practice (the pages are writable); the list stays usable through both copies. */
             Note("%ss: could not rewrite the instruction at 0x%x; %zu of %zu moved", k->what, k->sites[i].rva, i, k->siteCount);
@@ -213,9 +208,9 @@ static int InstallRows(RowKind* k, uintptr_t game, int pinsReady)
     if (SafeRead(game + k->table + 8, &first, 8) || first == 0) return 0; /* not loaded yet */
     if (!RowSitesReviewed(k, game)) return pinsReady ? RefuseRows(k, "an instruction addressing the list is not the reviewed one") : 0;
     const char* why;
-    uint8_t* list = RowListMake(k, game, &why);
+    uint8_t* list = RowListMake(k, game, k->count, &why);
     if (list == NULL) return RefuseRows(k, why);
-    if ((why = RowListSwitch(k, game, list)) != NULL) return RefuseRows(k, why);
+    if ((why = RowListSwitch(k, game, list, ApiWrite)) != NULL) return RefuseRows(k, why);
     k->list = list;
     k->state = 1;
     Note("%ss: the list moved to 0x%llx (%zu instructions) with %u new type(s)", k->what, (unsigned long long)(uintptr_t)list, k->siteCount, k->count);
