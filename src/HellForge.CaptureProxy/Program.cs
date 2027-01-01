@@ -934,11 +934,11 @@ bool Step(string name, Action action)
     }
 }
 
-// The exit code, or -1 when it did not start or finish in time.
 // A program of Windows by its full path: this runs elevated from a folder the user can write, and a bare name would be
 // looked for there first.
 static string SystemProgram(string name) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), name);
 
+// The exit code, or -1 when it did not start or finish in time.
 static int Run(string file, string arguments)
 {
     using var process = Process.Start(new ProcessStartInfo(file, arguments) { UseShellExecute = false, CreateNoWindow = true });
