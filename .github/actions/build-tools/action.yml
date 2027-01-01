@@ -13,7 +13,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-dotnet@v4
+    - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
       with:
         dotnet-version: 10.0.x
     # Zig keeps its caches inside the workspace's ignored artifacts/, where the cache below finds them
@@ -26,7 +26,7 @@ runs:
     # the pinned downloads (Get-BuildTools.ps1, Build-Engine.ps1, Build-Editor.ps1 check every one against its pin)
     - name: Cache the pinned downloads
       if: inputs.native == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: tools/downloads
         key: native-downloads-${{ hashFiles('scripts/Get-BuildTools.ps1', 'scripts/Build-Engine.ps1', 'scripts/Build-Editor.ps1') }}
@@ -34,7 +34,7 @@ runs:
     # Zig's compiled C runtime and C++ library, which every build would otherwise compile again
     - name: Cache Zig's compiled libraries
       if: inputs.native == 'true'
-      uses: actions/cache@v4
+      uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
       with:
         path: artifacts/zig-global-cache
         key: zig-0.17.0-${{ hashFiles('native/**', 'examples/mods/*/src/**') }}
