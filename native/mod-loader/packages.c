@@ -187,23 +187,23 @@ static HeldPackage* PackageHold(uint64_t id, const RefPackage* known, int own, i
     return held;
 }
 
+/* The game let it go: a package the mission also loads is unloaded when the mission ends, our reference or not, and a unit
+ * spawned from it then crashes. Asked for again with a new 90 s. g_packagesLock held. */
+static void PackageLetGo(HeldPackage* held)
+{
+    held->requested = 0;
+    held->resident = 0;
+    held->since = GetTickCount64();
+    Note("package %016llx (%s) was unloaded by the game: asked for again", (unsigned long long)held->id, held->name);
+}
+
 /* A held package's state: failed, resident once requested, else waiting until 90 s are up (then failed, logged; *changed
  * when it was this machine's own). g_packagesLock held. */
 static int PackageHeldState(HeldPackage* held, uint64_t id, int* changed)
 {
     if (held->failed) return PKG_FAILED;
     if (held->requested && PackageResident(id) == PKG_RESIDENT) { held->resident = 1; return PKG_RESIDENT; }
-    if (held->requested && held->resident)
-    {
-        /* The game let it go: a package the mission also loads is unloaded when the mission ends, our reference or
-         * not, and a unit spawned from it then crashes. Asked for again with a new 90 s, only when someone wants it, so
-         * nothing is asked for on the ship unless a mod asks there. */
-        held->requested = 0;
-        held->resident = 0;
-        held->since = GetTickCount64();
-        Note("package %016llx (%s) was unloaded by the game: asked for again", (unsigned long long)id, held->name);
-        return PKG_WAITING;
-    }
+    if (held->requested && held->resident) { PackageLetGo(held); return PKG_WAITING; }
     if (GetTickCount64() - held->since > PKG_TIMEOUT_MS)
     {
         held->failed = 1;
@@ -290,6 +290,25 @@ static void PackagesForFriends(const uint64_t* ids, int count, int* resident, in
     }
 }
 
+/* At each mission's start, on the game thread: this machine's packages that an earlier mission's end took are asked for
+ * again, as most mods ask for theirs once. Not on the ship: nothing is asked for there unless a mod does. */
+static void PackagesMissionTick(uint32_t state)
+{
+    static uint32_t was;
+    const int starts = state == HF_STATE_MISSION && was != state;
+    was = state;
+    if (!starts) return;
+    AcquireSRWLockExclusive(&g_packagesLock);
+    for (int i = 0; i < g_heldCount; i++)
+    {
+        HeldPackage* held = &g_held[i];
+        if (!held->own || !held->requested || held->failed) continue;
+        if (PackageResident(held->id) == PKG_RESIDENT) held->resident = 1;
+        else if (held->resident) PackageLetGo(held);
+    }
+    ReleaseSRWLockExclusive(&g_packagesLock);
+}
+
 /* On the game thread: requests the packages wanted since the last update. */
 static void PackagesRequest(void)
 {
@@ -327,6 +346,7 @@ static void PackagesRequest(void)
 #include "ui.c"          /* mods' screens in the game's own UI, run on this file's game-thread update */
 
 static void EventsTick(void); /* events.c */
+static uint32_t ApiGameState(HfMod* mod); /* event_sources.c */
 static void ArmoryDiagTick(void); /* armory_diag.c */
 static void SpanRescueTick(void); /* perf_span_rescue.c */
 
@@ -349,6 +369,7 @@ static void TickDetour(void* manager, float dt)
     HooksBatchBegin(); /* hooks.c: hooks placed by this update's callbacks go live together, before the game's update */
     EventsTick();
     ModPackagesTick();
+    PackagesMissionTick(ApiGameState(NULL));
     PackagesRequest();
     SoundBanksTick();
     AttachmentsTick();

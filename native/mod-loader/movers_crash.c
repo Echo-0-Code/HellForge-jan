@@ -15,6 +15,7 @@ _Static_assert(CR_SAMPLES * CR_SAMPLE_S > CR_WINDOW_S, "the kept updates cover t
 typedef struct CrRow { HfMod* mod; HfMoverCrashDef def; } CrRow;
 typedef struct CrHit { HfMod* mod; uint32_t entity, explosion; float speed, share, amount, at[3]; } CrHit; /* share < 0: fire, amount */
 static CrRow g_crRows[MV_DEFS]; /* under g_mvLock */
+static void* g_crRowsNext[MV_DEFS]; /* live_slots.c */
 static uint32_t g_crCount;
 static CrHit g_crHits[CR_HITS]; /* found under g_mvLock, done after it: damage listeners may call mover_state */
 static uint32_t g_crHitCount;
@@ -185,6 +186,12 @@ static const char* CrRefusal(const HfMoverCrashDef* d)
     return g_mvDefs[slot].def.mode != HF_MOVE_GAME ? NULL : "the game moves it (HF_MOVE_GAME) and damages it itself";
 }
 
+/* MvForget's part for the crash limits (live_slots.c). */
+static void CrForget(const HfMod* mod)
+{
+    for (uint32_t i = 0; i < g_crCount; i++) SlotRowForget(mod, &g_crRows[i], sizeof g_crRows[i], &g_crRowsNext[i]);
+}
+
 /* SDK 87, add_mover_crash: 0 done, 1 refused (logged). A second one for the entity replaces the first. */
 static int ApiAddMoverCrash(HfMod* mod, const HfMoverCrashDef* in)
 {
@@ -198,8 +205,9 @@ static int ApiAddMoverCrash(HfMod* mod, const HfMoverCrashDef* in)
     else if (at >= MV_DEFS) why = "no room";
     else
     {
-        g_crRows[at] = (CrRow){mod, *in};
-        if (at == g_crCount) g_crCount++;
+        const CrRow row = {mod, *in};
+        if (!SlotRowPut(mod, &g_crRows[at], &row, sizeof row, &g_crRowsNext[at])) why = "out of memory";
+        else if (at == g_crCount) g_crCount++;
     }
     ReleaseSRWLockExclusive(&g_mvLock);
     if (why) ApiLog(mod, "add_mover_crash(%016llx): refused: %s", (unsigned long long)in->entity, why);

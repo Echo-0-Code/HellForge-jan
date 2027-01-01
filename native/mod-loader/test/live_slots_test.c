@@ -41,6 +41,14 @@ static void LstSetup(HfMod* mod, float value, int live)
     g_lstBox = ApiAddLoadoutBox(mod, &box);
     const HfPreviewFit fit = {.size = sizeof fit, .scale = value};
     assert(ApiSetPreviewFit(mod, 0x7E57u, &fit) == 0);
+    const HfMoverCrashDef crash = {.size = sizeof crash, .entity = LST_ENTITY, .safe_speed = value, .wreck_speed = 20};
+    assert(ApiAddMoverCrash(mod, &crash) == 0);
+    const DrRow drop = {mod, {.entity = LST_ENTITY, .speed = value}};
+    const FiRow fly = {mod, {.entity = LST_ENTITY, .speed = value}};
+    const SlRow sling = {.mod = mod, .def = {.entity = LST_ENTITY, .line = value}};
+    assert(SlotRowPut(mod, &g_drRows[0], &drop, sizeof drop, &g_drRowsNext[0]) && SlotRowPut(mod, &g_fiRows[0], &fly, sizeof fly, &g_fiRowsNext[0]) &&
+        SlotRowPut(mod, &g_slRows[0], &sling, sizeof sling, &g_slRowsNext[0]));
+    g_drCount = g_fiCount = 1, g_slRowCount = 1;
     const uint32_t trait = (uint32_t)value;
     const char* other;
     assert(ItStore(mod, 0x7E57u, &trait, 1, &other));
@@ -67,6 +75,11 @@ static void LstServes(const HfMod* mod, float value)
     const SeEffect* effect = &g_se[g_seCount - 1];
     assert(effect->mod == mod && !effect->gone && effect->def.full == value && effect->def.name == effect->name && !strcmp(effect->name, "chill"));
     assert(g_lbBoxes[g_lbCount - 1].mod == mod && g_lbBoxes[g_lbCount - 1].user == mod);
+    const CrRow* crash = CrRowOf(LST_ENTITY);
+    const FiRow* fly = FiRowOf(LST_ENTITY);
+    const SlRow* sling = SlRowOf(LST_ENTITY);
+    assert(crash && crash->mod == mod && crash->def.safe_speed == value && fly && fly->mod == mod && fly->def.speed == value);
+    assert(DrRowOf(LST_ENTITY) == 0 && g_drRows[0].mod == mod && g_drRows[0].def.speed == value && sling && sling->mod == mod && sling->def.line == value);
     PreviewFitRow fit;
     assert(PreviewFitFind(0x7E57u, &fit) && fit.scale == value);
     assert(ItCardOf(0x7E57u) != NULL && ItCardOf(0x7E57u)->ids[0] == (uint32_t)value);
@@ -81,6 +94,8 @@ static void LiveTakeoverFixture(void)
     const LONG savedTicking[] = {g_mvTicking, g_hvHooked, g_trTicking, g_seTicking, g_atTicking}, savedLoaded = g_fired[HF_EVENT_GAME_LOADED];
     const uint32_t savedTabs = g_atCount, savedBoxes = g_lbCount, savedFits = g_previewFitCount, savedCards = g_itCardCount;
     const int savedEdits = g_editCount;
+    const LONG savedRows[] = {g_drCount, g_fiCount, (LONG)g_slRowCount, (LONG)g_crCount};
+    assert(savedRows[0] == 0 && savedRows[1] == 0 && savedRows[2] == 0);
     g_mvTicking = g_hvHooked = g_trTicking = g_seTicking = g_atTicking = 1; /* no ticks and hooks of the real ones here */
     g_fired[HF_EVENT_GAME_LOADED] = 0;
 
@@ -97,6 +112,7 @@ static void LiveTakeoverFixture(void)
     LstOut(refused);
     LstServes(was, 3);
     assert(g_mvDefs[MvSlotOf(LST_ENTITY, g_mvDefCount)].next == NULL && g_se[effect - 1].next == NULL);
+    assert(!g_drRowsNext[0] && !g_fiRowsNext[0] && !g_slRowsNext[0] && !g_crRowsNext[g_crCount - 1]);
 
     /* one that is made: the new version's take the same places when the old one goes, and nothing calls the old one */
     LstSetup(now, 5, 1);
@@ -108,6 +124,7 @@ static void LiveTakeoverFixture(void)
 
     /* taken out: the places stay and do nothing; set up again, the mod has them back */
     LstOut(now);
+    assert(!CrRowOf(LST_ENTITY) && !FiRowOf(LST_ENTITY) && DrRowOf(LST_ENTITY) < 0 && !SlRowOf(LST_ENTITY));
     const LONG mover = MvSlotOf(LST_ENTITY, g_mvDefCount);
     assert(g_mvDefs[mover].gone && g_mvDefs[mover].def.drive == NULL && g_kitGuns[g_kitGunCount - 1].orphan && g_kitZones[g_kitZoneCount - 1].orphan);
     assert(g_trDefs[g_trDefCount - 1].gone && g_se[effect - 1].gone && g_lbBoxes[g_lbCount - 1].tab == 0);
@@ -126,6 +143,7 @@ static void LiveTakeoverFixture(void)
 
     g_mvDefCount = saved[0], g_kitGunCount = saved[1], g_kitZoneCount = saved[2], g_lgDefCount = saved[3];
     g_trDefCount = saved[4], g_seCount = saved[5], g_jpCallbackCount = saved[6], g_seatsCount = saved[7];
+    g_drCount = savedRows[0], g_fiCount = savedRows[1], g_slRowCount = (uint32_t)savedRows[2], g_crCount = (uint32_t)savedRows[3];
     g_atCount = savedTabs, g_lbCount = savedBoxes, g_editCount = savedEdits;
     g_mvTicking = savedTicking[0], g_hvHooked = savedTicking[1], g_trTicking = savedTicking[2], g_seTicking = savedTicking[3], g_atTicking = savedTicking[4];
     g_fired[HF_EVENT_GAME_LOADED] = savedLoaded;
