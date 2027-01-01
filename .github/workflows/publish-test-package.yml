@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "53186511146"
-          TAG: "test-c859716"
-          TARGET: "c8597168d92e5081c66096f2a3d27fad7b128aca"
-          TITLE: "Test build c859716, SDK 127 architecture changes and their review (run 53186511146)"
+          RUN_ID: "53188619805"
+          TAG: "test-0212af5"
+          TARGET: "0212af53d4d1ba0b0843b1e6bb2e3126e52cc686"
+          TITLE: "Test build 0212af5, SDK 128: wheels on struts and deck catapult (Ark) (run 53188619805)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
