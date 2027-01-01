@@ -177,3 +177,18 @@ static int ApiSeatArcState(HfMod* mod, HfSeatArcState* state)
     state->size = sizeof *state;
     return 0;
 }
+
+/* Whether the asking player is in the seat that fires this gun, where the gun names one (game_seat). */
+static int KitPeerAtGun(uint64_t from, const MvUnit* m, uint32_t slot)
+{
+    const uintptr_t game = ApiModuleBase("game.dll", NULL);
+    uint32_t node = 0;
+    for (LONG i = 0; i < g_kitGunCount; i++)
+    {
+        const KitGun* g = &g_kitGuns[i];
+        if (g->slot != slot || g->def.entity != g_mvDefs[m->def - 1].def.entity) continue;
+        if (!g->def.game_seat || !KitSeatersReviewed(game)) return 1;
+        return KitSeatAt(game, PeerAvatar(from), 1, &node) == m->entity && node + 1 == g->def.game_seat;
+    }
+    return 0;
+}
