@@ -448,5 +448,3 @@ static void DkForget(const HfMod* mod)
         DkTidy(&g_dk[i]);
     }
 }
-
-#define DK_API ApiDeckSet, ApiDeckPlace, ApiDeckState

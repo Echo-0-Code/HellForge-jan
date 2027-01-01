@@ -14,19 +14,12 @@ static uint32_t BossMissionSetUp(const HfMod* mod, uint32_t* difficulty); /* bos
 static int SlotWaits(const HfMod* owner, const HfMod* mod); /* live_slots.c */
 static int BossMissionOf(const HfMod* mod, uint32_t mission);    /* boss_missions.c */
 
-#define LS_RENDER_CASE 0xC16257u /* the dispatcher's RenderHeightmapVoronoi case: record + 8 to 0xF499B0 */
-#define LS_RENDER_INIT 0xF49940u /* that pass's setup: the area count through the record's +0xE0 */
 #define LS_OP_HEIGHTS_DONE 44u
 #define LS_OP_RENDER 60u
 #define LS_MAX_OPS 256u
 
-static const uint8_t kLsCasePin[] = {0x80,0x3f,0x00,0x74,0x14,0x4d,0x8b,0xc7,0x48,0x8d,0x4e,0x08,0x48,0x8b,0xd6,0xe8,0x45,0x37,0x33,0x00};
-static const uint8_t kLsInitPin[] = {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x6c,0x24,0x10,0x48,0x89,0x74,0x24,0x18,0x57,0x48,0x83,0xec,
-    0x20,0x48,0x8b,0x81,0xd8,0x00,0x00,0x00,0x49,0x8b,0xf8,0x48,0x8b,0xf2,0x48,0x8b,0xe9};
-
 #define LS_OP_SCATTER 149u     /* InitializeScatter: the tree types are registered by now */
 #define LS_OP_FAR_SCATTER 74u  /* RenderFarScatter */
-#define LS_SPAWN 0x137B6C0u    /* game.dll: one scatter tile's instances of one tree type */
 #define LS_TREE_LIST 0x3328F90u /* game.dll: the tree types, LS_TREE_ENTRY bytes each, the name at +0 */
 #define LS_TREE_COUNT 0x346BF90u
 #define LS_TREE_ENTRY 0x2860u
@@ -38,9 +31,6 @@ static const uint8_t kLsInitPin[] = {0x48,0x89,0x5c,0x24,0x08,0x48,0x89,0x6c,0x2
 #define LS_TALL 6.0f           /* m: from this height a tree is thinned */
 #define LS_MAX_TREES 1024u
 #define LS_KEEP_ALL 1000
-
-static const uint8_t kLsSpawnPin[] = {0x48,0x8b,0xc4,0x53,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x57,0x48,0x81,0xec,0x00,0x01,0x00,
-    0x00,0x4c,0x8b,0xbc,0x24,0x70,0x01,0x00,0x00,0x41,0x8b,0xf8};
 
 typedef uint32_t (*LsSpawnFn)(uint64_t x, uint64_t y, uint64_t n, uint64_t unused, void* out, uint64_t most, const void* entry);
 typedef struct LsTree { uint64_t name; float height; } LsTree;
@@ -288,8 +278,8 @@ static int LsHook(void) /* g_lsLock held */
     uintptr_t game = (uintptr_t)GetModuleHandleW(L"game.dll");
     if (game == 0 || !PinMatches(game + SC_DISPATCH, kScDispatchPin, sizeof kScDispatchPin) ||
         !PinMatches(game + SC_DECODE, kScDecodePin, sizeof kScDecodePin) ||
-        !PinMatches(game + LS_RENDER_CASE, kLsCasePin, sizeof kLsCasePin) ||
-        !PinMatches(game + LS_RENDER_INIT, kLsInitPin, sizeof kLsInitPin))
+        !PinMappedAt(SDK_PIN_LsCase, game) ||
+        !PinMappedAt(SDK_PIN_LsInit, game))
         return 0;
     return LoaderHook("level-shape: the generator's op", game + SC_DISPATCH, (void*)LsDispatch, (void**)&g_lsNext) == 0;
 }
@@ -298,7 +288,7 @@ static int LsHookTrees(void) /* g_lsLock held */
 {
     if (g_lsSpawnNext != NULL) return 1;
     uintptr_t game = (uintptr_t)GetModuleHandleW(L"game.dll");
-    if (game == 0 || !PinMatches(game + LS_SPAWN, kLsSpawnPin, sizeof kLsSpawnPin)) return 0;
+    if (game == 0 || !PinMappedAt(SDK_PIN_LsSpawn, game)) return 0;
     return LoaderHook("level-shape: the trees of a scatter tile", game + LS_SPAWN, (void*)LsSpawn, (void**)&g_lsSpawnNext) == 0;
 }
 

@@ -330,5 +330,3 @@ static uint32_t ApiLaunchSeeking(HfMod* mod, uint64_t resource, const float posi
         ApiLog(mod, "launch_seeking: entity %u flies with no target: %s", missile, why);
     return missile;
 }
-
-#define SK_API ApiGuidancePoints, ApiSeekingTarget, ApiHomingTarget, ApiLaunchSeeking

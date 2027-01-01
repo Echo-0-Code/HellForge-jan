@@ -549,6 +549,3 @@ static uint32_t ApiFindPlayers(HfMod* mod, HfPlayer* out, uint32_t capacity, uin
     }
     return n;
 }
-
-/* The table's entries of SDK 98 (ApiInit). */
-#define WN_API ApiFindPlayers, ApiAddWorn

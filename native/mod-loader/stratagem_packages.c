@@ -12,7 +12,6 @@
  * "shared", until the ship. That is for things a leaving player left in the mission. It does so for a copy loaded on the
  * ship (type 1) too, whose stratagems never loaded: the last mission's picks would fill video memory in the next one. */
 
-#define SP_PACKAGES 0x1753080u
 #define SP_OUT_MAX 10u
 #define SP_HISTORY 0x347CE50u
 #define SP_RECORDS_AT 0x2D200u
@@ -26,13 +25,6 @@
 #define SP_WATCH_MS 1000u
 #define SP_HAS_COPY_AT 0x2Fu   /* set while the record's copy is loaded; cleared as a mission ends, before the state changes */
 #define SP_MISSION 2u
-#define SP_RELEASE 0x1369100u
-
-static const uint8_t kSpReleasePin[45] = {0x4C, 0x8B, 0xDC, 0x55, 0x53, 0x41, 0x57, 0x49, 0x8D, 0x6B, 0x88, 0x48, 0x81, 0xEC, 0x60,
-    0x01, 0x00, 0x00, 0x48, 0x8B, 0x05, 0xF7, 0x2E, 0x2D, 0x01, 0x48, 0x33, 0xC4, 0x48, 0x89, 0x45, 0x40, 0x83, 0xBA, 0xE4, 0x09, 0x00,
-    0x00, 0x00, 0x48, 0x8B, 0xDA, 0x4C, 0x8B, 0xF9};
-static const uint8_t kSpPin[28] = {0x48, 0x89, 0x5C, 0x24, 0x08, 0x48, 0x89, 0x6C, 0x24, 0x10, 0x48, 0x89, 0x74, 0x24, 0x18, 0x48, 0x89, 0x7C,
-    0x24, 0x20, 0x41, 0x56, 0x48, 0x83, 0xEC, 0x20, 0x33, 0xFF};
 
 typedef struct StratagemPackages
 {
@@ -161,12 +153,12 @@ static void SpHook(void)
     const uintptr_t game = ApiModuleBase("game.dll", NULL);
     const ULONGLONG now = GetTickCount64();
     if (!g_spFirstTry) g_spFirstTry = now;
-    const int reviewed = game != 0 && !strcmp(g_build, "25480438") && PinMatches(game + SP_PACKAGES, kSpPin, sizeof kSpPin);
+    const int reviewed = game != 0 && BuildReviewed() && PinMappedAt(SDK_PIN_Sp, game);
     if (!reviewed && now - g_spFirstTry < 60000) return;
     g_spState = reviewed && !LoaderHook("stratagem packages", game + SP_PACKAGES, (void*)SpPackagesDetour, (void**)&g_spOriginal) ? 1 : -1;
     Note(g_spState == 1 ? "stratagem packages: %d stratagem(s) load theirs when picked" :
         "stratagem packages: the game's list is not the reviewed one or its hook was refused; the packages of %d stratagem(s) are held for the session", (int)g_spCount);
-    if (g_spState == 1 && (!PinMatches(game + SP_RELEASE, kSpReleasePin, sizeof kSpReleasePin) ||
+    if (g_spState == 1 && (!PinMappedAt(SDK_PIN_SpRelease, game) ||
         LoaderHook("stratagem packages", game + SP_RELEASE, (void*)SpReleaseDetour, (void**)&g_spReleaseOriginal)))
         Note("stratagem packages: the game's release is not the reviewed one or its hook was refused; the last mission's picks stay loaded for one more mission");
 }

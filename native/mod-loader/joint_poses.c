@@ -398,6 +398,3 @@ static int ApiJointPose(HfMod* mod, uint32_t unit, uint32_t node, uint32_t space
     const float* m = ((JpPoseFn)(exe + (space == HF_POSE_WORLD ? JP_WORLD_POSE : JP_LOCAL_POSE)))(unit, index);
     return m != NULL && !SafeRead((uintptr_t)m, out, 16 * sizeof out[0]);
 }
-
-/* The table's entries of SDK 100 (ApiInit). */
-#define JP_API ApiOnPose, ApiUpdateUnitPose

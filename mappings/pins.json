@@ -7,9 +7,11 @@
     "ArmoryKindCheck": {"rva": "0x18D7911", "code": "83 B8 80 00 00 00 20", "meaning": "the grid builder's cmp [rax+0x80], 0x20 (0x20 is no kind)"},
     "ArmoryKindTexts": {"rva": "0x18D7CCB", "code": "83 F8 21 73 0C 4C 8D 2D 09 A9 A0 01", "meaning": "the grid builder's heading: kind < 0x21 reads its text id from the kind table"},
     "ArmoryRowsRead": {"rva": "0x18D7746", "code": "48 8B 0D 9B F2 A4 01 46 8B A4 B9 40 1B 00 00 45 85 E4", "meaning": "the grid builder's read of the armory object's row count"},
-    "ArmoryTabSelect": {"rva": "0x14570B0", "code": "48 89 5C 24 18 57 48 83 EC 20 80 79 34 00", "meaning": "the weapon page's tab select (screen, tab index), which builds the grid again"},
+    "ArmoryTabSelect": {"rva": "0x14570B0", "define": "AT_ARMORY_SELECT", "code": "48 89 5C 24 18 57 48 83 EC 20 80 79 34 00", "meaning": "the weapon page's tab select (screen, tab index), which builds the grid again: (screen, index): the Armory's tab select; a mod's index never reaches it"},
     "ArmourGridBuild": {"rva": "0x18D7D50", "code": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57 41 54 41 55", "meaning": "the armour page's grid builder (grid, type 0 armour, 1 helmet, 2 cape), which list_filter.c hooks"},
     "ArmourKitOf": {"rva": "0x11D9C80", "code": "85 C9 74 5C 48 8B 05", "meaning": "(item): an armour piece's kit"},
+    "AttDelta": {"rva": "0x5154C0", "define": "ATT_DELTA_LOOKUP", "code": "48 89 5C 24 08 48 8B 05 CC 6A F5 02 33 D2 45 33 C0 4C 8B D9 48 8B 98 98 2E F1 00 48 8B C1"},
+    "AttItem": {"rva": "0x11F46F0", "define": "ATT_ITEM_LOOKUP", "code": "48 89 5C 24 08 48 89 7C 24 10 8B 3D 98 93 29 02 45 33 D2 85 FF 74 3B 4C"},
     "CapLookup": {"rva": "0x12E7990", "define": "DIF_CAP_LOOKUP", "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 85 D2 4C 8B D1 B9 78 20 01 00 B8 28 60 00 00 0F 45 C1 44 8B F2 49 03 C2 33 D2"},
     "CapSite": {"rva": "0x11EBBA7", "define": "DIF_CAP_SITE", "code": "48 8B 0D 4A 12 29 02 BA 01 00 00 00 E8 D8 BD 0F 00 48 85 C0 74 09 83 78 0C 06 75 03 8B 78 10 3B FB 0F 42 DF"},
     "ClBuild": {"rva": "0x1493770", "define": "CL_BUILD", "code": "40 53 41 56 41 57 48 81 EC 20 01 00 00"},
@@ -17,7 +19,7 @@
     "ClHandoff": {"rva": "0x19FD660", "define": "CL_HANDOFF", "code": "48 89 5C 24 08 48 89 74 24 10", "meaning": "(ui, list): the UI keeps the list it is handed"},
     "ClMark": {"rva": "0x19FE500", "define": "CL_MARK", "code": "48 89 5C 24 18 55 48 83 EC 20", "meaning": "(ui, hash): marks an entry unlocked in the UI's list"},
     "ClSetPick": {"rva": "0x1494250", "define": "CL_SET_PICK", "code": "48 89 5C 24 08 48 89 7C 24 10 8B C2", "meaning": "(S, slot, item)"},
-    "CustomizationPackage": {"rva": "0xFD25A0", "code": "48 89 5C 24 08 48 89 7C 24 10 44 8B 05 67 72 7C 02 33 D2", "meaning": "the package map: a customization item's package"},
+    "CustomizationPackage": {"rva": "0xFD25A0", "define": "PAT_PACKAGE_LOOKUP", "code": "48 89 5C 24 08 48 89 7C 24 10 44 8B 05 67 72 7C 02 33 D2", "meaning": "the package map: a customization item's package"},
     "DeployPost": {"rva": "0x581780", "define": "DEPLOY_POST", "code": "40 53 57 41 54 41 55 48 81 EC C8 00 00 00 48 8B 05"},
     "DesertionBorder": {"rva": "0x12A9406", "code": "48 8B 46 10 0F 57 F6 48 85 C0 74 78 48 83 38 00 75 72 F3 0F 10 80 E0 01 00 00 F3 0F 10 0D A8 D6 11 01 48 8B 80 A8 02 00 00 F3 0F 10 64 24 38 F3 0F 10 5C 24 3C F3 0F 59 C1 48 8B 88 10 B0 19 00 F3 0F 58 E0 8B 41 2C", "meaning": "in DesertionUpdate: no geometry (+0x10) is inside; the map's size, the grid's cells"},
     "DesertionRadius": {"rva": "0x12A945C", "code": "F3 0F 59 C1 F3 0F 59 51 50", "meaning": "in DesertionUpdate: the border's radius is the cells times +0x50, halved"},
@@ -41,6 +43,11 @@
     "LoadoutPreviewFallback": {"rva": "0x18EA73B", "code": "48 8B 44 24 78 48 8D 4D 90 44 8B 44 24 60 45 8B CB B2 01 48 89 44 24 20 E8 F8 F5 FF FF"},
     "LogSinkCall": {"module": "helldivers2.exe", "rva": "0x30D2F4", "code": "48 83 3D 4C 37 05 02 00", "meaning": "in 0x30D2E0: cmp qword [the log sink], 0 (a sink of 0 is skipped)"},
     "LogSinkSet": {"module": "helldivers2.exe", "rva": "0x30D5F0", "code": "48 89 0D 51 34 05 02", "meaning": "C API slot: mov [the exe's log sink], rcx"},
+    "LsCase": {"rva": "0xC16257", "define": "LS_RENDER_CASE", "code": "80 3F 00 74 14 4D 8B C7 48 8D 4E 08 48 8B D6 E8 45 37 33 00", "meaning": "the dispatcher's RenderHeightmapVoronoi case: record + 8 to 0xF499B0"},
+    "LsCleanUp": {"rva": "0xF6FEB0", "define": "LS_CLEAN_UP", "code": "48 89 5C 24 20 55 48 83 EC 20 48 8B 99 C8 02 00 00 48 8B A9 20 02 00 00 8B 83 08 71 1A 01 85 C0 74 75 48 89 74 24 30 48 81 C3", "meaning": "The clean-up up to `add rbx, imm32`: its immediate (the stamps' levels) moves with the generation block.: game.dll: takes every stamp's level away"},
+    "LsInit": {"rva": "0xF49940", "define": "LS_RENDER_INIT", "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57 48 83 EC 20 48 8B 81 D8 00 00 00 49 8B F8 48 8B F2 48 8B E9", "meaning": "that pass's setup: the area count through the record's +0xE0"},
+    "LsObjectives": {"rva": "0xF736C0", "define": "LS_OBJECTIVES", "code": "48 89 4C 24 08 53 55 56 57 41 55 41 56 41 57 48 83 EC 10 4C 8B 99 C8 02 00 00 33 FF 4D 8B F1 49 8B E8 4C 8B FA 4C 8B E9", "meaning": "game.dll: where the objectives are"},
+    "LsSpawn": {"rva": "0x137B6C0", "define": "LS_SPAWN", "code": "48 8B C4 53 55 56 57 41 54 41 55 41 57 48 81 EC 00 01 00 00 4C 8B BC 24 70 01 00 00 41 8B F8", "meaning": "game.dll: one scatter tile's instances of one tree type"},
     "MarkerRingAdd": {"rva": "0x13D11C5", "code": "48 83 C6 10 8D 78 FF 8B C7 83 E7 7F 83 E0 7F 48 6B C0 58 48 03 F0 0F 84 5D 05 00 00 4C 8B 4D 4F 8B 45 47 89 06 89 5E 20 F2 41 0F 10 01 41 8B 41 08 F2 0F 11 46 04 89 46 0C 44 89 7E 14", "meaning": "in marker_add (0x13D0A90): the ring at +0x10, 128 entries of 0x58 bytes; an entry's type +0, position +4, age +0x14, unit +0x20"},
     "MarkerRingAnswer": {"rva": "0x13D114E", "code": "0F BA E2 09 0F 92 C0 84 C8 0F 84 E1 05 00 00 0F BA EA 08 C7 44 33 24 00 00 00 C1 0F BA F2 09 89 54 33 2C", "meaning": "in marker_add: a squad member's first answer sets the age to -8 s and clears flag bit 9"},
     "MarkerRingPinger": {"rva": "0x13D1229", "code": "44 89 6E 18 66 0F 5A C0 8B CB C7 46 1C 00 43 00 00 44 89 7E 28 4C 89 7D 9F 48", "meaning": "in marker_add: an entry's pinger +0x18 and its first flags +0x1C, bit 9 among them"},
@@ -61,10 +68,11 @@
     "MenuSetContentHidden": {"rva": "0x19984C0", "code": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 50 41", "meaning": "the menu's set content hidden, which HellForge's MODS tab calls (mods_tab.c)"},
     "MenuSetSlider": {"rva": "0x17FC2C0", "code": "40 53 48 83 EC 20 F3 0F 10 91 AC 08 00 00 48 8B", "meaning": "the menu's set slider, which HellForge's MODS tab calls (mods_tab.c)"},
     "MenuSetStringArg": {"rva": "0x143C950", "code": "40 53 48 83 EC 20 48 8B D9 48 81 C1 10 01 00 00", "meaning": "the menu's set string arg, which HellForge's MODS tab calls (mods_tab.c)"},
-    "MenuSetTabLabels": {"rva": "0x17AAC50", "code": "48 89 54 24 10 53 56 48 83 EC 68 0F 29 74 24 30", "meaning": "the menu's set tab labels, which HellForge's MODS tab calls (mods_tab.c)"},
+    "MenuSetTabLabels": {"rva": "0x17AAC50", "define": "AT_SET", "code": "48 89 54 24 10 53 56 48 83 EC 68 0F 29 74 24 30", "meaning": "the menu's set tab labels, which HellForge's MODS tab calls (mods_tab.c): (bar, ids, count): the bar's labels, up to 8 text ids (detoured by the Megapack: not hooked)"},
     "MenuSetVisible": {"rva": "0x144CFB0", "code": "48 83 EC 28 44 8B 01 4C 8B D1 41 8B C0 45 8B C8", "meaning": "the menu's set visible, which HellForge's MODS tab calls (mods_tab.c)"},
     "OgEnter": {"rva": "0xF31004", "define": "OG_ENTER", "code": "0F 1F 40 00 0F 1F 84 00 00 00 00 00", "meaning": "two NOPs, after the candidate's box is in xmm6, xmm8, xmm15, xmm13"},
     "OgStep": {"rva": "0xF31130", "define": "OG_STEP", "code": "FF C7 41 3B FF 0F 83 BD 00 00 00", "meaning": "inc edi; cmp edi, r15d; jae end"},
+    "PatReader": {"rva": "0x1268A2F", "define": "PAT_PACKAGE_READER", "code": "44 8B 05 E2 0D 53 02 44 8B 15 EB 0D 53 02 4D 0F AF D1 41 8D 70 FF 45 85 C0 74 42 4C 8B 1D"},
     "PatSkin": {"rva": "0x11F4260", "define": "PAT_SKIN_LOOKUP", "code": "48 89 5C 24 08 44 8B 1D 8C A1 29 02 45 33 C0 8B DA 45 8B C8 45 85 DB 74"},
     "PathAgentAsk": {"rva": "0x5B35D9", "code": "48 8B 05 ?? ?? ?? ?? FF 50 30 48 8B 05 ?? ?? ?? ?? 48 8D 53 0C 8B 4B 08 FF 50 68", "meaning": "the path agent calls in 0x5B34F0: ask, state each load the interface: mov rax, [rip -> the path agent interface], then call its slots"},
     "PathAgentCreate": {"rva": "0x5B3297", "code": "48 8B 05 ?? ?? ?? ?? 8B 0E 48 8B 10 FF D2 89 44 3B 08 41 8D 56 20 8B C8 45 8D 46 30 48 8B 05 ?? ?? ?? ?? FF 50 58 48 8B 05 ?? ?? ?? ?? 8B 94 3B 9C 00 00 00 8B 4C 3B 08 FF 50 40 48 8B 05 ?? ?? ?? ?? F3 0F 10 8C 3B 94 00 00 00 8B 4C 3B 08 FF 50 48 48 8B 05 ?? ?? ?? ?? F3 0F 10 8C 3B 98 00 00 00 8B 4C 3B 08 FF 50 38 48 8B 05 ?? ?? ?? ?? BA 88 13 00 00 8B 4C 3B 08", "meaning": "the path agent calls in 0x5B31B0: create and set up each load the interface: mov rax, [rip -> the path agent interface], then call its slots"},
@@ -103,6 +111,8 @@
     "ShotFunction": {"rva": "0x615B23", "define": "SHOT_FUNCTION_SITE", "code": "41 8B 85 40 02 00 00 85 C0 44 0F 45 E0 49 8B 85 48 02 00 00 48 85 C0 48 0F 45 D8 48 8B 46 68 8B 54 24 40 48 8B 0C D0 8B 41 08 3B 05 CD E0 E6 02"},
     "ShotPellet": {"rva": "0x615940", "define": "SHOT_PELLET", "code": "4C 8B DC 55 53 56 57 41 55 41 56 41 57 49 8D AB A8 F5 FF FF 48 81 EC 20 0B 00 00 41 0F 29 73 B8 41 0F 29 7B A8 48 8B 05 A4 66 02 02 48 33 C4 48"},
     "ShotSite": {"rva": "0x614081", "define": "SHOT_SITE", "code": "80 7C 24 60 00 48 8B 4C 24 78 4C 8B 75 B0 C6 41 11 00 0F 84 14 03 00 00 49 8B 4E 68 41 8B C4 48 8B 0C C1 E8 57 10 F0 FF 8B 8D 18 03 00 00 4C 8D"},
+    "Sp": {"rva": "0x1753080", "define": "SP_PACKAGES", "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 33 FF"},
+    "SpRelease": {"rva": "0x1369100", "define": "SP_RELEASE", "code": "4C 8B DC 55 53 41 57 49 8D 6B 88 48 81 EC 60 01 00 00 48 8B 05 F7 2E 2D 01 48 33 C4 48 89 45 40 83 BA E4 09 00 00 00 48 8B DA 4C 8B F9"},
     "StandInRecord": {"rva": "0x4FFFF0", "code": "48 85 C9 74 71 48 8B 05 9C BF F6 02", "meaning": "(entity): its record when it stands for another entity"},
     "StateHook": {"rva": "0x1969E1D", "define": "FC_STATE_HOOK", "code": "80 78 64 00 74 08 41 B8 04 00 00 00", "meaning": "cmp byte [rax+0x64],0; je; mov r8d,4"},
     "TcamRenderWorld": {"module": "helldivers2.exe", "rva": "0x318150", "define": "TCAM_RENDER_WORLD", "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 60 4C 8B 9C 24 98 00", "meaning": "World.render's body (world, Camera*, ...): copies the camera's pose to the world"},
@@ -136,7 +146,9 @@
     "WbSpentUpdate": {"rva": "0x194A700", "define": "WB_SPENT_UPDATE", "code": "48 89 5C 24 10 55 56 57 48 81 EC 90 00 00 00"},
     "WeaponEquip": {"rva": "0x1035370", "code": "40 53 57 41 56 48 81 EC 80 00 00 00 48 8B 05 8D 6C 60 01 48 33 C4 48 89 44 24 58", "meaning": "(store, weapon, item, slot, pick template, refresh): puts an item on a weapon's pick slot"},
     "WebErrorCall": {"module": "helldivers2.exe", "rva": "0x30D274", "code": "4C 8B 15 2D 39 05 02 41 8B D9 41 8B F8 48 8B F2 0F B6 E9 4D 85 D2 74 3D", "meaning": "in 0x30D260 (done, answer, kind, error): mov r10, [the web error callback]; a callback of 0 is skipped"},
-    "WebErrorSet": {"module": "helldivers2.exe", "rva": "0x30D610", "code": "48 89 0D 91 35 05 02", "meaning": "C API slot: mov [the exe's web error callback], rcx"}
+    "WebErrorSet": {"module": "helldivers2.exe", "rva": "0x30D610", "code": "48 89 0D 91 35 05 02", "meaning": "C API slot: mov [the exe's web error callback], rcx"},
+    "WpPackages": {"rva": "0x1752AA0", "define": "WP_PACKAGES", "code": "48 89 5C 24 18 55 56 57 41 56 41 57 48 81 EC 90 00 00 00"},
+    "WpPreview": {"rva": "0x139A220", "define": "WP_PREVIEW", "code": "48 89 5C 24 08 55 56 57 41 54 41 55 41 56 41 57 48 8D AC 24 40 EC FF FF B8 C0 14 00 00"}
   },
   "sets": {
     "ActorLookup": {"file": "actions.c", "moved": true, "pins": [
@@ -175,6 +187,24 @@
       {"rva": "0xAB5928", "code": "41 2B C2 41 8B D1 3B C3 0F 42 C8 41 FF C1 44 03 D1 42 8D 04 19 44 03 DB 41 89 40 FC 48 8D 8A FA 80 F4 00 45 89 38 48 8D 0C 4A 49 83 C0 0C 49 8D 0C 8E 48 89 8C D5 B0 03 00 00 41 83 F9 0C 72 AA 45 85 C9 74 38 48 8B 05 74 0A 87 02 4C 8D 05 AD 24 81 01 4C 89 7C 24 30 48 8D 95 B0 03 00 00 44 89 4C 24 28 48 8D 0D 9D 4B 89 00 45 33 C9 44 89 6C 24 20 4C 8B 90 88 00 00 00 41 FF D2", "meaning": "the edge gather kick"},
       {"module": "helldivers2.exe", "rva": "0xA40F0", "define": "AQ_RUN_JOB", "code": "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 44 89 4C 24 20 55 41 54 41 55 41 56 41 57 48 8D AC 24 40 F8 FF FF 48 81 EC C0 08 00 00 48 8B 05 95 B7 96 01 40 32 F6 44 8B 95 10 08 00 00 4D 8B F8 8B 9D 18 08 00 00 4C 8B EA 4C 8B E1 48 8B 80 18 03 00 00 48 89 44 24 30 41 83 EA 01 74 2C 41 83", "meaning": "the job runner: exe: ThreadApi::run_job (function, data, name, ?, priority, count, ?)"}
     ]},
+    "ArmorySelection": {"file": "world_calls.c", "moved": true, "pins": [
+      {"rva": "0x14ACA13", "code": "48 8B 49 60", "meaning": "the Armory's selection (state 2, menu +0x60): its item list at +0x7FDE8, which CUSTOMIZE turns into a loadout id through 0x18D2270: the selected category and index (+0x928E8, +0x928EC), the categories' counts (+0x92318, how many at +0x91F14) and the ids (+0x92990)"},
+      {"rva": "0x1458192", "code": "44 8B 8F D4 26 11 00"},
+      {"rva": "0x145819E", "code": "44 8B 87 D0 26 11 00"},
+      {"rva": "0x14581A5", "code": "48 8D 8F E8 FD 07 00"},
+      {"rva": "0x18D240C", "code": "44 8B 89 EC 28 09 00"},
+      {"rva": "0x18D2416", "code": "44 8B 81 E8 28 09 00"},
+      {"rva": "0x18D227C", "code": "44 3B 81 14 1F 09"},
+      {"rva": "0x18D22F0", "code": "8B 84 87 18 23 09 00"},
+      {"rva": "0x18D2301", "code": "8B 8C 87 90 29 09 00"}
+    ]},
+    "BossMissions": {"file": "boss_missions.c", "moved": true, "pins": [
+      {"rva": "0x5D2550", "define": "BOSS_LINK", "code": "40 55 41 55 41 57 48 83 EC 60 48 8B 41 50 4C 8B E9 44 8B C2"},
+      {"rva": "0x5DDC70", "define": "BOSS_WALK", "code": "40 57 41 55 48 81 EC 98 00 00 00 48 8B 05 8E E3 05 02 48 33 C4", "meaning": "counts over an objective's targets: (manager, objective entity)"},
+      {"rva": "0x4FA880", "define": "BOSS_SETTINGS", "code": "48 85 C9 74 71 48 8B 05 0C 17 F7 02 44 8B C1 4C 8B 90 58 27 F1 00"},
+      {"rva": "0xFD9980", "define": "BOSS_ENTITY_OF", "code": "48 83 EC 08 4C 8B C9 85 D2 75 10 8B 05 DB AB 4A 02"},
+      {"rva": "0xFD98C0", "define": "BOSS_UNIT_OF", "code": "40 53 48 8B 1D CF 26 49 02 45 33 C9 3B 15 9A AC 4A 02 4C 8B D1"}
+    ]},
     "CorpseFreeze": {"file": "perf_corpse_freeze.c", "note": "What the step relies on: the service, the ring's layout, the disposal step it copies (its tables, mask 5, the handle buffer's counts, byte +0x38), the pose sync's layout, an entity record's unit, and the engine's five calls.", "pins": [
       {"rva": "0x13F2A6B", "code": "48 8D 81 E8 60 50 01 48 89 05 87 AA 07 02", "meaning": "service set"},
       {"rva": "0x13BE690", "code": "48 8D 59 24 4D 89 7B 18 44 0F 28 C1 41 BF 20 00 00 00", "meaning": "ring base"},
@@ -192,6 +222,12 @@
       {"module": "helldivers2.exe", "rva": "0x7E1F3D", "code": "41 89 4A 54 8B 4B 04 C1 E9 1B 83 E1 07 41 89 4A 58", "meaning": "handles end"},
       {"module": "helldivers2.exe", "rva": "0x77F4F0", "code": "44 89 44 24 18 89 54 24 10 48 89 4C 24 08 53 56 57 48 81 EC B0 00 00 00 41 8B F8 8B DA 48 8B F1 E8 3B 80 01 00 33 C0 89 84 24 E8 00 00 00 85 DB 0F 84 78 03 00 00", "meaning": "actors"},
       {"module": "helldivers2.exe", "rva": "0x7A3D00", "code": "85 D2 0F 84 E0 00 00 00 53 55 56 41 56 48 83 EC 28 48 89 7C 24 50 33 DB 4C 89 64 24 58 8B EA 4C 89 6C 24 60 4C 8B F1 4C 89 7C 24 20 48 8B F9 44 8D 63 01 49 63 F0 44 8D 6B 02 4C 8D 3D CF 6E 01 02 44 8B 07 41 8B C0 41 8B D0 48 C1 E8 1E 48 8D 04 40 49 8B 0C C7 23 51 28 39 51 24 76 5F 44 85 41 34 74 59 8B 41 1C 4C 8B 11 8B C8 C1 E9 10 44 0F B7 C8 44 0F AF CA 0F B6 D1 41 03 D1 46 39 04 12 75 3A C1 E8 18 41 8D 0C 01 49 03 CA 74 2E FE 44 0E 48", "meaning": "level"}
+    ]},
+    "CustomizeScreen": {"file": "world_calls.c", "moved": true, "pins": [
+      {"rva": "0x14964F5", "code": "4C 8B A7 58 01 00 00", "meaning": "the customize screen's weapon: menu +0x158, its +0x10, in state 33"},
+      {"rva": "0x149382F", "code": "41 89 57 10"},
+      {"rva": "0x14966C4", "code": "F5 64 49 01"},
+      {"rva": "0x14954D1", "code": "FF CB 83 FB 21"}
     ]},
     "EarlyStampPackages": {"file": "perf_early_stamp_packages.c", "pins": [
       {"rva": "0xF73F8C", "code": "48 8B 8B 18 F7 00 00 0F B6 51 08 84 D2 0F 85 25 01 00 00 48 8B 8B A8 02 00 00 0F B6 91 EA B0 19 00 48 8B 8B A8 02 00 00 84 D2 0F 84 D4 00 00 00", "meaning": "the level's generating state"},
@@ -327,6 +363,9 @@
       {"rva": "0x12A74CC", "code": "49 8D B5 50 51 15 00", "meaning": "the drain reads the knockbacks there"},
       {"rva": "0x12A781D", "code": "49 8D 95 20 51 15 00"}
     ]},
+    "Factions": {"file": "world_calls.c", "moved": true, "pins": [
+      {"rva": "0xBB2A2", "code": "48 8B 3D 0F BA 26 03"}
+    ]},
     "HealCode": {"file": "actions.c", "moved": true, "pins": [
       {"rva": "0x91EA17", "code": "41 F6 44 24 14 01"},
       {"rva": "0x91EA3C", "code": "E8 0F 86 00 00"},
@@ -348,12 +387,55 @@
       {"rva": "0x6B51AF", "code": "4C 8B 1D 7A 12 C7 02"},
       {"rva": "0x6B5229", "code": "49 8B 43 38"}
     ]},
+    "LegCrush": {"file": "movers_legs_crush.c", "moved": true, "pins": [
+      {"rva": "0x13E1850", "define": "LG_STANDS", "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 4C 8B C9 85 D2 74 55 44 8B 91 50 5F 0C 00"},
+      {"rva": "0x13E1960", "define": "LG_STANDS_PROP", "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 3B 15 0A EE DE 00 4C 8B C9 74 51 44 8B 91 68 5F 0C 00"},
+      {"rva": "0x13E2530", "define": "LG_YIELDS", "code": "40 53 41 57 48 8B 1D ED AF 08 02 45 33 D2 48 89 6C 24 18 45 8B F8"},
+      {"rva": "0x13E2660", "define": "LG_YIELDS_PROP", "code": "40 53 41 57 48 8B 1D BD AE 08 02 45 33 D2 48 89 6C 24 18 45 8B F8"},
+      {"rva": "0x13E2930", "define": "LG_SMASH", "code": "48 89 4C 24 08 53 55 56 57 41 55 41 57 48 81 EC A8 00 00 00 48 8B 3D DD AB 08 02"},
+      {"rva": "0x13E2BA0", "define": "LG_SMASH_PROP", "code": "48 89 4C 24 08 53 55 56 57 41 55 41 57 48 81 EC 98 00 00 00 48 8B 3D 6D A9 08 02"},
+      {"rva": "0xFD9980", "define": "LG_OWNER", "code": "48 83 EC 08 4C 8B C9 85 D2 75 10 8B 05 DB AB 4A 02", "meaning": "a unit's entity"}
+    ]},
     "LimbCode": {"file": "actions.c", "moved": true, "pins": [
       {"rva": "0x65B2FD", "code": "3B 15 1D 89 E2 02"},
       {"rva": "0x65B303", "code": "41 8B F0"},
       {"rva": "0x65B306", "code": "4C 8B 3D 7B B3 CC 02"},
       {"rva": "0x65B30D", "code": "8B DA"},
       {"rva": "0x65B3BC", "code": "42 89 94 8D F8 00 00 00"}
+    ]},
+    "LoadoutBoxes": {"file": "loadout_boxes.c", "moved": true, "pins": [
+      {"rva": "0x18E18F0", "define": "LB_CONSTRUCT", "code": "48 8B C4 48 89 58 10 48 89 68 18 48 89 70 20 57", "meaning": "(O, position, anchor, pivot)"},
+      {"rva": "0x18E1FF0", "define": "LB_SETUP", "code": "40 55 53 56 41 56 41 57 48 8D 6C 24 C9 48 81 EC", "meaning": "(O): labels, items and preview cells, on each show"},
+      {"rva": "0x18E1DC0", "define": "LB_CLOSE", "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57", "meaning": "(O): the Armory screen closes, whatever page it is on"},
+      {"rva": "0x1456BB0", "define": "LB_UPDATE", "code": "40 53 48 83 EC 60 48 8B 05 6B 62 02 02 48 8B D9", "meaning": "(screen, dt)"},
+      {"rva": "0x18E2DE0", "define": "LB_NAV", "code": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48", "meaning": "(O, input, cursor) -> 1 moved, 2 confirm"},
+      {"rva": "0x18E2F90", "define": "LB_SELECT", "code": "48 89 6C 24 18 57 41 56 41 57 48 83 EC 20 8B A9", "meaning": "(O, index, sound)"},
+      {"rva": "0x18E3110", "define": "LB_HIDE", "code": "48 8B C4 48 89 68 18 57 48 83 EC 70 0F B6 EA 48", "meaning": "(O, hide)"},
+      {"rva": "0x18E1150", "define": "LB_HIGHLIGHT", "code": "4C 8B DC 55 56 57 49 8D 6B A1 48 81 EC B0 00 00", "meaning": "(box, on): animates the box between 326 and 500 wide"},
+      {"rva": "0x18E0900", "code": "48 89 5C 24 10 55 56 57 48 83 EC 60 0F 29 74 24"},
+      {"rva": "0x14476A0", "code": "48 89 5C 24 18 48 89 6C 24 20 48 89 54 24 10 56"},
+      {"rva": "0x144F160", "code": "48 83 EC 28 F3 0F 10 41 2C 4C 8B C9 48 89 54 24"},
+      {"rva": "0x144C5C0", "code": "40 53 48 83 EC 20 4C 8B CA 48 8B D9 48 8B 91 E0"},
+      {"rva": "0x144C2C0", "code": "48 8B 81 E0 00 00 00 45 32 C9 4C 8B C1 48 85 C0"},
+      {"rva": "0x1447160", "code": "48 89 5C 24 18 48 89 6C 24 20 48 89 54 24 10 56"},
+      {"rva": "0x1446D10", "code": "8B 01 4C 8B C9 C1 E8 09 A8 01 0F 84 A3 00 00 00"},
+      {"rva": "0x14509E0", "code": "48 89 5C 24 08 8B 01 C1 E8 09 A8 01 75 6F 4C 8B"},
+      {"rva": "0x18DE230", "code": "48 89 5C 24 10 48 89 6C 24 18 48 89 74 24 20 57"},
+      {"rva": "0x18DF2F0", "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 57"},
+      {"rva": "0x178E170", "code": "48 89 5C 24 08 48 89 74 24 10 48 89 7C 24 18 55"},
+      {"rva": "0x18E10B0", "code": "48 89 5C 24 08 57 48 83 EC 20 48 8D 99 58 11 00"},
+      {"rva": "0x18DC5D0", "code": "40 53 48 83 EC 20 48 8B D9 E8 72 70 06 00 48 8B"},
+      {"rva": "0x178F970", "code": "48 89 5C 24 10 48 89 74 24 18 57 48 83 EC 20 4C"},
+      {"rva": "0x178E020", "code": "40 53 48 83 EC 20 48 8B D9 48 B9 00 00 00 00 04"},
+      {"rva": "0x585B80", "code": "83 F9 0C 77 1D 4C 8D 05 74 A4 A7 FF 8B C1 41 8B"},
+      {"rva": "0x18E1600", "code": "48 89 5C 24 10 48 89 6C 24 18 56 57 41 57 48 83"},
+      {"rva": "0x1327F50", "code": "48 89 5C 24 08 48 89 74 24 10 57 48 83 EC 20 48"},
+      {"rva": "0x1448AD0", "code": "40 57 48 83 EC 20 F3 0F 10 41 44 48 8B F9 0F 2E"},
+      {"rva": "0x1943710", "code": "4C 8B 05 69 96 B3 01 33 C0 4C 8B D1 45 8B 88 80"},
+      {"rva": "0x13918E0", "code": "48 8B C4 55 57 48 81 EC B8 00 00 00 41 B8 FF FF"},
+      {"rva": "0x1391890", "code": "4C 8B 05 E9 B4 0E 02 8B C2 48 69 C8 18 07 00 00"},
+      {"rva": "0x1456D40", "code": "0F 28 CE 48 8B CF E8 85 58 48 00", "meaning": "the screen update's box loop and the constructor's chain step, as traced"},
+      {"rva": "0x18E1D15", "code": "48 C7 84 24 A0 00 00 00 00 00 60 41"}
     ]},
     "LoadoutHolds": {"file": "loadout_scrub.c", "pins": [
       {"rva": "0x1368D29", "code": "48 8D 81 10 54 04 00 48 8B FA 48 8B E9 39 58 08 74 10 44 8B 0A 44 39 08 75 08 8B 4A 04 39 48 04 74 3F 41 FF C0 48 83 C0 6C 41 83 F8 40 72 DE"},
@@ -370,6 +452,44 @@
       {"rva": "0x1752408", "code": "C7 03 09 53 03 AA C7 43 60 98 7F 97 A7 C7 83 C0 00 00 00 A8 6E 37 BE", "meaning": "the profile's pairs, the slots and their count"},
       {"rva": "0x175088F", "code": "80 3D F6 EC D3 01 00 48 89 4C 24 30 0F 85 8D 0A 00 00 48 89 AC 24 68 14 00 00 48 8B 2D 48 C6 D2 01 83 BD F8 DC 0D 00 0C", "meaning": "the default weapons"},
       {"rva": "0x11E8315", "code": "3B BE 88 07 00 00 72 11 41 8B 04 24 3B F8 0F 83 C6 01 00 00 48 8B 44 24 70 48 8D 0C 7F 48 C1 E1 04 48 03 CE 41 3B 3C 24 72 21 48 8B 44 24 70 0F", "meaning": "the login's state"}
+    ]},
+    "MenuObject": {"file": "world_calls.c", "moved": true, "pins": [
+      {"rva": "0x1495282", "code": "48 8B 15 AF 7B FE 01", "meaning": "the menu object"}
+    ]},
+    "MenuTabs": {"file": "menu_tabs.c", "moved": true, "pins": [
+      {"rva": "0x14ACA13", "code": "48 8B 49 60"},
+      {"rva": "0x14570B0", "define": "AT_ARMORY_SELECT", "code": "48 89 5C 24 18 57 48 83 EC 20 80 79 34 00 48 8B", "meaning": "The Armory: its select, page open and input, the lists they set and the bar's fields.: (screen, index): the Armory's tab select; a mod's index never reaches it"},
+      {"rva": "0x1457350", "define": "AT_ARMORY_OPEN", "code": "40 56 57 48 83 EC 28 0F B6 F2 48 8B F9 38 51 34", "meaning": "(screen, open): opens or closes a category's page and sets the bar's labels"},
+      {"rva": "0x1457A10", "define": "AT_ARMORY_INPUT", "code": "4C 89 44 24 18 53 55 57 48 83 EC 30 48 8B F9 49", "meaning": "(screen, input, ...): the Armory's input; sets the weapon labels after the grid"},
+      {"rva": "0x1457A61", "code": "48 8D B7 70 05 00 00 48 8B CE E8"},
+      {"rva": "0x1457A75", "code": "8B 97 DC E5 00 00 48 8B CF E8"},
+      {"rva": "0x14573AF", "code": "48 8D 9F 70 05 00 00"},
+      {"rva": "0x145740D", "code": "41 B8 05 00 00 00 48 8D 15 6E B2 E8 01"},
+      {"rva": "0x145764D", "code": "41 B8 03 00 00 00 48 8D 15 56 92 EB 01"},
+      {"rva": "0x145747E", "code": "41 B8 03 00 00 00 48 8D 15 65 9D EB 01"},
+      {"rva": "0x14573BE", "code": "41 B8 06 00 00 00 48 8D 15 5D DA E7 01"},
+      {"rva": "0x17AB370", "define": "AT_TITLE", "code": "40 53 48 83 EC 30 48 8D 99 10 01 00 00 48 8B CB", "meaning": "(bar, text): the title over the bar (the page's name), as the page open sets it"},
+      {"rva": "0x17AC4B0", "define": "AT_LAYOUT", "code": "40 53 48 81 EC 90 00 00 00 80 B9 8C E0 00 00 00"},
+      {"rva": "0x17AA6CE", "code": "48 89 87 84 E0 00 00 48 8B CF E8"},
+      {"rva": "0x17AAC85", "code": "44 89 A9 68 E0 00 00"},
+      {"rva": "0x17AAC99", "code": "48 81 C1 E8 DF 00 00"},
+      {"rva": "0x17ABFD4", "code": "48 63 81 6C E0 00 00"},
+      {"rva": "0x14ACE0C", "code": "48 8B 89 B0 00 00 00", "meaning": "The Loadout (menu +0xB0): its bar's update reads the index into its select; its labels."},
+      {"rva": "0x146D503", "code": "48 8D 8F 50 F9 00 00"},
+      {"rva": "0x146D519", "code": "8B 9F BC D9 01 00"},
+      {"rva": "0x146D53E", "code": "8B D3 48 8B CF E8 48 38 00 00"},
+      {"rva": "0x1470D90", "define": "AT_LOADOUT_SELECT", "code": "4C 8B DC 55 53 56 41 54 41 57 49 8D 6B A8 48 81", "meaning": "(screen, index, u8): the Loadout's tab select; a mod's index never reaches it"},
+      {"rva": "0x1465B9E", "code": "48 8D 15 43 CB E7 01 41 B8 01 00 00 00"},
+      {"rva": "0x14AD6C4", "code": "48 8B 89 50 01 00 00", "meaning": "The Democracy Space Station (menu +0x150): index 0..2 picks a page, any other leaves it; its labels."},
+      {"rva": "0x149263B", "code": "48 8D 8B F8 10 00 00"},
+      {"rva": "0x1492652", "code": "8B 8B 64 F1 00 00"},
+      {"rva": "0x19E987E", "code": "41 B8 03 00 00 00 48 8D 15 75 04 80 00"},
+      {"rva": "0x14AD6D5", "code": "48 8B B1 58 01 00 00 48 8D 8E 60 06 00 00", "meaning": "The weapon customization (menu +0x158, its tabs part +0x660): index 0 or 1 acts, any other leaves it."},
+      {"rva": "0x19FE195", "code": "48 8D 8F D0 04 00 00"},
+      {"rva": "0x19FE1AC", "code": "8B 8F 3C E5 00 00"},
+      {"rva": "0x19FD7C3", "code": "41 B8 02 00 00 00 48 8D 15 68 8F 7E 00"},
+      {"rva": "0x14AD76B", "code": "48 8B 71 68 4C 8B C7 48 8D 8E D8 04 00 00", "meaning": "The Info Terminal (menu +0x68): a tab change does nothing there; its one label."},
+      {"rva": "0x1494B4B", "code": "41 B8 01 00 00 00 48 8D 15 94 7E DF 01"}
     ]},
     "MissionTimer": {"file": "actions.c", "moved": true, "pins": [
       {"rva": "0x94F265", "code": "41 80 BC 86 4E 19 05 00 00"},
@@ -459,6 +579,16 @@
       {"module": "helldivers2.exe", "rva": "0x6F4E00", "code": "83 79 20 00 75 09 83 79 24 FF 75 03 B0 01 C3 32 C0 C3", "meaning": "its full test"},
       {"module": "helldivers2.exe", "rva": "0x16A9990", "code": "A4 70 BD 3E", "meaning": "the rehash's 0.37 and 1.0"},
       {"module": "helldivers2.exe", "rva": "0x16A9A08", "code": "00 00 80 3F"}
+    ]},
+    "RoundPool": {"file": "world_sight.c", "moved": true, "pins": [
+      {"rva": "0x5F5E03", "code": "48 8B 0D 9E 70 E8 02 4C 89 75 00 C7"},
+      {"rva": "0x612F0B", "code": "48 8B 05 96 9F E6 02 F2 0F 11 B5 E0"}
+    ]},
+    "SightQueries": {"file": "world_sight.c", "moved": true, "pins": [
+      {"module": "helldivers2.exe", "rva": "0x79F860", "code": "33 C0 4C 8D 05", "meaning": "the exe's world id and raycast calls, and the AI task's read of its batch"},
+      {"module": "helldivers2.exe", "rva": "0x79F869", "code": "0F 1F 80 00 00 00 00 49 39 0C C0"},
+      {"module": "helldivers2.exe", "rva": "0x7F4590", "code": "48 8B C4 F3 0F 11 58 20 89 48 08 55 53 56 57 41 54 41 55 41 56 41 57"},
+      {"rva": "0x175C5D6", "code": "48 8B 3D 03 12 D2 01"}
     ]},
     "SpanRescue": {"file": "perf_span_rescue.c", "note": "Without these the fix stays off.", "pins": [
       {"module": "helldivers2.exe", "rva": "0x667850", "define": "SR_MAP_DEFAULT", "code": "48 89 5C 24 08 48 89 6C 24 10 48 89 74 24 18 48 89 7C 24 20 41 56 48 83 EC 20 4C 8B F2 48 8B F1 BD 00 30 00 20 48 81 FE 00 00 01 00 72 14 48 81 3D 57 95 14 02 00 00 01 00 73 07 BB 00 00 01 00 EB 02 33 DB 83 3D 09 9E CF 01 00 48 8D 3C 33 41 B8 00 30 00 00 41 B9 04 00 00 00 44 0F 45 C5 48 8B D7 33 C9 FF 15 6E F0 D8 00 48 8B D0 48 85 C0 75 19 48 8B 05 AF 13 15 02 48 85 C0 74 09 48 8B CF FF D0 85 C0 75 9E 33 C0 EB 2A 48 8B 0D F6 94 14 02 48 D3 EF F0 0F C1 3D 57 9C CF 01 48 85 DB 74 10 0F B7 C2 48 2B D8 48 03 D3 48 C1 EB 03 49 89 1E 48 8B C2 48 8B 5C 24 30 48 8B 6C 24 38 48 8B 74 24 40 48 8B 7C 24 48 48 83 C4 20 41 5E C3"},
@@ -590,6 +720,10 @@
       {"rva": "0x4A75DE", "code": "48 8B 8B C8 48 00 00"},
       {"rva": "0x4A75FC", "code": "49 69 D0 84 00 00 00"},
       {"rva": "0x4A7603", "code": "F2 0F 11 04 11"}
+    ]},
+    "WorldRead": {"file": "world_calls.c", "moved": true, "pins": [
+      {"rva": "0x6541AF", "code": "48 8B 0D 8A 21 CD 02 48 8B 89 E8 10 00 00", "meaning": "the world: Game +0x10E8"},
+      {"rva": "0x65417A", "code": "48 8B 05 87 21 CD 02"}
     ]}
   }
 }

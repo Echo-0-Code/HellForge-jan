@@ -264,6 +264,4 @@ static int ApiAddTurret(HfMod* mod, const HfTurretDef* in)
     return 0;
 }
 
-/* The table's entries from SDK 37 on (ApiInit). */
-#define TR_API ApiAddTurret
 static int ApiTurretHold(HfMod* mod, uint32_t entity, uint32_t hold); /* turrets_seat.c */

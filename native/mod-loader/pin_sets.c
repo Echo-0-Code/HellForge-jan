@@ -48,3 +48,6 @@ static const char* PinSetMismatch(int set, uintptr_t game, uintptr_t exe)
     const SdkPin* p = PinSetDiffers(set, game, exe);
     return p != NULL ? p->name : NULL;
 }
+
+/* The same for a set of game.dll's and the executable's code, the executable being the process's own. */
+static int PinSetReviewed(int set, uintptr_t game) { return PinSetDiffers(set, game, (uintptr_t)GetModuleHandleW(NULL)) == NULL; }

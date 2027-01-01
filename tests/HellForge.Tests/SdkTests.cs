@@ -310,15 +310,16 @@ static class SdkTests
         test("Pin sets become one run of rows each, and an empty set, a repeat and a wildcard over moved code are refused", () =>
         {
             static string Sets(string sets) => """{"format":1,"build":"1","pins":{},"sets":{""" + sets + "}}";
-            var table = SdkPins.Parse(Sets("""
+            var files = SdkPins.Parse(Sets("""
                 "Walk":{"file":"walk.c","pins":[{"module":"helldivers2.exe","rva":"0x10","code":"BF ??","meaning":"the \"step\""},{"rva":"0x20","code":"c3"}]},
                 "Heal":{"file":"heal.c","moved":true,"pins":[{"rva":"0x30","define":"HEAL_AT","code":"90"}]}
-                """)).Generate()[SdkPins.HeaderFile];
+                """)).Generate();
+            var table = files[SdkPins.SetsFile];
             check(table.Contains("""    {"the \"step\"", "helldivers2.exe", 0x10u, "BF ??"},""") && table.Contains("""    {"game.dll+0x20", "game.dll", 0x20u, "C3"},"""),
                 "A pin's name is its meaning, or its place: " + table);
             check(table.Contains("""{"Walk", 0, 2, 0}, /* walk.c */""") && table.Contains("""{"Heal", 2, 1, 1}, /* heal.c */""") &&
                 table.Contains("#define SDK_PINS_Walk 0") && table.Contains("#define SDK_PINS_Heal 1") && table.Contains("#define SDK_PIN_SETS 2"), "The sets: " + table);
-            check(table.Contains("#define HEAL_AT 0x30u\n"), "The place's own name: " + table);
+            check(files[SdkPins.HeaderFile].Contains("#define HEAL_AT 0x30u\n"), "The place's own name: " + files[SdkPins.HeaderFile]);
             foreach (var json in new[]
             {
                 Sets("""
@@ -337,6 +338,35 @@ static class SdkTests
                     "a walk":{"pins":[{"rva":"0x10","code":"BF"}]}
                     """),
             }) reject(() => SdkPins.Parse(json).Generate());
+        });
+
+        test("The SDK's calls keep their name and place, new ones come last with the SDK's number, and the version is written once per file", () =>
+        {
+            const string json = """{"format":1,"sdk":7,"calls":[{"name":"log","sdk":1},{"name":"read","sdk":2,"function":"ApiMemoryRead"}]}""";
+            static string Header(string members) => "typedef struct HfApi\n{\n    uint32_t version; /* a; b */\n    uint32_t size;\n" + members + "\n} HfApi;\n";
+            const string two = "    void (*log)(HfMod* mod, const char* format, ...);\n    /* read: bytes; 1 when read. */\n    int (*read)(uintptr_t at);\n";
+            const string provider = "#define HF_PROVIDER_API_FIELDS \\\n    int (*group_a)(HfMod* mod); \\\n    int (*group_b)(HfMod* mod);\n\n";
+            var slots = SdkApi.Slots(Header(two + "    HF_PROVIDER_API_FIELDS\n    HfChange spend, grant_it;"), provider);
+            check(slots.SequenceEqual(["log", "read", "group_a", "group_b", "spend", "grant_it"]), "The header's calls: " + string.Join(' ', slots));
+            var grown = SdkApi.Parse(json).With(slots);
+            check(grown.Calls[1] == new SdkCall("read", 2, "ApiMemoryRead") && grown.Calls[5] == new SdkCall("grant_it", 7, "ApiGrantIt"), "New calls: " + grown.ToJson());
+            check(SdkApi.Parse(grown.ToJson()).ToJson() == grown.ToJson(), "The list reads back as written.");
+            var table = grown.LoaderTable();
+            check(table.Contains("API_PLACE(grant_it, 48);") && table.Contains("sizeof(HfApi) == 56") && table.Contains("    .read = ApiMemoryRead,\n"), "The loader's table: " + table);
+            reject(() => SdkApi.Parse(json).With(["log"]));
+            reject(() => SdkApi.Parse(json).With(["read", "log"]));
+            reject(() => SdkApi.Parse(json).With(["log", "add", "read"]));
+            reject(() => SdkApi.Slots(Header("    uint32_t flags;"), ""));
+            foreach (var bad in new[]
+            {
+                """{"format":2,"sdk":7,"calls":[]}""",
+                """{"format":1,"sdk":7,"calls":[{"name":"log","sdk":8}]}""",
+                """{"format":1,"sdk":7,"calls":[{"name":"log","sdk":2},{"name":"read","sdk":1}]}""",
+                """{"format":1,"sdk":7,"calls":[{"name":"log","sdk":1},{"name":"log","sdk":1}]}""",
+                """{"format":1,"sdk":7,"calls":[{"name":"log it","sdk":1}]}""",
+            }) reject(() => SdkApi.Parse(bad));
+            check(SdkApi.WithVersion("a", "x\n#define V 6\n", "#define V ", 7) == "x\n#define V 7\n", "The version's place.");
+            reject(() => SdkApi.WithVersion("a", "no version", "#define V ", 7));
         });
 
         test("RPC mappings refuse a hash that is not the name's, bad names and kinds, arrays of arrays and too-long arrays, and repeats", () =>

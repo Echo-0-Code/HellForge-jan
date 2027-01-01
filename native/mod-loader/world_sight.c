@@ -25,14 +25,12 @@ typedef uint32_t (*WsRaycastFn)(uint32_t world, const float* from, const float* 
     uint32_t c, uint32_t filter, uint32_t ignore, void* hits, uint32_t max);
 
 /* The exe's world id and raycast calls, and the AI task's read of its batch (so the batch is where we look). */
-static const ActPin kWsSightPins[] = {{1, 0x79F860u, "33c04c8d05"}, {1, 0x79F869u, "0f1f800000000049390cc0"},
-    {1, 0x7F4590u, "488bc4f30f115820894808555356574154415541564157"}, {0, 0x175C5D6u, "488b3d0312d201"}};
 static int g_wsSight; /* 0 not checked, 1 as reviewed, -1 not */
 
 static int WsSightReady(void)
 {
     uintptr_t game = ApiModuleBase("game.dll", NULL);
-    if (g_wsSight == 0 && game) g_wsSight = ActPins(game, kWsSightPins, sizeof kWsSightPins / sizeof kWsSightPins[0]) ? 1 : -1;
+    if (g_wsSight == 0 && game) g_wsSight = PinSetReviewed(SDK_PINS_SightQueries, game) ? 1 : -1;
     return g_wsSight > 0;
 }
 
@@ -138,7 +136,6 @@ static uint32_t ApiLineOfSight(HfMod* mod, const float from[3], const float to[3
  * (+0xE5040). */
 #define WS_POOL 0x347CEA8u
 #define WS_POOL_SLOTS 2048u
-static const ActPin kWsPoolPins[] = {{0, 0x5F5E03u, "488b0d9e70e8024c897500c7"}, {0, 0x612F0Bu, "488b05969fe602f20f11b5e0"}};
 static int g_wsPool;
 static HfFoundProjectile g_wsShots[WS_POOL_SLOTS];
 static SRWLOCK g_wsShotsLock = SRWLOCK_INIT;
@@ -147,7 +144,7 @@ static uintptr_t WsPool(uintptr_t game)
 {
     uintptr_t pool;
     uint8_t running = 0;
-    if (g_wsPool == 0) g_wsPool = ActPins(game, kWsPoolPins, sizeof kWsPoolPins / sizeof kWsPoolPins[0]) ? 1 : -1;
+    if (g_wsPool == 0) g_wsPool = PinSetReviewed(SDK_PINS_RoundPool, game) ? 1 : -1;
     if (g_wsPool < 0 || ReadState(game) != HF_STATE_MISSION || !EvpPtr(game + WS_POOL, &pool) || SafeRead(pool + 0x28, &running, 1) ||
         running != 1) return 0;
     return pool;

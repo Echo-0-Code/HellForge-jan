@@ -788,7 +788,7 @@ static void LfNoteInstall(const char* armory, const char* picker)
 static int LfInstall(void)
 {
     uintptr_t game = ApiModuleBase("game.dll", NULL);
-    const char* why = strcmp(g_build, "25480438") ? "unsupported game build" : game == 0 ? "game.dll is not loaded" : NULL;
+    const char* why = !BuildReviewed() ? "unsupported game build" : game == 0 ? "game.dll is not loaded" : NULL;
     if (why == NULL && !PinMapped(SDK_PIN_ArmoryGridBuild))
     {
         if (g_lfWaitSince == 0) g_lfWaitSince = GetTickCount64();
@@ -971,6 +971,3 @@ static void LfForget(const HfMod* mod)
     ReleaseSRWLockExclusive(&g_lfLock);
     for (int l = 0; had && l < LF_LISTS; l++) InterlockedExchange(&g_lfRebuild[l], 1);
 }
-
-/* The table's entries from SDK 38 on (ApiInit). */
-#define LF_API ApiAddListRule, ApiSetListFilter, ApiRebuildList, ApiListState, ApiSetListBand

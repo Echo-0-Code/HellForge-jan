@@ -1016,8 +1016,6 @@ static int ApiFixedGunSpread(HfMod* mod, uint32_t entity, uint32_t gun, float de
     return KitGunSetAs(mod, "fixed_gun_spread", entity, gun, &(HfFixedGunSet){.what = HF_GUN_SET_SPREAD, .spread = degrees});
 }
 
-#define MV_HOLD_API ApiFixedGunLock, ApiFixedGunRate, ApiMoverHold /* SDK 66, at the end of the table */
-
 /* SDK 67: the mod's store (a battery, a magazine of its own) sets what is left; firing still counts it down. */
 static int ApiFixedGunSetRounds(HfMod* mod, uint32_t entity, uint32_t gun, uint32_t rounds)
 {
@@ -1180,5 +1178,3 @@ static void KitForget(const HfMod* mod)
     }
     ZnForget(mod);
 }
-
-#define MV_KIT_API ApiAddFixedGun, ApiFixedGunState, ApiFixedGunRefill, ApiAddDamageZone, ApiZoneState, ApiRepairZones
