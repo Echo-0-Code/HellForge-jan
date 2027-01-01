@@ -4,12 +4,6 @@
  * regions there as the DLL loads, before a device exists, and hands one to MinHook when it finds none (HookRoomGive).
  * Included by hooks.c. */
 
-typedef struct { USHORT length, capacity; const wchar_t* text; } DllName; /* UNICODE_STRING */
-typedef struct { ULONG flags; const DllName* full; const DllName* name; void* base; ULONG size; } DllNoticeData;
-typedef void(CALLBACK* DllNoticeFn)(ULONG reason, const DllNoticeData* dll, void* context);
-#define DLL_LOADED 1
-#define DLL_UNLOADED 2
-
 /* Calls `fn` for every DLL loaded or unloaded from now on, under the loader lock. 1 when it will. */
 static int DllNoticeStart(DllNoticeFn fn)
 {

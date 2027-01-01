@@ -543,8 +543,6 @@ static int OwnComponents(HfMod* mod, const char* what, const char* name, const c
     return 0;
 }
 
-static void LiveRefuseRoom(HfMod* mod, const char* what, const char* name, const char* why); /* live_content.c */
-
 /* Why WeaponSlotFree refused (logged). In a live change the whole change is refused (live_content.c LiveRefuseRoom), never
  * made with part of a mod's content. */
 static void WeaponsFull(HfMod* mod, const char* what, const char* name, int live)

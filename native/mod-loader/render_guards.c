@@ -1,7 +1,7 @@
 /* Two crashes of the game's own renderer, build 25480438, that a slow PC on Direct3D 11 meets in the Armory and at
  * mission start. Both are the game reading memory it never checked; HellForge sends each read to the path the game
  * already has for that case, so nothing new is drawn or skipped. Included by hellforge_modloader.c after
- * shield_block.c: AllocateNearGame (damage.c), PinMatches (packages.c), Note, g_build, g_fired. */
+ * shield_block.c: AllocateNearGame (damage.c), PinMatches (pin_sets.c), Note, g_build, g_fired. */
 
 /* A resource is freed while a material still binds it: its slot in the resource slot table holds 0xFFFFFFFF, and the
  * material's binding reads entry -1. The guarded sites are every slot read of a handle taken from a material's data
@@ -64,7 +64,6 @@ static ULONGLONG g_rgReportedAt;
 static DWORD g_rgTls = TLS_OUT_OF_INDEXES;
 static ULONGLONG g_rgPoolWaitMs = 10000, g_rgPoolStallMs = 500; /* a fixture shortens them */
 
-static int JournalPut(uintptr_t address, const uint8_t* bytes, size_t size); /* live_code.c */
 static void SessionEnd(const char* why); /* mod_status.c */
 
 /* The engine's quit: Application.quit (Lua 0x3FB710, the C API's slot 79 alike) sets EngineCore (the pointer at

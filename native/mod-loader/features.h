@@ -1,6 +1,6 @@
 #pragma once
-/* One row per loader feature: when it installs itself, what it does each game update, and how it lets a mod go. The
- * loader walks the rows (features.c), so a feature is named there and nowhere else. */
+/* Interface of features.c. One row per loader feature: when it installs itself, what it does each game update, and how it lets a
+ * mod go. The loader walks the rows, so a feature is named there and nowhere else. */
 typedef struct Feature
 {
     const char* name;

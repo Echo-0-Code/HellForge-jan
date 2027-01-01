@@ -2,7 +2,7 @@
  * box. Its cull (0x953B70) passes that box in every view that holds the world origin, so each absent cell becomes an
  * empty node that later passes walk. HellForge stores the empty box instead (+FLT_MAX min, -FLT_MAX max): the value
  * every cell is built with and a present cell with no trees gets, which the cull skips at its first test. Included by
- * hellforge_modloader.c after render_guards.c: PinMatches (packages.c), JournalPut (live_code.c), PerfFixOn. */
+ * hellforge_modloader.c after render_guards.c: PinMatches (pin_sets.c), JournalPut (live_code.c), PerfFixOn. */
 
 #define ST_SITE 0x21265Du  /* the absent cell's box, 31 bytes; r14 is the cell */
 #define ST_LENGTH 31
@@ -30,7 +30,6 @@ static const uint8_t kStEmptyPin[] = {0xff,0xff,0x7f,0x7f, 0xff,0xff,0x7f,0x7f, 
 static int g_stState; /* 0 not asked yet, 2 waiting for the exe's code, 1 installed, -1 not */
 static ULONGLONG g_stLoadedAt;
 
-static int JournalPut(uintptr_t address, const uint8_t* bytes, size_t size); /* live_code.c */
 
 /* movaps xmm0, [ST_EMPTY]; movups [r14+0x58], xmm0; shufps xmm0, xmm0, 0xFF; movsd [r14+0x68], xmm0; a 9-byte nop.
  * Only xmm0 changes, as before, and it is dead at ST_NEXT; no flags, no general register. */

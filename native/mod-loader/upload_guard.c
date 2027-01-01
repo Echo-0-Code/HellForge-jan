@@ -4,7 +4,7 @@
  * looks for room again, so with every uploading thread in that loop no new page is ever taken into use: eight threads
  * stood there while the game waited for them (the 128 MiB limit on one buffer is another fault of this function;
  * game-code/MODEL-BUFFER-LIMIT-TRACE.md in the project files). The loop is rewritten in place to walk to the end of the
- * list and link there. Included by render_guards.c: PinMatches (packages.c), JournalPut (live_code.c), Note, g_build,
+ * list and link there. Included by render_guards.c: PinMatches (pin_sets.c), JournalPut (live_code.c), Note, g_build,
  * g_fired. */
 
 #define UP_AT 0x700AEAu /* an alignment nop, the loop (mov, xor, lock cmpxchg, jnz) and the jmp back to the retry */

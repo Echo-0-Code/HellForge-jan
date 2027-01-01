@@ -1,5 +1,6 @@
-/* Content a mod adds, as rows of a kind: what every add_ call, content(), find() and a live change share. Each kind
- * declares one ContentKind by its array and checks only what is its own. Rows begin with their mod and are never moved. */
+/* Interface of content_rows.c. Content a mod adds, as rows of a kind: what every add_ call, content(), find() and a live change
+ * share. Each kind declares one ContentKind by its array and checks only what is its own. Rows begin with their mod and are
+ * never moved. */
 #ifndef HELLFORGE_CONTENT_ROWS_H
 #define HELLFORGE_CONTENT_ROWS_H
 
@@ -44,11 +45,19 @@ static uintptr_t ContentRow(const ContentKind* k, uint32_t number);
 /* The index-th row that no mod taken out left, or NULL with index taken off for the next kind. */
 static void* ContentNth(const ContentKind* k, uint32_t* index);
 
+/* For a live change: whether it is setting this mod up, a row by its place, and whether that row has this name. */
+static int ContentLive(const HfMod* mod);
+static uint8_t* ContentPlace(const ContentKind* k, uint32_t place);
+static int ContentSameName(const ContentKind* k, uint32_t place, const char* name);
+
 /* live_content.c: the place a boot would give a live set-up's row, and the rows of mods taken out. */
 static void* LiveEntry(int kind, HfMod* mod, const char* name, uint32_t* place);
 static int LiveTomb(int kind, uint32_t place); /* left by a mod taken out */
 static int LiveGone(int kind, uint32_t place); /* or by one the change under way takes out */
+static void LiveEntomb(int kind, uint32_t index); /* makes a row one of those */
+/* Refuse the whole live change, never part of a mod's content. */
 static void LiveRefuse(HfMod* mod, const char* kind, const char* name, const char* why);
+static void LiveRefuseRoom(HfMod* mod, const char* what, const char* name, const char* why);
 /* A row of a kind only a start can add, which this mod's earlier load added under the same name: it stays as it is and
  * is this load's once the change is made. NULL when there is none. */
 static void* LiveReturn(const ContentKind* k, HfMod* mod, const char* name);

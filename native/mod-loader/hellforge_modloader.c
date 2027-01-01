@@ -139,8 +139,9 @@ static int ModGone(const HfMod* mod) { return mod != NULL && mod->removing; }
  * numbering refuses it), and which entries a mod taken out left (tomb) or the change takes out (gone). */
 #include "content_rows.h"
 #include "features.h"
-/* Where content installs write game memory: ApiWrite at boot, a live change's batch (live_content.c LivePut). */
-typedef int (*PutFn)(uintptr_t address, const void* bytes, size_t size);
+#include "game_memory.h"
+#include "hooks.h"
+#include "pin_sets.h"
 static uintptr_t g_region;
 static SRWLOCK g_lock = SRWLOCK_INIT;
 static int g_hooksReady;
@@ -166,67 +167,7 @@ static HfApi g_api;
 
 #include "index_rows.c"
 
-/* Every range of game.dll HellForge has written (the Lua bridge's hellforge_lua_rewrites): its rva and size, a range
- * that touches the last one joined to it. A Lua runtime proving game code against reviewed bytes asks for them. A mod's
- * own writes (HfApi.write, g_modWriting) are not HellForge's: a pin over one reads as the difference it is. */
-#define REWRITE_MAX 16384
-static uint32_t g_rewriteRva[REWRITE_MAX], g_rewriteSize[REWRITE_MAX];
-static int g_rewriteCount;
-static SRWLOCK g_rewriteLock = SRWLOCK_INIT;
-static _Thread_local int g_modWriting;
-static void NoteRewrite(uintptr_t address, size_t size)
-{
-    HMODULE game = GetModuleHandleA("game.dll");
-    if (game == NULL || size == 0 || g_modWriting) return;
-    IMAGE_NT_HEADERS64* nt = (IMAGE_NT_HEADERS64*)((uint8_t*)game + ((IMAGE_DOS_HEADER*)game)->e_lfanew);
-    uintptr_t base = (uintptr_t)game;
-    if (address < base || address + size > base + nt->OptionalHeader.SizeOfImage) return;
-    uint32_t rva = (uint32_t)(address - base);
-    AcquireSRWLockExclusive(&g_rewriteLock);
-    int last = g_rewriteCount - 1;
-    if (last >= 0 && rva <= g_rewriteRva[last] + g_rewriteSize[last] && rva + size >= g_rewriteRva[last])
-    {
-        uint32_t start = rva < g_rewriteRva[last] ? rva : g_rewriteRva[last];
-        uint32_t end = rva + (uint32_t)size > g_rewriteRva[last] + g_rewriteSize[last] ? rva + (uint32_t)size : g_rewriteRva[last] + g_rewriteSize[last];
-        g_rewriteRva[last] = start;
-        g_rewriteSize[last] = end - start;
-    }
-    else if (g_rewriteCount < REWRITE_MAX) { g_rewriteRva[g_rewriteCount] = rva; g_rewriteSize[g_rewriteCount++] = (uint32_t)size; }
-    ReleaseSRWLockExclusive(&g_rewriteLock);
-}
-
-/* A live change's install of a boot-time patch (live_content.c, the difficulty's): that thread's writes are queued for the
- * change's freeze instead. */
-static volatile DWORD g_writeQueueThread;
-static int (*g_writeQueue)(uintptr_t address, const void* data, size_t size);
-
-static int ApiWrite(uintptr_t address, const void* data, size_t size)
-{
-    if (g_writeQueueThread != 0 && g_writeQueueThread == GetCurrentThreadId()) return g_writeQueue(address, data, size);
-    DWORD previous;
-    if (!VirtualProtect((void*)address, size, PAGE_EXECUTE_READWRITE, &previous)) return 1;
-    memcpy((void*)address, data, size);
-    VirtualProtect((void*)address, size, previous, &previous);
-    FlushInstructionCache(GetCurrentProcess(), (void*)address, size);
-    NoteRewrite(address, size);
-    RecordPatch(address, data, size);
-    return 0;
-}
-
-static int ApiWriteU32If(HfMod* mod, uintptr_t address, uint32_t expect, uint32_t value)
-{
-    uint32_t current;
-    if (address == 0 || SafeRead(address, &current, 4)) return 1;
-    if (current == value) return 0;
-    if (current != expect)
-    {
-        ApiLog(mod, "left alone: 0x%llx holds %u, expected %u", (unsigned long long)address, current, expect);
-        return 1;
-    }
-    if (ApiWrite(address, &value, 4)) return 1;
-    ApiLog(mod, "0x%llx: %u -> %u", (unsigned long long)address, expect, value);
-    return 0;
-}
+#include "game_writes.c" /* ApiWrite: every write into the game, and what HellForge wrote */
 
 static uintptr_t ApiModuleBase(const char* module, size_t* size)
 {

@@ -5,6 +5,12 @@
 static int MfPinMatches(uintptr_t game, uint32_t rva, const uint8_t* bytes, size_t size); /* moved_fields.c */
 __declspec(dllexport) int hellforge_lua_rewrites(uint32_t rva, uint32_t size);            /* lua_bridge.c */
 
+static int PinMatches(uintptr_t at, const uint8_t* pin, size_t size)
+{
+    uint8_t bytes[PIN_BYTES];
+    return at != 0 && size <= sizeof bytes && !HookedCode(at, bytes, size) && !memcmp(bytes, pin, size); /* a hook in front is no change */
+}
+
 /* A pin's bytes, and for each 1, or 0 where any byte is fine (??). How many. */
 static size_t PinBytes(const SdkPin* p, uint8_t bytes[PIN_BYTES], uint8_t fixed[PIN_BYTES])
 {
