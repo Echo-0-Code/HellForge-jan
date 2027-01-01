@@ -325,6 +325,8 @@ static void KitReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
     ReleaseSRWLockExclusive(&g_kitInboxLock);
 }
 
+static int KitPeerAtGun(uint64_t from, const MvUnit* m, uint32_t slot); /* movers_arc.c */
+
 /* The host's update, g_mvLock held: the joiners' seats onto their units. A joiner who moved seats or left frees the
  * seat they had once its KIT_ASK_HOLD runs out. */
 static void KitTake(void)
@@ -341,7 +343,7 @@ static void KitTake(void)
         const KitAsk* a = &in[k].ask;
         MvUnit* m = MvUnitOf(ApiEntityOfNetwork(NULL, a->network));
         if (m == NULL || a->seat == 0) continue;
-        if (!PeerSeated(in[k].from, m->entity)) { PeerRefused("guns", in[k].from, m->entity); continue; } /* a player who just left the seat too */
+        if (!PeerSeated(in[k].from, m->entity) || !KitPeerAtGun(in[k].from, m, a->slot)) { PeerRefused("guns", in[k].from, m->entity); continue; } /* a player who just left the seat too */
         m->gunRemote[a->slot][a->seat - 1] = KIT_ASK_HOLD;
         m->gunRemoteHeld[a->slot][a->seat - 1] = a->held;
         m->gunRemoteYaw[a->slot][a->seat - 1] = a->yaw / 100.0f;
