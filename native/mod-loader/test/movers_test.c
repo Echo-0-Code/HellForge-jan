@@ -2096,6 +2096,10 @@ static void MoversSeatsReopenFixture(void)
     assert(SeatsMaskFor(&m, 0xA, 0, -1) == 0xA);            /* or when the riders don't read */
     assert(SeatsMaskFor(&m, 0xA, 0, 1) == 0xE && m.seatsShut == 0);
     assert(SeatsMaskFor(&m, 0xE, 0, 1) == 0xE);
+    memset(&m, 0, sizeof m);
+    assert(SeatsMaskFor(&m, 0xF, 0, 0) == 0xF && m.seatsSeen == 0xF); /* new and empty, none closed (SeatsClose's first read) */
+    assert(SeatsMaskFor(&m, 0xE, 0x4, 0) == 0xA);           /* the driver is in before the seat is closed */
+    assert(SeatsMaskFor(&m, 0xA, 0, 1) == 0xE);             /* and is no reason to keep it shut */
 }
 
 /* A turret of a mod that shut its sight (aimed by the player), then gives it to the AI without a range. */
