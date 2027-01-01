@@ -315,6 +315,3 @@ static int ApiSetStratagemTraits(HfMod* mod, uint32_t type, const uint32_t* trai
     if (count) ItStartTick();
     return 0;
 }
-
-/* The table's entries from SDK 32 on (ApiInit). */
-#define IT_API ApiNavRouteOpen, ApiNavRouteAsk, ApiNavRouteRead, ApiNavRouteClose, ApiSetItemTraits, ApiSetStratagemTraits

@@ -1184,9 +1184,6 @@ static void MvForget(const HfMod* mod)
     SaForget(mod);
 }
 
-/* The table's entries from SDK 35 on (ApiInit). */
-#define MV_API ApiAddMover, ApiMoverInput, ApiMoverState, ApiAiDrive
-
 /* SDK 43's add_rail, retired in SDK 62 with HF_MOVE_RAIL: always 0. */
 static uint32_t ApiAddRail(HfMod* mod, const void* def)
 {
@@ -1194,4 +1191,3 @@ static uint32_t ApiAddRail(HfMod* mod, const void* def)
     ApiLog(mod, "add_rail: refused: rails were removed in SDK 62");
     return 0;
 }
-#define MV_RAIL_API ApiAddRail

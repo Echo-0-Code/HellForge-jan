@@ -133,4 +133,3 @@ static uint32_t ApiAddTip(HfMod* mod, const HfTipDef* def)
     else HookText();
     return id;
 }
-#define TIPS_API ApiSetText, ApiAddTip

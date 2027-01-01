@@ -16,5 +16,3 @@ static int ApiSetHangarEquipped(HfMod* mod, uint32_t category, uint32_t card)
     ApiLog(mod, "set_hangar_equipped: refused: retired");
     return 1;
 }
-
-#define HG_API ApiAddHangarCategory, ApiSetHangarEquipped

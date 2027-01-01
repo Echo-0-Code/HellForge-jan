@@ -4,23 +4,16 @@
  * before it; where it ignores an index past its own labels, nothing is hooked. Included at the end of world_calls.c
  * (its menu reads and pins). Layout: docs/internals-world.md "The game's tab bars". */
 
-#define AT_SET 0x17AAC50u  /* (bar, ids, count): the bar's labels, up to 8 text ids (detoured by the Megapack: not hooked) */
 #define AT_PICK 0x17ABFC0u /* (bar, index, u8, u8): the bar's selected label */
-#define AT_TITLE 0x17AB370u /* (bar, text): the title over the bar (the page's name), as the page open sets it */
 #define AT_BAR_IDS 0xDFE8u
 #define AT_BAR_COUNT 0xE068u
 #define AT_BAR_INDEX 0xE06Cu
 #define AT_LABELS 8u
 #define AT_TABS 48u
 
-#define AT_ARMORY_SELECT 0x14570B0u  /* (screen, index): the Armory's tab select; a mod's index never reaches it */
-#define AT_ARMORY_OPEN 0x1457350u    /* (screen, open): opens or closes a category's page and sets the bar's labels */
-#define AT_ARMORY_INPUT 0x1457A10u   /* (screen, input, ...): the Armory's input; sets the weapon labels after the grid */
-#define AT_LOADOUT_SELECT 0x1470D90u /* (screen, index, u8): the Loadout's tab select; a mod's index never reaches it */
 /* The bar's layout (bar, animate): places the labels, Q/E and the clip in the bar's shown width (+0xE084, set to 1000
  * each frame by the bar's visual 0x17AA5D0) and scrolls when the labels (+0xE080, their width) are wider. Not hooked
  * by the Megapack (it detours the visual, which calls this). */
-#define AT_LAYOUT 0x17AC4B0u
 #define AT_BAR_WIDTH 0xE080u  /* float: the labels' width, set with the labels */
 #define AT_BAR_SHOWN 0xE084u  /* float: the shown width (1000 on the Armory), then the height */
 #define AT_BAR_MOST 1500.0f   /* the Armory bar at most this wide (1920 wide menu): 7 labels; more scroll as before */
@@ -48,28 +41,6 @@ static const AtList kAtLists[] = {
 #define AT_LISTS (sizeof kAtLists / sizeof kAtLists[0])
 #define AT_KINDS (HF_MENU_TABS_ARMORY_SKINS + 1u)
 #define AT_SKINS_LIST (AT_LISTS - 1u)
-
-static const ActPin kAtPins[] = {
-    /* The Armory: its select, page open and input, the lists they set and the bar's fields. */
-    {0, AT_ARMORY_SELECT, "48895c2418574883ec2080793400488b"}, {0, AT_ARMORY_OPEN, "4056574883ec280fb6f2488bf9385134"},
-    {0, AT_ARMORY_INPUT, "4c894424185355574883ec30488bf949"}, {0, 0x1457A61u, "488db770050000488bcee8"},
-    {0, 0x1457A75u, "8b97dce50000488bcfe8"}, {0, 0x14573AFu, "488d9f70050000"},
-    {0, 0x145740Du, "41b805000000488d156eb2e801"}, {0, 0x145764Du, "41b803000000488d155692eb01"},
-    {0, 0x145747Eu, "41b803000000488d15659deb01"}, {0, 0x14573BEu, "41b806000000488d155ddae701"},
-    {0, AT_TITLE, "40534883ec30488d9910010000488bcb"}, {0, AT_LAYOUT, "40534881ec9000000080b98ce0000000"},
-    {0, 0x17AA6CEu, "48898784e00000488bcfe8"}, {0, 0x17AAC85u, "4489a968e00000"}, {0, 0x17AAC99u, "4881c1e8df0000"}, {0, 0x17ABFD4u, "4863816ce00000"},
-    /* The Loadout (menu +0xB0): its bar's update reads the index into its select; its labels. */
-    {0, 0x14ACE0Cu, "488b89b0000000"}, {0, 0x146D503u, "488d8f50f90000"}, {0, 0x146D519u, "8b9fbcd90100"},
-    {0, 0x146D53Eu, "8bd3488bcfe848380000"}, {0, AT_LOADOUT_SELECT, "4c8bdc55535641544157498d6ba84881"},
-    {0, 0x1465B9Eu, "488d1543cbe70141b801000000"},
-    /* The Democracy Space Station (menu +0x150): index 0..2 picks a page, any other leaves it; its labels. */
-    {0, 0x14AD6C4u, "488b8950010000"}, {0, 0x149263Bu, "488d8bf8100000"}, {0, 0x1492652u, "8b8b64f10000"},
-    {0, 0x19E987Eu, "41b803000000488d1575048000"},
-    /* The weapon customization (menu +0x158, its tabs part +0x660): index 0 or 1 acts, any other leaves it. */
-    {0, 0x14AD6D5u, "488bb158010000488d8e60060000"}, {0, 0x19FE195u, "488d8fd0040000"}, {0, 0x19FE1ACu, "8b8f3ce50000"},
-    {0, 0x19FD7C3u, "41b802000000488d15688f7e00"},
-    /* The Info Terminal (menu +0x68): a tab change does nothing there; its one label. */
-    {0, 0x14AD76Bu, "488b71684c8bc7488d8ed8040000"}, {0, 0x1494B4Bu, "41b801000000488d15947edf01"}};
 
 typedef struct AtTab { HfMod* mod; HfArmoryTabCallback callback; void* user; uint32_t kind, text, handle; } AtTab;
 typedef void (*AtSelectFn)(uintptr_t screen, uint32_t index);
@@ -376,8 +347,8 @@ static void AtInstall(void)
 {
     g_atGame = ApiModuleBase("game.dll", NULL);
     const char* why = NULL;
-    if (!g_atGame || strcmp(g_build, "25480438")) why = "unsupported game build";
-    else if (!ActPins(g_atGame, kWcArmoryPins, 1) || !ActPins(g_atGame, kAtPins, sizeof kAtPins / sizeof kAtPins[0])) why = "the menus' code is not the reviewed one";
+    if (!g_atGame || !BuildReviewed()) why = "unsupported game build";
+    else if (!PinSetReviewed(SDK_PINS_MenuTabs, g_atGame)) why = "the menus' code is not the reviewed one";
     else if (LoaderHook("menu tabs: armory select", g_atGame + AT_ARMORY_SELECT, (void*)AtSelectDetour, (void**)&g_atSelect) ||
              LoaderHook("menu tabs: armory page", g_atGame + AT_ARMORY_OPEN, (void*)AtOpenDetour, (void**)&g_atOpen) ||
              LoaderHook("menu tabs: armory input", g_atGame + AT_ARMORY_INPUT, (void*)AtInputDetour, (void**)&g_atInput) ||
@@ -438,7 +409,7 @@ static uint32_t AtSkinsCategory(void)
 static int AtRefused(HfMod* mod, const char* call, const char* label)
 {
     if (ModGone(mod)) ApiLog(mod, "%s(%s): refused: the mod is being taken out", call, label);
-    else if (strcmp(g_build, "25480438")) ApiLog(mod, "%s(%s): refused: menu tabs are for game build 25480438, not %s", call, label, g_build);
+    else if (!BuildReviewed()) ApiLog(mod, "%s(%s): refused: menu tabs are for game build 25480438, not %s", call, label, g_build);
     else if (g_atState < 0) ApiLog(mod, "%s(%s): refused: menu tabs are off (modloader.log says why)", call, label);
     else return 0;
     return 1;

@@ -38,18 +38,6 @@ typedef uint32_t (*WcNodeFn)(uint32_t unit, uint32_t name);
 typedef uint8_t (*WcAliveFn)(uint32_t unit);
 typedef uint8_t (*WcCanGetFn)(uint64_t type, uint64_t name);
 
-/* game.dll's reads: the world (Game +0x10E8) and the customize screen's weapon (menu +0x158, its +0x10, in state 33). */
-static const ActPin kWcWorldPins[] = {{0, 0x6541AFu, "488b0d8a21cd02488b89e8100000"}, {0, 0x65417Au, "488b058721cd02"}};
-static const ActPin kWcMenuPins[] = {{0, 0x1495282u, "488b15af7bfe01"}, {0, 0x14964F5u, "4c8ba758010000"}, {0, 0x149382Fu, "41895710"},
-    {0, 0x14966C4u, "f5644901"}, {0, 0x14954D1u, "ffcb83fb21"}};
-/* The Armory's selection (state 2, menu +0x60): its item list at +0x7FDE8, which CUSTOMIZE turns into a loadout id at
- * 0x1458192 through 0x18D2270: the selected category and index (+0x928E8, +0x928EC), the categories' counts (+0x92318,
- * how many at +0x91F14) and the ids (+0x92990), as the game reads them. */
-static const ActPin kWcArmoryPins[] = {{0, 0x14ACA13u, "488b4960"}, {0, 0x1458192u, "448b8fd4261100"}, {0, 0x145819Eu, "448b87d0261100"},
-    {0, 0x14581A5u, "488d8fe8fd0700"}, {0, 0x18D240Cu, "448b89ec280900"}, {0, 0x18D2416u, "448b81e8280900"},
-    {0, 0x18D227Cu, "443b81141f09"}, {0, 0x18D22F0u, "8b848718230900"}, {0, 0x18D2301u, "8b8c8790290900"}};
-static const ActPin kWcFactionPins[] = {{0, 0xBB2A2u, "488b3d0fba2603"}};
-
 static int g_wcState;              /* 0 not checked, 1 every slot as reviewed, -1 not */
 static uintptr_t g_wcFn[WC_SLOTS];
 static SRWLOCK g_wcLock = SRWLOCK_INIT;
@@ -78,7 +66,7 @@ static int WcReady(void)
     if (g_wcState != 0) return g_wcState > 0;
     uintptr_t game = ApiModuleBase("game.dll", NULL), exe = (uintptr_t)GetModuleHandleW(NULL), api, table, fn;
     if (!game || !EvpPtr(game + WC_ENGINE_API, &api)) return 0; /* not loaded yet: asked again later */
-    int ok = ActPins(game, kWcWorldPins, sizeof kWcWorldPins / sizeof kWcWorldPins[0]);
+    int ok = PinSetReviewed(SDK_PINS_WorldRead, game);
     for (int i = 0; i < WC_SLOTS && ok; i++)
     {
         const WcSlot* s = &kWcSlots[i];
@@ -401,7 +389,7 @@ static int WcScanOf(uintptr_t game, WcScan* s)
     if (!EvpPtr(game + EVP_HEALTH, &manager) || !EvpPtr(manager + 0x1048, &s->descriptors) || !EvpPtr(manager + 0x1058, &s->records)) return 0;
     EvpPtr(manager + 0x1060, &s->ext);
     s->live = EvpU32(manager + 0x1020, 0);
-    s->factionsOk = ActPins(game, kWcFactionPins, 1) && EvpPtr(game + BHV_FACTIONS, &s->factions) && EvpPtr(s->factions + 0x12078, &s->masks);
+    s->factionsOk = PinSetReviewed(SDK_PINS_Factions, game) && EvpPtr(game + BHV_FACTIONS, &s->factions) && EvpPtr(s->factions + 0x12078, &s->masks);
     return s->live <= 0x100000;
 }
 
@@ -534,9 +522,9 @@ static uint32_t WcArmorySelected(uintptr_t object)
 }
 
 /* Checks the pins once: *state 1 as reviewed, -1 not. */
-static void WcProve(uintptr_t game, int* state, const ActPin* pins, size_t count)
+static void WcProve(uintptr_t game, int* state, int set)
 {
-    if (*state == 0) *state = ActPins(game, pins, count) ? 1 : -1;
+    if (*state == 0) *state = PinSetReviewed(set, game) ? 1 : -1;
 }
 
 /* SDK 21, armory_weapon: the weapon of the customize screen or the item selected in the Armory; 0 on any other menu.
@@ -548,9 +536,9 @@ static uint32_t ApiArmoryWeapon(HfMod* mod, uint32_t* menu)
     uintptr_t game = ApiModuleBase("game.dll", NULL), object, screen;
     if (menu) *menu = 0;
     if (!game) return 0;
-    WcProve(game, &stack, kWcMenuPins, 1);
-    WcProve(game, &customize, kWcMenuPins, sizeof kWcMenuPins / sizeof kWcMenuPins[0]);
-    WcProve(game, &armory, kWcArmoryPins, sizeof kWcArmoryPins / sizeof kWcArmoryPins[0]);
+    WcProve(game, &stack, SDK_PINS_MenuObject);
+    WcProve(game, &customize, SDK_PINS_CustomizeScreen);
+    WcProve(game, &armory, SDK_PINS_ArmorySelection);
     if (stack < 0 || !EvpPtr(game + WC_MENU, &object)) return 0;
     uint32_t state = EvpU32(object, 0);
     if (menu) *menu = state;
@@ -569,7 +557,7 @@ static void WorldCallsStart(void)
 }
 
 #include "menu_tabs.c" /* SDK 26/27: after this file (its menu reads and pins) */
-#include "hangar.c"    /* SDK 41: after menu_tabs.c (ActPins, the game-thread tick) */
+#include "hangar.c"    /* SDK 41: after menu_tabs.c (the game-thread tick) */
 #include "loadout_boxes.c" /* SDK 42: after menu_tabs.c (its bar pick and follow) */
 #include "world_sight.c"  /* SDK 28: after this file (its scan of the health records) */
 #include "pings.c"        /* SDK 89: after event_polls.c (EvpUnitPosition) and abilities.c (ABL_HANDLE_NONE) */

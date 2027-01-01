@@ -49,14 +49,6 @@ static int ActBytes(uintptr_t at, const char* hex, uint32_t rvaIfGame)
     if (rvaIfGame) return MfPinMatches(at - rvaIfGame, rvaIfGame, want, n);
     return !SafeRead(at, got, n) && !memcmp(got, want, n);
 }
-typedef struct ActPin { int exe; uint32_t rva; const char* hex; } ActPin;
-static int ActPins(uintptr_t game, const ActPin* pins, size_t count)
-{
-    uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
-    for (size_t i = 0; i < count; i++)
-        if (!ActBytes((pins[i].exe ? exe : game) + pins[i].rva, pins[i].hex, pins[i].exe ? 0 : pins[i].rva)) return 0;
-    return 1;
-}
 /* The native at game + rva, once its first bytes are proven; 0 (logged) when they are not the reviewed ones. */
 static uintptr_t ActFunction(HfMod* mod, uintptr_t game, ActNative* n, const char* what)
 {

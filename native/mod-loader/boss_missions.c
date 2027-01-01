@@ -1,5 +1,5 @@
 /* SDK 117, boss missions (docs/modding/boss-missions.md): a mission whose one objective is one large enemy of
- * a mod's. Included by hellforge_modloader.c after world_calls.c (WcGameThread, actions.c's ActPins).
+ * a mod's. Included by hellforge_modloader.c after world_calls.c (WcGameThread, pin_sets.c).
  * A boss mission is a copy of one of the game's Eliminate missions, by faction, in a mission row the game leaves
  * disabled, so the game places the site and completes it itself. The mod only swaps its unit in for the target. */
 
@@ -16,12 +16,7 @@
 #define BOSS_ROW_TITLE 0x34u       /* there too: the title over the objective list */
 #define BOSS_ROW_NAME 0x38u        /* and its name on the map and in the mission's summary */
 #define BOSS_ROW_LOWEST 0x24u      /* and the difficulties the game draws it at, lowest and highest (0 any) */
-#define BOSS_LINK 0x5D2550u
-#define BOSS_SETTINGS 0x4FA880u
-#define BOSS_ENTITY_OF 0xFD9980u
-#define BOSS_UNIT_OF 0xFD98C0u
 #define BOSS_NO_ENTITY 0x348456Cu
-#define BOSS_WALK 0x5DDC70u /* counts over an objective's targets: (manager, objective entity) */
 
 /* The Eliminate mission a boss mission copies, one a faction (the game's numbers): its row in the mission table
  * (difficulty.c's DIF_MISSIONS), its id and its objective. Their objectives differ only in targets and texts; the
@@ -37,13 +32,6 @@ static const BossTemplate kBossTemplates[] = {
 /* Disabled rows no operation lists, in the order they are taken: the Terminid ones, then Automaton and Illuminate ones
  * (the whole row is written over, only its id stays). */
 static const uint8_t kBossRows[BOSS_MAX] = {75, 76, 106, 112, 70, 73, 2, 9, 11, 19, 117, 121};
-
-static const ActPin kBossPins[] = {
-    {0, BOSS_LINK, "4055415541574883ec60488b41504c8be9448bc2"},
-    {0, BOSS_WALK, "405741554881ec98000000488b058ee305024833c4"},
-    {0, BOSS_SETTINGS, "4885c97471488b050c17f702448bc14c8b905827f100"},
-    {0, BOSS_ENTITY_OF, "4883ec084c8bc985d275108b05dbab4a02"},
-    {0, BOSS_UNIT_OF, "4053488b1dcf2649024533c93b159aac4a024c8bd1"}};
 
 typedef struct BossMission
 {
@@ -97,8 +85,8 @@ static int BossWalkGuarded(uintptr_t game)
 static uintptr_t BossGame(void)
 {
     const uintptr_t game = ApiModuleBase("game.dll", NULL);
-    if (!game || strcmp(g_build, "25480438")) return 0;
-    if (g_bossPins == 0) g_bossPins = ActPins(game, kBossPins, sizeof kBossPins / sizeof kBossPins[0]) ? 1 : -1;
+    if (!game || !BuildReviewed()) return 0;
+    if (g_bossPins == 0) g_bossPins = PinSetReviewed(SDK_PINS_BossMissions, game) ? 1 : -1;
     return g_bossPins > 0 ? game : 0;
 }
 

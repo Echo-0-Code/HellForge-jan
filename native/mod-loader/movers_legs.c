@@ -570,5 +570,3 @@ static int ApiLegsState(HfMod* mod, uint32_t entity, uint32_t leg, HfLegState* s
     if (done) *state = now;
     return done;
 }
-
-#define MV_LEGS_API ApiAddLegs, ApiLegsPose, ApiLegsDisable /* SDK 68, at the end of the table */

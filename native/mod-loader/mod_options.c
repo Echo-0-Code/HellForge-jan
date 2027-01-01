@@ -495,5 +495,3 @@ static int ApiApplyOption(HfMod* mod, const char* modId, const char* id, double 
     InterlockedExchange(&g_optionDue[index], 1);
     return 1;
 }
-
-#define OPTIONS_API ApiOptionInfo, ApiApplyOption
