@@ -67,6 +67,14 @@ static class CurrencySpendTests
                      })
                 check((await Spend(body, CurrencySpend.GrantPath)).Status == HttpStatusCode.BadRequest, "A grant of " + what + " was not refused.");
             check(Held(Medals) == 35, "A refused grant changed the balance.");
+
+            // the loader asks again when it got no answer: one request name is made once
+            string Named(string body, string request) { var node = JsonNode.Parse(body)!; node["request"] = request; return node.ToJsonString(); }
+            var first = await Spend(Named(Body(Requisition, 500), "1a-2b-7"));
+            var again = await Spend(Named(Body(Requisition, 500), "1a-2b-7"));
+            check(Held(Requisition) == 3000 && (long?)again.Body?["balance"] == 3000 && again.Body!.ToJsonString() == first.Body!.ToJsonString(), "A spend asked twice was taken twice.");
+            await Spend(Named(Body(Requisition, 500, reason: "back"), "1a-2b-8"), CurrencySpend.GrantPath);
+            check(Held(Requisition) == 3500, "A new request name was not made.");
         }
         using (var reopened = ProfileStore.Open(folder))
         {

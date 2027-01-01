@@ -41,6 +41,12 @@ void Check(bool condition, string message)
     if (!condition) throw new InvalidDataException(message);
     checks++;
 }
+if (args is ["--currency-spend"])
+{
+    await CurrencySpendTests.Run(root, Check);
+    Console.WriteLine($"PASS {checks} currency spend checks");
+    return 0;
+}
 if (args is ["--mission-stats"])
 {
     MissionStatsTests.Run(root, Check);

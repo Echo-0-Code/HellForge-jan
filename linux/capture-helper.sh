@@ -295,7 +295,7 @@ case "$command" in
     start_relay
     printf '%s %s %s\n' "$$" "$relay_pid" "$proxy_pid" > "$pid_file"
     chmod 644 "$pid_file"
-    watch_proxy "$proxy_pid" &
+    watch_proxy "$proxy_pid" 9>&- &
     watch_pid=$!
     set +e
     wait "$relay_pid"
@@ -335,7 +335,7 @@ case "$command" in
     cleanup_locked
     add_hosts
     printf '%s 0 %s\n' "$$" "$watch_target" > "$pid_file"
-    watch_proxy "$watch_target" &
+    watch_proxy "$watch_target" 9>&- &
     watch_pid=$!
     set +e
     wait "$watch_pid"

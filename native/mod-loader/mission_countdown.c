@@ -183,6 +183,7 @@ static uint64_t ScopedStageDelta(const DeltaTable* t, float seconds, uint32_t* a
     return 0;
 }
 
+/* 0: failed; -1: over the copy budget, nothing changed. */
 static int ScopedPublishDeltas(DeltaTable* t, uint32_t added)
 {
     uint8_t* moved[4];
@@ -190,7 +191,8 @@ static int ScopedPublishDeltas(DeltaTable* t, uint32_t added)
     if (!added) return 1;
     size_t bytes = (size_t)(t->deltas + added) * 8 + (size_t)(t->components + added) * 12 +
         (size_t)(t->members + added) * 12 + (size_t)t->at + 4 * added + 64;
-    if (bytes > SCOPE_DELTA_COPY_BUDGET - g_scopedCopyBytes || !MoveDeltaArrays(t, g_scopedSeconds, added, moved)) return 0;
+    if (bytes > SCOPE_DELTA_COPY_BUDGET - g_scopedCopyBytes) return -1;
+    if (!MoveDeltaArrays(t, g_scopedSeconds, added, moved)) return 0;
     g_scopedCopyBytes += bytes;
     if (!PublishDeltaArrays(t, moved, added)) return 0;
     for (uint32_t i = 0; i < added; i++)
@@ -232,7 +234,16 @@ static int ScopedPrepareDeltas(DeltaTable* t)
         uint64_t hash = HfMissionCountdownSeconds(value.seconds) ? ScopedStageDelta(t, value.seconds, &added) : 0;
         g_scopedResolved[i] = (HfMissionCountdown){value, hash};
     }
-    return ScopedPublishDeltas(t, added);
+    const int published = ScopedPublishDeltas(t, added);
+    if (published >= 0) return published;
+    /* the durations the table already names still work: only the new ones are left out */
+    static int said;
+    if (!said) Note("mission countdowns: no room for another duration this session; %u new one(s) keep the game's time until a restart", added);
+    said = 1;
+    for (uint32_t i = 0; i < g_scopedWanted; i++)
+        for (uint32_t k = 0; k < added; k++)
+            if (g_scopedResolved[i].delta == g_scopedNew[k].hash) g_scopedResolved[i].delta = 0;
+    return 1;
 }
 
 static void ScopedCountdownTick(uintptr_t game)
