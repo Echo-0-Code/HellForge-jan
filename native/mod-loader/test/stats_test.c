@@ -5558,6 +5558,7 @@ int main(int argc, char** argv)
     PaidGuardFixture();
     CurrencyFixture();
     ChannelGameFixture();
+    ChannelRatesFixture();
     ChannelFixture();
     HandoverFixture();
     MoversFixture();
@@ -5797,6 +5798,7 @@ int main(int argc, char** argv)
     ModIdentityFixture();
     StatusFixture();
     FunctionsFixture();
+    FunctionHookPlacesFixture();
     HookOrderFixture();
     RegisteredItemsFileFixture();
     DifficultyFixture();

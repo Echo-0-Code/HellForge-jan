@@ -177,7 +177,9 @@ static void LiveOptionsFixture(void)
     const LONG lists = g_optionLists;
     HfLuaOption out = {.size = sizeof out};
     assert(hellforge_lua_option(at, &out) && ApiSetOption(&mod, "size", 4) && g_optionLists == lists);
+    g_options[at].user = &mod;
     OptionsForget(&mod);
+    assert(g_options[at].onChange == NULL && g_options[at].user == NULL);
     assert(!hellforge_lua_option(at, &out) && g_optionLists == lists + 1);
     assert(ApiAddOption(&mod, &def) == 2 && hellforge_lua_option(at, &out) && out.value == 4 && g_optionLists == lists + 2);
     ApiResetOptions(&mod);

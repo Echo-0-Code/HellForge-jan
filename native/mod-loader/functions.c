@@ -121,6 +121,14 @@ static void FnHookTry(FnHook* h, ULONGLONG waited)
     if (h->state == 1) ApiLog(h->mod, "hooked %s by name", h->fn->f->name);
 }
 
+/* A refused hook keeps no place: a mod that asks again every frame would use up every mod's. Under g_fnLock. */
+static void FnHooksDropRefused(void)
+{
+    int kept = 0;
+    for (int i = 0; i < g_fnHookCount; i++) if (g_fnHooks[i].state >= 0) g_fnHooks[kept++] = g_fnHooks[i];
+    g_fnHookCount = kept;
+}
+
 static ULONGLONG g_fnLoadedAt;
 
 /* The watch loop, after HF_EVENT_GAME_LOADED: the hooks waiting for their code. */
@@ -131,6 +139,7 @@ static void FnHooksTick(void)
     if (!g_fnLoadedAt) g_fnLoadedAt = now;
     AcquireSRWLockExclusive(&g_fnLock);
     for (int i = 0; i < g_fnHookCount; i++) if (g_fnHooks[i].state == 0) FnHookTry(&g_fnHooks[i], now - g_fnLoadedAt);
+    FnHooksDropRefused();
     ReleaseSRWLockExclusive(&g_fnLock);
 }
 
@@ -143,6 +152,26 @@ static void FnHooksForget(const HfMod* mod)
     for (int i = 0; i < g_fnHookCount; i++) if (g_fnHooks[i].mod != mod) g_fnHooks[kept++] = g_fnHooks[i];
     g_fnHookCount = kept;
     ReleaseSRWLockExclusive(&g_fnLock);
+}
+
+/* The mod unhooked target: its hook by name with the detour taken out, or (detour NULL) the newest that still waits for
+ * target's code, leaves the queue, so the mod may hook it by name again. 1 when there was one. */
+static int FnUnhook(const HfMod* mod, uintptr_t target, void* detour)
+{
+    int found = 0;
+    AcquireSRWLockExclusive(&g_fnLock);
+    for (int i = g_fnHookCount - 1; i >= 0 && !found; i--)
+    {
+        const FnHook* h = &g_fnHooks[i];
+        if (h->mod != mod || (detour ? h->state != 1 || h->detour != detour : h->state != 0)) continue;
+        uintptr_t base = ApiModuleBase(h->fn->f->module, NULL);
+        if (base == 0 || base + h->fn->f->rva != target) continue;
+        memmove(&g_fnHooks[i], &g_fnHooks[i + 1], sizeof g_fnHooks[0] * (size_t)(g_fnHookCount - i - 1));
+        g_fnHookCount--;
+        found = 1;
+    }
+    ReleaseSRWLockExclusive(&g_fnLock);
+    return found;
 }
 
 /* Why a hook by name is refused before it is queued, or NULL. */
@@ -169,7 +198,9 @@ static int FnHookQueue(HfMod* mod, FnEntry* e, void* detour, void** original, in
     FnHook* h = &g_fnHooks[g_fnHookCount++];
     *h = (FnHook){mod, e, detour, original, priority, 0};
     if (g_fired[HF_EVENT_GAME_LOADED]) FnHookTry(h, g_fnLoadedAt ? GetTickCount64() - g_fnLoadedAt : 0);
-    return h->state;
+    const int state = h->state;
+    FnHooksDropRefused();
+    return state;
 }
 
 /* HfApi.hook_function (SDK 16). */

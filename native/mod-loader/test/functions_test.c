@@ -5,6 +5,36 @@
 static FnEntry g_fnsSaved[FN_MAX];
 static GlEntry g_globalsSaved[GL_MAX];
 
+/* Hooks by name leave their places when unhooked while they wait and when refused. */
+static void FunctionHookPlacesFixture(void)
+{
+    static const SdkFunction f = {.name = "Places", .module = "kernel32.dll", .rva = 0x1000, .hook = 1, .code = "00112233445566778899AABBCCDDEEFF"};
+    static FnEntry entry = {&f, 0, 0};
+    static void* original;
+    HfMod* mod = &g_mods[0];
+    const int count = g_fnHookCount;
+    const LONG loaded = g_fired[HF_EVENT_GAME_LOADED];
+    void* detour = (void*)FunctionHookPlacesFixture;
+    const uintptr_t at = ApiModuleBase(f.module, NULL) + f.rva;
+    g_fired[HF_EVENT_GAME_LOADED] = 0;
+    assert(FnHookQueue(mod, &entry, detour, &original, 0) == 0 && FnHookQueueRefusal(&entry, detour) != NULL);
+    assert(!FnUnhook(mod, at + 1, NULL) && !FnUnhook(&g_mods[1], at, NULL) && !FnUnhook(mod, at, detour));
+    assert(ApiUnhook(mod, at) == 0 && g_fnHookCount == count && FnHookQueueRefusal(&entry, detour) == NULL);
+    assert(ApiUnhook(mod, at) == 1);
+
+    assert(FnHookQueue(mod, &entry, detour, &original, 0) == 0);
+    g_fnHooks[count].state = 1; /* as if it went in */
+    assert(FnUnhook(mod, at, detour) && g_fnHookCount == count);
+
+    assert(FnHookQueue(mod, &entry, detour, &original, 0) == 0);
+    FnHookTry(&g_fnHooks[count], FN_WAIT_MS);
+    assert(g_fnHooks[count].state == -1);
+    FnHooksDropRefused();
+    assert(g_fnHookCount == count);
+    g_fired[HF_EVENT_GAME_LOADED] = loaded;
+    puts("PASS hooks by name: unhooked while waiting, and refused ones keep no place");
+}
+
 static void FunctionsFixture(void)
 {
     char build[sizeof g_build];

@@ -270,11 +270,13 @@ static int OptionInsert(ModOption* o, double fallback)
     return 1;
 }
 
-/* A mod taken out (live_code.c, on the game thread): its options are listed no more. Its new version's are its own. */
+/* A mod taken out (live_code.c, on the game thread): its options are listed no more and call none of its code, which may
+ * be unloaded. Its new version's are its own. */
 static void OptionsForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_optionsLock);
-    for (LONG i = 0; i < g_optionCount; i++) if (g_options[i].mod == mod) OptionListed(&g_options[i], 0);
+    for (LONG i = 0; i < g_optionCount; i++)
+        if (g_options[i].mod == mod) { g_options[i].onChange = NULL, g_options[i].user = NULL; OptionListed(&g_options[i], 0); }
     ReleaseSRWLockExclusive(&g_optionsLock);
 }
 

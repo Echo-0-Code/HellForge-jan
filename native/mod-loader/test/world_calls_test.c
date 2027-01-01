@@ -117,6 +117,10 @@ static void WorldCallsFixture(void)
     HfFoundEnemy found[3] = {0};
     assert(!ApiFindEnemies(&a, NULL, 10.0f, found, 3) && !ApiFindEnemies(&a, centre, 0.0f, found, 3) && !ApiFindEnemies(&a, centre, 10.0f, NULL, 3));
     assert(!ApiFindEnemies(&a, centre, 10.0f, found, 3));
+    for (uint32_t i = 0; i < WC_FOUND_MAX * 2; i++) g_wcFound[i].distance = (float)(WC_FOUND_MAX * 2 - i); /* the nearest last */
+    assert(WcKeepNearest(WC_FOUND_MAX * 2) == WC_FOUND_MAX && g_wcFound[0].distance == 1.0f && g_wcFound[WC_FOUND_MAX - 1].distance == (float)WC_FOUND_MAX);
+    const float nowhere[3] = {0, NAN, 0}, past[3] = {0, 0, 1e30f};
+    assert(WcOnMap(centre) && !WcOnMap(nowhere) && !WcOnMap(past));
     found[0].distance = 9.0f; found[1].distance = 2.5f; found[2].distance = 4.0f;
     found[0].entity = 1; found[1].entity = 2; found[2].entity = 3;
     qsort(found, 3, sizeof found[0], WcNearer);
