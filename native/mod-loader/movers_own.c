@@ -1,4 +1,4 @@
-/* SDK 125: values of its def one unit has of its own (mover_set's def rows, movers_props.c). Such a unit is moved by its
+/* SDK 126: values of its def one unit has of its own (mover_set's def rows, movers_props.c). Such a unit is moved by its
  * own copy of the def (g_mvOwn), so the mode code reads one def and knows nothing of this. Any def value may be a row here
  * that the modes read each update, as add_mover's redefinition needs too. Included by movers.c after movers_conf.c. */
 

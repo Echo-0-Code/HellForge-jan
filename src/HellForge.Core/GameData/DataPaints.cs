@@ -24,12 +24,18 @@ public sealed record DataPaint(string Name, uint Base, string? Title, string? De
 
 public static partial class DataSpecs
 {
-    // The vanilla paints whose material_luts HellForge knows, as add_pattern logs them: a paint names its base by these.
-    static readonly Dictionary<string, (uint Id, ulong[] Luts)> PaintBases = new(StringComparer.Ordinal)
+    // The vanilla paints whose material_luts are known (mappings/paint-bases.json): a paint names its base by these.
+    static readonly Lazy<IReadOnlyDictionary<string, (uint Id, ulong[] Luts)>> PaintBases = new(LoadPaintBases);
+
+    static IReadOnlyDictionary<string, (uint Id, ulong[] Luts)> LoadPaintBases()
     {
-        ["arctic_camo"] = (0x5D125795u, [0xB0BFC364B70A43D4, 0xCDA094196416D7F2, 0xC5305E01494E8621, 0x3E584C6C46903BE8,
-            0x5F6C25316AFD1837, 0xEF578F5A202FF319, 0xB7A58DB8485A0574]),
-    };
+        using var stream = typeof(DataSpecs).Assembly.GetManifestResourceStream("HellForge.Core.mappings.paint-bases.json")!;
+        using var document = JsonDocument.Parse(stream);
+        return document.RootElement.GetProperty("paints").EnumerateObject().ToDictionary(p => p.Name, p => (
+            (uint)Hex(p.Value.GetProperty("id")), p.Value.GetProperty("luts").EnumerateArray().Select(Hex).ToArray()), StringComparer.Ordinal);
+
+        static ulong Hex(JsonElement e) => ulong.Parse(e.GetString()!.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+    }
 
     const int MaxPaintSwaps = 16, MaxSwatch = 8, MaxPaintWeapons = 16;
 
@@ -63,14 +69,14 @@ public static partial class DataSpecs
         return (paints, new([], copies, new(package, EngineHash.Murmur64A(Encoding.UTF8.GetBytes(package)), true)));
     }
 
-    // "base": a paint HellForge knows by name ("arctic_camo"), or a vanilla paint's id with "luts", its material_luts.
+    // "base": a paint of PaintBases by name ("arctic_camo"), or a vanilla paint's id with "luts", its material_luts.
     static (uint Id, IReadOnlyList<ulong> Luts) PaintBase(JsonElement e, string at)
     {
         var text = Text(e, "base", at);
-        if (PaintBases.TryGetValue(text, out var known))
+        if (PaintBases.Value.TryGetValue(text, out var known))
             return !e.TryGetProperty("luts", out _) ? (known.Id, known.Luts) : throw new InvalidDataException($"{at}: luts is for a base given by id.");
         if (!Hash32().IsMatch(text))
-            throw new InvalidDataException($"{at}: base is {string.Join(", ", PaintBases.Keys)}, or a vanilla paint's id (\"0x5D125795\") with its luts.");
+            throw new InvalidDataException($"{at}: base is {string.Join(", ", PaintBases.Value.Keys)}, or a vanilla paint's id (\"0x5D125795\") with its luts.");
         var luts = Items(e, "luts", at).Select(l => Id(l, $"{at}.luts")).Distinct().ToList();
         if (luts.Count is 0 or > MaxPaintSwaps) throw new InvalidDataException($"{at}: luts lists 1 to {MaxPaintSwaps} of the base's material_luts.");
         return (uint.Parse(text.AsSpan(2), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture), luts);

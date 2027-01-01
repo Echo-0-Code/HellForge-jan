@@ -928,7 +928,7 @@ static int MvSettling(uint32_t entity)
 
 #include "movers_conf.c" /* SDK 62: HfMoverDef blocks -> MvConf, defaults, refusals */
 
-#include "movers_own.c" /* SDK 125: a unit's own values of its def */
+#include "movers_own.c" /* SDK 126: a unit's own values of its def */
 
 #include "movers_live.c" /* a mover defined again, or its mod updated while the game runs */
 
@@ -1067,7 +1067,7 @@ static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 }
 
 #include "movers_kit.c" /* SDK 47: fixed guns and damage zones (MvUnitOf, g_hvImpulse, ActLocalAvatar) */
-#include "movers_props.c" /* SDK 125: mover_set, mover_get and the calls for one value */
+#include "movers_props.c" /* SDK 126: mover_set, mover_get and the calls for one value */
 #include "movers_crash.c" /* SDK 87: after movers_kit.c; impacts and fire */
 #include "movers_eject.c" /* SDK 88: ejecting (KitSeated, g_hvVelocity) */
 #include "movers_border.c" /* SDK 88: past the mission border (EjSeatOf, MvDefFor) */

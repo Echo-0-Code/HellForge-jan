@@ -395,7 +395,7 @@ static int LfArmoryTab(uintptr_t screen)
         SafeRead(screen + LF_GRID_TYPE, &built, 4)) return -1;
     for (int i = 0; i < 4; i++)
         if (!SafeRead(screen + LF_TAB_TYPES + (uintptr_t)i * 0x3010u, &type, 4) && type == built) return i;
-    return g_atSkins == 2 ? LF_TAB_SKINS : -1;
+    return g_atOwn == 2 ? LF_TAB_SKINS : -1;
 }
 
 /* The Armory's armour or third category page is open: its grid is the weapon page's grid object. */
@@ -765,7 +765,7 @@ static void LfRebuildNow(void)
         const uintptr_t screen = LfArmoryScreen();
         const int tab = LfArmoryTab(screen);
         /* the SKINS page's grid is built by its tab's callback; the game's select would put a weapons grid there */
-        if (tab >= 0 && !AtSkinsRepick() && tab != LF_TAB_SKINS) ((LfTabFn)(g_lfGame + LF_TAB_SELECT))(screen, (uint32_t)tab);
+        if (tab >= 0 && !AtPageRepick() && tab != LF_TAB_SKINS) ((LfTabFn)(g_lfGame + LF_TAB_SELECT))(screen, (uint32_t)tab);
     }
     if (InterlockedExchange(&g_lfRebuild[2], 0) && g_lfArmour == 1)
     {

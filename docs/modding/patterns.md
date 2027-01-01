@@ -111,13 +111,13 @@ the paint as `add_pattern` would. A mod can be only a manifest, this file and it
 |---|---|
 | `name` | unique, prefixed with your name and mod; the paint's id is its thin hash (at most 90 characters) |
 | `title`, `description` | its name and description on the card; left out, the base's |
-| `base` | `"arctic_camo"`, whose colour tables HellForge knows; or a paint's id (`"0x46A140E2"`) with `luts`, the colour tables it sets, as an `add_pattern` log lists them |
+| `base` | `"arctic_camo"`, `"urban_camo"`, `"night_solid"` or `"venus_solid"` (`mappings/paint-bases.json`); or a paint's id (`"0x46A140E2"`) with `luts`, the colour tables it sets, as an `add_pattern` log lists them |
 | `swatch` | the card's swatch, 1 to 8 colours; left out, the base's |
 | `lut` | the edit of each of the base's colour tables, as a `lut` copy takes it ([copy](data.md#copy)); a camo shape by its PNG |
 | `weapons` | up to 16 loadout ids; left out, every weapon offering the base |
 
-The colour tables go in one session package, `<first paint's name>/luts`. Arctic Camo is the usual base: it is the only
-paint that also sets the rails' colours.
+The colour tables go in one session package, `<first paint's name>/luts`. Arctic Camo is the usual base: unlike
+the solid paints, it also sets the rails' colours.
 
 ## Bases
 
@@ -260,3 +260,10 @@ SDK 58 adds `item_pick` and `set_item_pick`, the weapon pick calls for any item:
 if (hf->size >= offsetof(HfApi, set_item_pick) + sizeof hf->set_item_pick)
     hf->set_item_pick(mod, 0x72C8B22Fu /* Supply Pack */, 3, 0x8F739A74u /* Forest Camo */);
 ```
+
+An item has three configs, the ones `CYCLE WEAPON CONFIG` goes through. SDK 125 reaches all of them:
+
+- `item_pick_template(mod, item, config, slot)` reads a config's pick. `config` is 1 to 3, or 0 for the one shown.
+- With slot 0 it returns the config shown, or 0 for an item that shows the game's defaults.
+- `set_item_pick_template(mod, item, config, slot, pick)` sets one, by `set_item_pick`'s rules. A config that is not
+  shown is stored and saved. The loadout and the config shown stay as they are.

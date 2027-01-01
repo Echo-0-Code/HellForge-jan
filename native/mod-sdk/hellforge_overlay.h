@@ -82,6 +82,8 @@ typedef struct HfDraw
 #define HF_MOUSE_LEFT 1u
 #define HF_MOUSE_RIGHT 2u
 #define HF_MOUSE_MIDDLE 4u
+#define HF_MOUSE_X1 8u  /* the side buttons, usually back and forward; older hosts never report them */
+#define HF_MOUSE_X2 16u
 
 typedef struct HfInput
 {
@@ -97,6 +99,10 @@ typedef struct HfInput
     /* 1 once the screen was asked to close (its key, Esc on a modal screen, or screen_show): it plays its closing and
      * then returns 0 from draw. The mouse and keys are the game's again from this frame. */
     uint32_t closing;
+    /* What the keys typed since the last frame, UTF-8 and zero ended, in the player's keyboard layout: the text for a
+     * search box or a name. Backspace, Enter and the like come in keys only. Older hosts end at closing, so check size
+     * first. */
+    char text[32];
 } HfInput;
 
 /* A screen's flags. A non-modal screen gets only the mouse's position, plus the buttons pressed inside its own

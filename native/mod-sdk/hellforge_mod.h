@@ -37,7 +37,7 @@
 extern "C" {
 #endif
 
-#define HF_MOD_SDK_VERSION 125
+#define HF_MOD_SDK_VERSION 126
 #define HF_WEAPON_PAINTS 1 /* HfWeapon.paints exists */
 #define HF_MOD_EXPORT __declspec(dllexport)
 
@@ -373,8 +373,6 @@ typedef struct HfStratagemCategory
     int32_t sort_order;       /* lower comes first; 0 is the default */
 } HfStratagemCategory;
 
-#define HF_WEAPON_PACKAGES_MAX 4u /* SDK 124: set_weapon_packages; the game takes 10 in all, its picks' too */
-#define HF_STRATAGEM_PACKAGES_MAX 9u /* SDK 108: set_stratagem_packages; the game takes 10 in all */
 typedef struct HfStratagem
 {
     uint32_t size;            /* sizeof(HfStratagem) */
@@ -1900,7 +1898,18 @@ typedef struct HfApi
     /* set_weapon_packages (runtime.md): set_weapon_package for a weapon whose effects or sounds are in packages of their
      * own. packages[0] holds its model; 1 to HF_WEAPON_PACKAGES_MAX. 0 done, 1 refused (logged). */
     int (*set_weapon_packages)(HfMod* mod, uint32_t weapon, const uint64_t* packages, uint32_t count);
-    /* SDK 125, mover_set (mover-values.md): one spawned unit's value of an HF_MOVER_ property from now on, or
+    /* ---- SDK 125 (check hf->size) ------------------------------------------------------------------------------- */
+    /* item_pick_template (patterns.md): item_pick in one of the item's three configs (CYCLE WEAPON CONFIG): config 1 to 3,
+     * or 0 for the one shown. Slot 0 gives the config shown (1 to 3), 0 when the item shows the game's defaults. */
+    uint32_t (*item_pick_template)(HfMod* mod, uint32_t item, uint32_t config, uint32_t slot);
+    /* set_item_pick_template: set_item_pick in that config. One not shown is stored and saved; the loadout and the config
+     * shown stay as they are. 0 queued, 1 refused (logged). */
+    int (*set_item_pick_template)(HfMod* mod, uint32_t item, uint32_t config, uint32_t slot, uint32_t pick);
+    /* add_armory_page (ui.md): a category of your own on the Armory's overview, such as MELEE, opening a page with only
+     * your tabs. Returns the kind add_armory_tab takes as its list, or 0 (logged). The same label is the same page for
+     * every mod. The categories have room for three, SKINS among them. Call it from hellforge_mod_init. */
+    uint32_t (*add_armory_page)(HfMod* mod, const char* label);
+    /* SDK 126, mover_set (mover-values.md): one spawned unit's value of an HF_MOVER_ property from now on, or
      * with HF_MOVER_OWN its def's again. part: a gun value's gun, from 1 (0: every gun of it); else 0. Call it on every
      * machine, as it is not sent (only the nozzles are). Game thread. 0 done, 1 refused. */
     int (*mover_set)(HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float value);

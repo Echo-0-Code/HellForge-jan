@@ -84,6 +84,8 @@ static class SoundBankTests
             foreach (var (bad, reason) in new[] {
                 ("""{"sounds":[{"event":"a b","wav":"sounds/fire.wav"}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "event is a name"),
                 ("""{"sounds":[{"event":"a","wav":"sounds/none.wav"}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "is missing"),
+                ("""{"sounds":[{"event":"a","wav":[]}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "wav lists 1 to 32"),
+                ("""{"sounds":[{"event":"a","wav":["sounds/fire.wav",3]}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "wav is a .wav"),
                 ("""{"sounds":[{"event":"a","wav":"sounds/fire.wav","gain":40}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "gain"),
                 ("""{"sounds":[],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "no sounds"),
                 ("""{"sounds":[{"event":"a","wav":"sounds/fire.wav","stops":[3]}],"name":"test/mod/s","mixer_bank":"x/y","mixer":"0x1"}""", "stops lists"),
@@ -100,6 +102,27 @@ static class SoundBankTests
             var name = EngineHash.Murmur64A("test/mod/rifle_sounds"u8);
             check(built.TryGetValue(new(ResourceTypes.WwiseBank, name), out var bank) && SoundBank.Objects(bank.Main).Count(o => o.Type == 4) == 2 &&
                 built.ContainsKey(new(ResourceTypes.WwiseDependency, name)), "The patch lacks the bank or its dependency.");
+        });
+
+        test("An event with several WAVs plays one of them at random: a random container between the mixer and its sounds", () =>
+        {
+            var (bank, _) = SoundBank.Build("test/mod/b", [new("a", Wav(1, 48000, 16), -3, Loop: true, Curves: [new("vehicle_rpm", "pitch", [(0, 0), (1, 1)])])
+                { Others = [Wav(2, 48000, 16), Wav(1, 44100, 16)] }], GameBank(), Root);
+            var objects = SoundBank.Objects(bank);
+            check(objects.Select(o => o.Type).SequenceEqual(new byte[] { 14, 2, 2, 2, 5, 7, 3, 3, 4, 4 }), "Not sounds, their container, the mixer: " + string.Join(",", objects.Select(o => o.Type)));
+            var sounds = objects.Where(o => o.Type == 2).ToList();
+            var random = objects.Single(o => o.Type == 5);
+            var mixer = objects.Single(o => o.Type == 7);
+            uint U32(byte[] b, int at) => BinaryPrimitives.ReadUInt32LittleEndian(b.AsSpan(at));
+            check(random.Id == SoundBank.Id("a/sound") && sounds.All(s => U32(s.Data, 26) == random.Id) && U32(random.Data, 8) == mixer.Id && U32(mixer.Data, mixer.Data.Length - 4) == random.Id,
+                "The sounds are not the container's children, or it is not the mixer's.");
+            check(objects.Where(o => o.Type == 3).All(a => U32(a.Data, 2) == random.Id), "The play or stop does not act on the container.");
+            // v154 CAkRanSeqCntr after the node: u16 loops {1, 0, 0}, f32 transition {1000, 0, 0}, u16 avoid 1, modes, flags,
+            // children, then the playlist
+            var own = random.Data.AsSpan(SoundBank.MixerNodeEnd(random.Data)).ToArray();
+            check(own.Length == 24 + 4 + 12 + 2 + 24 && Convert.ToHexString(own[..24]) == "010000000000" + "00007A4400000000" + "00000000" + "0100" + "00000012", "The container's settings: " + Convert.ToHexString(own[..24]));
+            check(U32(own, 24) == 3 && sounds.Select((s, i) => U32(own, 28 + 4 * i) == s.Id && U32(own, 42 + 8 * i) == s.Id && U32(own, 46 + 8 * i) == 50000).All(x => x) &&
+                BinaryPrimitives.ReadUInt16LittleEndian(own.AsSpan(40)) == 3, "The container does not list its sounds twice, with even weights.");
         });
 
         test("The loader plan names each sound bank with the package or game archive that holds it", () =>

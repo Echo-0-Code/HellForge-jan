@@ -618,7 +618,7 @@ typedef struct HfFixedGunSet
 #define HF_GUN_SET_PROJECTILE 16u
 #define HF_GUN_SET_SOUND 32u
 
-/* SDK 125, mover_set and mover_get: one unit's values. Shares are 0 .. 1; the rest are in HfMoverDef's units. */
+/* SDK 126, mover_set and mover_get: one unit's values. Shares are 0 .. 1; the rest are in HfMoverDef's units. */
 #define HF_MOVER_OWN -1e30f /* as the value: what the unit has without mover_set */
 #define HF_MOVER_HOLD 1u    /* 1 keeps it where it is, as mover_hold */
 #define HF_MOVER_HEIGHT 2u  /* as mover_height */

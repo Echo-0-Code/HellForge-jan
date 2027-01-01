@@ -39,6 +39,7 @@ struct Pending
     float boxWheel; /* turns over a click box, for the screen that owns it */
     uint32_t keys[16];
     uint32_t keyCount;
+    char text[sizeof(HfInput::text)]; /* UTF-8, whole characters */
 };
 Pending g_pending;
 SRWLOCK g_pendingLock = SRWLOCK_INIT;
@@ -82,8 +83,9 @@ bool InputMessage(UINT message)
         message == WM_INPUT || message == WM_MOUSEHOVER || message == WM_MOUSELEAVE || message == WM_NCMOUSEMOVE;
 }
 
-uint32_t ButtonOf(UINT message, bool* down)
+uint32_t ButtonOf(UINT message, WPARAM w, bool* down)
 {
+    const uint32_t side = HIWORD(w) == XBUTTON1 ? HF_MOUSE_X1 : HIWORD(w) == XBUTTON2 ? HF_MOUSE_X2 : 0;
     switch (message)
     {
     case WM_LBUTTONDOWN: case WM_LBUTTONDBLCLK: *down = true; return HF_MOUSE_LEFT;
@@ -92,36 +94,59 @@ uint32_t ButtonOf(UINT message, bool* down)
     case WM_RBUTTONUP: *down = false; return HF_MOUSE_RIGHT;
     case WM_MBUTTONDOWN: case WM_MBUTTONDBLCLK: *down = true; return HF_MOUSE_MIDDLE;
     case WM_MBUTTONUP: *down = false; return HF_MOUSE_MIDDLE;
+    case WM_XBUTTONDOWN: case WM_XBUTTONDBLCLK: *down = true; return side;
+    case WM_XBUTTONUP: *down = false; return side;
     default: return 0;
     }
 }
 
-/* One message into this frame's input. Buttons carry the mouse's place too: ImGui-style hosts that learn it only from
- * moves put the first click after opening nowhere. */
-void Note(HWND window, UINT message, WPARAM w, LPARAM l)
+/* A button into this frame's input, with the mouse's place: ImGui-style hosts that learn it only from moves put the
+ * first click after opening nowhere. g_pendingLock held. */
+void NoteButtonLocked(uint32_t button, bool down, float x, float y)
 {
-    bool down = false;
-    uint32_t button = ButtonOf(message, &down);
-    AcquireSRWLockExclusive(&g_pendingLock);
-    if (message == WM_MOUSEMOVE || button != 0)
-    {
-        g_pending.x = (float)(short)LOWORD(l);
-        g_pending.y = (float)(short)HIWORD(l);
-        g_pending.moved = true;
-    }
-    if (button != 0 && down) { g_pending.down |= button; g_pending.pressed |= button; }
-    if (button != 0 && !down) { g_pending.down &= ~button; g_pending.released |= button; }
-    if (message == WM_MOUSEWHEEL) g_pending.wheel += (float)GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA;
-    bool fresh = !(l & 0x40000000);
-    if ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) && fresh && g_pending.keyCount < 16) g_pending.keys[g_pending.keyCount++] = (uint32_t)w;
-    ReleaseSRWLockExclusive(&g_pendingLock);
-    (void)window;
+    g_pending.x = x, g_pending.y = y, g_pending.moved = true;
+    if (down) g_pending.down |= button, g_pending.pressed |= button;
+    else g_pending.down &= ~button, g_pending.released |= button;
 }
 
 void NoteButton(uint32_t button, bool down, POINT at)
 {
-    UINT message = button == HF_MOUSE_LEFT ? WM_LBUTTONDOWN : button == HF_MOUSE_RIGHT ? WM_RBUTTONDOWN : WM_MBUTTONDOWN;
-    Note(g_window, down ? message : message + 1, 0, MAKELPARAM(at.x, at.y)); /* each WM_xBUTTONUP follows its DOWN */
+    AcquireSRWLockExclusive(&g_pendingLock);
+    NoteButtonLocked(button, down, (float)at.x, (float)at.y);
+    ReleaseSRWLockExclusive(&g_pendingLock);
+}
+
+/* A WM_CHAR (one UTF-16 unit) into this frame's text. A key that opened or closed a screen types nothing, nor do its
+ * repeats: its WM_CHAR comes after the screen has the input. g_pendingLock held; the window's thread only. */
+bool g_keyTaken;
+wchar_t g_highSurrogate;
+void NoteCharLocked(wchar_t unit)
+{
+    wchar_t units[2] = {g_highSurrogate, unit};
+    const bool low = unit >= 0xDC00 && unit < 0xE000, high = unit >= 0xD800 && unit < 0xDC00;
+    const bool pair = low && g_highSurrogate != 0;
+    g_highSurrogate = high ? unit : 0;
+    if (g_keyTaken || high || low != pair || unit < 0x20 || unit == 0x7F) return;
+    char utf8[4];
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, pair ? units : units + 1, pair ? 2 : 1, utf8, sizeof utf8, NULL, NULL);
+    const size_t used = strlen(g_pending.text);
+    if (bytes > 0 && used + (size_t)bytes < sizeof g_pending.text) memcpy(g_pending.text + used, utf8, (size_t)bytes);
+}
+
+/* One message into this frame's input. */
+void Note(UINT message, WPARAM w, LPARAM l)
+{
+    bool down = false;
+    uint32_t button = ButtonOf(message, w, &down);
+    const float x = (float)(short)LOWORD(l), y = (float)(short)HIWORD(l);
+    AcquireSRWLockExclusive(&g_pendingLock);
+    if (message == WM_MOUSEMOVE) g_pending.x = x, g_pending.y = y, g_pending.moved = true;
+    if (button != 0) NoteButtonLocked(button, down, x, y);
+    if (message == WM_MOUSEWHEEL) g_pending.wheel += (float)GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA;
+    if (message == WM_CHAR) NoteCharLocked((wchar_t)w);
+    bool fresh = !(l & 0x40000000);
+    if ((message == WM_KEYDOWN || message == WM_SYSKEYDOWN) && fresh && g_pending.keyCount < 16) g_pending.keys[g_pending.keyCount++] = (uint32_t)w;
+    ReleaseSRWLockExclusive(&g_pendingLock);
 }
 
 /* The screen whose box took a press; another screen's buttons are not this one's. */
@@ -171,7 +196,7 @@ bool TakeClick(UINT message, WPARAM w, LPARAM l)
         return g_window != NULL && ScreenToClient(g_window, &at) && TakeWheel(at, (float)GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA, true);
     }
     bool down = false;
-    uint32_t button = ButtonOf(message, &down);
+    uint32_t button = ButtonOf(message, w, &down);
     if (button == 0) return false;
     InterlockedExchange(&g_sawButtonMessage, 1);
     POINT at = {(short)LOWORD(l), (short)HIWORD(l)};
@@ -188,8 +213,10 @@ void FilterRaw(RAWINPUT* input)
         {HF_MOUSE_LEFT, RI_MOUSE_LEFT_BUTTON_DOWN, RI_MOUSE_LEFT_BUTTON_UP},
         {HF_MOUSE_RIGHT, RI_MOUSE_RIGHT_BUTTON_DOWN, RI_MOUSE_RIGHT_BUTTON_UP},
         {HF_MOUSE_MIDDLE, RI_MOUSE_MIDDLE_BUTTON_DOWN, RI_MOUSE_MIDDLE_BUTTON_UP},
+        {HF_MOUSE_X1, RI_MOUSE_BUTTON_4_DOWN, RI_MOUSE_BUTTON_4_UP},
+        {HF_MOUSE_X2, RI_MOUSE_BUTTON_5_DOWN, RI_MOUSE_BUTTON_5_UP},
     };
-    if (!(flags & (0x3F | RI_MOUSE_WHEEL))) return;
+    if (!(flags & (0x3FF | RI_MOUSE_WHEEL))) return;
     POINT at;
     if (!CursorInClient(&at)) return;
     if ((flags & RI_MOUSE_WHEEL) &&
@@ -207,7 +234,8 @@ void FilterRaw(RAWINPUT* input)
 bool TakeKey(UINT message, WPARAM w, LPARAM l)
 {
     if ((message != WM_KEYDOWN && message != WM_SYSKEYDOWN) || (l & 0x40000000)) return false;
-    if (ScreenKey((UINT)w)) return true;
+    g_keyTaken = ScreenKey((UINT)w);
+    if (g_keyTaken) return true;
     if (w != VK_ESCAPE || !g_captured) return false;
     int id = CapturingScreen();
     if (id != 0) hf_overlay_show(id, 0);
@@ -282,9 +310,10 @@ bool ReleaseInput(LPARAM l)
 void EndImGuiPress(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     bool down = false;
-    const uint32_t button = ButtonOf(message, &down);
+    const uint32_t button = ButtonOf(message, w, &down);
     if (g_captured || button == 0 || down) return;
-    const int index = button == HF_MOUSE_LEFT ? 0 : button == HF_MOUSE_RIGHT ? 1 : 2;
+    int index = 0; /* ImGui's buttons come in HF_MOUSE_...'s order */
+    while ((button >> index) > 1) index++;
     EnterCriticalSection(&g_lock);
     if (ImGui::GetCurrentContext() != NULL && ImGui::IsMouseDown(index)) ImGui_ImplWin32_WndProcHandler(window, message, w, l);
     LeaveCriticalSection(&g_lock);
@@ -294,9 +323,9 @@ void EndImGuiPress(HWND window, UINT message, WPARAM w, LPARAM l)
 LRESULT CapturedMessage(HWND window, UINT message, WPARAM w, LPARAM l)
 {
     bool down = false;
-    uint32_t button = ButtonOf(message, &down);
+    uint32_t button = ButtonOf(message, w, &down);
     if (button != 0 && !down) InterlockedAnd(&g_heldByMessage, ~(LONG)button); /* a box's press the modal screen ends */
-    Note(window, message, w, l);
+    Note(message, w, l);
     EnterCriticalSection(&g_lock);
     if (ImGui::GetCurrentContext() != NULL) ImGui_ImplWin32_WndProcHandler(window, message, w, l);
     LeaveCriticalSection(&g_lock);
@@ -376,7 +405,16 @@ UINT WINAPI RawInputDataDetour(HRAWINPUT input, UINT command, LPVOID data, PUINT
 uint32_t HeldButtonOf(int key)
 {
     LONG held = g_heldByMessage | g_heldByRaw;
-    uint32_t button = key == VK_LBUTTON ? HF_MOUSE_LEFT : key == VK_RBUTTON ? HF_MOUSE_RIGHT : key == VK_MBUTTON ? HF_MOUSE_MIDDLE : 0;
+    uint32_t button = 0;
+    switch (key)
+    {
+    case VK_LBUTTON: button = HF_MOUSE_LEFT; break;
+    case VK_RBUTTON: button = HF_MOUSE_RIGHT; break;
+    case VK_MBUTTON: button = HF_MOUSE_MIDDLE; break;
+    case VK_XBUTTON1: button = HF_MOUSE_X1; break;
+    case VK_XBUTTON2: button = HF_MOUSE_X2; break;
+    default: break;
+    }
     return !g_captured ? button & (uint32_t)held : 0;
 }
 SHORT WINAPI GetKeyStateDetour(int key)
@@ -489,6 +527,7 @@ void TakeInput(HfInput* out, bool captured, bool clicksOnly, float width, float 
         g_pending.wheel = 0;
         if (clicksOnly) g_pending.boxWheel = 0;
         g_pending.keyCount = 0;
+        memset(g_pending.text, 0, sizeof g_pending.text);
     }
     ReleaseSRWLockExclusive(&g_pendingLock);
     if (!captured || !p.moved || clicksOnly)
@@ -499,13 +538,14 @@ void TakeInput(HfInput* out, bool captured, bool clicksOnly, float width, float 
     out->x = p.x * sx * unitsPerPixel;
     out->y = p.y * sy * unitsPerPixel;
     if (!captured) return;
-    if (clicksOnly) { p.wheel = p.boxWheel; p.keyCount = 0; }
+    if (clicksOnly) { p.wheel = p.boxWheel; p.keyCount = 0; p.text[0] = 0; }
     out->wheel = p.wheel;
     out->down = p.down;
     out->pressed = p.pressed;
     out->released = p.released;
     out->key_count = p.keyCount;
     memcpy(out->keys, p.keys, sizeof out->keys);
+    memcpy(out->text, p.text, sizeof out->text);
 }
 
 void BeginClickBoxes(float width, float height)

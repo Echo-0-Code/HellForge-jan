@@ -71,11 +71,11 @@ public sealed partial class RegisteredItems
         return kept;
     }
 
-    void ReportEntry(string mod, string kind, uint mixId, string why)
+    void ReportEntry(string mod, string kind, uint mixId, string why, string what = "is left out")
     {
         lock (reported)
             if (!reported.Add(mixId ^ 0xA77AC4u)) return;
-        Log($"{(mod.Length > 0 ? mod + "'s " : "")}{kind} {mixId} is left out: {why}.");
+        Log($"{(mod.Length > 0 ? mod + "'s " : "")}{kind} {mixId} {what}: {why}.");
     }
 
     // A premium mod the player does not own, or a copy of a premium base they do not own; a stratagem whose base cannot be

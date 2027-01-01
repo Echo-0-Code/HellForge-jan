@@ -220,7 +220,7 @@ node becomes a joint, every mesh draws rigid on its node, and node names give LO
 
 ### sounds
 
-`sounds` builds a sound bank of your own from WAV files in the mod folder, with one event per file. Name the bank, list
+`sounds` builds a sound bank of your own from WAV files in the mod folder, with one event per sound. Name the bank, list
 its sounds, and name a mixer of a game bank whose routing, 3D placement and distance curve your sounds use.
 
 ```json
@@ -232,7 +232,7 @@ its sounds, and name a mixer of a game bank whose routing, 3D placement and dist
 | Field | Value |
 |---|---|
 | `event` | the event's name: letters, digits and `_`, prefixed with yours; its id is `hf_wwise_id(name)` |
-| `wav` | a 16-bit PCM WAV, mono or stereo, 8 to 96 kHz |
+| `wav` | a 16-bit PCM WAV, mono or stereo, 8 to 96 kHz; or, SDK 125, a list of up to 32: each play picks one at random, never the last one again |
 | `gain` | dB added to the sound, -96 to 24 (default 0) |
 | `stops` | optional: other sounds of this bank that this sound's event stops before it plays, such as a charge that its release ends |
 | `loop` | optional, SDK 69: `true` plays it until a stop event ends it, such as an engine |

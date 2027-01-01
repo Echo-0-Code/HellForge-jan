@@ -115,13 +115,17 @@ scRGB first, so dimming looks the same in SDR and HDR.
 |---|---|
 | `x`, `y` | The mouse, in units. |
 | `wheel` | Wheel notches since the last frame, positive away from the player. |
-| `down`, `pressed`, `released` | `HF_MOUSE_LEFT`, `HF_MOUSE_RIGHT` and `HF_MOUSE_MIDDLE`: held, and changed since the last frame. |
+| `down`, `pressed`, `released` | `HF_MOUSE_LEFT`, `_RIGHT`, `_MIDDLE`, `_X1` and `_X2` (the side buttons): held, and changed since the last frame. |
 | `keys`, `key_count` | Up to 16 virtual keys pressed since the last frame. Held keys do not repeat. |
 | `closing` | 1 once the screen was asked to close. |
+| `text` | What the keys typed since the last frame, UTF-8, in the player's keyboard layout. Held keys repeat. |
 
 Only the open modal screen added last gets buttons, wheel and keys. Every other screen gets the mouse position only,
 plus the buttons pressed in its own [click boxes](#click-boxes). A
 screen's own key and Esc never show up in `keys`: the host takes them to open and close it.
+
+Use `text` for a search box or a name, and `keys` for Backspace, Enter and the arrows. `text` is new in HfInput, so check
+`input->size` before reading it: older hosts end at `closing`.
 
 While a modal screen is open, the mouse shows as the game's own pointer, the one its menus use. When the host cannot
 find that pointer, for example after a game update, it draws Dear ImGui's arrow instead. `modloader.log` says which.

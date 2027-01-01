@@ -1,0 +1,60 @@
+{
+ "format": 1,
+ "build": "25480438",
+ "note": "The game's weapon paints a data mod's paint names as its base (docs/modding/patterns.md): the paint's item id and the material_luts it sets, as the add_pattern log lists them.",
+ "paints": {
+  "arctic_camo": {
+   "name": "Arctic Camo",
+   "id": "0x5D125795",
+   "luts": [
+    "0xB0BFC364B70A43D4",
+    "0xCDA094196416D7F2",
+    "0xC5305E01494E8621",
+    "0x3E584C6C46903BE8",
+    "0x5F6C25316AFD1837",
+    "0xEF578F5A202FF319",
+    "0xB7A58DB8485A0574"
+   ]
+  },
+  "urban_camo": {
+   "name": "Urban Camo",
+   "id": "0x96F3BBDE",
+   "luts": [
+    "0xBEAA6A092DDE05D8",
+    "0x4248AA9484928F2B",
+    "0xDDDD0BD75FD34F7B",
+    "0x17AEFBEA58BE8209",
+    "0x706C52B935762602",
+    "0x650AF9D69B7696BC",
+    "0x789A777A30829DFA",
+    "0xC5ACDDB50867E628"
+   ]
+  },
+  "night_solid": {
+   "name": "Night Solid",
+   "id": "0xB89373ED",
+   "luts": [
+    "0x7BB4597035F23C80",
+    "0xA0E8C0D5E4350DFA",
+    "0xAA21851EA17916B6",
+    "0xD05A131673904B5B",
+    "0xD1E1F1F2D5E59294",
+    "0xD219E8489F24B7B3",
+    "0xEE9F6B41AB842F1D"
+   ]
+  },
+  "venus_solid": {
+   "name": "Venus Solid",
+   "id": "0x5B8B77CB",
+   "luts": [
+    "0x7B9692ABB86210B4",
+    "0x1D9B5D15D3A0FFED",
+    "0x45156D81346D9411",
+    "0x2161730F26A059A7",
+    "0x8553565691D10CC6",
+    "0x6D8036AF1E08F09C",
+    "0x7918929533E8B266"
+   ]
+  }
+ }
+}

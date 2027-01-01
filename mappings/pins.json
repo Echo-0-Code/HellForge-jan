@@ -145,6 +145,7 @@
     "WbShowSpawn": {"rva": "0x13050B0", "define": "WB_SHOW_SPAWN", "code": "48 89 6C 24 20 56 48 81 EC D0 00 00 00"},
     "WbSpentUpdate": {"rva": "0x194A700", "define": "WB_SPENT_UPDATE", "code": "48 89 5C 24 10 55 56 57 48 81 EC 90 00 00 00"},
     "WeaponEquip": {"rva": "0x1035370", "code": "40 53 57 41 56 48 81 EC 80 00 00 00 48 8B 05 8D 6C 60 01 48 33 C4 48 89 44 24 58", "meaning": "(store, weapon, item, slot, pick template, refresh): puts an item on a weapon's pick slot"},
+    "WeaponTemplate": {"rva": "0x10355F0", "code": "40 56 57 41 54 41 56 41 57 48 83 EC 50 48 8B 05 0C 6A 60 01 48 33 C4 48 89 44 24 48 45 32 FF", "meaning": "(store, weapon, pick template, u32 picks[10]): sets and saves a weapon's template without showing it"},
     "WebErrorCall": {"module": "helldivers2.exe", "rva": "0x30D274", "code": "4C 8B 15 2D 39 05 02 41 8B D9 41 8B F8 48 8B F2 0F B6 E9 4D 85 D2 74 3D", "meaning": "in 0x30D260 (done, answer, kind, error): mov r10, [the web error callback]; a callback of 0 is skipped"},
     "WebErrorSet": {"module": "helldivers2.exe", "rva": "0x30D610", "code": "48 89 0D 91 35 05 02", "meaning": "C API slot: mov [the exe's web error callback], rcx"},
     "WpPackages": {"rva": "0x1752AA0", "define": "WP_PACKAGES", "code": "48 89 5C 24 18 55 56 57 41 56 41 57 48 81 EC 90 00 00 00"},

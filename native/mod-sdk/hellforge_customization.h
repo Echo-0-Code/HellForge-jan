@@ -4,9 +4,12 @@
 #pragma once
 #include <stdint.h>
 
+#define HF_WEAPON_PACKAGES_MAX 4u /* SDK 124: set_weapon_packages; the game takes 10 in all, its picks' too */
+#define HF_STRATAGEM_PACKAGES_MAX 9u /* SDK 108: set_stratagem_packages; the game takes 10 in all */
+
 /* A new weapon attachment (SDK 17, add_attachment): a copy of a vanilla customization item (a magazine, muzzle, optic,
  * ammunition...) under an id of its own, with the base's slot, stat changes and look in the armory, offered on weapons
- * mods added.
+ * mods added and, from SDK 125, on the game's own.
  * Zero-initialize it and set `size`. */
 typedef struct HfAttachment
 {
@@ -19,7 +22,8 @@ typedef struct HfAttachment
     /* Its text in the armory (UTF-8); NULL keeps the base's. An upper-case copy of the name is made. */
     const char* name_text;
     const char* description;
-    /* The weapons offering it: loadout ids add_weapon returned (up to 16). Their base must take the base item's slot. */
+    /* The weapons offering it (up to 16): loadout ids add_weapon returned, whose base must take the base item's slot, or
+     * (SDK 125; older hosts refuse the attachment) the game's own, those that do not take the slot left out (logged). */
     const uint32_t* weapons;
     uint32_t weapon_count;
     /* SDK 25: values its deltas write on the weapon's records in place of the base's, or as well: HF_SET-style entries

@@ -2,7 +2,7 @@
 
 <!-- diataxis: reference -->
 
-`mover_set(entity, property, part, value)` (SDK 125) changes one spawned unit of a [mover](movers.md), such as one
+`mover_set(entity, property, part, value)` (SDK 126) changes one spawned unit of a [mover](movers.md), such as one
 with a broken axle, and leaves the others as `add_mover` made them. `mover_get` reads the value. Call `mover_set` on every
 machine.
 

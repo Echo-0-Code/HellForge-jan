@@ -1,4 +1,4 @@
-/* SDK 125: one unit's values, set and read by property (mover_set, mover_get; docs/modding/mover-values.md),
+/* SDK 126: one unit's values, set and read by property (mover_set, mover_get; docs/modding/mover-values.md),
  * and the calls for one value each that came before them. A new value is one row here; the guards, the range check and the
  * log line are the table's. Included by movers.c after movers_kit.c. */
 
@@ -153,7 +153,7 @@ static int MpGunGet(const MvUnit* m, uint32_t gun, const MpRow* p, float* value)
     return 0;
 }
 
-/* SDK 125 */
+/* SDK 126 */
 static int ApiMoverSet(HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float value)
 {
     const MpRow* p = MpRowOf(property);
