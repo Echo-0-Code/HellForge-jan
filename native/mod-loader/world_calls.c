@@ -613,7 +613,7 @@ static uint8_t (*g_euAlive)(uint32_t unit);
 static uint32_t ApiEntityUnit(HfMod* mod, uint32_t entity)
 {
     uint32_t unit = 0;
-    if (!entity || GetCurrentThreadId() != g_gameThread) return 0;
+    if (!entity) return 0;
     if (!g_euDescriptor) g_euDescriptor = (uint8_t* (*)(uint32_t))ApiFunction(mod, "EntityDescriptor");
     if (!g_euAlive) g_euAlive = (uint8_t (*)(uint32_t))ApiFunction(mod, "UnitAlive");
     const uint8_t* d = g_euDescriptor && g_euAlive ? g_euDescriptor(entity) : NULL;

@@ -610,6 +610,9 @@ typedef struct HfPassives
 /* SDK 126, key_held's when: nothing of the game's open over it (no chat, map, menu or mod screen), the map may be open
  * (driving keys), or whenever the game's window is in front. */
 enum { HF_KEY_FREE, HF_KEY_MAP, HF_KEY_ANY };
+/* What screens_open tells is open over the game: the chat being typed in, the map, a menu (the mouse pointer shows, as on
+ * the map), a mod's screen that takes all input. */
+enum { HF_OPEN_CHAT = 1, HF_OPEN_MAP = 2, HF_OPEN_MENU = 4, HF_OPEN_SCREEN = 8 };
 
 /* A field as get_live reads it. The base is the field without the Local Stats mod's change (mods/zz.local.stats, the
  * editors' save file) and without live edits: another mod's value, else the game's own. */
@@ -1925,11 +1928,13 @@ typedef struct HfApi
     /* mover_get: that value as it is now. Any thread. 1 read, 0 no such unit here, or none of its kind. */
     int (*mover_get)(HfMod* mod, uint32_t entity, uint32_t property, uint32_t part, float* value);
     /* entity_unit (world.md): an entity's unit, or 0 when either is gone. Ask each time you use it: a kept unit can be
-     * gone a frame later, and the engine crashes on one. Game thread (0 elsewhere). */
+     * gone a frame later, and the engine crashes on one. Game thread, or an on_pose or on_render callback. */
     uint32_t (*entity_unit)(HfMod* mod, uint32_t entity);
     /* key_held (runtime.md): 1 while the player holds a key (a Windows VK_ code, mouse buttons too) and means it for the
      * game. when: HF_KEY_FREE, _MAP or _ANY. Any thread. */
     int (*key_held)(HfMod* mod, uint32_t key, uint32_t when);
+    /* screens_open: what is open over the game, as HF_OPEN_ bits; 0 nothing. To hide a readout of yours. Any thread. */
+    uint32_t (*screens_open)(HfMod* mod);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

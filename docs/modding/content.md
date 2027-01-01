@@ -631,8 +631,7 @@ hf->place_stratagem(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, eagles, 2);
 hf->set_stratagem_icon(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, "yourname/your_mod/icons/eagle_airstrike");
 ```
 
-- Both are experimental. Not yet checked in the game: the emptied heading hidden, controller navigation, and the icon
-  on the HUD and beacon.
+- Both are experimental. Not yet checked in the game: hidden empty headings, controllers, the icon on HUD and beacon.
 - Both are for `hellforge_mod_init`, and for the game's own types (1 to 149); a mod's own stratagems take
   `selection_category` and `icon` in `HfStratagem`.
 - A vanilla heading with nothing left under it is hidden. Moving every vanilla stratagem out of Offensive, Supply and

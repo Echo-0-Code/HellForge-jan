@@ -268,7 +268,8 @@ API_PLACE(mover_set, 2112);
 API_PLACE(mover_get, 2120);
 API_PLACE(entity_unit, 2128);
 API_PLACE(key_held, 2136);
-_Static_assert(sizeof(HfApi) == 2144, "a call of HfApi is not in mappings/api.json: run sdk-headers");
+API_PLACE(screens_open, 2144);
+_Static_assert(sizeof(HfApi) == 2152, "a call of HfApi is not in mappings/api.json: run sdk-headers");
 #undef API_PLACE
 static const HfApi kApi = {
     .version = HF_MOD_SDK_VERSION,
@@ -540,5 +541,6 @@ static const HfApi kApi = {
     .mover_get = ApiMoverGet,
     .entity_unit = ApiEntityUnit,
     .key_held = ApiKeyHeld,
+    .screens_open = ApiScreensOpen,
 };
 static void ApiInit(void) { g_api = kApi; }

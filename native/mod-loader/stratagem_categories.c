@@ -103,11 +103,13 @@ static const HfStratagemCategory kRoleHeadings[] = {
 };
 _Static_assert(HF_HEADING_MINES - HF_HEADING_EAGLES + 1 == sizeof kRoleHeadings / sizeof kRoleHeadings[0], "a role heading for each HF_HEADING_");
 
+static int StratagemRole(uint32_t category) { return category >= HF_HEADING_EAGLES && category <= HF_HEADING_MINES; }
+
 /* A mod's selection_category as a registered handle: a role's heading is registered by the first stratagem under it.
  * 0 when it is neither, or the heading was refused (logged). */
 static uint32_t StratagemHeading(HfMod* mod, const char* call, uint32_t category)
 {
-    if (category >= HF_HEADING_EAGLES && category <= HF_HEADING_MINES) return ApiAddStratagemCategory(mod, &kRoleHeadings[category - HF_HEADING_EAGLES]);
+    if (StratagemRole(category)) return ApiAddStratagemCategory(mod, &kRoleHeadings[category - HF_HEADING_EAGLES]);
     if (category != 0 && category <= g_stratagemCategoryCount) return category;
     ApiLog(mod, "%s: %u is not a registered category handle or an HF_HEADING_", call, category);
     return 0;

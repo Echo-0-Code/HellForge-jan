@@ -278,7 +278,8 @@ static void StratagemLooks(const HfStratagem* def, Stratagem* s)
 static int StratagemEditor(HfMod* mod, const char* name, const HfStratagem* def, Stratagem* s)
 {
     if (def->size >= offsetof(HfStratagem, selection_category) + sizeof def->selection_category && def->selection_category != 0 &&
-        !(s->selectionCategory = StratagemHeading(mod, name, def->selection_category))) return 1;
+        !(s->selectionCategory = StratagemHeading(mod, name, def->selection_category)) && !StratagemRole(def->selection_category))
+        return 1; /* a role heading there is no room for leaves it in its vanilla section */
     if (def->size >= offsetof(HfStratagem, selection_order) + sizeof def->selection_order)
         s->selectionOrder = def->selection_order;
     if (def->size >= offsetof(HfStratagem, editor_entities) + sizeof def->editor_entities)

@@ -15,7 +15,7 @@ On `dev`, since 0.5.0-beta.
 - **Mods can change one unit's speed, brakes, turning or camera while it is out** (`mover_set` and `mover_get`, SDK 126,
   [one unit's values](docs/modding/mover-values.md)). One call covers what nine set one value each for before.
 - **Mods can ask for an entity's unit, a key meant for the game and a field's number in one call each** (`entity_unit`,
-  `key_held`, `hf_number`; SDK 126, [world](docs/modding/world.md#an-entitys-unit),
+  `key_held`, `screens_open`, `hf_number`; SDK 126, [world](docs/modding/world.md#an-entitys-unit),
   [keys](docs/modding/runtime.md#keys-of-your-own)).
 - **Stratagems of every mod can share role headings** such as "Vehicles & Exosuits" by naming one (`HF_HEADING_VEHICLES`,
   SDK 126, [headings](docs/modding/content.md#selection-headings)).
