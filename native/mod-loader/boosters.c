@@ -61,7 +61,7 @@ static uint32_t ApiAddBooster(HfMod* mod, const HfBooster* def)
     if (name == NULL || name[0] == 0 || strlen(name) >= sizeof g_boosters[0].name) { ApiLog(mod, "add_booster: it needs a name (under 192 bytes)"); return 0; }
     uint32_t id = (uint32_t)(Murmur64A(name, strlen(name)) >> 32);
     if (id == 0) { ApiLog(mod, "add_booster(%s): its name hashes to 0; choose another", name); return 0; }
-    const Booster* kept = (const Booster*)LiveReturn(&kBoosterKind, mod, name);
+    const Booster* kept = (const Booster*)LiveReturn(&kBoosterKind, kBoosterKind.call, mod, name, NULL);
     if (kept != NULL) return kept->value;
     if (BoosterRefused(mod, def, name, id)) return 0;
     uint32_t index;

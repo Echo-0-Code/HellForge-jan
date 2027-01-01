@@ -54,12 +54,14 @@ static int ContentSameName(const ContentKind* k, uint32_t place, const char* nam
 static void* LiveEntry(int kind, HfMod* mod, const char* name, uint32_t* place);
 static int LiveTomb(int kind, uint32_t place); /* left by a mod taken out */
 static int LiveGone(int kind, uint32_t place); /* or by one the change under way takes out */
+static int LiveStaged(int kind, uint32_t place); /* added by the change under way, not installed yet */
 static void LiveEntomb(int kind, uint32_t index); /* makes a row one of those */
 /* Refuse the whole live change, never part of a mod's content. */
 static void LiveRefuse(HfMod* mod, const char* kind, const char* name, const char* why);
 static void LiveRefuseRoom(HfMod* mod, const char* what, const char* name, const char* why);
 /* A row of a kind only a start can add, which this mod's earlier load added under the same name: it stays as it is and
- * is this load's once the change is made. NULL when there is none. */
-static void* LiveReturn(const ContentKind* k, HfMod* mod, const char* name);
+ * is this load's once the change is made. NULL when there is none. call: the add_ call, for the log; is: the rows it may
+ * be, or NULL for all (weapon patterns are rows of the attachments). */
+static void* LiveReturn(const ContentKind* k, const char* call, HfMod* mod, const char* name, int (*is)(const void* row));
 
 #endif

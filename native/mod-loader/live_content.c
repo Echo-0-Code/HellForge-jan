@@ -78,6 +78,8 @@ static int LiveTomb(int kind, uint32_t index)
 static void LiveEntomb(int kind, uint32_t index) { if (kind < LC_KINDS && index < LC_MAX) g_lcTomb[kind][index] = 1; }
 static int LiveGone(int kind, uint32_t index) { return LiveTomb(kind, index) || (g_lcOpen && LiveLeaves(LiveModAt(kind, index))); }
 
+static int LiveStaged(int kind, uint32_t index) { return g_lcOpen && kind < LC_KINDS && index >= g_lcBefore[kind]; }
+
 /* The mod whose entry this is after the change: a stand-in's, else the entry's when its mod stays; NULL when it leaves. */
 static HfMod* LiveAfter(int kind, uint32_t index)
 {
@@ -105,7 +107,7 @@ static int LiveTombNamed(int kind, const char* name)
 {
     const ContentKind* k = kContentKinds[kind];
     for (uint32_t i = 0; i < g_lcBefore[kind] && k->nameSize != 0 && name != NULL; i++)
-        if (LiveTomb(kind, i) && !g_lcShadowed[kind][i] && !strcmp((const char*)LiveAt(kind, i) + k->nameAt, name)) return (int)i;
+        if (LiveTomb(kind, i) && !g_lcShadowed[kind][i] && ContentSameName(k, i, name)) return (int)i;
     return -1;
 }
 
@@ -120,37 +122,42 @@ static int LiveStandsIn(int kind, uint32_t index, const HfMod* mod, const char* 
     const HfMod* old = *(HfMod* const*)entry;
     int tomb = LiveTomb(kind, index);
     if (g_lcShadowed[kind][index] || old == NULL || (!tomb && !LiveLeaves(old))) return 0;
-    if (!strcmp(old->id, mod->id) && (k->nameSize == 0 || (name != NULL && !strcmp((const char*)entry + k->nameAt, name)))) return tomb ? LC_STAND_BACK : LC_STAND_SAME;
+    if (!strcmp(old->id, mod->id) && (k->nameSize == 0 || (name != NULL && ContentSameName(k, index, name)))) return tomb ? LC_STAND_BACK : LC_STAND_SAME;
     return LiveTombNamed(kind, name) >= 0 ? 0 : LC_STAND_OVER;
 }
 
-static void* LiveReturn(const ContentKind* k, HfMod* mod, const char* name)
+static void* LiveReturn(const ContentKind* k, const char* call, HfMod* mod, const char* name, int (*is)(const void* row))
 {
     if (!ContentLive(mod) && !g_fired[k->closes]) return NULL; /* a start: a second of the name is refused as taken */
     for (uint32_t i = 0; i < *k->count; i++)
     {
         HfMod* owner = LiveModAt(k->kind, i);
-        if (!ContentSameName(k, i, name) || owner == NULL || strcmp(owner->id, mod->id) != 0) continue;
+        if (!ContentSameName(k, i, name) || owner == NULL || strcmp(owner->id, mod->id) != 0 || (is != NULL && !is(ContentPlace(k, i)))) continue;
         if (g_lcOpen) g_lcBack[k->kind - LC_BOOSTER][i] = mod;
-        ApiLog(mod, "%s(%s): in the game from this mod's earlier load, kept (a change of it shows after a restart)", k->call, name);
+        ApiLog(mod, "%s(%s): in the game from this mod's earlier load, kept (a change of it shows after a restart)", call, name);
         return ContentPlace(k, i);
     }
     return NULL;
 }
 
-/* The entries only a start can add, once the change is made: theirs again that a set-up named, else out with their mod. */
-static void LiveReturned(void)
+/* The entries only a start can add, once the change is made: theirs again that a set-up named, else out with their mod.
+ * 1 when one changed hands or left. */
+static int LiveReturned(void)
 {
+    int changed = 0;
     for (int kind = LC_BOOSTER; kind < LC_ALL; kind++)
         for (uint32_t i = 0; i < *kContentKinds[kind]->count; i++)
         {
             HfMod* back = g_lcBack[kind - LC_BOOSTER][i];
             uint8_t* row = ContentPlace(kContentKinds[kind], i);
-            if (back == NULL) { if (LiveLeaves(*(HfMod**)row)) g_lcTomb[kind][i] = 1; continue; }
+            if (back == NULL && (g_lcTomb[kind][i] || !LiveLeaves(*(HfMod**)row))) continue;
+            changed = 1;
+            if (back == NULL) { g_lcTomb[kind][i] = 1; continue; }
             *(HfMod**)row = back;
             if (kContentKinds[kind]->logAt != 0) *(HfMod**)(row + kContentKinds[kind]->logAt) = back;
             g_lcTomb[kind][i] = 0;
         }
+    return changed;
 }
 
 static void LiveRefuse(HfMod* mod, const char* kind, const char* name, const char* why)
@@ -992,7 +999,13 @@ static int LiveSteps(LivePlan* plan)
 static const char* LiveContentMake(char* why, size_t size, int* failed)
 {
     *failed = 0;
-    if (!LiveContentAny()) { g_lcOpen = 0; LiveReturned(); TextsPublish(); return NULL; }
+    if (!LiveContentAny())
+    {
+        g_lcOpen = 0;
+        TextsPublish();
+        if (LiveReturned()) WriteRegisteredItems(); /* a mod's boosters or attachments alone */
+        return NULL;
+    }
     static LivePlan plan;
     LivePlanFree(&plan);
     size_t image = g_lcFixtureGameSize;

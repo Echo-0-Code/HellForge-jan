@@ -33,7 +33,7 @@ static void* RowAdd(const ContentKind* k, HfMod* mod, const char* name)
 {
     uint32_t place;
     g_liveSetup = mod;
-    void* row = k->kind > LC_KINDS ? LiveReturn(k, mod, name) : ContentTaken(k, mod, name, 1) ? NULL : ContentNew(k, mod, name, &place);
+    void* row = k->kind > LC_KINDS ? LiveReturn(k, k->call, mod, name, NULL) : ContentTaken(k, mod, name, 1) ? NULL : ContentNew(k, mod, name, &place);
     if (row != NULL && k->kind < LC_KINDS) ContentAdded(k, place);
     g_liveSetup = NULL;
     return row;
@@ -47,6 +47,7 @@ static void NumberedKind(const ContentKind* k, const char* name)
     ContentChange(NULL, m);
     assert(RowAdd(k, m, name) && *k->count == 1);
     assert(k->nameSize == 0 || RowAdd(k, m, name) == NULL);
+    assert(ContentNth(k, &index) == k->rows && (index = 0) == 0); /* content() in a set-up lists what it added so far */
     assert(ContentCommit() && *(HfMod**)k->rows == m && ContentNth(k, &index) == k->rows);
     assert(k->nameSize == 0 || ContentNamed(k, name) == k->first);
     ContentChange(m, NULL);
@@ -80,9 +81,42 @@ static void StartKind(const ContentKind* k, const char* name)
     HfMod* third = ContentMod("rows");
     ContentChange(NULL, third);
     g_liveSetup = third;
-    assert(ContentClosed(k, third, "other") && LiveReturn(k, third, name) == k->rows);
+    assert(ContentClosed(k, third, "other") && LiveReturn(k, k->call, third, name, NULL) == k->rows);
     g_liveSetup = NULL;
     assert(ContentCommit() && !LiveTomb(k->kind, 0) && *(HfMod**)k->rows == third);
+}
+
+/* A name longer than a row keeps comes back at its number too: it is compared as far as the row keeps it. */
+static void LongName(const ContentKind* k)
+{
+    char name[300];
+    memset(name, 'n', sizeof name - 1);
+    name[sizeof name - 1] = 0;
+    HfMod *m = ContentMod("rows"), *again = ContentMod("rows");
+    ContentChange(NULL, m);
+    assert(RowAdd(k, m, name) && RowAdd(k, m, name) == NULL && ContentCommit());
+    ContentChange(m, NULL);
+    assert(ContentCommit() && LiveTombNamed(k->kind, name) == 0);
+    ContentChange(NULL, again);
+    assert(RowAdd(k, again, name) && g_lcShadowed[k->kind][0] == LC_STAND_BACK && ContentCommit() && *k->count == 1);
+}
+
+/* A weapon pattern and an attachment of one name share a list: each call has its own row back. */
+static void SharedList(void)
+{
+    HfMod *m = ContentMod("rows"), *again = ContentMod("rows");
+    uint32_t place;
+    for (int i = 0; i < 2; i++)
+    {
+        Attachment* a = (Attachment*)ContentNew(&kAttachmentKind, m, "same", &place);
+        a->pattern = i == 0;
+        ContentAdded(&kAttachmentKind, place);
+    }
+    ContentChange(m, again);
+    g_liveSetup = again;
+    assert(LiveReturn(&kAttachmentKind, "add_attachment", again, "same", AttIsPart) == &g_attachments[1]);
+    g_liveSetup = NULL;
+    assert(ContentCommit() && g_attachments[1].mod == again && LiveTomb(LC_ATTACHMENT, 0) && !LiveTomb(LC_ATTACHMENT, 1));
 }
 
 static void ContentKindsFixture(void)
@@ -104,6 +138,11 @@ static void ContentKindsFixture(void)
         g_modCount = mods;
         (kind < LC_KINDS ? NumberedKind : StartKind)(k, name);
     }
+    static RowsSaved again[LC_ALL];
+    RowsEmpty(again, -1);
+    g_modCount = mods;
+    LongName(&kDamageKind);
+    SharedList();
     g_modCount = mods;
     g_weaponCount = weapons;
     RowsBack(saved);
