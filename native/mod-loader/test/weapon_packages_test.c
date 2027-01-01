@@ -89,6 +89,7 @@ static void WeaponPackagesFixture(void)
     const int held = g_heldCount;
     assert(WpPackagesDetour(out, &item) == 10 && out[1] == 0x100 && out[9] == 0x108 && out[10] == 0xDEAD && g_heldCount == held + 1);
     g_wpList[0].moreCount = 0;
+    g_heldCount = held;
     const uint64_t two[2] = {package, package};
     assert(ApiSetWeaponPackages(mod, item, two, 0) == 1 && ApiSetWeaponPackages(mod, item, two, HF_WEAPON_PACKAGES_MAX + 1) == 1);
     assert(ApiSetWeaponPackages(mod, item, two, 1) == 0 && ApiSetWeaponPackages(mod, item, two, 2) == 1); /* set already: only the same again */
