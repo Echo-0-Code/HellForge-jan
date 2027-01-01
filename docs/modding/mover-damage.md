@@ -18,6 +18,7 @@ gun.lock.targets = HF_LOCK_ANY; /* or HF_LOCK_GROUND, HF_LOCK_AIR */
 ```
 
 - The seat that fires the gun locks the enemy nearest its crosshair, from the camera of that seat.
+- SDK 124: `sides` picks who it locks (`HF_FIND_FRIENDLY` for a supply dart). Its own craft and crew never count.
 - It never locks through a wall or the ground. Half a second out of the cone or out of sight lets the target go.
 - A locked target is kept until it is lost. While a lock still builds, an enemy nearer the crosshair takes it over.
 - `required` 1 keeps the gun from firing without a locked target.
@@ -28,7 +29,8 @@ In co-op any player in the seat can lock. The host fires, so only the host sees 
 
 ## Crash damage
 
-`add_mover_crash` makes impacts hurt a `HOVER`, `HELI`, `PLANE` or `BOAT` mover. Call it after `add_mover`:
+`add_mover_crash` makes impacts hurt a mover that has a physics body: fliers, hovers and boats, and from SDK 124 wheels,
+and walkers and drivers moved through their body. Call it after `add_mover`:
 
 ```c
 const HfMoverCrashDef crash = {.size = sizeof crash, .entity = MY_PLANE, .safe_speed = 4, .wreck_speed = 16,

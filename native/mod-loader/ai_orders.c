@@ -75,7 +75,7 @@ static int AcStep(AiUnit* u, AiCtx* c, const float pos[3]); /* ai_combat.c: SDK 
 static int AcObeys(const AiUnit* u, uint64_t peer);
 static void AcForget(uint32_t entity);
 static int AcReversing(uint32_t entity);
-static const char* AcSet(uint64_t entity, const HfAiDrive* in); static int MvAiDriven(uint64_t resource); /* movers.c */
+static const char* AcSet(uint64_t entity, const HfAiDrive* in, int keep); static int MvAiDriven(uint64_t resource); /* movers.c */
 static volatile LONG g_aiTicking;
 static int g_aiState;                        /* 0 waiting for the game, 1 ready, -1 off (logged) */
 static int g_aiHooked, g_aiListening;
@@ -577,11 +577,9 @@ static void AiTakeInbox(void)
     {
         uint32_t speaker = ApiEntityOfNetwork(NULL, inbox[i].network);
         if (speaker == 0xFFFFFFFFu) continue;
-        /* The caller's player: the speaker's own player slot, else the pipe's sender, so HF_OWNER_CALLER units obey remote callers. */
-        uint64_t peer = 0;
-        AiPlayerAvatar(0, &peer, speaker);
-        if (!peer) peer = from[i];
-        AiHeardOrder(inbox[i].order, speaker, peer, 0, "HellForge's order line");
+        /* a player gives orders with their own Helldiver's voice only */
+        if (PeerAvatar(from[i]) != speaker) { PeerRefused("orders", from[i], speaker); continue; }
+        AiHeardOrder(inbox[i].order, speaker, from[i], 0, "HellForge's order line");
     }
 }
 

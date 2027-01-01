@@ -65,7 +65,8 @@ static volatile LONG g_seCount;
 static SeTarget g_seTargets[SE_TARGETS];
 static SeNote g_seQueue[SE_QUEUE], g_seTaken[SE_QUEUE];
 static uint32_t g_seQueued;
-static SeWire g_seInbox[64];
+typedef struct SeInbox { uint64_t from; SeWire wire; } SeInbox;
+static SeInbox g_seInbox[64];
 static uint32_t g_seInboxCount, g_seTokens = CHANNEL_RATE;
 static ULONGLONG g_seRefilled;
 static volatile uint64_t g_seUpdate = 1;
@@ -591,10 +592,13 @@ static uint32_t SeEffectOfKey(uint32_t key)
     return 0;
 }
 
-static void SeRemoteLevel(const SeWire* wire)
+static void SeRemoteLevel(uint64_t from, const SeWire* wire)
 {
     uint32_t effect = SeEffectOfKey(wire->key), entity = ApiEntityOfNetwork(NULL, wire->network);
-    if (!effect || !entity || entity == 0xFFFFFFFFu || wire->level > g_se[effect - 1].def.level_count) return;
+    if (!effect || !entity || entity == 0xFFFFFFFFu || wire->level > g_se[effect - 1].def.level_count ||
+        !(g_se[effect - 1].def.flags & HF_EFFECT_SHARED_LOOK)) return;
+    /* any player's hits build a meter on an enemy; a Helldiver's own machine, or the host, tells about that Helldiver */
+    if (PeerOthersAvatar(from, entity) && !PeerOwns(from, entity)) { PeerRefused("status effects", from, entity); return; }
     SeTarget* t = SeTargetOf(entity, wire->level > 0);
     SeSlot* s = t ? SeSlotOf(t, effect, wire->level > 0) : NULL;
     if (s == NULL) return;
@@ -609,25 +613,24 @@ static void SeRemoteLevel(const SeWire* wire)
 
 static void SeTakeInbox(void)
 {
-    SeWire inbox[64];
+    SeInbox inbox[64];
     AcquireSRWLockExclusive(&g_seLock);
     uint32_t n = g_seInboxCount;
     memcpy(inbox, g_seInbox, sizeof inbox[0] * n);
     g_seInboxCount = 0;
     ReleaseSRWLockExclusive(&g_seLock);
-    for (uint32_t i = 0; i < n; i++) SeRemoteLevel(&inbox[i]);
+    for (uint32_t i = 0; i < n; i++) SeRemoteLevel(inbox[i].from, &inbox[i].wire);
 }
 
 /* The other machines' level changes, as the live pipe delivers them (its thread): queued for the game thread. */
 static void SeReceive(uint64_t from, const uint8_t* data, uint32_t bytes)
 {
-    (void)from;
     SeWire wire;
     if (bytes != sizeof wire) return;
     memcpy(&wire, data, sizeof wire);
     if (wire.version != SE_WIRE_VERSION) return;
     AcquireSRWLockExclusive(&g_seLock);
-    if (g_seInboxCount < 64) g_seInbox[g_seInboxCount++] = wire;
+    if (g_seInboxCount < 64) g_seInbox[g_seInboxCount++] = (SeInbox){from, wire};
     else InterlockedIncrement(&g_seDrops[SE_DROP_INBOX]);
     ReleaseSRWLockExclusive(&g_seLock);
 }

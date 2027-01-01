@@ -180,15 +180,19 @@ static int FiListens(void)
     return 0;
 }
 
-/* *d from the mod's values with the defaults; heli: the mover it is for, NULL when it isn't a helicopter of this mod. */
+/* A jet whose nozzles can hold it up lands on them as a helicopter does on its rotor. */
+static int FiHovers(const MvConf* d) { return d->mode == HF_MOVE_HELI || JtVtol(d); }
+static float FiSpeed(const MvConf* d) { return d->mode == HF_MOVE_HELI ? d->speed : d->vtol.hover_speed; }
+
+/* *d from the mod's values with the defaults; heli: the mover it is for, NULL when it isn't a craft of this mod. */
 static const char* FiRefusal(const HfFlyInDef* in, const MvConf* heli, HfFlyInDef* d)
 {
     if (in == NULL || in->size < sizeof *in || in->entity == 0) return "no HfFlyInDef, its size or its entity";
-    if (heli == NULL || heli->mode != HF_MOVE_HELI) return "add_mover it first, from this mod, as HF_MOVE_HELI";
+    if (heli == NULL || !FiHovers(heli)) return "add_mover it first, from this mod, as HF_MOVE_HELI or an HF_MOVE_PLANE with plane.vtol";
     *d = *in;
-    MvOr(&d->from_distance, 400); MvOr(&d->from_height, 60); MvOr(&d->speed, heli->speed); MvOr(&d->land_rate, 1.5f);
+    MvOr(&d->from_distance, 400); MvOr(&d->from_height, 60); MvOr(&d->speed, FiSpeed(heli)); MvOr(&d->land_rate, 1.5f);
     if (!AiIn(d->from_distance, 50, 800) || !AiIn(d->from_height, 20, 300)) return "from_distance 50 .. 800, from_height 20 .. 300";
-    if (!AiIn(d->speed, 1, heli->speed) || !AiIn(d->land_rate, 0.5f, 4)) return "speed 1 .. drive.speed, land_rate 0.5 .. 4";
+    if (!AiIn(d->speed, 1, FiSpeed(heli)) || !AiIn(d->land_rate, 0.5f, 4)) return "speed 1 .. drive.speed (a jet: vtol.hover_speed), land_rate 0.5 .. 4";
     return NULL;
 }
 

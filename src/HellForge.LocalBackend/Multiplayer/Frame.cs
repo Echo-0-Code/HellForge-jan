@@ -100,7 +100,7 @@ public sealed class Frame
         {
             if (at + 4 > data.Length) throw new InvalidDataException("Truncated field.");
             var size = (int)BinaryPrimitives.ReadUInt32LittleEndian(data[at..]);
-            if (size < 0 || at + 4 + size > data.Length) throw new InvalidDataException("Truncated field.");
+            if (size < 0 || size > data.Length - at - 4) throw new InvalidDataException("Truncated field.");
             fields.Add(data.Slice(at + 4, size).ToArray());
             at += 4 + size;
         }
@@ -116,7 +116,7 @@ public sealed class Frame
         var header = new byte[4];
         if (!await ReadExactly(stream, header, cancellation)) return null;
         var length = BinaryPrimitives.ReadUInt32LittleEndian(header);
-        if (length < 2 || length + 4 > MaxBytes) throw new InvalidDataException("Bad frame length.");
+        if (length is < 2 or > MaxBytes - 4) throw new InvalidDataException("Bad frame length.");
         var buffer = new byte[4 + length];
         header.CopyTo(buffer, 0);
         if (!await ReadExactly(stream, buffer.AsMemory(4), cancellation)) throw new EndOfStreamException("Stream ended inside a frame.");

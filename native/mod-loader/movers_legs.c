@@ -461,6 +461,7 @@ static void LgLose(LgUnit* s, uint32_t leg, uint32_t how)
     memset(&s->piece[leg], 0, sizeof s->piece[leg]);
 }
 
+#define LG_WALKS 0.1f /* of its gait: under it, its feet all stand */
 /* What a legs_ call asks of a walker. */
 typedef struct LgAsk { const char* call; uint32_t entity; float right, ahead; uint32_t leg, value; float blend; } LgAsk;
 typedef int (*LgAskFn)(LgUnit* s, const LgDef* g, const LgAsk* a);
@@ -540,6 +541,34 @@ static int ApiLegsDisable(HfMod* mod, uint32_t entity, uint32_t leg, uint32_t di
     const int none = LgEach(mod, &(LgAsk){.call = "legs_disable", .entity = entity, .leg = leg, .value = disabled}, LgLost);
     if (none) ApiLog(mod, "legs_disable: entity %u has no legged unit here with a leg %u", entity, leg);
     return none;
+}
+
+/* SDK 124, legs_state: where one leg's foot is and what it does. Reads the joints, so any machine's copy answers. */
+static int ApiLegsState(HfMod* mod, uint32_t entity, uint32_t leg, HfLegState* state)
+{
+    if (state == NULL || state->size < sizeof *state || MvInDrive(mod, "legs_state")) return 0;
+    HfLegState now = {.size = sizeof now};
+    float femur[16], tibia[16], path[3][3], u;
+    int done = 0;
+    AcquireSRWLockShared(&g_mvLock);
+    AcquireSRWLockExclusive(&g_lgLock);
+    const MvUnit* m = MvUnitOf(entity);
+    const LgDef* g = m != NULL && m->unit ? LgDefOfUnit(m) : NULL;
+    if (g != NULL && leg < g->def.leg_count && LgPathNow(m, g, leg, femur, tibia, path))
+    {
+        const LgUnit* s = LgUnitAt((int)(m - g_mvUnits), m, g);
+        memcpy(now.foot, path[2], sizeof now.foot);
+        now.cut = s->cut[leg];
+        now.disabled = s->disabled >> leg & 1;
+        now.planted = !now.cut && !now.disabled && s->tip.stop <= 0 && !(s->gait > LG_WALKS && LgSwings(s, &g->def, leg, &u));
+        now.ground_unit = now.planted ? s->on[leg] : 0;
+        now.barred = s->bar && s->barLeg == leg;
+        done = 1;
+    }
+    ReleaseSRWLockExclusive(&g_lgLock);
+    ReleaseSRWLockShared(&g_mvLock);
+    if (done) *state = now;
+    return done;
 }
 
 #define MV_LEGS_API ApiAddLegs, ApiLegsPose, ApiLegsDisable /* SDK 68, at the end of the table */

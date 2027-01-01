@@ -114,7 +114,7 @@ static void MmPublish(MvUnit* m, int i, float dt)
 static void MvLateral(MvUnit* m, const MvConf* d, float dt)
 {
     const float a = d->walk_lateral;
-    if (a <= 0 || d->mode != HF_MOVE_WALK) return;
+    if (a <= 0) return;
     const float w = fabsf(m->turning), v = fabsf(m->speed);
     if (w > 1e-3f && v > a / w)
     {

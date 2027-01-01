@@ -45,7 +45,8 @@ static void BtControl(MvUnit* m, const MvDef* def, float dt)
     if (!BtAfloat(m, def, depth)) { m->status = fabsf(m->throttle) > 0.05f ? HF_MOVER_BLOCKED : HF_MOVER_WAITING; return; }
     m->status = HF_MOVER_MOVING;
     const float wn = MV_TAU * d->hover.stiffness, err = BtTargetZ(m, d, surface) - p[2], mass = d->hover.mass;
-    const float az = (1.0f - d->hover.carried) * MV_G + MvClamp(wn * wn * err - 2 * d->hover.damping * wn * v[2], -0.5f * MV_G, 0.8f * MV_G);
+    SlCarry(m, w, v, om, mass, dt);
+    const float az = (1.0f - d->hover.carried) * MV_G + m->slung.pull + MvClamp(wn * wn * err - 2 * d->hover.damping * wn * v[2], -0.5f * MV_G, 0.8f * MV_G);
     float fl[2] = {-sinf(m->yaw), cosf(m->yaw)}, a[2] = {0, 0}, yawRate = 0;
     HvDrive(m, def, fl, v, dt, a, &yawRate);
     const float j[3] = {a[0] * mass * dt, a[1] * mass * dt, az * mass * dt}, n[3] = {0, 0, 1}; /* water is level */

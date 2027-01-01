@@ -216,8 +216,8 @@ static float HvSurface(MvUnit* m, const float p[3], float reach)
     return wet ? w : ground;
 }
 
-/* SDK 86 mover_thrust: the share of a hover's fans it still has (a helicopter's share is its rotor's: FlHeliHeave). */
-static float HvFansLeft(const MvUnit* m, const MvConf* d) { return d->mode == HF_MOVE_HOVER ? 1.0f - m->flThrustCut : 1.0f; }
+/* mover_thrust: the share of a hover's fans or a boat's engines it still has (a helicopter's is its rotor's: FlHeliHeave). */
+static float HvFansLeft(const MvUnit* m, const MvConf* d) { return d->mode == HF_MOVE_HOVER || MvVessel(d->mode) ? 1.0f - m->flThrustCut : 1.0f; }
 
 /* The horizontal push it wants, m/s2: thrust or brake along its level heading, or a mod's push; drag on top. */
 static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float v[3], float dt, float a[2], float* yawRate)
@@ -235,11 +235,11 @@ static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float 
     }
     else
     {
-        const float t = m->throttle, top = MvTop(m, d, dt);
+        const float t = m->throttle, top = MvTop(m, d, dt), share = MvShare(m), back = d->reverse_speed * share;
         /* rudders in the fans' wash turn it slower at speed than puff ports on the spot */
         const float pace = fminf(fabsf(vf) / d->speed, 1.0f);
         *yawRate = m->steer * MvRate(d, vf) * (1.0f + (d->turn_rate_top / d->turn_rate - 1.0f) * pace);
-        sidePush = m->strafe * d->hover.side_drag * d->strafe_speed; /* the side drag tops a full strafe out at strafe_speed */
+        sidePush = m->strafe * d->hover.side_drag * d->strafe_speed * share; /* the side drag tops a full strafe out at strafe_speed */
         if ((t * vf < 0 && (fabsf(vf) > 0.3f || d->reverse_speed <= 0)) || (fabsf(t) < 0.05f && fabsf(m->strafe) < 0.05f && vh < 1.5f) || (m->lost > 0 && !MvFlier(d->mode)))
         {   /* braking (or holding still): against the whole horizontal speed, no further than to a stop */
             m->holding = 1;
@@ -247,8 +247,9 @@ static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float 
             a[0] = -b * v[0]; a[1] = -b * v[1];
         }
         else if (t > 0) push = t * d->acceleration * (top * top) / (d->speed * d->speed); /* a boost: the fans push harder */
-        else push = t * d->acceleration * (d->reverse_speed * d->reverse_speed) / (d->speed * d->speed); /* top speed backward is reverse_speed */
+        else push = t * d->acceleration * (back * back) / (d->speed * d->speed); /* top speed backward is reverse_speed */
         push *= HvFansLeft(m, d);
+        sidePush *= HvFansLeft(m, d);
     }
     const float cd = d->acceleration / (d->speed * d->speed); /* quadratic air drag: full thrust tops out at speed */
     const float cap = d->side_grip * MV_G; /* a skirt's friction is capped; past it, it slides */
@@ -258,6 +259,10 @@ static void HvDrive(MvUnit* m, const MvDef* def, const float fl[2], const float 
 }
 
 static float HvGroundAt(const MvUnit* m, float x, float y, float z, float fallback);
+static void SlCarry(MvUnit* m, const float w[16], const float v[3], const float om[3], float mass, float dt); /* movers_sling.c */
+static int MvCarried(uint32_t entity); /* movers_land.c */
+static uint32_t* SeatsMask(uint32_t entity);                         /* movers_seats.c */
+static uint32_t SeatsTaken(uint32_t entity, uint64_t resource); /* movers_seats.c */
 
 #include "movers_rest.c" /* SDK 92: it sets down when nobody drives it (HvWant) */
 
@@ -586,7 +591,8 @@ static void HvStep(MvUnit* m, const MvDef* def, const float w[16], float v[3], f
         lift = fmaxf(lift, MvClamp(m->climbPush + 2 * d->hover.damping * wn * (m->climbWant - v[2]), low, 0.95f * MV_G));
     if (v[2] > up) lift = fminf(lift, fmaxf(-2.0f * (v[2] - up), low));
     if (v[2] < -down) lift = fmaxf(lift, fminf(2.0f * (-down - v[2]), 0.95f * MV_G));
-    const float az = (1.0f - d->hover.carried) * MV_G + lift;
+    SlCarry(m, w, v, om, mass, dt);
+    const float az = (1.0f - d->hover.carried) * MV_G + lift + m->slung.pull; /* its cushion bears what hangs on it too */
     float fl[2] = {f[0], f[1]}, a[2] = {0, 0}, yawRate = 0;
     const float len = sqrtf(fl[0] * fl[0] + fl[1] * fl[1]);
     m->holding = 0;
@@ -710,9 +716,8 @@ static void HvSeatKeys(MvUnit* m, const float in[3])
     const float throttle = in[1] - in[2];
     m->seatThrottle = MvClamp(throttle, -1, 1);
     m->seatSteer = MvClamp(-in[0], -1, 1);
-    /* On foot, Space is a jump: the lift keys count only for a craft just driven here whose seat this Helldiver still
-     * sits in, else a held key would keep its seat young after the driver left. */
-    m->seatLift = m->seatAge < HV_LIFT_HOLD_S && ViewLocalDriver(m) ? HvLiftKeys() : 0;
+    /* On foot, Space is a jump: the lift keys count only while this Helldiver sits in its driver's seat. */
+    m->seatLift = (m->seatAge < HV_LIFT_HOLD_S || (SeatsTaken(m->entity, g_mvDefs[m->def - 1].def.entity) & 1)) && ViewLocalDriver(m) ? HvLiftKeys() : 0;
     if (fabsf(throttle) > 0.02f || fabsf(in[0]) > 0.02f || m->seatLift != 0) m->seatAge = 0;
 }
 
@@ -730,7 +735,7 @@ static void HvSeat(uintptr_t record, uintptr_t input, uintptr_t leverAt, float d
     if (m->remote) { if (mode != HF_MOVE_WHEELS) HvNoGears(input, leverAt, 0); return; }
     if (!AiIn(in[0], -1.01f, 1.01f) || !AiIn(in[1], -0.01f, 1.01f) || !AiIn(in[2], -0.01f, 1.01f)) return;
     if (mode == HF_MOVE_WHEELS) { WhSeat(m, input, in); return; } /* SDK 60: the game reads them right after */
-    HvNoGears(input, leverAt, 1);
+    HvNoGears(input, leverAt, !MvElsewhere(m)); /* a joiner's keys go on to the machine that moves it */
     if (!ViewSeat(m, in, dt)) HvSeatKeys(m, in); /* mouse_steer: its throttle lever and A/D, while this machine's Helldiver drives */
 }
 

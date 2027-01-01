@@ -116,13 +116,22 @@ static void CrFeel(MvUnit* m, const CrRow* row, float dt)
     if (CrSum(&m->crash, g_mvDefs[m->def - 1].def.hover.mass, row->def.safe_speed, v, dt) && ApiJointPose(&g_mvMod, m->unit, 0, HF_POSE_WORLD, w)) CrImpact(m, row, w);
 }
 
+/* Its physics body: wheels never needed one before; a walker or driver whose root HellForge writes has none. */
+static int CrBody(MvUnit* m, const CrRow* row)
+{
+    const int wheels = MvModeOf(g_mvDefs[m->def - 1].def.mode)->body == MV_BODY_WHEELS;
+    if (wheels && HvReady() && (!m->body || !g_hvResolves(m->body) || g_hvUnit(m->body) != m->unit)) m->body = HvChassis(m);
+    if (!m->body && !m->crash.told++) ApiLog(row->mod, "add_mover_crash: unit %u has no physics body to read its impacts from: none count", m->entity);
+    return m->body != 0;
+}
+
 /* After its own update, g_mvLock held. */
 static void CrTick(MvUnit* m, float dt)
 {
     CrBurn(m, dt);
     const CrRow* row = g_crCount ? CrRowOf(g_mvDefs[m->def - 1].def.entity) : NULL;
     if (m->driver != HF_DRIVER_NONE && m->driver != HF_DRIVER_ARRIVE) m->crash.armed = 1; /* its delivery may be rough: nothing counts before that */
-    if (row != NULL && m->body && !m->remote && m->crash.armed && m->status != HF_MOVER_WAITING) CrFeel(m, row, dt);
+    if (row != NULL && !MvElsewhere(m) && m->crash.armed && m->status != HF_MOVER_WAITING && CrBody(m, row)) CrFeel(m, row, dt);
     else { m->crash.quiet = CR_QUIET_S; m->crash.window = 0; }
     memset(m->crash.push, 0, sizeof m->crash.push);
 }
@@ -173,7 +182,7 @@ static const char* CrRefusal(const HfMoverCrashDef* d)
     if (!AiIn(d->safe_speed, 1, 100) || !AiIn(d->wreck_speed, 1, 200) || d->wreck_speed <= d->safe_speed) return "safe_speed 1 .. 100, wreck_speed above it and up to 200";
     const LONG slot = MvSlotOf(d->entity, g_mvDefCount);
     if (slot < 0) return "add_mover it first";
-    return MvModeOf(g_mvDefs[slot].def.mode)->body == MV_BODY_PUSHED ? NULL : "only a mover pushed through its body: hover, heli, plane or boat";
+    return g_mvDefs[slot].def.mode != HF_MOVE_GAME ? NULL : "the game moves it (HF_MOVE_GAME) and damages it itself";
 }
 
 /* SDK 87, add_mover_crash: 0 done, 1 refused (logged). A second one for the entity replaces the first. */

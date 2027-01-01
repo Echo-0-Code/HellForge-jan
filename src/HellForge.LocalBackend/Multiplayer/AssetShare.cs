@@ -99,6 +99,16 @@ public sealed class AssetShare : IAsyncDisposable
         return all.GetRange(0, max);
     }
 
+    // The entries friends' games accept (PeerStats), at most max of them, "-" none.
+    static string Shareable(IEnumerable<string> entries, int max, string what, Action<string>? leftOut)
+    {
+        var all = string.Join(';', entries);
+        if (all.Length == 0) return "-";
+        var fine = PeerStats.Filter(all, peers: false, out var refused);
+        if (refused > 0) leftOut?.Invoke($"{refused} of your {what} set a field or value that is not in the stats list: friends keep their own values for those.");
+        return fine == "-" ? fine : string.Join(';', Capped(fine.Split(';'), max, what, leftOut));
+    }
+
     // Each line about left-out entries once, until it changes.
     readonly HashSet<string> saidLeftOut = new(StringComparer.Ordinal);
     void SayLeftOut(string line)
@@ -143,8 +153,7 @@ public sealed class AssetShare : IAsyncDisposable
                 .GroupBy(e => (e.Kind, e.Record, e.Offset)).Select(g => g.Last())
                 .OrderBy(e => e.Kind, StringComparer.Ordinal).ThenBy(e => e.Record).ThenBy(e => e.Offset)
                 .Select(e => (e.Kind == "DamageInfo" ? "D" : "P") + e.Record.ToString(inv) + "+" + e.Offset.ToString("x", inv) + "=" + e.Value.ToString("x", inv));
-            var text = string.Join(';', Capped(entries, MaxRounds, "projectile and damage changes", leftOut));
-            return text.Length == 0 ? "-" : text;
+            return Shareable(entries, MaxRounds, "projectile and damage changes", leftOut);
         }
         catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException) { return "-"; }
     }
@@ -152,7 +161,7 @@ public sealed class AssetShare : IAsyncDisposable
     // Deployables in co-op (docs/multiplayer-in-game.md): each player's changes of these records travel as the rounds do,
     // "deploys", so a game's copies of a player's relays, sentries and orbitals carry that player's values (deploys.c).
     // The records deploys.c gives a private copy, by the letter that names them.
-    static readonly Dictionary<string, char> DeployRecords = new(StringComparer.Ordinal)
+    internal static readonly Dictionary<string, char> DeployRecords = new(StringComparer.Ordinal)
     {
         ["ShieldComponentData"] = 'S', ["HealthComponentData"] = 'H', ["OrbitalAbilityComponentData"] = 'O', ["BombardmentComponentData"] = 'B',
     };
@@ -178,22 +187,21 @@ public sealed class AssetShare : IAsyncDisposable
                 .GroupBy(e => (e.Resource, e.Component, e.Offset)).Select(g => g.Last())
                 .OrderBy(e => e.Resource).ThenBy(e => DeployRecords[e.Component]).ThenBy(e => e.Offset)
                 .Select(e => "E" + e.Resource.ToString("x", inv) + "/" + DeployRecords[e.Component] + "+" + e.Offset.ToString("x", inv) + "=" + e.Value.ToString("x", inv));
-            var text = string.Join(';', Capped(entries, MaxDeploys, "deployable changes", leftOut));
-            return text.Length == 0 ? "-" : text;
+            return Shareable(entries, MaxDeploys, "deployable changes", leftOut);
         }
         catch (Exception error) when (error is InvalidDataException or System.Text.Json.JsonException) { return "-"; }
     }
 
     // Whether a rounds list is well formed: "-", or entries (with peers: "<peer hex>=<entries>" comma separated).
     static readonly System.Text.RegularExpressions.Regex RoundEntries =
-        new(@"^[PD][0-9]{1,4}\+[0-9a-f]{1,3}=[0-9a-f]{1,8}(;[PD][0-9]{1,4}\+[0-9a-f]{1,3}=[0-9a-f]{1,8})*$");
+        new(@"^[PD][0-9]{1,4}\+[0-9a-f]{1,3}=[0-9a-f]{1,8}(;[PD][0-9]{1,4}\+[0-9a-f]{1,3}=[0-9a-f]{1,8})*\z");
     static bool WellFormedRounds(string list, bool peers) => list == "-" || list.Length <= MaxRoundsText &&
         (peers ? list.Split(',').All(g => g.IndexOf('=') is var at and > 0 and <= 16 && g[..at].All(Uri.IsHexDigit) && RoundEntries.IsMatch(g[(at + 1)..]))
             : RoundEntries.IsMatch(list));
 
     // Whether a deploys list is well formed: "-", or entries (with peers: "<peer hex>=<entries>" comma separated).
     static readonly System.Text.RegularExpressions.Regex DeployEntries =
-        new(@"^E[0-9a-f]{1,16}/[SHOB]\+[0-9a-f]{1,4}=[0-9a-f]{1,8}(;E[0-9a-f]{1,16}/[SHOB]\+[0-9a-f]{1,4}=[0-9a-f]{1,8})*$");
+        new(@"^E[0-9a-f]{1,16}/[SHOB]\+[0-9a-f]{1,4}=[0-9a-f]{1,8}(;E[0-9a-f]{1,16}/[SHOB]\+[0-9a-f]{1,4}=[0-9a-f]{1,8})*\z");
     static bool WellFormedDeploys(string list, bool peers) => list == "-" || list.Length <= MaxRoundsText &&
         (peers ? list.Split(',').All(g => g.IndexOf('=') is var at and > 0 and <= 16 && g[..at].All(Uri.IsHexDigit) && DeployEntries.IsMatch(g[(at + 1)..]))
             : DeployEntries.IsMatch(list));
@@ -201,7 +209,7 @@ public sealed class AssetShare : IAsyncDisposable
     // Whether a swaps list is well formed: "-", or "<hex>=<type>[/r|/f|/<type>]" ("<hex>:<hex>=..." with peers) comma
     // separated, at most max.
     static bool WellFormed(string list, bool peers, int max) => list == "-" || list.Split(',') is var parts && parts.Length <= max &&
-        parts.All(p => System.Text.RegularExpressions.Regex.IsMatch(p, (peers ? "^[0-9a-f]{1,16}:" : "^") + "[0-9a-f]{1,16}=[0-9]{1,5}(/r|/f|/[0-9]{1,5})?$"));
+        parts.All(p => System.Text.RegularExpressions.Regex.IsMatch(p, (peers ? "^[0-9a-f]{1,16}:" : "^") + "[0-9a-f]{1,16}=[0-9]{1,5}(/r|/f|/[0-9]{1,5})?" + @"\z"));
 
     // This game's "packages" line: its own packages, which friends' games load.
     void FromGame(string[] parts)
@@ -227,6 +235,15 @@ public sealed class AssetShare : IAsyncDisposable
         else if (frame.Type == "assets.lobby" && lobby.HostsJoinedLobby(peer)) FromHost(peer, frame, version);
     }
 
+    // What a peer sent, without the entries that name no known field or a value it cannot hold.
+    (string Rounds, string Deploys) Known(ulong peer, string rounds, string deploys, bool peers)
+    {
+        rounds = PeerStats.Filter(rounds, peers, out var badRounds);
+        deploys = PeerStats.Filter(deploys, peers, out var badDeploys);
+        if (badRounds + badDeploys > 0) log($"Assets: {badRounds + badDeploys} stat change(s) from {LobbyService.EntityId(peer)} name no known field or value and are not used.");
+        return (rounds, deploys);
+    }
+
     // A joiner's own packages, to this host of its lobby.
     void FromJoiner(ulong peer, Frame frame, long version)
     {
@@ -236,6 +253,7 @@ public sealed class AssetShare : IAsyncDisposable
         var deploys = frame.Count > 4 ? frame.Text(4) : "-";
         if (ids == null || !WellFormed(swaps, false, MaxPerPlayer) || !WellFormedRounds(rounds, false) || !WellFormedDeploys(deploys, false))
         { log($"Assets: {LobbyService.EntityId(peer)} sent a malformed list of its packages."); return; }
+        (rounds, deploys) = Known(peer, rounds, deploys, false);
         lock (gate)
         {
             if (friends.TryGetValue(peer, out var had) && version <= had.Version) return;
@@ -253,6 +271,7 @@ public sealed class AssetShare : IAsyncDisposable
         var rounds = frame.Count > 4 ? frame.Text(4) : "-";
         var deploys = frame.Count > 5 ? frame.Text(5) : "-";
         if (ids == null || !WellFormed(swaps, true, MaxLobby) || !WellFormedRounds(rounds, true) || !WellFormedDeploys(deploys, true)) { log($"Assets: the host {LobbyService.EntityId(peer)} sent a malformed list of the lobby's packages."); return; }
+        (rounds, deploys) = Known(peer, rounds, deploys, true);
         var held = frame.Count > 2 && long.TryParse(frame.Text(2), System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var h) ? h : -1;
         bool resend, fresh;
         lock (gate)

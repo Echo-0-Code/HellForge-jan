@@ -25,6 +25,17 @@ static uint32_t* SeatsMask(uint32_t entity)
     return NULL;
 }
 
+/* The seats of a unit of `resource` someone sits in, a bit each; 0 when they don't read. A closed seat's bit is cleared as
+ * a taken one's is, so closed seats never count. */
+static uint32_t SeatsTaken(uint32_t entity, uint64_t resource)
+{
+    const uint32_t* mask = SeatsMask(entity);
+    uint32_t free = ~0u;
+    if (mask == NULL || SafeRead((uintptr_t)mask, &free, 4)) return 0;
+    for (LONG i = 0; i < g_seatsCount; i++) if (g_seats[i].entity == resource) free |= g_seats[i].closed;
+    return ~free;
+}
+
 static void SeatsClose(const MvUnit* m)
 {
     const uint64_t resource = g_mvDefs[m->def - 1].def.entity;

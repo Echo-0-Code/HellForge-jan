@@ -14,6 +14,14 @@ On `dev`, since 0.5.0-beta.
 
 - **One call changes a fixed gun while it is out** (`fixed_gun_set`, SDK 124, [movers](docs/modding/movers.md)): its
   rounds, rate, spread, lock, projectile and shot sound, so a gun can switch ammunition.
+- **A turret can hold its fire when told to** (`turret_hold`), for more of its host's seats (`hold_seats`), and rest at any
+  angle to its caller (`face_yaw`; SDK 124, [turrets](docs/modding/turrets.md)).
+- **Slings on hovers and boats, call-ins for hovering jets, a parachute for a Helldiver on foot, and `mover_height` for
+  helicopters** (SDK 124, [jets and helicopters](docs/modding/jets.md)).
+- **Gun locks on friends** (`lock.sides`), **plates that expose what is under them or explode** (`broken_scale`,
+  `break_explosion`) and **impact damage on every mover with a body** (SDK 124,
+  [mover damage](docs/modding/mover-damage.md)).
+- **`legs_state` tells where a walker's foot is and when it stands** (SDK 124, [legs](docs/modding/legs.md)).
 - **A passenger's firing arc can hold fire inside it** (`HF_ARC_BLOCKED`, SDK 124,
   [mover damage](docs/modding/mover-damage.md)), for the craft's own tail or rotor mast.
 - **Mods can pose a joint before the engine works out the frame** (`on_pose` with `HF_POSE_STAGE_SCENE`, SDK 123,
@@ -410,8 +418,15 @@ On `dev`, since 0.5.0-beta.
 - **Walkers move and stand better.** A sidestep works at high frame rates, a tilting one no longer flips at low ones, and a
   held one brakes even when its mod drives it. AI walkers go round vehicles that players drive.
 - **Walkers whose model has x forward** look for the way past an obstacle, fall over and are pushed on the right side.
+- **A helicopter or plane whose pilot's game hands it over in the air** flies on instead of falling.
+- **A pilot who lets go of the keys** no longer makes a helicopter land by itself.
+- **Hovers, boats, helicopters and planes moved by another player's game** say so in `mover_state` and refuse inputs there.
+- **A slowed mover** is slower backward and sideways too, wheels, boats and helicopters among them.
 - **Fixed guns and damage zones added later** start full on units that are already out.
 - **A mod taken out while the game runs** takes its decks, firing arcs, border times and supply racks with it.
+- **What other players' games send is now checked before it is used.** Shared stat changes must name a stat HellForge
+  knows, with a value it can hold. Only a craft's pilot or owner can steer, fire or move it on your machine, and only a
+  player's own game gives orders in their name. A host's mission reward is limited to one very good mission's worth.
 - **A walker's foot no longer hangs in the air for a moment as it steps down a steep drop**: its body now comes down
   quickly when a foot can't reach the ground.
 - **A helicopter that lands with cargo on its line no longer destroys it.** The load goes aside, and the craft comes

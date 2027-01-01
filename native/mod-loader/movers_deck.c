@@ -409,6 +409,7 @@ static int ApiDeckPlace(HfMod* mod, uint32_t entity, uint32_t carrier, uint32_t 
     MvUnit* m = why ? NULL : MvUnitOf(entity);
     const uint32_t mode = m != NULL ? g_mvDefs[m->def - 1].def.mode : 0;
     if (!why && (m == NULL || (!MvFlier(mode) && mode != HF_MOVE_HOVER))) why = "not a plane, helicopter or hover of add_mover";
+    else if (!why && MvElsewhere(m)) why = "another machine moves it: place it there";
     if (!why)
     {
         MvDeck* s = &m->deck;

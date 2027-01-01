@@ -254,6 +254,13 @@ static class MissionRewardShareTests
 
     public static void Run(string root, Action<bool, string> check)
     {
+        // a host's settlement pays at most one very good mission's worth
+        var items = MissionService.CompletionItems.Length;
+        var most = new MissionRewardRelay.Payout(long.MaxValue, long.MaxValue, [.. Enumerable.Repeat(long.MaxValue, items)]).Limited();
+        check(most.Xp == 50_000 && most.OperationXp == 50_000 && most.Items.Length == items && most.Items.All(i => i is > 0 and <= 50_000),
+            "An endless payout is limited: " + string.Join(',', most.Items));
+        var usual = new MissionRewardRelay.Payout(1200, 300, [.. Enumerable.Repeat(40L, items)]);
+        check(usual.Limited() is { Xp: 1200, OperationXp: 300 } same && same.Items.SequenceEqual(usual.Items), "A usual payout is changed.");
         OperationRewards(root, check);
         WeaponProgress(root, check);
         var network = new InMemoryNetwork();

@@ -3,7 +3,7 @@
  * perceived is emptied instead, right before its behaviour reads it (all its stages choose from those lists, and one with
  * no entries stands down). Included by world_calls.c after turrets_live.c. */
 
-#define TS_UNITS 64
+#define TS_UNITS 128
 #define TS_FIND_S 0.5f
 #define TS_MOUNTS 0x20u        /* MountManager: its map, and its children's records (mappings/globals.json) */
 #define TS_CHILDREN 0x48u
@@ -11,7 +11,8 @@
 #define TS_MAX_ROWS 0x4000u
 #define TS_RESCORE 0x90u       /* a sentry behaviour's next choice of a target */
 
-typedef struct TsUnit { uint32_t entity, def, host; float wait; volatile LONG held; } TsUnit; /* def: g_trDefs' + 1 */
+/* Every add_turret unit out here. def: g_trDefs' + 1; off: turret_hold; held: its AI sees nothing now */
+typedef struct TsUnit { uint32_t entity, def, host, off; float wait; volatile LONG held; } TsUnit;
 static TsUnit g_tsUnits[TS_UNITS]; /* game thread */
 typedef void (*TsUpdateFn)(BehaviourCtx* ctx, uint32_t id, float dt);
 static TsUpdateFn g_tsNext;
@@ -36,21 +37,23 @@ static uint32_t TsHostOf(uint32_t child)
     return 0;
 }
 
+/* The host's seats that hold its AI's fire, a bit each. */
+static uint32_t TsSeats(const HfTurretDef* d) { return d->aimer != HF_AIM_BOTH || !d->host ? 0 : d->hold_seats | (d->seat ? 1u << (d->seat - 1) : 0); }
+
 static void TsUnitTick(TsUnit* t, float dt)
 {
     const HfTurretDef* d = &g_trDefs[t->def - 1].def;
+    const uint32_t seats = TsSeats(d);
+    if (!seats) { InterlockedExchange(&t->held, (LONG)t->off); return; }
     if (!t->host && (t->wait -= dt) <= 0)
     {
         t->wait = TS_FIND_S;
         t->host = TsHostOf(t->entity);
-        if (t->host) ApiLog(g_trDefs[t->def - 1].mod, "add_turret: unit %u is on unit %u: its AI holds fire while seat %u is taken", t->entity, t->host, d->seat);
+        if (t->host) ApiLog(g_trDefs[t->def - 1].mod, "add_turret: unit %u is on unit %u: its AI holds fire while one of seats %02X is taken", t->entity, t->host, seats);
     }
-    const uint32_t* mask = t->host ? SeatsMask(t->host) : NULL;
-    uint32_t free = ~0u;
-    if (mask && SafeRead((uintptr_t)mask, &free, 4)) free = ~0u;
-    const LONG held = !(free >> (d->seat - 1) & 1);
+    const LONG held = t->off || (t->host && (SeatsTaken(t->host, d->host) & seats));
     if (InterlockedExchange(&t->held, held) != held)
-        ApiLog(g_trDefs[t->def - 1].mod, "add_turret: unit %u: seat %u is %s", t->entity, d->seat, held ? "taken: its AI holds fire" : "free: its AI aims again");
+        ApiLog(g_trDefs[t->def - 1].mod, "add_turret: unit %u: %s", t->entity, held ? "its AI holds fire" : "its AI aims again");
 }
 
 /* TrTick's, every update. */
@@ -92,17 +95,33 @@ static void TsUpdateDetour(BehaviourCtx* ctx, uint32_t id, float dt)
 /* A turret unit spawned (TrSpawned). */
 static void TsSpawned(LONG d, uint32_t entity)
 {
-    const HfTurretDef* def = &g_trDefs[d].def;
-    if (def->aimer != HF_AIM_BOTH || !def->host || !def->seat) return;
     for (int i = 0; i < TS_UNITS; i++)
-        if (!g_tsUnits[i].entity) { g_tsUnits[i] = (TsUnit){entity, (uint32_t)d + 1, 0, 0, 0}; return; }
-    ApiLog(g_trDefs[d].mod, "add_turret: unit %u: %d turrets share a seat already: its AI keeps firing", entity, TS_UNITS);
+        if (!g_tsUnits[i].entity) { g_tsUnits[i] = (TsUnit){.entity = entity, .def = (uint32_t)d + 1}; return; }
+    ApiLog(g_trDefs[d].mod, "add_turret: unit %u: %d turrets are out already: no seat and no turret_hold holds its fire", entity, TS_UNITS);
 }
 
-/* The first such turret hooks the behaviours' update. */
-static void TsStart(const HfTurretDef* d)
+/* The first turret whose AI may have to hold its fire hooks the behaviours' update. */
+static void TsHook(void)
 {
-    if (d->aimer != HF_AIM_BOTH || !d->host || !d->seat || InterlockedExchange(&g_tsHooked, 1)) return;
+    if (InterlockedExchange(&g_tsHooked, 1)) return;
     if (ApiHookFunction(&g_mvMod, "BehaviourUpdate", (void*)TsUpdateDetour, (void**)&g_tsNext, HOOK_AFTER_MODS))
         Note("turrets: an AI gun keeps firing while its seat is taken (BehaviourUpdate not hooked)");
+}
+
+static void TsStart(const HfTurretDef* d) { if (TsSeats(d)) TsHook(); }
+
+/* SDK 124, turret_hold: one add_turret unit's AI sees nothing while hold is 1. 0 done, 1 refused. */
+static int ApiTurretHold(HfMod* mod, uint32_t entity, uint32_t hold)
+{
+    if (!WcGameThread(mod, "turret_hold")) return 1;
+    for (int i = 0; i < TS_UNITS; i++)
+    {
+        TsUnit* t = &g_tsUnits[i];
+        if (!entity || t->entity != entity) continue;
+        if (hold) TsHook();
+        t->off = hold != 0;
+        return 0;
+    }
+    ApiLog(mod, "turret_hold(%u): refused: not a unit here of a turret of add_turret", entity);
+    return 1;
 }

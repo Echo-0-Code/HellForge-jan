@@ -377,7 +377,7 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 72: ride heights and model lights (docs/modding/movers.md "Ride height", models.md "Lights")
 
-- `mover_height`: `int (HfMod* mod, uint32_t entity, float metres)`. mover_height: one spawned unit's (entity: its HfSpawnEvent.entity) height over the ground, 0 .. 25 m: a ride mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's. Host (the machine that moves it). 0 done, 1 not a ride mover's (or one raised before) or hover's unit here.
+- `mover_height`: `int (HfMod* mod, uint32_t entity, float metres)`. mover_height: one spawned unit's (entity: its HfSpawnEvent.entity) height over the ground, 0 .. 25 m: a ride mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's. SDK 124: also a flying helicopter's or a hovering jet's: it goes that high over the ground under it now and holds that altitude, without coming down by itself, until its pilot or a mod's lift input moves it, or a negative height. Host (the machine that moves it). 0 done, 1 not a ride mover's (or one raised before) or hover's unit here.
 - `supply_rack`: `int (HfMod* mod, uint64_t entity_resource, const HfSupplyRack* per_box)`. supply_rack (docs/modding/world.md "Supply racks"): each box from a supply rack of this entity resource (an add_entity copy of a resupply entity) gives `per_box` instead of a full box. Main thread, at init; the host decides, as the game does. 0 done, 1 refused (logged).
 - `entity_remove`: `int (HfMod* mod, uint32_t entity)`. SDK 75 entity_remove (world.md): ends a spawned entity now (game thread, host; 0 asked, 1 refused). SDK 76 damage_penetration: in an hf_on_damage(_pre) callback, the hit's armour penetration, or HF_PENETRATION_UNKNOWN.
 - `damage_penetration`: `uint32_t (HfMod* mod)`
@@ -393,11 +393,11 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 - `add_booster`: `uint32_t (HfMod* mod, const HfBooster* booster)`. Adds a booster (see HfBooster). Call it from hellforge_mod_init. Returns its Booster value (22 .. 31), or 0 (the mod's log says why). All mods share 10: the game sends a booster to the other players in 5 bits.
 - `booster_active`: `int (HfMod* mod, uint32_t booster)`. 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread.
-- `mover_thrust`: `int (HfMod* mod, uint32_t entity, float share)`. SDK 85 (movers.md "Fly"): mover_thrust: one helicopter's share of its def's thrust_max (SDK 86: or a plane's or hover's push), 0 .. 1 (1: all of it), as when it loses engines: only that craft is weaker and its ceiling falls. Game thread; call it on every machine (it is not sent). 0 done, 1 refused (logged): not a HF_MOVE_HELI mover's unit here.
+- `mover_thrust`: `int (HfMod* mod, uint32_t entity, float share)`. SDK 85 (movers.md "Fly"): mover_thrust: one helicopter's share of its def's thrust_max (SDK 86: or a plane's or hover's push; SDK 124: a boat's), 0 .. 1 (1: all of it), as when it loses engines: only that craft is weaker and its ceiling falls. Game thread; call it on every machine (it is not sent). 0 done, 1 refused (logged): not such a mover's unit here.
 
 ### SDK 86 (movers.md "Fly", hellforge_move.h) ---- One unit's own values, game thread. 0 done, 1 refused.
 
-- `mover_speed`: `int (HfMod* mod, uint32_t entity, float share)`. mover_speed: its share of drive.speed, 0 .. 1 (a torn skirt). Not a helicopter or WHEELS. On every machine.
+- `mover_speed`: `int (HfMod* mod, uint32_t entity, float share)`. mover_speed: its share of drive.speed, 0 .. 1 (a torn skirt), forward, back and sideways. Not HF_MOVE_GAME. On every machine.
 - `mover_nozzles`: `int (HfMod* mod, uint32_t entity, float degrees)`. mover_nozzles: the angle its pilot asks its nozzles for, 0 .. vtol.nozzle_max. HellForge sends it to the others.
 - `mover_hover_thrust`: `int (HfMod* mod, uint32_t entity, float share)`. mover_hover_thrust: its nozzles' share of vtol.thrust, 0 .. 1, on top of mover_thrust's. On every machine.
 - `mover_nose`: `int (HfMod* mod, uint32_t entity, const HfMoverNose* nose)`
@@ -405,11 +405,11 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 
 ### SDK 87 (mover-damage.md, hellforge_move.h) ---- Also gun lock-on, zones that slow, burn or silence a gun.
 
-- `add_mover_crash`: `int (HfMod* mod, const HfMoverCrashDef* def)`. add_mover_crash: impacts damage a HOVER, HELI, PLANE or BOAT mover, on the machine that moves it. Call it again to replace it. 0 done, 1 refused (logged).
+- `add_mover_crash`: `int (HfMod* mod, const HfMoverCrashDef* def)`. add_mover_crash: impacts damage a mover with a physics body (SDK 124: wheels, walkers and drivers too), on the machine that moves it. Call it again to replace it. 0 done, 1 refused (logged).
 
 ### SDK 88 (jets.md, hellforge_flight.h) ---- This machine's Helldiver only; 0 done, 1 refused.
 
-- `mover_eject`: `int (HfMod* mod, uint32_t entity, const HfMoverEject* eject)`. mover_eject: out of that craft, if it sits in it. Game thread, on every machine whose rider leaves. NULL: defaults.
+- `mover_eject`: `int (HfMod* mod, uint32_t entity, const HfMoverEject* eject)`. mover_eject: out of that craft, if it sits in it. Game thread, on every machine whose rider leaves. NULL: defaults. SDK 124, entity 0: on foot, its parachute opens where it falls; an up_speed above 0 throws it up first.
 - `eject_state`: `int (HfMod* mod, HfEjectState* state)`
 - `mover_border`: `int (HfMod* mod, uint64_t entity, const HfMoverBorder* border)`. mover_border: for the riders of every unit of this mod's mover `entity`. On every machine, after add_mover.
 - `border_state`: `int (HfMod* mod, HfBorderState* state)`
@@ -503,6 +503,8 @@ for changing and adding content; [Hooks and game memory](modding/hooks.md) for `
 ### SDK 124: one call for a fixed gun's values (docs/modding/movers.md; check hf->size)
 
 - `fixed_gun_set`: `int (HfMod* mod, uint32_t entity, uint32_t gun, const HfFixedGunSet* set)`. fixed_gun_set: changes what set->what names on one unit's gun (gun 0: every gun of it): its rounds, lock, rate, spread, projectile or shot sound. fixed_gun_lock, _rate, _spread and _set_rounds do the same for one value each. On the host (a shot sound: on every machine). 0 done, 1 refused, not a mover's unit or no such gun.
+- `turret_hold`: `int (HfMod* mod, uint32_t entity, uint32_t hold)`. turret_hold: hold 1: the AI of one spawned add_turret unit (its HfSpawnEvent.entity) lets its target go and holds its fire until hold 0. Game thread, on the host. 0 done, 1 refused (logged): not such a unit here.
+- `legs_state`: `int (HfMod* mod, uint32_t entity, uint32_t leg, HfLegState* state)`. legs_state: one leg (0 .. 7) of a spawned unit with add_legs as it is now: its foot, whether it stands, on what, and whether it found no foothold. Set state->size first. Game thread, any machine. 1 filled in, 0 no such leg here.
 
 ## Functions
 

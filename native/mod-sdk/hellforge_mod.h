@@ -1755,7 +1755,7 @@ typedef struct HfApi
     /* A driver's throttle and steer, holding half a second. Game thread, on the host. 0 taken, 1 not a mover's unit here. */
     int (*mover_input)(HfMod* mod, uint32_t entity, const HfMoverInput* input);
     uint32_t (*mover_state)(HfMod* mod, uint32_t entity, HfMoverState* state); /* how it moves (HF_MOVER_...). Any thread */
-    int (*ai_drive)(HfMod* mod, uint64_t entity, const HfAiDrive* ai); /* the custom AI drives its mover. 0 done, 1 refused */
+    int (*ai_drive)(HfMod* mod, uint64_t entity, const HfAiDrive* ai); /* the custom AI drives its mover (SDK 124: NULL: no longer). 0 done, 1 refused */
     /* ---- SDK 37: turrets on movers and objects (hellforge_turret.h, docs/modding/turrets.md; check hf->size) --------- */
     /* A turret's turning, sight, fire rate and aimer, and optionally the host that carries it, as deferred edits of the
      * game's records. From hellforge_mod_init. 0 done, 1 refused (the mod's log says why). */
@@ -1848,6 +1848,8 @@ typedef struct HfApi
     /* ---- SDK 72: ride heights and model lights (docs/modding/movers.md "Ride height", models.md "Lights") ---------- */
     /* mover_height: one spawned unit's (entity: its HfSpawnEvent.entity) height over the ground, 0 .. 25 m: a ride
      * mover's (HfMoverDef.ride) or a hover's. It moves there at its climb or sink rate. Negative: back to its def's.
+     * SDK 124: also a flying helicopter's or a hovering jet's: it goes that high over the ground under it now and holds that
+     * altitude, without coming down by itself, until its pilot or a mod's lift input moves it, or a negative height.
      * Host (the machine that moves it). 0 done, 1 not a ride mover's (or one raised before) or hover's unit here. */
     int (*mover_height)(HfMod* mod, uint32_t entity, float metres);
     /* supply_rack (docs/modding/world.md "Supply racks"): each box from a supply rack of this entity resource (an
@@ -1886,12 +1888,12 @@ typedef struct HfApi
     /* 1 when the mission has the booster (a vanilla HF_BOOSTER_... or add_booster's): a player brought it or the war
      * grants it; else 0. The game's own check (IsBoosterActive), on every machine alike. Ask from the game thread. */
     int (*booster_active)(HfMod* mod, uint32_t booster);
-    /* SDK 85 (movers.md "Fly"): mover_thrust: one helicopter's share of its def's thrust_max (SDK 86: or a plane's or hover's push), 0 .. 1 (1: all of it), as
+    /* SDK 85 (movers.md "Fly"): mover_thrust: one helicopter's share of its def's thrust_max (SDK 86: or a plane's or hover's push; SDK 124: a boat's), 0 .. 1 (1: all of it), as
      * when it loses engines: only that craft is weaker and its ceiling falls. Game thread; call it on every machine (it
-     * is not sent). 0 done, 1 refused (logged): not a HF_MOVE_HELI mover's unit here. */
+     * is not sent). 0 done, 1 refused (logged): not such a mover's unit here. */
     int (*mover_thrust)(HfMod* mod, uint32_t entity, float share);
     /* ---- SDK 86 (movers.md "Fly", hellforge_move.h) ---- One unit's own values, game thread. 0 done, 1 refused. */
-    /* mover_speed: its share of drive.speed, 0 .. 1 (a torn skirt). Not a helicopter or WHEELS. On every machine. */
+    /* mover_speed: its share of drive.speed, 0 .. 1 (a torn skirt), forward, back and sideways. Not HF_MOVE_GAME. On every machine. */
     int (*mover_speed)(HfMod* mod, uint32_t entity, float share);
     /* mover_nozzles: the angle its pilot asks its nozzles for, 0 .. vtol.nozzle_max. HellForge sends it to the others. */
     int (*mover_nozzles)(HfMod* mod, uint32_t entity, float degrees);
@@ -1901,11 +1903,12 @@ typedef struct HfApi
     /* fixed_gun_spread: the cone from now on, 0 .. 30 degrees; negative back to the gun's own. gun 0: every gun. Host. */
     int (*fixed_gun_spread)(HfMod* mod, uint32_t entity, uint32_t gun, float degrees);
     /* ---- SDK 87 (mover-damage.md, hellforge_move.h) ---- Also gun lock-on, zones that slow, burn or silence a gun. */
-    /* add_mover_crash: impacts damage a HOVER, HELI, PLANE or BOAT mover, on the machine that moves it. Call it again to
+    /* add_mover_crash: impacts damage a mover with a physics body (SDK 124: wheels, walkers and drivers too), on the machine that moves it. Call it again to
      * replace it. 0 done, 1 refused (logged). */
     int (*add_mover_crash)(HfMod* mod, const HfMoverCrashDef* def);
     /* ---- SDK 88 (jets.md, hellforge_flight.h) ---- This machine's Helldiver only; 0 done, 1 refused. */
-    /* mover_eject: out of that craft, if it sits in it. Game thread, on every machine whose rider leaves. NULL: defaults. */
+    /* mover_eject: out of that craft, if it sits in it. Game thread, on every machine whose rider leaves. NULL: defaults.
+     * SDK 124, entity 0: on foot, its parachute opens where it falls; an up_speed above 0 throws it up first. */
     int (*mover_eject)(HfMod* mod, uint32_t entity, const HfMoverEject* eject);
     int (*eject_state)(HfMod* mod, HfEjectState* state); /* any thread */
     /* mover_border: for the riders of every unit of this mod's mover `entity`. On every machine, after add_mover. */
@@ -2049,6 +2052,12 @@ typedef struct HfApi
      * projectile or shot sound. fixed_gun_lock, _rate, _spread and _set_rounds do the same for one value each. On the host
      * (a shot sound: on every machine). 0 done, 1 refused, not a mover's unit or no such gun. */
     int (*fixed_gun_set)(HfMod* mod, uint32_t entity, uint32_t gun, const HfFixedGunSet* set);
+    /* turret_hold: hold 1: the AI of one spawned add_turret unit (its HfSpawnEvent.entity) lets its target go and holds its
+     * fire until hold 0. Game thread, on the host. 0 done, 1 refused (logged): not such a unit here. */
+    int (*turret_hold)(HfMod* mod, uint32_t entity, uint32_t hold);
+    /* legs_state: one leg (0 .. 7) of a spawned unit with add_legs as it is now: its foot, whether it stands, on what, and
+     * whether it found no foothold. Set state->size first. Game thread, any machine. 1 filled in, 0 no such leg here. */
+    int (*legs_state)(HfMod* mod, uint32_t entity, uint32_t leg, HfLegState* state);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */
