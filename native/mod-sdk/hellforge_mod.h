@@ -607,8 +607,8 @@ typedef struct HfPassives
     char status[160];                 /* how it goes: "held", "solo only: ...", "waiting: ...", a refusal */
 } HfPassives;
 
-/* SDK 126, key_held's when: nothing of the game's open over it (no chat, map, menu or mod screen), the map may be open
- * (driving keys), or whenever the game's window is in front. */
+/* SDK 126, key_held's when: nothing of the game's open over it (no chat, map, menu or mod screen), the map or a
+ * menu may be open (driving keys), or whenever the game's window is in front. */
 enum { HF_KEY_FREE, HF_KEY_MAP, HF_KEY_ANY };
 /* What screens_open tells is open over the game: the chat being typed in, the map, a menu (the mouse pointer shows, as on
  * the map), a mod's screen that takes all input. */

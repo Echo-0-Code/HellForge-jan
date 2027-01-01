@@ -32,6 +32,16 @@ static const char* MvOwnSet(MvUnit* m, uint32_t own, float value, int on)
     return MvOwnMake(m, on ? m->ownSet | 1u << own : m->ownSet & ~(1u << own), values);
 }
 
+/* ai_drive's part of the def in this slot, for the copies of it. A drive function's thread holds g_mvLock already. */
+static void MvOwnAi(LONG slot)
+{
+    const int held = g_mvPushThread == GetCurrentThreadId();
+    if (!held) AcquireSRWLockExclusive(&g_mvLock);
+    for (int i = 0; i < MV_UNITS; i++)
+        if (g_mvUnits[i].entity && g_mvUnits[i].ownSet && g_mvUnits[i].def == slot + 1) { g_mvOwn[i].ai = g_mvDefs[slot].ai; g_mvOwn[i].arrive = g_mvDefs[slot].arrive; }
+    if (!held) ReleaseSRWLockExclusive(&g_mvLock);
+}
+
 /* The def in this slot changed (drop: another mod's, or none): its units' copies follow it. Game thread. */
 static void MvOwnAgain(LONG slot, int drop)
 {

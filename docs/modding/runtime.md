@@ -444,7 +444,7 @@ if (api->size >= offsetof(HfApi, set_weapon_package) + sizeof(void*))
 | `when` | The key counts |
 |---|---|
 | `HF_KEY_FREE` (0) | with no chat, map, menu or mod screen open |
-| `HF_KEY_MAP` | with the map open too, for keys that drive or fly |
+| `HF_KEY_MAP` | with the map or a menu open too, for keys that drive or fly |
 | `HF_KEY_ANY` | whenever the game's window is in front |
 
 `screens_open(mod)` tells what is open, as `HF_OPEN_CHAT`, `_MAP`, `_MENU` and `_SCREEN` bits, to hide a readout of yours.
