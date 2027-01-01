@@ -72,6 +72,7 @@ typedef struct Attachment
     uint32_t text[3];
     uint32_t weapons[ATT_WEAPONS];
     uint32_t weaponCount;
+    uint32_t unchecked;     /* bit w: weapons[w] is the game's own, not yet known to take the slot (AttOffer) */
     int state;              /* 0 waiting, 1 in the game, -1 refused (logged) */
     int pattern;            /* a weapon pattern (add_pattern, patterns.c): a paint, offered on vanilla weapons too */
     DeltaCopy copy;
@@ -657,6 +658,33 @@ static void AttItemsTick(uintptr_t game, uint32_t count)
 static int g_patternCount;                /* patterns.c: unit skins */
 static void PatternsTick(uintptr_t game); /* patterns.c */
 static void WeaponPicksTick(uintptr_t game); /* weapon_picks.c */
+static const char* WpSlotWhy(uint32_t weapon, uint32_t slot); /* weapon_picks.c */
+
+/* The game's own weapons an attachment names, once the game has its tables and the base's slot is known: one that does
+ * not take the slot leaves the list (logged), since the customize screen has no place for the card. The backend is told
+ * only of those that do. */
+static void AttOffer(void)
+{
+    uint32_t count = 0;
+    int changed = 0;
+    if (LoadoutTable(EntityState(), &count) == NULL) return;
+    for (int i = 0; i < g_attachmentCount; i++)
+    {
+        Attachment* a = &g_attachments[i];
+        if (a->state != 1 || a->unchecked == 0) continue;
+        uint32_t kept = 0;
+        for (uint32_t w = 0; w < a->weaponCount; w++)
+        {
+            const char* why = a->unchecked & (1u << w) ? WpSlotWhy(a->weapons[w], a->slot) : NULL;
+            if (why == NULL) a->weapons[kept++] = a->weapons[w];
+            else ApiLog(a->mod, "add_attachment(%s): not on weapon %08x: %s", a->name, a->weapons[w], why);
+        }
+        a->weaponCount = kept;
+        a->unchecked = 0;
+        changed = 1;
+    }
+    if (changed) WriteRegisteredItems();
+}
 
 /* On the game thread, once the game has its items and entity deltas. */
 static void AttachmentsTick(void)
@@ -672,19 +700,21 @@ static void AttachmentsTick(void)
     if (g_attGrown != NULL && StatePointer(state, ATT_DELTAS) == g_attGrown) AttDeltasMirror();
     AttExtrasLive();
     AttItemsTick(game, count);
+    AttOffer();
     PatternsTick(game);
 }
 
-/* Its weapons: loadout ids add_weapon accepted. 1 if refused (logged). */
+/* Its weapons: loadout ids add_weapon accepted, or the game's own (checked by AttOffer). 1 if refused (logged). */
 static int AttWeapons(HfMod* mod, const HfAttachment* def, Attachment* a)
 {
     if (def->weapons == NULL || def->weapon_count == 0 || def->weapon_count > ATT_WEAPONS)
     { ApiLog(mod, "add_attachment(%s): it needs 1 to %d weapons", a->name, ATT_WEAPONS); return 1; }
     for (uint32_t i = 0; i < def->weapon_count; i++)
     {
-        int found = 0;
-        for (int w = 0; w < g_weaponCount && !found; w++) found = g_weapons[w].id == def->weapons[i] && !g_weapons[w].plain;
-        if (!found) { ApiLog(mod, "add_attachment(%s): weapon %08x is not one add_weapon added", a->name, def->weapons[i]); return 1; }
+        const Weapon* added = NULL;
+        for (int w = 0; w < g_weaponCount && !added; w++) if (g_weapons[w].id == def->weapons[i]) added = &g_weapons[w];
+        if (def->weapons[i] == 0 || (added && added->plain)) { ApiLog(mod, "add_attachment(%s): %08x is not a weapon", a->name, def->weapons[i]); return 1; }
+        if (added == NULL) a->unchecked |= 1u << a->weaponCount;
         a->weapons[a->weaponCount++] = def->weapons[i];
     }
     return 0;
@@ -776,6 +806,19 @@ static int PatternContent(uint32_t* index, uint32_t size, HfContent* c)
     return 0;
 }
 
+/* The weapons of one for the backend, without the game's own that AttOffer has not checked yet. */
+static int AttachmentWeapons(const Attachment* a, char* text, int n, int size)
+{
+    const char* comma = "";
+    for (uint32_t w = 0; w < a->weaponCount; w++)
+    {
+        if (a->unchecked & (1u << w)) continue;
+        n += snprintf(text + n, size - n, "%s%u", comma, a->weapons[w]);
+        comma = ",";
+    }
+    return n;
+}
+
 /* The attachments for the backend (RegisteredItems.cs): {"mixId", "copyOf", "mod", "weapons"}, the refused left out (weapon
  * patterns are PatternItems'). */
 static int AttachmentItems(char* text, int n, int size)
@@ -789,7 +832,7 @@ static int AttachmentItems(char* text, int n, int size)
         char mod[6 * 80 + 1];
         n += snprintf(text + n, size - n, "%s{\"mixId\":%u,\"copyOf\":%u,\"mod\":\"%s\",\"weapons\":[", listed++ ? "," : "", a->id, a->base,
             JsonText(a->mod->id, mod, sizeof mod));
-        for (uint32_t w = 0; w < a->weaponCount; w++) n += snprintf(text + n, size - n, "%s%u", w ? "," : "", a->weapons[w]);
+        n = AttachmentWeapons(a, text, n, size);
         n += snprintf(text + n, size - n, "]}");
     }
     return n + snprintf(text + n, size - n, "]");

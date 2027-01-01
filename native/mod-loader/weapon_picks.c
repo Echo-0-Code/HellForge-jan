@@ -133,6 +133,19 @@ static int WpCatalogued(uintptr_t game, uint32_t weapon, uint32_t item)
     return 0;
 }
 
+/* Whether a weapon's customize screen has cards for a slot: it names a package, and the slot is one the player may
+ * change. NULL it has, else why not. */
+static const char* WpSlotWhy(uint32_t weapon, uint32_t slot)
+{
+    uint32_t slots[10], package;
+    const uint8_t* at = WpRecord(weapon);
+    if (at == NULL || SafeRead((uintptr_t)at + REG_SLOTS_AT, slots, sizeof slots) || SafeRead((uintptr_t)at + REG_MASTERY_PACKAGE_AT, &package, 4))
+        return "the game has no weapon with that id that can be customized";
+    if (package == 0) return "it has no package, so its customize screen has no cards";
+    for (int k = 0; k < 10; k++) if (slots[k] == slot) return NULL;
+    return "the player may not change that slot on this weapon";
+}
+
 /* A vanilla item on a weapon; NULL fine, else why not. EquipCustomizationItem checks neither the weapon's slots nor
  * what it offers, and the pick is saved and sent to the other players, who would build a weapon with a part it has no
  * place for. So only the weapon's own default of the slot, or an item the catalogue has under the weapon in a slot

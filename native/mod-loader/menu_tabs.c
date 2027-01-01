@@ -483,6 +483,17 @@ static int AtRefused(HfMod* mod, const char* call, const char* label)
     return 1;
 }
 
+/* 1 (logged) when an Armory item bar has no page behind it: not one add_armory_page gave, or no room for SKINS. */
+static int AtNoPage(HfMod* mod, uint32_t kind, const char* call, const char* label)
+{
+    if (kind > HF_MENU_TABS_ARMORY_SKINS && g_atPages[kind - HF_MENU_TABS_ARMORY_SKINS].tab == 0)
+        ApiLog(mod, "%s(%s): refused: %u is no page add_armory_page gave", call, label, kind);
+    else if (kind == HF_MENU_TABS_ARMORY_SKINS && AtPageTab(0) == 0)
+        ApiLog(mod, "%s(%s): refused: the categories bar has no room for SKINS", call, label);
+    else return 0;
+    return 1;
+}
+
 /* SDK 27, add_menu_tab (and SDK 26 add_armory_tab, its first four kinds): a label of the mod's on one of the game's
  * tab bars; its handle, or 0 refused (logged). */
 static uint32_t ApiAddMenuTab(HfMod* mod, uint32_t kind, const char* label, HfArmoryTabCallback on_select, void* user)
@@ -495,10 +506,7 @@ static uint32_t ApiAddMenuTab(HfMod* mod, uint32_t kind, const char* label, HfAr
     char key[160];
     /* The Armory's keep SDK 26's text keys, so a label's id stays the same. */
     snprintf(key, sizeof key, "%s/%u/%s", armory ? "armory_tab" : "menu_tab", kind, label);
-    if (kind > HF_MENU_TABS_ARMORY_SKINS && g_atPages[kind - HF_MENU_TABS_ARMORY_SKINS].tab == 0)
-    { ApiLog(mod, "%s(%s): refused: %u is no page add_armory_page gave", call, label, kind); return 0; }
-    if (kind == HF_MENU_TABS_ARMORY_SKINS && AtPageTab(0) == 0)
-    { ApiLog(mod, "%s(%s): refused: the categories bar has no room for SKINS", call, label); return 0; }
+    if (AtNoPage(mod, kind, call, label)) return 0;
     uint32_t text = ApiAddText(mod, key, label), handle = 0;
     if (text == 0) return 0;
     AcquireSRWLockExclusive(&g_atLock);

@@ -43,6 +43,32 @@ static void WpTestTemplates(HfMod* mod, uint8_t* game, uint8_t* worn, uint32_t a
     g_wpSetTemplate = saved;
 }
 
+/* An attachment offered on the game's own weapons (attachments.c AttOffer): only the one that has a package and lets
+ * the player change the slot keeps it, and the backend hears of none before the check. */
+static void WpTestOffer(HfMod* mod, uint32_t takes, uint32_t refuses, uint8_t* takesRecord)
+{
+    static char text[REG_ITEM_ROOM + 512];
+    Attachment saved = g_attachments[0];
+    HfAttachment def = {sizeof def, 0xA0000005u, "test/mod/offer", 0, NULL, NULL, (const uint32_t[]){refuses, takes, 0x6666u}, 3};
+    Attachment* a = &g_attachments[0];
+    memset(a, 0, sizeof *a);
+    assert(AttWeapons(mod, &def, a) == 0 && a->weaponCount == 3 && a->unchecked == 7);
+    a->mod = mod; a->id = 0xA77AC4EDu; a->slot = 5;
+    AttOffer();
+    assert(a->unchecked == 7); /* not in the game yet */
+    text[AttachmentItems(text, 0, sizeof text)] = 0;
+    assert(strstr(text, "\"weapons\":[]"));
+    a->state = 1;
+    assert(WpSlotWhy(takes, 5) != NULL); /* no package: no cards to show */
+    const uint32_t package = 0x9ACCu;
+    memcpy(takesRecord + REG_MASTERY_PACKAGE_AT, &package, 4);
+    AttOffer();
+    assert(a->unchecked == 0 && a->weaponCount == 1 && a->weapons[0] == takes);
+    text[AttachmentItems(text, 0, sizeof text)] = 0;
+    assert(strstr(text, "\"weapons\":[4369]"));
+    g_attachments[0] = saved;
+}
+
 static void WeaponPicksFixture(void)
 {
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, ATT_TABLE + 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -176,6 +202,7 @@ static void WeaponPicksFixture(void)
     WeaponPicksTick((uintptr_t)game);
 
     WpTestTemplates(mod, game, store + 5 * WP_ENTRY, ammo, card, paint);
+    WpTestOffer(mod, worn, fresh, custom + (size_t)customSlots * 16 + REG_CUSTOMIZATION_STRIDE);
 
     /* a mod weapon's ammunition: the default in slot 6 and a slot the player may change, once; no room, nothing */
     static uint8_t record[REG_SLOTS_AT + 40];

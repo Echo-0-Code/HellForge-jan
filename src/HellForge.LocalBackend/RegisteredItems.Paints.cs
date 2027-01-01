@@ -7,7 +7,7 @@ namespace HellForge.LocalBackend;
 // cards only from a weapon's mastery package (game.dll 0x1493770), so the mod loader gives each such vanilla weapon a
 // customization record naming PaintPackage(weapon), the paint slot and the Default paint (registry_paints.c PaintWeapons),
 // and lists them in "paintItems". Mods' copies of them inherit that record. For each of these weapons this serves:
-//   /Progression/items                 the 12 game paints as its children, copies of the Liberator's;
+//   /Progression/items                 the game's paints as its children, copies of the Liberator's;
 //   /Progression/ProgressionPackages   PaintPackage(weapon): the Liberator's package with every reward and unlock taken
 //                                      out, the Default paint a free unlockable of level 1 and the others its rewards;
 //   /Progression                       that package at level 1, so the screen offers its rewards;
@@ -15,12 +15,15 @@ namespace HellForge.LocalBackend;
 // The package earns nothing: no MasteryTrack names it, so missions give it no XP.
 public sealed partial class RegisteredItems
 {
-    // The game's weapon paints (itemIds): Default, Classic, then the solid and camo paints, Night and Venus.
-    public static readonly uint[] GamePaints =
-        [2163992125, 3171207820, 2489864848, 1561483157, 2193826825, 1184973026, 1744913886, 2406718068, 3320985152, 2532555742, 3096671213, 1535866827];
+    // The Default paint (registry_paints.c REG_DEFAULT_PAINT), every primary's default in the paint slot.
+    public const uint DefaultPaint = 2163992125;
 
     // The AR-23 Liberator: its package is the template, and the catalogue has a child of every paint under it.
     const uint PaintTemplateWeapon = 2852344585;
+
+    // The game's weapon paints (itemIds), the Default first: the Liberator's children that every weapon offering the
+    // Default paint offers too, which no attachment is.
+    public IReadOnlyList<uint> GamePaints => Game()?.Paints ?? [DefaultPaint];
 
     // The seed of a paint package's id (registry.c REG_PAINT_PACKAGE_SEED, the same derivation).
     public const uint PaintPackageSeed = 0x5EC0DA27;
@@ -47,7 +50,7 @@ public sealed partial class RegisteredItems
     {
         used = 0;
         var candidates = PaintCandidates(listed, admitted, keeps, patterns);
-        if (Game() is not { } game) return candidates;
+        if (candidates.Count == 0 || Game() is not { } game) return candidates;
         var room = CatalogueRoom(game, admitted, keeps) - taken;
         var packageRoom = keeps.Packages - game.Packages - admitted.Count(i => i.IsWeapon && game.Mastery.ContainsKey(i.Base));
         List<uint> painted = [];
@@ -91,7 +94,7 @@ public sealed partial class RegisteredItems
 
     // The catalogue items a weapon's paints add; an admitted copy's own item is counted with the items already (Cost).
     static int PaintCost(Vanilla game, IReadOnlyList<Item> admitted, uint weapon) =>
-        GamePaints.Count(p => !game.Ids.Contains(WeaponChild(p, weapon))) + (Itemless(game, admitted, weapon) && admitted.All(i => i.MixId != weapon) ? 1 : 0);
+        game.Paints.Count(p => !game.Ids.Contains(WeaponChild(p, weapon))) + (Itemless(game, admitted, weapon) && admitted.All(i => i.MixId != weapon) ? 1 : 0);
 
     // A weapon that gets no paints or no part of them, said once for each reason (salt).
     void SayPaints(uint weapon, uint salt, string why)
@@ -120,7 +123,7 @@ public sealed partial class RegisteredItems
     };
 
     // The paints offered on a weapon of the plan, for mods' patterns copying one of them.
-    static IEnumerable<uint> PaintedOffering(uint paint, IReadOnlyList<uint> painted) => GamePaints.Contains(paint) ? painted : [];
+    IEnumerable<uint> PaintedOffering(uint paint, IReadOnlyList<uint> painted) => GamePaints.Contains(paint) ? painted : [];
 
     // Each weapon's paint children, at the end of its run (the client links a child to the run before it). A support
     // weapon is its stratagem's child: the client links an entry whose parent differs from the one before to the entry
@@ -263,10 +266,10 @@ public sealed partial class RegisteredItems
             {
                 // The armory shows CUSTOMIZE only for a package with an unlockable item on some level (game.dll 0x191D040
                 // reads each level's unlockable count), so the Default paint is a free one there, the rest rewards.
-                foreach (var paint in GamePaints.Skip(1)) AddReward(first, WeaponChild(paint, weapon));
+                foreach (var paint in GamePaints.Where(p => p != DefaultPaint)) AddReward(first, WeaponChild(paint, weapon));
                 first["unlockableItems"] = new JsonArray(new JsonObject
                 {
-                    ["mixId"] = WeaponChild(GamePaints[0], weapon), ["amount"] = 1, ["sortOrder"] = 0, ["cost"] = new JsonArray(),
+                    ["mixId"] = WeaponChild(DefaultPaint, weapon), ["amount"] = 1, ["sortOrder"] = 0, ["cost"] = new JsonArray(),
                 });
             }
             packages.Add((JsonNode?)package);

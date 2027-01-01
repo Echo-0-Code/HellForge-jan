@@ -114,7 +114,8 @@ public sealed record ModelResource(string Where, string Name, string File, IRead
     ClipsSpec? Clips = null) : DataResource(Where);
 // A sound bank of the mod's own: its events from WAVs in the mod folder, under a copy of a game bank's mixer.
 public sealed record SoundsResource(string Where, string Name, IReadOnlyList<SoundFile> Sounds, ulong MixerBank, uint Mixer) : DataResource(Where);
-public sealed record SoundFile(string Event, string Wav, double Gain, IReadOnlyList<string>? Stops = null, bool Loop = false,
+// Wavs: one, or several the event picks from at random.
+public sealed record SoundFile(string Event, IReadOnlyList<string> Wavs, double Gain, IReadOnlyList<string>? Stops = null, bool Loop = false,
     IReadOnlyList<string>? Plays = null, IReadOnlyList<SoundCurve>? Curves = null);
 // SDK 69: a sound's pitch (cents) or volume (dB) along a game parameter, such as vehicle_rpm, linear between points.
 public sealed record SoundCurve(string Parameter, string Property, IReadOnlyList<(double X, double Y)> Points);
@@ -376,10 +377,9 @@ public static partial class DataSpecs
         Fields(s, at, "event", "wav", "gain", "stops", "loop", "plays", "curves");
         var name = Text(s, "event", at);
         if (!EventName().IsMatch(name)) throw new InvalidDataException($"{at}: event is a name of letters, digits and _ (up to 100), prefixed with yours.");
-        var wav = Text(s, "wav", at).Replace('\\', '/');
-        if (!InModFolder(wav) || !wav.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{at}: wav is a .wav file in the mod folder.");
-        if (folder != null && !File.Exists(Path.Combine(folder, wav))) throw new InvalidDataException($"{at}: {wav} is missing.");
-        inputs.Add(wav);
+        var wavs = Property(s, "wav", at) is { ValueKind: JsonValueKind.Array } ? Items(s, "wav", at).Select(w => Wav(w, at, folder)).ToList() : [Wav(Property(s, "wav", at), at, folder)];
+        if (wavs.Count is 0 or > MaxWavs) throw new InvalidDataException($"{at}: wav lists 1 to {MaxWavs} files.");
+        inputs.UnionWith(wavs);
         var gain = s.TryGetProperty("gain", out var g) && g.ValueKind == JsonValueKind.Number ? g.GetDouble() : s.TryGetProperty("gain", out _) ? double.NaN : 0;
         if (!double.IsFinite(gain) || gain is < -96 or > 24) throw new InvalidDataException($"{at}: gain is a number of dB, -96 to 24.");
         var stops = OtherSounds(s, "stops", at);
@@ -387,7 +387,16 @@ public static partial class DataSpecs
             : throw new InvalidDataException($"{at}: loop is true or false."));
         var plays = OtherSounds(s, "plays", at);
         var curves = s.TryGetProperty("curves", out _) ? Items(s, "curves", at).Select((c, i) => ReadCurve(c, $"{at}.curves[{i}]")).ToList() : null;
-        return new SoundFile(name, wav, gain, stops, loop, plays, curves);
+        return new SoundFile(name, wavs, gain, stops, loop, plays, curves);
+    }
+
+    const int MaxWavs = 32;
+
+    static string Wav(JsonElement e, string at, string? folder)
+    {
+        var wav = (e.ValueKind == JsonValueKind.String ? e.GetString()! : "").Replace('\\', '/');
+        if (!InModFolder(wav) || !wav.EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"{at}: wav is a .wav file in the mod folder, or a list of them.");
+        return folder == null || File.Exists(Path.Combine(folder, wav)) ? wav : throw new InvalidDataException($"{at}: {wav} is missing.");
     }
 
     static List<string>? OtherSounds(JsonElement s, string field, string at) => s.TryGetProperty(field, out _)

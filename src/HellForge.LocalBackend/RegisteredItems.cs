@@ -90,6 +90,10 @@ public sealed partial class RegisteredItems(string path)
     // entries) the limit is the paint slot's 64 cards, about 12 of them the game's paints.
     public const int PatternsPerWeapon = 16, PatternsPerWeaponLonger = 48, LongerCustomizeCards = 127;
 
+    // Mods' attachments one of the game's own weapons takes: what its vanilla cards and the patterns leave of the list.
+    // A mod's own weapon is its mod's to fill.
+    public const int AttachmentsPerGameWeapon = 10, AttachmentsPerGameWeaponLonger = 40;
+
     // The file's "patterns" (none in an older file).
     public static List<ModPattern> Patterns(byte[] file)
     {
@@ -148,12 +152,14 @@ public sealed partial class RegisteredItems(string path)
         public readonly HashSet<uint> Ids = [];                       // every item's mixId
         public readonly HashSet<uint> Boosters = [];                  // every booster's item (BoosterCategory)
         public readonly Dictionary<uint, List<uint>> ChildIds = [];   // parent -> its children's mixIds
+        public readonly List<uint> Paints = [];                       // GamePaints
         public readonly Dictionary<uint, List<uint>> ItemChildren = [];  // a child's itemId -> the children with it
 
         public Vanilla(JsonElement catalogue, JsonElement? packages)
         {
             Items = catalogue.GetArrayLength();
             foreach (var entry in catalogue.EnumerateArray()) AddChild(entry);
+            AddPaints(catalogue);
             if (packages is not { ValueKind: JsonValueKind.Array } list) return;
             Packages = list.GetArrayLength();
             foreach (var package in list.EnumerateArray()) AddMastery(package);
@@ -175,6 +181,15 @@ public sealed partial class RegisteredItems(string path)
             Children[parent] = Children.GetValueOrDefault(parent) + 1;
             if (Field(entry, "mixId") is { } mixId) AddChildId(mixId, parent, Field(entry, "itemId"));
             if (Field(entry, "progressionCategory") == 10 && Field(entry, "itemId") is { } stable) StratagemItems.TryAdd(stable, parent);
+        }
+
+        void AddPaints(JsonElement catalogue)
+        {
+            Paints.Add(DefaultPaint);
+            if (!Offering.TryGetValue(DefaultPaint, out var painted)) return;
+            foreach (var entry in catalogue.EnumerateArray())
+                if (Field(entry, "parentId") == PaintTemplateWeapon && Field(entry, "itemId") is { } item && !Paints.Contains(item) && !painted.Except(Offering[item]).Any())
+                    Paints.Add(item);
         }
 
         void AddChildId(uint mixId, uint parent, uint? itemId)
@@ -288,7 +303,8 @@ public sealed partial class RegisteredItems(string path)
                     byWeapon[item.MixId] = track;
                 }
         // Attachments before the paints: a mod asked for them, and the paints go on every listed weapon unasked.
-        var attachments = PlanAttachments(Checked(Attachments(bytes), admitted), admitted, keeps, out var attachmentItems);
+        var attachments = PlanAttachments(Checked(Attachments(bytes), admitted), admitted, keeps,
+            PatternsPerWeaponIn(bytes) > PatternsPerWeapon ? AttachmentsPerGameWeaponLonger : AttachmentsPerGameWeapon, out var attachmentItems);
         var patterns = Checked(Patterns(bytes), admitted);
         var painted = PlanPaints(PaintItems(bytes), admitted, keeps, attachmentItems, patterns, out var paintItems);
         return new Session(bytes, loaded, admitted, tracks, byWeapon, keeps,
@@ -300,28 +316,34 @@ public sealed partial class RegisteredItems(string path)
     int CatalogueRoom(Vanilla? game, IReadOnlyList<Item> admitted, Capacity keeps) =>
         game == null ? int.MaxValue : keeps.Items - game.Items - ReservedCatalogue - admitted.Sum(i => Cost(game, i));
 
-    // The attachments that fit, in the order mods added them: each with its child on every admitted weapon it is offered
-    // on (AddAttachmentChildren), whole within the catalogue's room after the items, or left out (said). An attachment
+    // The attachments that fit, in the order mods added them: each with its child on every admitted or vanilla weapon it
+    // is offered on (AddAttachmentChildren, AddGameWeaponAttachments), whole within the catalogue's room after the items, or left out (said). An attachment
     // past the game's catalogue was cut with the weapons after it (mods may add 1,024, on 16 weapons each). used: the
     // catalogue items the kept ones take.
-    List<ModAttachment> PlanAttachments(IReadOnlyList<ModAttachment> attachments, IReadOnlyList<Item> admitted, Capacity keeps, out int used)
+    List<ModAttachment> PlanAttachments(IReadOnlyList<ModAttachment> attachments, IReadOnlyList<Item> admitted, Capacity keeps, int perGameWeapon, out int used)
     {
         used = 0;
         if (attachments.Count == 0) return [];
         var game = Game();
+        if (game == null) return [.. attachments];
         var room = CatalogueRoom(game, admitted, keeps);
         var weapons = admitted.Where(i => i.IsWeapon).Select(i => i.MixId).ToHashSet();
+        Dictionary<uint, int> perWeapon = [];
         List<ModAttachment> kept = [];
         foreach (var a in attachments)
         {
-            var cost = game == null ? 0 : a.Weapons.Distinct().Count(weapons.Contains);
+            var on = a.Weapons.Distinct().Where(w => weapons.Contains(w) || game.Ids.Contains(w) && perWeapon.GetValueOrDefault(w) < perGameWeapon).ToList();
+            if (a.Weapons.FirstOrDefault(w => perWeapon.GetValueOrDefault(w) >= perGameWeapon) is not 0 and var full)
+                ReportEntry(a.Mod, "attachment", a.MixId, $"weapon {full} has {perGameWeapon} mods' attachments already", "is not on every weapon");
+            var cost = on.Count;
             if (cost > room - used)
             {
                 ReportEntry(a.Mod, "attachment", a.MixId, $"the game keeps {keeps.Items} catalogue items, and it needs {cost} more where {room - used} are left");
                 continue;
             }
             used += cost;
-            kept.Add(a);
+            foreach (var w in on.Where(w => !weapons.Contains(w))) perWeapon[w] = perWeapon.GetValueOrDefault(w) + 1;
+            kept.Add(a with { Weapons = on });
         }
         return kept;
     }
@@ -560,7 +582,7 @@ public sealed partial class RegisteredItems(string path)
             return body;
         var current = Current();
         var items = current.Admitted;
-        if (items.Count == 0 && current.Patterns.Count == 0 && current.Painted.Count == 0) return body;
+        if (items.Count == 0 && current.Patterns.Count == 0 && current.Painted.Count == 0 && current.Attachments.Count == 0) return body;
         // The catalogue and the packages change only with the file, and each is a long body: the same answer is kept.
         var cached = path is "/Progression/items" or "/Progression/ProgressionPackages";
         var raw = body.GetRawText();
@@ -572,6 +594,7 @@ public sealed partial class RegisteredItems(string path)
         {
             case "/Progression/items" when node is JsonArray catalogue:
                 AddCatalogue(catalogue, items, current.Attachments);
+                AddGameWeaponAttachments(catalogue, items, current.Attachments);
                 var placed = AddPaints(catalogue, current.Painted, items);
                 lock (gate)
                 {
@@ -633,16 +656,36 @@ public sealed partial class RegisteredItems(string path)
     {
         foreach (var a in attachments.Where(a => a.Weapons.Contains(item.MixId)))
         {
-            var mixId = WeaponChild(a.MixId, item.MixId);
-            var template = index.ChildOfItem.GetValueOrDefault(a.CopyOf) ??
-                index.ChildrenOf.GetValueOrDefault(item.Base)?.FirstOrDefault(c => Id(c, "progressionCategory") == 2);
-            if (template == null || !known.Add(mixId)) continue;
-            var child = template.DeepClone().AsObject();
-            child["itemId"] = a.MixId;
-            child["mixId"] = mixId;
-            child["parentId"] = item.MixId;
-            catalogue.Add((JsonNode?)child);
+            if (AttachmentChild(a, item.MixId, item.Base, known, index) is { } child) catalogue.Add((JsonNode?)child);
         }
+    }
+
+    static JsonObject? AttachmentChild(ModAttachment a, uint weapon, uint siblingsOf, HashSet<uint?> known, CatalogueIndex index)
+    {
+        var mixId = WeaponChild(a.MixId, weapon);
+        var template = index.ChildOfItem.GetValueOrDefault(a.CopyOf) ??
+            index.ChildrenOf.GetValueOrDefault(siblingsOf)?.FirstOrDefault(c => Id(c, "progressionCategory") == 2);
+        if (template == null || !known.Add(mixId)) return null;
+        var child = template.DeepClone().AsObject();
+        child["itemId"] = a.MixId;
+        child["mixId"] = mixId;
+        child["parentId"] = weapon;
+        return child;
+    }
+
+    // The attachments' children on the game's own weapons, each at the end of its weapon's run.
+    static void AddGameWeaponAttachments(JsonArray catalogue, IReadOnlyList<Item> items, IReadOnlyList<ModAttachment> attachments)
+    {
+        var mods = items.Select(i => i.MixId).ToHashSet();
+        if (attachments.All(a => a.Weapons.All(mods.Contains))) return;
+        var known = catalogue.Select(i => Id(i, "mixId")).ToHashSet();
+        var index = new CatalogueIndex(catalogue);
+        var (runEnd, _) = Places(catalogue);
+        List<(int After, JsonObject Entry)> inserts = [];
+        foreach (var a in attachments)
+            foreach (var w in a.Weapons.Where(w => !mods.Contains(w)))
+                if (runEnd.TryGetValue(w, out var end) && AttachmentChild(a, w, w, known, index) is { } child) inserts.Add((end, child));
+        InsertAfter(catalogue, inserts);
     }
 
     // The catalogue by id: a copy of each of 500 weapons searched all of it for its base and its children.
@@ -805,8 +848,27 @@ public sealed partial class RegisteredItems(string path)
                 if (have.Add(mixId)) held.Add((JsonNode?)new JsonObject { ["mixId"] = mixId, ["amount"] = 1, ["isDiscovered"] = true });
             AddMirrored(held, have, mirrored, item);
         }
+        AddAttachmentsHeld(held, have, current, attachments, keeps);
         AddPaintsHeld(held, have, current.Painted, keeps, Game(), current.Admitted);
         AddPatternsHeld(held, have, current.Patterns, keeps);
+    }
+
+    // Mods' attachments on the game's own weapons, held with the weapon; each whole, or not at all, while the game's
+    // inventory entries hold them. Those on mods' weapons come with the weapon (HeldWith).
+    void AddAttachmentsHeld(JsonArray held, HashSet<uint?> have, Session current, IReadOnlyList<ModAttachment> attachments, int keeps)
+    {
+        var mods = current.Admitted.Select(i => i.MixId).ToHashSet();
+        foreach (var a in attachments)
+        {
+            var own = a.Weapons.Where(w => !mods.Contains(w) && have.Contains(w)).Select(w => WeaponChild(a.MixId, w)).Where(m => !have.Contains(m)).ToList();
+            if (held.Count + own.Count > keeps)
+            {
+                ReportEntry(a.Mod, "attachment", a.MixId, $"the game keeps its inventory entries, and it needs {own.Count} more where {keeps - held.Count} are left");
+                continue;
+            }
+            foreach (var mixId in own)
+                if (have.Add(mixId)) held.Add((JsonNode?)new JsonObject { ["mixId"] = mixId, ["amount"] = 1, ["isDiscovered"] = true });
+        }
     }
 
     // Locked or withheld: not held, said once (the catalogue still has it, so the armory shows it unowned).
@@ -858,7 +920,12 @@ public sealed partial class RegisteredItems(string path)
         foreach (var plan in plans)
             if (plan.Pattern.IsWeapon) inserts.AddRange(PatternChildren(plan, index, runEnd, supports, known));
             else if (skinAt.TryGetValue(plan.Pattern.CopyOf, out var at) && known.Add(plan.UnitMixId)) inserts.Add((at, SkinCopy(catalogue[at]!, plan)));
-        // from the end, so the places found stay right; entries after one place keep the order they were made in
+        InsertAfter(catalogue, inserts);
+    }
+
+    // From the end, so the places found stay right; entries after one place keep the order they were made in.
+    static void InsertAfter(JsonArray catalogue, List<(int After, JsonObject Entry)> inserts)
+    {
         foreach (var group in inserts.Select((x, n) => (x.After, x.Entry, n)).GroupBy(x => x.After).OrderByDescending(g => g.Key))
             foreach (var x in group.OrderByDescending(x => x.n)) catalogue.Insert(group.Key + 1, x.Entry);
     }

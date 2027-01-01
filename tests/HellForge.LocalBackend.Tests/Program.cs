@@ -47,6 +47,13 @@ if (args is ["--currency-spend"])
     Console.WriteLine($"PASS {checks} currency spend checks");
     return 0;
 }
+if (args is ["--registered-items"])
+{
+    RegisteredItemsTests.Run(root, Check);
+    RegisteredChecksTests.Run(root, Check);
+    Console.WriteLine($"PASS {checks} registered item checks");
+    return 0;
+}
 if (args is ["--mission-stats"])
 {
     MissionStatsTests.Run(root, Check);

@@ -4154,7 +4154,7 @@ static void AttachmentsFixture(uint32_t slot, uint32_t member)
     g_weapons[g_weaponCount].id = 0x7E57u;
     g_weaponCount++;
     HfMod* mod = &g_mods[0];
-    const uint32_t weapons[] = {0x7E57u}, strangers[] = {0x9999u};
+    const uint32_t weapons[] = {0x7E57u}, strangers[] = {0u};
     const uint64_t modUnit = 0x5555666677778888ull;
     HfAttachment mag = {sizeof mag, 0xBA5E0001u, "test/mod/drum", modUnit, "Drum", "A drum.", weapons, 1};
     HfAttachment paint = {sizeof paint, 0xBA5E0002u, "test/mod/paint", 0, NULL, NULL, weapons, 1};

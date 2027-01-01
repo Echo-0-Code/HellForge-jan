@@ -373,8 +373,6 @@ typedef struct HfStratagemCategory
     int32_t sort_order;       /* lower comes first; 0 is the default */
 } HfStratagemCategory;
 
-#define HF_WEAPON_PACKAGES_MAX 4u /* SDK 124: set_weapon_packages; the game takes 10 in all, its picks' too */
-#define HF_STRATAGEM_PACKAGES_MAX 9u /* SDK 108: set_stratagem_packages; the game takes 10 in all */
 typedef struct HfStratagem
 {
     uint32_t size;            /* sizeof(HfStratagem) */
