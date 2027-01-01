@@ -483,9 +483,13 @@ static void MvSpeedTurn(MvUnit* m, const MvDef* def, float top, float dt)
     {
         const HfMoverPush push = MvPush(m, def, dt);
         const float rate = fabsf(MvRate(d, m->speed));
-        m->speed = MvClamp(m->speed + push.forward * dt, -back, MvMost(m, d, top, dt));
+        m->speed = MvClamp(m->speed + push.forward * dt, fminf(-back, m->speed + d->brake * dt), MvMost(m, d, top, dt));
         m->turning = MvClamp(push.turn, -rate, rate);
-        if (d->mode == HF_MOVE_WALK) m->side = MvClamp(m->side + push.side * dt, -d->strafe_speed, d->strafe_speed);
+        if (d->mode == HF_MOVE_WALK)
+        {
+            const float aside = fmaxf(d->strafe_speed * MvShare(m), fabsf(m->side) - d->brake * dt); /* braked down to, as MvMost */
+            m->side = MvClamp(m->side + push.side * dt, -aside, aside);
+        }
         return;
     }
     if (def->asked == HF_MOVE_TRACKS && d->tread > 0)
