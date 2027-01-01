@@ -520,6 +520,14 @@ static const char OWN_KEY[] = "hf|";
 static std::string OwnPresetKey(const Row* row) { return OWN_KEY + row->category + "|" + row->target + "|" + row->key; }
 static std::unordered_map<std::string, const Row*> g_ownKeyRows; /* filled for one import */
 
+/* A mod's projectile, explosion or damage type in a row goes into a preset by name, under HellForge's own key: its number
+ * is given out anew at each start, so another mod set or load order would make it another one's. Empty: not a mod's. */
+static std::string ModSourceName(const Row* row, double v)
+{
+    const std::string key = g_catalog.CopiedSourceSaveKey(*row, v);
+    return key == row->key ? std::string{} : key;
+}
+
 /* What an import did: values staged, left out (for a weapon's own round while the preset swaps it), refused (the first
  * refusal's reason) and skipped (keys with no row yet, by family), and the rows staged. */
 struct ImportCount { int staged = 0, locked = 0, refused = 0; std::map<std::string, int> skipped; std::string firstWhy; std::set<const Row*> done; };
@@ -530,7 +538,9 @@ static void ImportRow(const Row* row, const std::string& key, const hfjson::Valu
 {
     double value;
     std::string why;
-    if (!PresetValue(row, key, stored, &value, &why))
+    const bool named = key.compare(0, sizeof OWN_KEY - 1, OWN_KEY) == 0 && stored.kind == hfjson::Value::String && !catalog::CopiedSourcePrefix(*row).empty();
+    if (named) why = "its mod is not on, or no longer has it";
+    if (named ? !g_catalog.CopiedSourceValue(*row, stored.Str(), 1, &value) : !PresetValue(row, key, stored, &value, &why))
     {
         if (!counted) count.refused++;
         counted = true;
@@ -558,7 +568,8 @@ static void ImportOwnKey(const std::string& key, const hfjson::Value& stored, in
 static void IndexOwnKeys()
 {
     g_ownKeyRows.clear();
-    for (const Row& row : g_catalog.rows) if (row.hd2r.empty()) g_ownKeyRows.emplace(OwnPresetKey(&row), &row);
+    for (const Row& row : g_catalog.rows)
+        if (row.hd2r.empty() || !catalog::CopiedSourcePrefix(row).empty()) g_ownKeyRows.emplace(OwnPresetKey(&row), &row);
 }
 
 static void ImportKey(const std::string& key, const hfjson::Value& stored, int pass, ImportCount& count)
@@ -729,14 +740,25 @@ static std::map<const Row*, double> KeyValues(const std::string& key)
     return values;
 }
 
-/* The saved changes by preset key (a key once, from its first row), and the structured keys' values from all their rows. */
-static void CollectFields(std::map<std::string, std::pair<const Row*, double>>& fields, std::map<std::string, hfjson::Value>& structured)
+/* A row's saved value as a preset can carry it; not when it names a mod's content that is not there now (*left counts those). */
+static bool SavedForPreset(const Row* row, double* v, int* left)
+{
+    bool resolved;
+    if (!Saved(row, v, nullptr, &resolved)) return false;
+    if (resolved && (!row->choice.empty() || !g_catalog.CopiedSourceSaveKey(*row, *v).empty())) return true;
+    (*left)++;
+    return false;
+}
+
+/* The saved changes by preset key (a key once, from its first row), and the structured keys' values from all their rows.
+ * *left: how many name a mod's content that is not there now. */
+static void CollectFields(std::map<std::string, std::pair<const Row*, double>>& fields, std::map<std::string, hfjson::Value>& structured, int* left)
 {
     for (const Row* row : SavedRows())
     {
         double v;
-        if (!Saved(row, &v)) continue;
-        if (row->hd2r.empty()) { fields.emplace(OwnPresetKey(row), std::make_pair(row, v)); continue; }
+        if (!SavedForPreset(row, &v, left)) continue;
+        if (row->hd2r.empty() || !ModSourceName(row, v).empty()) { fields.emplace(OwnPresetKey(row), std::make_pair(row, v)); continue; }
         auto as = row->hd2rAs.find(row->hd2r[0]);
         if (as == row->hd2rAs.end()) { fields.emplace(row->hd2r[0], std::make_pair(row, v)); continue; }
         if (structured.count(row->hd2r[0])) continue;
@@ -755,7 +777,8 @@ static hfjson::Value FieldList(const std::map<std::string, std::pair<const Row*,
     for (auto& f : fields)
     {
         auto s = structured.find(f.first);
-        hfjson::Value value = s != structured.end() ? s->second : PresetEncode(f.second.first, f.second.second);
+        const std::string source = ModSourceName(f.second.first, f.second.second);
+        hfjson::Value value = s != structured.end() ? s->second : !source.empty() ? hfjson::Value::MakeString(source) : PresetEncode(f.second.first, f.second.second);
         if (value.IsNull()) continue;
         hfjson::Value field;
         field.kind = hfjson::Value::Object;
@@ -768,14 +791,21 @@ static hfjson::Value FieldList(const std::map<std::string, std::pair<const Row*,
     return list;
 }
 
+/* ", 2 left out: their mods are not on", or nothing. */
+static std::string LeftOut(int left)
+{
+    return left ? ", " + std::to_string(left) + " left out: the mod content " + (left == 1 ? "it names" : "they name") + " is not here" : std::string{};
+}
+
 /* The saved changes written as a preset named name at path, then the list read again with it selected: how many
- * fields, or -1 (toasted) when there is nothing to write or it could not be written. */
-static int WritePreset(const std::wstring& path, const std::string& name)
+ * fields, or -1 (toasted) when there is nothing to write or it could not be written. *left: CollectFields. */
+static int WritePreset(const std::wstring& path, const std::string& name, int* left)
 {
     std::map<std::string, std::pair<const Row*, double>> fields;
     std::map<std::string, hfjson::Value> structured; /* flags, named values, slot lists: from every slot's row */
-    CollectFields(fields, structured);
-    if (fields.empty()) { Toast("Nothing to save: no change is saved yet", PENDING); return -1; }
+    *left = 0;
+    CollectFields(fields, structured, left);
+    if (fields.empty()) { Toast(*left ? "Nothing to save:" + LeftOut(*left).substr(1) : "Nothing to save: no change is saved yet", PENDING); return -1; }
     SYSTEMTIME now;
     GetSystemTime(&now);
     char created[32];
@@ -808,8 +838,9 @@ static void ExportPreset()
     char stamp[32];
     snprintf(stamp, sizeof stamp, "%04d-%02d-%02d %02d%02d%02d", now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond);
     std::string name = std::string("HellForge ") + stamp;
-    int written = WritePreset(PresetWriteFolder() + L"\\" + hfjson::Wide(name) + L".hd2rpreset.json", name);
-    if (written >= 0) Toast(Changes(written) + " exported as " + name, OK);
+    int left;
+    int written = WritePreset(PresetWriteFolder() + L"\\" + hfjson::Wide(name) + L".hd2rpreset.json", name, &left);
+    if (written >= 0) Toast(Changes(written) + " exported as " + name + LeftOut(left), left ? PENDING : OK);
 }
 
 /* SAVE OVER: the first click arms the row's button for a few seconds, the second writes the saved changes into that
@@ -827,8 +858,9 @@ static void SaveOverPreset(int i)
     }
     g_saveOver.row = -1;
     std::string name = p.name.substr(0, 40);
-    int written = WritePreset(PresetWriteFolder() + L"\\" + hfjson::Wide(p.file), name);
-    if (written >= 0) Toast(Changes(written) + " saved over " + name, OK);
+    int left;
+    int written = WritePreset(PresetWriteFolder() + L"\\" + hfjson::Wide(p.file), name, &left);
+    if (written >= 0) Toast(Changes(written) + " saved over " + name + LeftOut(left), left ? PENDING : OK);
 }
 
 static void OpenPresetFolder()

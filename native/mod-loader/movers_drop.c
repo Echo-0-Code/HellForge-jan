@@ -21,6 +21,7 @@ typedef struct DrWait { uint32_t entity; float spot[3], fills; } DrWait;
 typedef struct DrSeen { float w[16], v[3], om[3], rise; } DrSeen; /* its root's pose, its body's speeds, and m/s up */
 typedef struct DrNow { float v, gap; } DrNow; /* m/s up, and its feet over what is under them */
 static DrRow g_drRows[MV_DEFS];
+static void* g_drRowsNext[MV_DEFS]; /* live_slots.c */
 static DrWait g_drWaiting[FI_WAITING]; /* spawned, not yet a mover's unit: the game thread's */
 static uint32_t g_drNext;
 static struct { HfMod* mod; uint32_t type; float at[3]; } g_drBlasts[FI_WAITING]; /* landings of one update */
@@ -526,13 +527,21 @@ static int ApiAddOrbitalDrop(HfMod* mod, const HfOrbitalDropDef* in)
     AcquireSRWLockExclusive(&g_mvLock);
     LONG at = 0;
     while (at < g_drCount && g_drRows[at].def.entity != d.entity) at++;
-    g_drRows[at] = (DrRow){mod, d}; /* a row a mover: there are never more */
+    const DrRow row = {mod, d}; /* a row a mover: there are never more */
+    const int done = SlotRowPut(mod, &g_drRows[at], &row, sizeof row, &g_drRowsNext[at]);
     if (at == g_drCount) InterlockedExchange(&g_drCount, at + 1);
     ReleaseSRWLockExclusive(&g_mvLock);
+    if (!done) { ApiLog(mod, "add_orbital_drop: refused: out of memory"); return 1; }
     ApiLog(mod, "add_orbital_drop(%016llx): called in without a transport, it falls %.0f m at %.0f m/s and brakes over the last %.0f m", (unsigned long long)d.entity,
         (double)d.from_height, (double)d.speed, (double)(d.speed * d.speed / (2 * d.brake) + DrPad(&d)));
     if (d.approach_height > 0) ApiLog(mod, "add_orbital_drop(%016llx): the last %.0f m at %.0f m/s at most, easing to %.1f", (unsigned long long)d.entity, (double)d.approach_height, (double)d.approach_speed, (double)d.land_speed);
     return 0;
+}
+
+/* MvForget's part for the drops (live_slots.c). */
+static void DrForget(const HfMod* mod)
+{
+    for (LONG i = 0; i < g_drCount; i++) SlotRowForget(mod, &g_drRows[i], sizeof g_drRows[i], &g_drRowsNext[i]);
 }
 
 /* 0 with *state filled, 1 when the entity has no add_orbital_drop. */

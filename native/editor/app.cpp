@@ -234,7 +234,6 @@ static ULONGLONG g_modCheck;
 
 enum SavedSwapState : LONG { SWAPS_OFF, SWAPS_WAITING, SWAPS_READY, SWAPS_UNAVAILABLE };
 static volatile LONG g_savedSwapState;
-static HfSession g_savedSwapSession{};
 static std::map<const Row*, localstats::Entry> g_savedSwaps;
 
 static void SavedSwapTableSettled(bool ready)
@@ -426,7 +425,6 @@ static int ApplyModValues(const std::vector<localstats::Entry>& entries, const c
 static int ApplyStartupValues(const std::vector<localstats::Entry>& entries, bool joined)
 {
     const bool defer = !joined && InterlockedCompareExchange(&g_savedSwapState, SWAPS_OFF, SWAPS_OFF) != SWAPS_OFF;
-    if (defer && g_modRole == -1) g_host.api->session(g_host.mod, &g_savedSwapSession);
     return ApplyModValues(entries, joined ? "the host's" : "this machine's", "HellForge refused a saved value", defer);
 }
 
@@ -462,8 +460,8 @@ static void RestoreStartupSwaps()
     InterlockedExchange(&g_savedSwapState, SWAPS_OFF);
     if (g_savedSwaps.empty()) return;
     ReadSession();
-    const bool own = !Locked() && g_modRole != HF_SESSION_JOINER &&
-        g_session.version == g_savedSwapSession.version && g_session.role == g_savedSwapSession.role;
+    const bool own = !Locked() && g_modRole != HF_SESSION_JOINER; /* hosting or joining since the start leaves them this machine's own */
+    if (!own) g_host.api->log(g_host.mod, "editor: %d saved weapon Swap(s) wait until you play with your own stats again", (int)g_savedSwaps.size());
     const auto wanted = own ? ResolveStartupSwaps(state == SWAPS_READY) : std::map<const Row*, double>{};
     g_savedSwaps.clear();
     const int applied = SetValues(wanted, "HellForge refused a saved weapon Swap");

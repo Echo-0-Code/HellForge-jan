@@ -13,6 +13,7 @@ typedef struct SlWord { uint32_t version, what, craft, cargo; float p[3], v[3]; 
 
 static SlRow g_slRows[MV_DEFS]; /* these two under g_mvLock */
 static uint32_t g_slRowCount;
+static void* g_slRowsNext[MV_DEFS]; /* live_slots.c */
 static SlSeen g_slSeen[SL_SEEN]; /* spawned entities of kinds a sling takes */
 static uint32_t g_slSeenNext;
 typedef struct SlInbox { uint64_t from; SlWord word; } SlInbox;
@@ -228,12 +229,12 @@ static void SlTick(float dt)
     }
 }
 
-/* A mod taken out live: its slings go, and what hangs on them falls. */
+/* A mod taken out live: its slings go, and what hangs on them falls; a new version's takes over what hangs there. */
 static void SlForget(const HfMod* mod)
 {
     for (uint32_t i = 0; i < g_slRowCount; i++)
     {
-        if (g_slRows[i].mod != mod) continue;
+        if (SlotRowForget(mod, &g_slRows[i], sizeof g_slRows[i], &g_slRowsNext[i]) || g_slRows[i].mod != mod) continue;
         g_slRows[i].mod = NULL;
         for (int k = 0; k < SL_LOADS; k++)
         {
@@ -292,9 +293,10 @@ static int ApiAddSling(HfMod* mod, const HfSlingDef* in)
     AcquireSRWLockExclusive(&g_mvLock);
     uint32_t at = 0;
     while (at < g_slRowCount && g_slRows[at].def.entity != row.def.entity) at++;
-    g_slRows[at] = row; /* a row a mover: there are never more */
+    const int done = SlotRowPut(mod, &g_slRows[at], &row, sizeof row, &g_slRowsNext[at]); /* a row a mover: there are never more */
     if (at == g_slRowCount) g_slRowCount++;
     ReleaseSRWLockExclusive(&g_mvLock);
+    if (!done) { ApiLog(mod, "add_sling: refused: out of memory"); return 1; }
     ApiLog(mod, "add_sling(%016llx): lifts %u kinds of cargo up to %.0f kg on %.1f m of line", (unsigned long long)row.def.entity, row.def.cargo_count,
         (double)row.def.max_mass, (double)row.def.line);
     return 0;

@@ -302,6 +302,7 @@ static void OptionsForget(const HfMod* mod); /* mod_options.c */
 static void ForgetOnGameThread(void* arg)
 {
     const HfMod* mod = (const HfMod*)arg;
+    ActTimerForget((HfMod*)arg);
     VisForget(mod);
     LfForget(mod);
     AtForget(mod);

@@ -48,6 +48,7 @@ typedef struct ChannelMod
     uint32_t count;
     uint32_t tokens;              /* messages this mod may send now */
     ULONGLONG refilled;
+    uint32_t part; /* thousandths of the next token since then */
     ChannelRow rows[HF_SHARE_ROWS];
 } ChannelMod;
 
@@ -204,13 +205,11 @@ static int ChannelTakeToken(ChannelMod* c)
     ULONGLONG elapsed = now - c->refilled;
     if (elapsed >= CHANNEL_REFILL_MS)
     {
-        uint64_t add = elapsed * CHANNEL_RATE / 1000;
-        if (add > 0)
-        {
-            c->tokens = (uint32_t)(c->tokens + (add > CHANNEL_RATE ? CHANNEL_RATE : add));
-            if (c->tokens > CHANNEL_RATE) c->tokens = CHANNEL_RATE;
-            c->refilled = now;
-        }
+        const uint64_t parts = c->part + elapsed * CHANNEL_RATE, add = parts / 1000;
+        const int full = c->tokens + add >= CHANNEL_RATE;
+        c->tokens = full ? CHANNEL_RATE : c->tokens + (uint32_t)add;
+        c->part = full ? 0 : (uint32_t)(parts % 1000);
+        c->refilled = now;
     }
     int taken = c->tokens > 0;
     if (taken) c->tokens--;

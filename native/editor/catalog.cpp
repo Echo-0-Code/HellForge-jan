@@ -280,6 +280,7 @@ static void SyncProjectileRows(Catalog& catalog, Object* page, const HfContent& 
  * only active pages and the current type lookups are offered. */
 void Catalog::SyncModProjectiles(const std::vector<HfContent>& installed)
 {
+    pagesVersion++;
     for (auto& page : modProjectilePages)
     {
         UnbindProjectileRows(*this, page.second);

@@ -518,29 +518,35 @@ static int HookRemoveMod(const HfMod* mod)
     return removed;
 }
 
-/* One link of `target`, a mod's (mod) or HellForge's own with that detour (mod NULL), out of its chain. 0 when it was
- * there. */
-static int HookRemove(const HfMod* mod, uintptr_t target, void* detour)
+/* One link of `target`, a mod's (mod) or HellForge's own with that detour (mod NULL), out of its chain: its detour, or
+ * NULL when there was none. */
+static void* HookTake(const HfMod* mod, uintptr_t target, void* detour)
 {
-    int found = 0;
+    void* found = NULL;
     AcquireSRWLockExclusive(&g_hookLock);
     for (LONG t = 0; t < g_hookTargetCount && !found; t++)
     {
         HookTarget* h = &g_hookTargets[t];
         if (h->target != target) continue;
         for (int i = h->count - 1; i >= 0 && !found; i--)
-            if (mod != NULL ? h->links[i].mod == mod : h->links[i].mod == NULL && h->links[i].detour == detour) { HookUnlink(h, i); found = 1; }
+            if (mod != NULL ? h->links[i].mod == mod : h->links[i].mod == NULL && h->links[i].detour == detour) { found = h->links[i].detour; HookUnlink(h, i); }
     }
     if (found) HookReport();
     ReleaseSRWLockExclusive(&g_hookLock);
-    return found ? 0 : 1;
+    return found;
 }
+/* HellForge's own hook out of its chain: 0 when it was there. */
+static int HookRemove(const HfMod* mod, uintptr_t target, void* detour) { return HookTake(mod, target, detour) == NULL; }
 
-/* HfApi.unhook (SDK 16): the mod's own hook of target out of its chain. */
+static int FnUnhook(const HfMod* mod, uintptr_t target, void* detour); /* functions.c */
+
+/* HfApi.unhook (SDK 16): the mod's own hook of target out of its chain, or its hook by name that still waits for target's
+ * code. */
 static int ApiUnhook(HfMod* mod, uintptr_t target)
 {
     if (mod == NULL || target == 0) return 1;
-    int result = HookRemove(mod, target, NULL);
+    void* detour = HookTake(mod, target, NULL);
+    int result = !FnUnhook(mod, target, detour) && detour == NULL;
     if (result) ApiLog(mod, "unhook: the mod has no hook of 0x%llx", (unsigned long long)target);
     return result;
 }

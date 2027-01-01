@@ -48,7 +48,7 @@ const std::vector<Object*>& Objects()
     int level = nav->levels && g_level.count(nav->id) ? g_level[nav->id] : 0;
     std::string q = Lower(g_search.text);
     std::string key = nav->id + "\t" + group + "\t" + std::to_string(level) + "\t" + std::to_string(level > 0 ? g_frame : 0) + "\t" +
-        std::to_string(g_catalog.objects.size()) + "\t" + q;
+        std::to_string(g_catalog.objects.size()) + "\t" + std::to_string(g_catalog.pagesVersion) + "\t" + q;
     if (key == shownFor) return out;
     out.clear();
     for (Object* o : g_catalog.Of(nav->id))
@@ -566,9 +566,10 @@ const std::vector<Result>& SearchResults(const std::string& text)
 {
     static std::vector<Result> out;
     static std::string foundFor;
-    static size_t foundIn = (size_t)-1;
-    if (text == foundFor && foundIn == g_catalog.objects.size()) return out;
-    foundFor = text; foundIn = g_catalog.objects.size();
+    static std::pair<size_t, uint32_t> foundIn{(size_t)-1, 0};
+    const std::pair<size_t, uint32_t> in{g_catalog.objects.size(), g_catalog.pagesVersion};
+    if (text == foundFor && foundIn == in) return out;
+    foundFor = text; foundIn = in;
     out.clear();
     auto words = Words(text);
     if (words.empty()) return out;

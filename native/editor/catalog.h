@@ -161,6 +161,7 @@ struct Catalog
     std::map<std::string, Row*> bySetting;                 /* a settings row's field: component \t ref \t offset (the first) */
     /* Keep copied projectile pages and the stock picker reference list in sync. */
     std::map<std::pair<std::string, std::string>, Object*> modProjectilePages; /* owner and identity, even when retired */
+    uint32_t pagesVersion = 0; /* counts the syncs that may hide or show one of them: what a kept list of objects is good for */
     std::set<double> modProjectileTypes; /* picker entries owned by the previous sync */
     std::map<Object*, uint64_t> modProjectileBases; /* rebuild fields only if a declaration changes donor */
     std::map<std::pair<uint32_t, uint32_t>, std::string> modSourceKeys;
