@@ -759,6 +759,7 @@ Test("The app's mod SDK version is the one hellforge_mod.h defines (a mod built 
     Check(match.Success && int.Parse(match.Groups[1].Value) == ModCatalog.SdkVersion, $"Mods.cs SdkVersion {ModCatalog.SdkVersion} vs header {match.Groups[1].Value}.");
 });
 ModTests.Register(Test, Check, Reject, root);
+ModSettingsTests.Register(Test, Check, root);
 StatsTests.Register(Test, Check, Reject, root);
 DataBuilderTests.Register(Test, Check, Reject, root);
 UnitJointsTests.Register(Test, Check, Reject);

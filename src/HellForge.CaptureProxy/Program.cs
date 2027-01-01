@@ -834,14 +834,7 @@ static bool IsJsonObject(byte[] body, string? requiredArray)
     catch (JsonException) { return false; }
 }
 
-static void WriteAtomically(string path, byte[] body)
-{
-    Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-    File.WriteAllBytes(path + ".tmp", body);
-    CapturePlatform.RestrictFile(path + ".tmp");
-    File.Move(path + ".tmp", path, overwrite: true);
-    CapturePlatform.RestrictFile(path);
-}
+static void WriteAtomically(string path, byte[] body) => SafeFile.Write(path, body, CapturePlatform.RestrictFile);
 
 // "/api/FriendsV2/Recent" stays, "/api/Proxy/<id>/<id>" becomes "/api/Proxy/...": later segments can carry account ids.
 static string Shorten(string path)

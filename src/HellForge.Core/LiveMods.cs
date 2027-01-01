@@ -43,8 +43,7 @@ public sealed record SessionMods(IReadOnlyList<SessionMod> Mods, IReadOnlyList<S
             ["data"] = m.Data
         })];
         var root = new JsonObject { ["format"] = 1, ["syncedWith"] = SyncedWith, ["mods"] = List(Mods), ["skipped"] = List(Skipped) };
-        File.WriteAllText(path + ".partial", root.ToJsonString());
-        File.Move(path + ".partial", path, overwrite: true);
+        SafeFile.Write(path, root.ToJsonString());
     }
 
     public static SessionMods Read(string path)

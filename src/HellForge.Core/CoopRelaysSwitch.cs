@@ -76,11 +76,7 @@ public static class CoopRelaysSwitch
         return (false, last.StartsWith("FAILED ", StringComparison.Ordinal) ? last["FAILED ".Length..] : $"{Script} exited with code {process.ExitCode}", log);
     }
 
-    static void Write(string path, JsonObject value)
-    {
-        File.WriteAllText(path + ".tmp", value.ToJsonString());
-        File.Move(path + ".tmp", path, overwrite: true);
-    }
+    static void Write(string path, JsonObject value) => SafeFile.Write(path, value.ToJsonString());
 
     static bool TryDelete(string path)
     {

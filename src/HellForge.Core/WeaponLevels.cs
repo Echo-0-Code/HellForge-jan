@@ -143,9 +143,7 @@ public static class WeaponLevels
             foreach (var (package, level) in levels)
                 if (modPackages?.Contains(package) == true) ModPackages.SetLevel(progression, package, level);
                 else ApplyPackageLevel(progress, package, level, packages, Grant);
-            var temporary = profileFile + ".tmp";
-            File.WriteAllText(temporary, profile.ToJsonString(WriteOptions) + "\n");
-            File.Move(temporary, profileFile, true);
+            SafeFile.Write(profileFile, profile.ToJsonString(WriteOptions) + "\n");
             return null;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or

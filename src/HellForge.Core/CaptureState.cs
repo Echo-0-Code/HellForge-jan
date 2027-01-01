@@ -16,9 +16,7 @@ public static class CaptureState
     public static void Write(string syncDir, int pid, bool sealedCapture, bool progression)
     {
         var state = new JsonObject { ["pid"] = pid, ["sealed"] = sealedCapture, ["progression"] = progression };
-        var path = Path.Combine(syncDir, FileName);
-        File.WriteAllText(path + ".tmp", state.ToJsonString() + "\n");
-        File.Move(path + ".tmp", path, overwrite: true);
+        SafeFile.Write(Path.Combine(syncDir, FileName), state.ToJsonString() + "\n");
     }
 
     // Null while the capture is not listening (or has exited).

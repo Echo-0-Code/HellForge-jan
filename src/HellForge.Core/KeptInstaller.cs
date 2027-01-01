@@ -106,9 +106,7 @@ public static partial class KeptInstaller
 
     static void WriteHash(string file, string sha256)
     {
-        var path = file + HashSuffix;
-        File.WriteAllText(path + ".partial", sha256.ToLowerInvariant() + " *" + Path.GetFileName(file) + "\n");
-        File.Move(path + ".partial", path, overwrite: true);
+        SafeFile.Write(file + HashSuffix, sha256.ToLowerInvariant() + " *" + Path.GetFileName(file) + "\n");
     }
 
     // Setup's own record that it kept no copy this time, which the launcher shows; the next install or update tries again.

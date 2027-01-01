@@ -178,9 +178,7 @@ public static class LinuxSandboxReadiness
             kernelRelease ?? KernelRelease(), chosen.Mode, chosen.RuntimeName, chosen.RuntimeVersion,
             chosen.RuntimeIdentity, passed, reason.Trim(), (checkedUtc ?? DateTime.UtcNow).ToUniversalTime());
         var path = FileFor(install);
-        var partial = path + ".partial";
-        File.WriteAllText(partial, JsonSerializer.Serialize(value, SandboxJson.Default.LinuxSandboxSelfTest) + "\n");
-        File.Move(partial, path, overwrite: true);
+        SafeFile.Write(path, JsonSerializer.Serialize(value, SandboxJson.Default.LinuxSandboxSelfTest) + "\n");
     }
 
     // Null when the self-test passed for this build, kernel, mode and runtime; otherwise the sentence Settings > Sandbox

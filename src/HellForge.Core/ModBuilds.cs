@@ -330,8 +330,7 @@ public static class ModBuilds
     static void Write(string folder, ModBuildRecord record)
     {
         var path = Path.Combine(folder, RecordName);
-        File.WriteAllText(path + ".partial", JsonSerializer.Serialize(record, Json));
-        File.Move(path + ".partial", path, overwrite: true);
+        SafeFile.Write(path, JsonSerializer.Serialize(record, Json));
     }
 
     static string Sha256(string path)
