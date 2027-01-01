@@ -261,9 +261,9 @@ public sealed class MissionService
             CreditItems(inventory, heavy);
             var position = 0;
             JsonObject? history = null;
-            var completed = mission != null && MissionRewardOperations.Complete(progression, mission, success, out position, out history);
+            var completed = mission != null && MissionRewardOperations.Complete(progression, mission, success, tally?.MedalPosition ?? 0, out position, out history);
             rewards = CompletionRewards(difficulty, success, row, operation, tally, mission == null ? tally?.MedalPosition ?? 0 : position);
-            deliveries = MissionRewardRelay.Priced(deliveries, Payout(experience, rewards, completed ? operation : default));
+            deliveries = MissionRewardRelay.Priced(deliveries, Payout(experience, rewards, completed ? operation : default, [looted, heavy]));
             QueueGuests(progression, body, missionId, deliveries);
             RememberWeapons(progression, missionId, packages, tracks, experience);
             CreditItems(inventory, rewards);
@@ -397,9 +397,13 @@ public sealed class MissionService
     }
 
     // What the mission is worth before the host's own wallet caps it; `operation` is its last mission's bonus, else none.
-    static MissionRewardRelay.Payout Payout(long experience, Dictionary<uint, long> rewards, JsonElement operation) =>
-        new(experience, MissionRewardRules.Number(operation, "xp") ?? 0,
-            [.. CompletionItems.Select(item => Math.Min(uint.MaxValue, rewards.GetValueOrDefault(item.Id) + (MissionRewardRules.Number(operation, item.Key) ?? 0)))]);
+    // The loot's requisition and medals are in it too (a delivery's own counts are the samples).
+    static MissionRewardRelay.Payout Payout(long experience, Dictionary<uint, long> rewards, JsonElement operation, Dictionary<uint, long>[] loot)
+    {
+        long Looted(uint item) => item is RequisitionMixId or MedalsMixId ? loot.Sum(list => list.GetValueOrDefault(item)) : 0;
+        return new(experience, MissionRewardRules.Number(operation, "xp") ?? 0,
+            [.. CompletionItems.Select(item => Math.Min(uint.MaxValue, rewards.GetValueOrDefault(item.Id) + Looted(item.Id) + (MissionRewardRules.Number(operation, item.Key) ?? 0)))]);
+    }
 
     void QueueGuests(JsonObject progression, JsonElement body, string? missionId, MissionRewardOutbox.Delivery[] deliveries)
     {
@@ -552,6 +556,7 @@ public sealed class MissionService
     // premium currency, and Forge Credits come from their piles (Activity), so neither is loot.
     static readonly HashSet<uint> Looted = [0xEDF6EAF5, 0xB1ED1C41, 0xDAC0E9DB, RequisitionMixId, MedalsMixId];
 
+    // The whole squad's: what one player carries out, every player gets.
     static Dictionary<uint, long> SumItems(JsonElement body, string key)
     {
         var items = new Dictionary<uint, long>();

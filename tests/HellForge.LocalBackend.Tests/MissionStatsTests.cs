@@ -120,6 +120,7 @@ static class MissionStatsTests
             Amount(unknown, Medals) == MissionService.Rewards.Medals(4) && Amount(unknown, Common, "lootedItemRewards") == 2,
             "An unresolved mission title borrowed mission stats or lost stock loot.");
         CheckFailedAbandoned(service, check);
+        CheckDamagedProfiles(root, check);
         File.WriteAllText(changes, """{"format":1,"changes":[{"category":"mod:mission-stats","target":"3:4000000060:4","key":"medals","value":12}]}""");
         Create(service, 105);
         check(Amount(End(service, 105, 0, Start(service, 105, 0)), Medals) == 16, "A sandbox F8 save was ignored until exit.");
@@ -595,6 +596,18 @@ static class MissionStatsTests
             "A lost mission paid completion items or discarded stock XP mechanics.");
         End(service, 103, 0, Start(service, 103, 0));
         check(Amount(End(service, 103, 1, Start(service, 103, 1)), Forge) == 3, "A failed operation later awarded a completion bonus.");
+        // the client's badge says which win of the operation it was; without one it pays as a first win
+        uint Badge(int position) => EngineHash.Id32($"mission_badge_operation_default_cr4_mission{position}");
+        JsonNode WinAfterLoss(int op, string badges)
+        {
+            Create(service, op);
+            End(service, op, 0, Start(service, op, 0), win: false);
+            return Call(service, "Mission/end", $$"""
+                {"operationId":{{op}},"missionIndex":1,"missionId":"{{Start(service, op, 1)}}","difficultyType":4,"missionSuccess":true,"badges":[{{badges}}]}
+                """);
+        }
+        check(Amount(WinAfterLoss(118, $$"""{"id32":{{Badge(2)}},"amount":1}"""), Medals) == MissionBadges.Medals(4, 2) &&
+            Amount(WinAfterLoss(119, ""), Medals) == MissionBadges.Medals(4, 1), "A win after a lost mission paid no medals.");
         Create(service, 104);
         End(service, 104, 0, Start(service, 104, 0));
         Call(service, "Abandon", """{"operationIds":[104]}""");
@@ -617,5 +630,30 @@ static class MissionStatsTests
         End(service, 113, 0, Start(service, 113, 0));
         Create(service, 113, roster: """[{"index":0},{"index":2}]""");
         check(Amount(End(service, 113, 2, Start(service, 113, 2)), Forge) == 3, "Different rosters combined into an operation bonus.");
+    }
+
+    // A profile a power cut emptied comes back from its backup; a hand edit gone wrong is refused, and holds up no reward.
+    static void CheckDamagedProfiles(string root, Action<bool, string> check)
+    {
+        var profiles = Directory.CreateDirectory(Path.Combine(root, "damaged-profiles"));
+        var folder = Path.Combine(profiles.FullName, "one");
+        var path = Path.Combine(folder, ProfileStore.FileName);
+        long Xp() { using var p = ProfileStore.Open(folder); return ProfileXp(p); }
+        using (var p = ProfileStore.Open(folder))
+        {
+            p.ApplyMissionRewards(100, new Dictionary<uint, long>());
+            p.ApplyMissionRewards(100, new Dictionary<uint, long>());
+        }
+        foreach (var torn in new[] { Array.Empty<byte>(), new byte[64] })
+        {
+            File.WriteAllBytes(path, torn);
+            check(Xp() >= 100 && new FileInfo(path).Length > 64, "An emptied profile did not come back from its backup.");
+        }
+        File.WriteAllText(path, "{ \"schemaVersion\": 1,, }");
+        try { Xp(); throw new Exception("Accepted a broken hand edit."); }
+        catch (InvalidDataException) { }
+        check(File.ReadAllText(path).Contains(",,", StringComparison.Ordinal), "A broken hand edit was written over.");
+        var own = Path.Combine(profiles.FullName, "two", ProfileStore.FileName);
+        check(MissionRewardOutbox.OtherReceipt(profiles, own, "00000000-0000-4000-8000-000000000003", 5) == null, "A broken profile holds up rewards.");
     }
 }

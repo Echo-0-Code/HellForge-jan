@@ -22,7 +22,7 @@ static class RewardDeliveryTests
             participants = roster.Select(id => new
             {
                 platformAccountId = id.ToString(CultureInfo.InvariantCulture), extracted = win,
-                lootedItems = win ? new[] { new { mixId = Rare, amount = 2 }, new { mixId = Super, amount = 1 } } : []
+                lootedItems = win ? new[] { new { mixId = Rare, amount = 2 }, new { mixId = Super, amount = 1 }, new { mixId = MedalsMixId, amount = 3 }, new { mixId = RequisitionMixId, amount = 40 } } : []
             })
         });
         host.Missions.Handle("/Operation/Mission/end", body);
@@ -70,7 +70,7 @@ static class RewardDeliveryTests
         check(PickupShareTests.Eventually(() => log.Any(s => s.Contains(mission + ": acknowledged", StringComparison.Ordinal))),
             "A repeated result must acknowledge the saved payout.");
         host.Settlements.Retry(now.AddSeconds(70));
-        check(XP(guest) == xp + 2250 && guest.Held(MedalsMixId) == medals + 15 && guest.Held(RequisitionMixId) == req + 2200 &&
+        check(XP(guest) == xp + 2250 && guest.Held(MedalsMixId) == medals + 21 && guest.Held(RequisitionMixId) == req + 2280 &&
             guest.Held(Rare) == rare + 4 && guest.Held(Super) == super + 2, "payout after packet loss.");
         CheckRoster(host, guest, other, xp + 2250, otherXP, check);
         check(received == 4 && acknowledgements == 2, "Unexpected retry count.");

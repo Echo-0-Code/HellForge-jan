@@ -105,6 +105,11 @@ public sealed class ProfileStore : IDisposable
             var path = Path.Combine(directory, FileName);
             if (File.Exists(path))
             {
+                if (Torn(path) && File.Exists(path + ".bak"))
+                {
+                    Console.Error.WriteLine("The profile was left empty, as by a power cut; its last backup is used.");
+                    SafeFile.Copy(path + ".bak", path);
+                }
                 var existing = Load(path);
                 if (NameShipIfIntroSkipped(existing) | GrantOnboardingRewards(existing) | GrantStandardItems(existing) | GrantTemplateBoosters(existing) |
                     CompletePackageProgress(existing) | CoopProfileIdentity.Ensure(existing)) Save(path, existing);
@@ -120,6 +125,9 @@ public sealed class ProfileStore : IDisposable
             throw;
         }
     }
+
+    // Empty or only zero bytes: a write the PC lost power in. Anything else unreadable is a hand edit, left for its author.
+    static bool Torn(string path) => File.ReadAllBytes(path).All(b => b == 0);
 
     // Validates a saved profile without taking the server lease.
     public static JsonObject Load(string path)
@@ -705,7 +713,12 @@ public sealed class ProfileStore : IDisposable
     static void Save(string path, JsonObject profile)
     {
         var temporary = path + ".tmp";
-        File.WriteAllText(temporary, profile.ToJsonString(Indented));
+        // on the disk before it takes the old one's place, or a power cut could leave an empty profile
+        using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None))
+        {
+            file.Write(new System.Text.UTF8Encoding(false).GetBytes(profile.ToJsonString(Indented)));
+            file.Flush(flushToDisk: true);
+        }
         if (File.Exists(path)) File.Replace(temporary, path, path + ".bak");
         else File.Move(temporary, path);
     }
