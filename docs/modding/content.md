@@ -637,7 +637,7 @@ hf->set_stratagem_icon(mod, HF_STRATAGEM_EAGLE_AIRSTRIKE, "yourname/your_mod/ico
   `selection_category` and `icon` in `HfStratagem`.
 - A vanilla heading with nothing left under it is hidden. Moving every vanilla stratagem out of Offensive, Supply and
   Defensive leaves only your headings, in their `sort_order`.
-- Under a heading, `selection_order` decides; equal orders go by type, so vanilla stratagems come before mods' ones.
+- At equal `selection_order`, vanilla stratagems come before mods' ones.
 - Only the listing changes. The HUD, beacon and ping keep the stratagem's colour (its `category`), and saved loadouts
   keep their stratagems.
 - One mod per vanilla stratagem: a second mod's other heading or icon is refused with a line in its log. The same
