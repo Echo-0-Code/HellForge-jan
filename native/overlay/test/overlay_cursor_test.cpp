@@ -180,7 +180,8 @@ int main()
     SendMessageW(g_window, WM_LBUTTONUP, 0, MAKELPARAM(15, 15));
     Capture(false);
     SendMessageW(g_window, WM_LBUTTONDOWN, MK_LBUTTON, MAKELPARAM(40, 40));
-    Check(g_gameButtons == buttons + 5, "a modal screen opened by the click ends the box's press");
+    /* a modal screen leaves every release to the game (CapturedMessage), this one too */
+    Check(g_gameButtons == buttons + 6, "a modal screen opened by the click ends the box's press");
     SendMessageW(g_window, WM_LBUTTONUP, 0, MAKELPARAM(40, 40));
 
     puts("  -- a modal screen the player can walk under (HF_SCREEN_WALK)");
