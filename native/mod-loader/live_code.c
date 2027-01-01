@@ -279,78 +279,8 @@ static int (*g_liveOnGameThread)(void (*fn)(void*), void* arg) = LiveOnGameThrea
 
 /* ---- what a mod made through the API, taken away ------------------------------------------------------------------- */
 
-static void VisForget(const HfMod* mod); /* visibility.c */
-static void LfForget(const HfMod* mod);  /* list_filter.c */
-static void AtForget(const HfMod* mod);  /* menu_tabs.c */
-static void UiForget(const HfMod* mod);  /* ui.c */
-static void MvForget(const HfMod* mod);  /* movers.c */
-static void TrForget(const HfMod* mod);  /* turrets.c */
-static void SeModForget(const HfMod* mod); /* status_effects.c */
-static void JpForget(const HfMod* mod);  /* joint_poses.c */
-static void WnForget(const HfMod* mod);  /* worn_parts.c */
-static void LbForget(const HfMod* mod);  /* loadout_boxes.c */
-static void ItForget(const HfMod* mod);  /* item_traits.c */
-static void LsForget(const HfMod* mod);  /* level_shape.c */
-static void SrForget(const HfMod* mod);  /* supply_rack.c */
-static void AiModForget(const HfMod* mod); /* ai_orders.c */
-static void WcForget(const HfMod* mod);  /* world_calls.c */
-static void BossForget(const HfMod* mod); /* boss_missions.c */
-static void OptionsForget(const HfMod* mod); /* mod_options.c */
-
-/* On the game thread: its game-thread callbacks, listeners, queued actions and shot rules, its visibility scales, and
- * its list rules, filters and bands. */
-static void ForgetOnGameThread(void* arg)
-{
-    const HfMod* mod = (const HfMod*)arg;
-    ActTimerForget((HfMod*)arg);
-    VisForget(mod);
-    LfForget(mod);
-    AtForget(mod);
-    TipsForget(mod);
-    BrowseForget(mod);
-    UiForget(mod);
-    JpForget(mod);
-    WnForget(mod);
-    MvForget(mod);
-    TrForget(mod);
-    SeModForget(mod);
-    LbForget(mod);
-    ItForget(mod);
-    LsForget(mod);
-    SrForget(mod);
-    AiModForget(mod);
-    WcForget(mod);
-    BossForget(mod);
-    OptionsForget(mod);
-    PreviewFitForget(mod);
-    /* in place: TickDetour, which reads the table without the lock, runs on this thread and not now */
-    AcquireSRWLockExclusive(&g_lock);
-    TickTable* ticks = g_ticks;
-    LONG kept = 0, count = ticks != NULL ? ticks->count : 0;
-    for (LONG i = 0; i < count; i++) if (ticks->entries[i].mod != mod) ticks->entries[kept++] = ticks->entries[i];
-    if (ticks != NULL) InterlockedExchange(&ticks->count, kept);
-    ReleaseSRWLockExclusive(&g_lock);
-    AcquireSRWLockExclusive(&g_eventsLock);
-    int listeners = 0;
-    LONG listening = 0;
-    for (int i = 0; i < g_listenerCount; i++)
-        if (g_listeners[i].mod != mod) { g_listeners[listeners++] = g_listeners[i]; listening |= 1L << g_listeners[i].kind; }
-    g_listenerCount = listeners;
-    InterlockedExchange(&g_listening, listening);
-    ReleaseSRWLockExclusive(&g_eventsLock);
-    AcquireSRWLockExclusive(&g_actQueueLock);
-    int queued = 0;
-    for (int i = 0; i < g_actQueued; i++) if (g_actQueue[i].mod != mod) g_actQueue[queued++] = g_actQueue[i];
-    g_actQueued = queued;
-    ReleaseSRWLockExclusive(&g_actQueueLock);
-    AcquireSRWLockExclusive(&g_actRulesLock);
-    int rules = 0;
-    for (int i = 0; i < g_actRuleCount; i++) if (g_actRules[i].mod != mod) g_actRules[rules++] = g_actRules[i];
-    g_actRuleCount = rules;
-    ReleaseSRWLockExclusive(&g_actRulesLock);
-    RpcForget(mod);
-    AtForget(mod);
-}
+/* On the game thread: all it holds there (features.c). */
+static void ForgetOnGameThread(void* arg) { FeaturesForget((const HfMod*)arg); }
 
 static void CallbacksForget(const HfMod* mod)
 {
@@ -479,7 +409,7 @@ static int FieldRestack(const FieldEdit* field, const uint8_t* bottom)
 }
 
 /* A mod can own several layers of the same field. Remove them all before changing the private copy. */
-static void ForgetCopyLayers(HfMod* mod, const FieldEdit* field, int* index, const uint8_t* bottom)
+static void ForgetCopyLayers(const HfMod* mod, const FieldEdit* field, int* index, const uint8_t* bottom)
 {
     uint8_t before[FIELD_BEFORE];
     uint8_t* donor = CopyDonorBefore(field, before);
@@ -494,7 +424,7 @@ static void ForgetCopyLayers(HfMod* mod, const FieldEdit* field, int* index, con
 }
 
 /* Its deferred edits (their surviving layers applied again) and its live edits (reset). */
-static void EditsForget(HfMod* mod)
+static void EditsForget(const HfMod* mod)
 {
     AcquireSRWLockExclusive(&g_fieldsLock);
     for (int i = g_editCount - 1; i >= 0; i--)
@@ -565,12 +495,10 @@ static const char* CodeRemovable(const HfMod* mod, char* why, size_t size)
 static int CodeRemove(HfMod* mod, uint32_t reason)
 {
     InterlockedExchange(&mod->removing, 1);
-    ProviderRetire(mod);
+    ProviderRetire(mod); /* first, and not on the game thread: it waits for the provider's calls under way */
     int failed = !g_liveOnGameThread(ForgetOnGameThread, mod);
-    CallbacksForget(mod);
-    OverlayForget(mod);
+    FeaturesStop(mod);
     int hooks = HookRemoveMod(mod);
-    FnHooksForget(mod);
     if (mod->unload != NULL)
     {
         Note("%s: hellforge_mod_unload (%s)", mod->id, reason == HF_UNLOAD_REPLACE ? "replaced" : "removed");
@@ -580,15 +508,7 @@ static int CodeRemove(HfMod* mod, uint32_t reason)
     for (int waited = 0; mod->imageBase && ThreadsIn(mod) > 0 && waited < 2000; waited += 50) Sleep(50);
     if (mod->imageBase && ThreadsIn(mod) > 0) { Note("%s: a thread it started still runs", mod->id); failed = 1; }
     int kept = 0, reverted = JournalRevert(mod, &kept);
-    EditsForget(mod);
-    DefinitionsForget(mod);
-    ExtrasForget(mod);
-    EnemyRostersForget(mod);
-    NetForget(mod);
-    AcquireSRWLockExclusive(&g_passivesLock);
-    int passives = g_passivesMod == mod;
-    ReleaseSRWLockExclusive(&g_passivesLock);
-    if (passives) ApiSetPassives(mod, HF_PASSIVE_KIT, HF_PASSIVE_KIT);
+    FeaturesLeave(mod);
     mod->leftover = failed;
     mod->loaded = 0;
     mod->removed = 1;

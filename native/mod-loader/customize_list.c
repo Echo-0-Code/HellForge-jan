@@ -331,7 +331,7 @@ static int ClWanted(void)
     return !(length > 0 && length < 8 && value[0] == L'0');
 }
 
-/* Once game.dll is loaded (WatchInstalls); all or nothing, and said either way. */
+/* Once game.dll is loaded (features.c); all or nothing, and said either way. */
 static void CustomizeListInstall(void)
 {
     if (g_clState) return;

@@ -483,8 +483,9 @@ static void ShieldBlockScan(uintptr_t game, uintptr_t exe, SbList* list)
     ShieldBlockRingsDrop(exe, seen, seenCount);
 }
 
-static void ShieldBlockTick(float dt)
+static void ShieldBlockTick(void)
 {
+    const float dt = FeatureDt();
     if (g_sbState != 1) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL), exe = (uintptr_t)GetModuleHandleW(NULL);
     if (g_sbWallState == 1) ShieldBlockCharges(game, dt);

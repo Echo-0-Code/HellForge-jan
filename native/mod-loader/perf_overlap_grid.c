@@ -421,7 +421,7 @@ static int OverlapGridInstallAt(uintptr_t game)
     return 1;
 }
 
-/* After the game loaded (WatchInstalls). A minute later the code never will be the reviewed one. */
+/* After the game loaded (features.c). A minute later the code never will be the reviewed one. */
 static void OverlapGridWatch(void)
 {
     if (g_ogState != 0) return;

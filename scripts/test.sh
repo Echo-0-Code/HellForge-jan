@@ -24,6 +24,7 @@ TMPDIR="$backend_tmp" dotnet run --project tests/HellForge.LocalBackend.Tests -c
 
 # Test.ps1's fixture checks make NTFS junctions, so they need Windows and are skipped.
 python3 scripts/lint/lint.py check --warnings-as-errors
+python3 scripts/lint/held_mods.py
 
 for script in linux/*.sh; do
   bash -n "$script"

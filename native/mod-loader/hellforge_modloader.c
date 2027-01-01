@@ -138,6 +138,7 @@ static int ModGone(const HfMod* mod) { return mod != NULL && mod->removing; }
  * entry goes (the array's next one, or a stand-in for the entry of a mod the change takes out; NULL when the change's
  * numbering refuses it), and which entries a mod taken out left (tomb) or the change takes out (gone). */
 #include "content_rows.h"
+#include "features.h"
 /* Where content installs write game memory: ApiWrite at boot, a live change's batch (live_content.c LivePut). */
 typedef int (*PutFn)(uintptr_t address, const void* bytes, size_t size);
 static uintptr_t g_region;
@@ -788,42 +789,12 @@ static void WatchEntityDelta(void)
         Fire(g_statsAllocations[delta] ? HF_EVENT_ENTITY_DELTA_READY : HF_EVENT_ENTITY_DELTA_UNAVAILABLE);
 }
 
-/* The stats passes over the game's tables, and the per-player shots. */
+/* The stats passes over the game's tables. */
 static void WatchStats(void)
 {
     if ((g_statCount || g_statsProbeCount) && !(g_statsTablesDone[0] && g_statsTablesDone[1] && g_statsTablesDone[2]) && g_fired[HF_EVENT_GAME_LOADED])
         StatsTablesReady(ApiModuleBase("game.dll", NULL));
     if (g_fired[HF_EVENT_PROJECTILES_READY]) { StatsExtraReady(); WatchEntityDelta(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallBoosters(); StatsBoostersReady(); StatsMeleeReady(); WatchEnemyRosters(); StatsDirectorReady(); SummonsTick(); EnemyLimitsTick(); DeathExplosionsTick(); SpawnGuardsWatch(); VehicleBoxWatch(); EdgeBatchWatch(); MotionGridWatch(); AiQueryChunksWatch(); EdgeJoinLateWatch(); SteerLodWatch(); ShotsTick(); RoundsTick(); DeploysTick(); }
-}
-
-static void WatchInstalls(void)
-{
-    if (g_fired[HF_EVENT_GAME_LOADED] && g_tickState == 0) TickInstall();
-    if (g_fired[HF_EVENT_GAME_LOADED]) PerfCorpseFreezeWatch();
-    HeapTrimInstall(); ArmoryHoldInstall();
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallLoadoutPreview(); InstallPreviewFit(); InstallTips(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallForgeCreditsColour(); InstallForgeCreditsRoll(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) InstallLockedWarbonds();
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallModWarbonds(); CustomizeListInstall(); CustomizeGuardsWatch(); ContactGuardWatch(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { InstallTerminal(); InstallTerminalCamera(); JointPosesInstall(); JpHandOverInstall(); }
-    if (g_fired[HF_EVENT_GAME_LOADED]) { ShieldBlockInstall(); EventsInstall(); RearmInstall(); ExplosionCoverInstall(); }
-    ExplosionCoverReport();
-    AiPathBudgetWatch();
-    if (g_fired[HF_EVENT_GAME_LOADED]) PerfSpreadSortInstall();
-    EarlyStampPackagesInstall();
-    RenderGuardsWatch(); /* from the start: the shader build runs before the game has loaded */
-    WindowHangWatch(); /* crash_notes.c, from the start too: a hang before the first game update */
-    if (g_fired[HF_EVENT_GAME_LOADED]) OverlapGridWatch();
-    PerfSpeedTreeWatch();
-    RenderJobCopiesWatch(); /* from the start too: the render jobs run from the first frame */
-    RenderVersionRehashWatch();
-    PerfScatterCamerasWatch();
-    TreeLimitsWatch();
-    SpanRescueInstall();
-    if (g_fired[HF_EVENT_GAME_LOADED]) ChannelInstall(ApiModuleBase("game.dll", NULL));
-    FnHooksTick(); /* functions.c: hooks by name waiting for their code */
-    if (g_fired[HF_EVENT_GAME_LOADED] && g_abilityState == 0) InstallAbilities(ApiModuleBase("game.dll", NULL));
 }
 
 /* Once the added network types exist; code still being decoded gets 20 s. */
@@ -942,7 +913,7 @@ static DWORD WINAPI Watch(void* parameter)
         WatchStratagems();
         WatchDifficulty();
         WatchStats();
-        WatchInstalls();
+        FeaturesWatch();
         WatchNetSwitch();
         WatchReaper();
         if (g_fired[HF_EVENT_ENTITIES_READY]) PassivesTick(ApiModuleBase("game.dll", NULL));
@@ -1131,6 +1102,7 @@ static void NoteLoadFailure(const HfMod* mod, DWORD loadError)
 }
 
 #include "api_init.h" /* after all functions exposed to code mods */
+#include "features.c" /* after every feature */
 
 /* One mod of the plan set up: its log opened, then a code mod's DLL loaded and its hellforge_mod_init called. */
 static void SetupMod(HfMod* mod)

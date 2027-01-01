@@ -61,7 +61,7 @@ static void TipsDetour(uint8_t* widget)
     g_tipsOriginal(widget);
 }
 
-/* From WatchInstalls once the game has loaded: hooks NextTip only once a mod added a tip or took one out. */
+/* From features.c once the game has loaded: hooks NextTip only once a mod added a tip or took one out. */
 static void InstallTips(void)
 {
     HookText(); /* set_text's texts, when no other mod text has hooked the lookup yet */
