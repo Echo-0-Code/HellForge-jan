@@ -156,6 +156,9 @@ typedef struct Stratagem
 static Stratagem g_stratagems[STR_MAX_NEW];
 static uint32_t g_stratagemCount;
 static int g_stratagemState; /* 0 waiting, 1 installed, -1 refused */
+static const ContentKind kStratagemKind = {LC_STRATAGEM, "stratagem", "add_stratagem", "stratagems", HF_KIND_STRATAGEM, g_stratagems, sizeof(Stratagem),
+    offsetof(Stratagem, name), sizeof g_stratagems[0].name, offsetof(Stratagem, stable), offsetof(Stratagem, row), &g_stratagemCount, STR_MAX_NEW, STR_VANILLA,
+    &g_stratagemState, HF_EVENT_GAME_LOADED, 0, "StratagemDefinition"};
 static uint8_t* g_stratagemTable;
 
 #include "stratagem_categories.c"
@@ -185,25 +188,12 @@ static void StratagemPayloadsCheck(void)
 }
 
 /* Whether a stratagem of this name can be added now; logged when not. */
-static int StratagemAddable(HfMod* mod, const HfStratagem* def, const char* name, int live)
+static int StratagemAddable(HfMod* mod, const HfStratagem* def, const char* name)
 {
     if (name == NULL || name[0] == 0 || strlen(name) >= sizeof g_stratagems[0].name) { ApiLog(mod, "add_stratagem: it needs a name (under 192 bytes)"); return 0; }
-    if (!live && (g_stratagemState != 0 || g_fired[HF_EVENT_GAME_LOADED])) { ApiLog(mod, "add_stratagem(%s): too late; call it from hellforge_mod_init", name); return 0; }
-    if (!live && g_stratagemCount >= STR_MAX_NEW) { ApiLog(mod, "add_stratagem(%s): mods added %u stratagems already", name, STR_MAX_NEW); return 0; }
+    if (ContentClosed(&kStratagemKind, mod, name)) return 0;
     if (def->base == 0 || def->base >= STR_VANILLA) { ApiLog(mod, "add_stratagem(%s): base %u is not a vanilla stratagem type (1 .. 149)", name, def->base); return 0; }
     return 1;
-}
-
-/* 1 (logged) when a mod added a stratagem of this stable id or name already (one a live change takes out aside). */
-static int StratagemTaken(HfMod* mod, const char* name, uint32_t stable)
-{
-    for (uint32_t i = 0; i < g_stratagemCount; i++)
-        if (!LiveGone(LC_STRATAGEM, i) && (g_stratagems[i].stable == stable || strcmp(g_stratagems[i].name, name) == 0))
-        {
-            ApiLog(mod, "add_stratagem(%s): already added by %s", name, g_stratagems[i].mod->id);
-            return 1;
-        }
-    return 0;
 }
 
 /* An input code letter's direction (1 up, 2 right, 3 down, 4 left), or 0. */
@@ -331,8 +321,7 @@ static uint32_t ApiAddStratagem(HfMod* mod, const HfStratagem* def)
     }
     char identity[256];
     const char* name = Identity(mod, def->name, identity, sizeof identity);
-    int live = g_liveSetup != NULL && g_liveSetup == mod; /* a mod set up while the game runs (live_content.c) */
-    if (!StratagemAddable(mod, def, name, live)) return 0;
+    if (!StratagemAddable(mod, def, name)) return 0;
     Stratagem s = {0};
     s.mod = mod;
     snprintf(s.name, sizeof s.name, "%s", name);
@@ -342,21 +331,20 @@ static uint32_t ApiAddStratagem(HfMod* mod, const HfStratagem* def)
     snprintf(key, sizeof key, "%s#item", name);
     s.item = (uint32_t)(Murmur64A(key, strlen(key)) >> 32);
     if (s.stable == 0 || s.item == 0) { ApiLog(mod, "add_stratagem(%s): its name hashes to 0; choose another", name); return 0; }
-    if (StratagemTaken(mod, name, s.stable) || StratagemCode(mod, name, def->code, &s) || StratagemUse(mod, name, def, &s) ||
+    if (ContentTaken(&kStratagemKind, mod, name, s.stable) || StratagemCode(mod, name, def->code, &s) || StratagemUse(mod, name, def, &s) ||
         StratagemPayload(mod, name, def, &s) || StratagemLoadout(mod, name, def, &s))
         return 0;
     StratagemLooks(def, &s);
     if (StratagemEditor(mod, name, def, &s)) return 0;
-    uint32_t index = g_stratagemCount;
-    Stratagem* at = live ? (Stratagem*)LiveEntry(LC_STRATAGEM, mod, name, &index) : &g_stratagems[index];
+    uint32_t index;
+    Stratagem* at = (Stratagem*)ContentNew(&kStratagemKind, mod, name, &index);
     if (at == NULL) return 0;
     StratagemText(name, def, &s);
     s.type = STR_VANILLA + index;
     *at = s;
-    MemoryBarrier(); /* the entry is whole before the count shows it */
-    if (index == g_stratagemCount) g_stratagemCount++;
+    ContentAdded(&kStratagemKind, index);
     ApiLog(mod, "adding stratagem %s as type %u (stable id %08x, item %08x): a copy of type %u", s.name, s.type, s.stable, s.item, s.base);
-    if (!live) WriteRegisteredItems(); /* a live change writes it once made */
+    if (!ContentLive(mod)) WriteRegisteredItems(); /* a live change writes it once made */
     return s.type;
 }
 
@@ -383,9 +371,7 @@ static int StratagemItems(char* text, int n, int size, int first)
 
 static uintptr_t ApiStratagemRow(uint32_t type)
 {
-    if (g_stratagemState != 1) return 0;
-    for (uint32_t i = 0; i < g_stratagemCount; i++) if (g_stratagems[i].type == type && !LiveTomb(LC_STRATAGEM, i)) return (uintptr_t)g_stratagems[i].row;
-    return 0;
+    return ContentRow(&kStratagemKind, type);
 }
 
 static int32_t TableDisplacement(uintptr_t table, uintptr_t game, const TableSite* s)

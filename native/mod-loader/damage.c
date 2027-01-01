@@ -41,6 +41,8 @@ static Damage g_damages[DMG_MAX_NEW];
 static uint32_t g_damageCount;
 static int g_damageState; /* 0 waiting, 1 installed, -1 refused */
 static uint8_t* g_damageTable;
+static const ContentKind kDamageKind = {LC_DAMAGE, "damage", "add_damage", "damage types", HF_KIND_DAMAGE, g_damages, sizeof(Damage), offsetof(Damage, name),
+    sizeof g_damages[0].name, 0, offsetof(Damage, row), &g_damageCount, DMG_MAX_NEW, DMG_VANILLA, &g_damageState, HF_EVENT_PROJECTILES_READY, 0, "DamageInfo"};
 
 static uint32_t ApiAddDamage(HfMod* mod, const HfDamage* def)
 {
@@ -50,36 +52,24 @@ static uint32_t ApiAddDamage(HfMod* mod, const HfDamage* def)
         return 0;
     }
     char identity[256];
-    const char* name = def->name != NULL && def->name[0] ? Identity(mod, def->name, identity, sizeof identity) : "(unnamed)";
-    int live = g_liveSetup != NULL && g_liveSetup == mod; /* a mod set up while the game runs (live_content.c) */
-    if (!live && (g_damageState != 0 || g_fired[HF_EVENT_PROJECTILES_READY])) { ApiLog(mod, "add_damage(%s): too late; call it from hellforge_mod_init", name); return 0; }
-    if (!live && g_damageCount >= DMG_MAX_NEW) { ApiLog(mod, "add_damage(%s): mods added %u damage types already", name, DMG_MAX_NEW); return 0; }
+    const char* name = ContentName(mod, def->name, identity, sizeof identity);
+    if (ContentClosed(&kDamageKind, mod, name)) return 0;
     if (def->base == 0 || def->base >= DMG_VANILLA) { ApiLog(mod, "add_damage(%s): base %u is not a vanilla damage id (1 .. 649)", name, def->base); return 0; }
     float scale = def->scale == 0.0f ? 1.0f : def->scale;
     if (!(scale > 0.0f && scale <= 1000.0f)) { ApiLog(mod, "add_damage(%s): scale must be above 0 and at most 1000", name); return 0; }
-    for (uint32_t i = 0; i < g_damageCount; i++)
-        if (!LiveGone(LC_DAMAGE, i) && strcmp(g_damages[i].name, name) == 0) { ApiLog(mod, "add_damage(%s): already added by %s", name, g_damages[i].mod->id); return 0; }
-    uint32_t index = g_damageCount;
-    Damage* d = live ? (Damage*)LiveEntry(LC_DAMAGE, mod, name, &index) : &g_damages[index];
+    if (ContentTaken(&kDamageKind, mod, name, 0)) return 0;
+    uint32_t index;
+    Damage* d = (Damage*)ContentNew(&kDamageKind, mod, name, &index);
     if (d == NULL) return 0;
-    memset(d, 0, sizeof *d);
-    d->mod = mod;
-    snprintf(d->name, sizeof d->name, "%s", name);
     d->id = DMG_VANILLA + index;
     d->base = def->base;
     d->scale = scale;
-    MemoryBarrier(); /* the entry is whole before the count shows it */
-    if (index == g_damageCount) g_damageCount++;
+    ContentAdded(&kDamageKind, index);
     ApiLog(mod, "adding damage %s as id %u: a copy of id %u, x%g", d->name, d->id, d->base, (double)scale);
     return d->id;
 }
 
-static uintptr_t ApiDamageRow(uint32_t id)
-{
-    if (g_damageState != 1) return 0;
-    for (uint32_t i = 0; i < g_damageCount; i++) if (g_damages[i].id == id && !LiveTomb(LC_DAMAGE, i)) return (uintptr_t)g_damages[i].row;
-    return 0;
-}
+static uintptr_t ApiDamageRow(uint32_t id) { return ContentRow(&kDamageKind, id); }
 
 /* Whether a mod may name a damage id at all: vanilla, or one a mod added (it may not be installed yet). */
 static int DamageKnown(uint32_t id) { return id < DMG_VANILLA + g_damageCount; }

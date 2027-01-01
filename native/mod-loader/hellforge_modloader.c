@@ -137,11 +137,7 @@ static int ModGone(const HfMod* mod) { return mod != NULL && mod->removing; }
 /* Numbered content a live set-up registers (live_content.c): the kinds numbered in call order, where a registration's
  * entry goes (the array's next one, or a stand-in for the entry of a mod the change takes out; NULL when the change's
  * numbering refuses it), and which entries a mod taken out left (tomb) or the change takes out (gone). */
-enum { LC_STRATAGEM, LC_PROJECTILE, LC_DAMAGE, LC_BEHAVIOUR, LC_ABILITY, LC_KINDS, LC_WEAPON = LC_KINDS }; /* weapons: tombs only */
-static void* LiveEntry(int kind, HfMod* mod, const char* name, uint32_t* index);
-static int LiveTomb(int kind, uint32_t index);
-static int LiveGone(int kind, uint32_t index);
-static void LiveRefuse(HfMod* mod, const char* kind, const char* name, const char* why);
+#include "content_rows.h"
 /* Where content installs write game memory: ApiWrite at boot, a live change's batch (live_content.c LivePut). */
 typedef int (*PutFn)(uintptr_t address, const void* bytes, size_t size);
 static uintptr_t g_region;
@@ -500,6 +496,7 @@ static void ChannelInstall(uintptr_t game);
 #include "table_growth.c" /* the component tables the registry grows */
 #include "registry_fired.c" /* what a weapon fires: its beam or arc type, its spray damage */
 #include "registry_load.c" /* the registry at work when the entity data loads */
+#include "content_rows.c" /* before the kinds: damage.c and on */
 #include "damage.c"
 #include "beam_arc.c"
 #include "explosions.c"
