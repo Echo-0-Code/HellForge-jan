@@ -8,7 +8,7 @@
 
 #include "level_shape_core.h"
 
-#define BOSS_SHAPES 12 /* BOSS_MAX (boss_missions.c, included later) */
+#define BOSS_SHAPES 16 /* BOSS_MAX (boss_missions.c, included later) */
 static int BossMissionNow(void);                                 /* boss_missions.c */
 static uint32_t BossMissionSetUp(const HfMod* mod, uint32_t* difficulty); /* boss_missions.c */
 static int SlotWaits(const HfMod* owner, const HfMod* mod); /* live_slots.c */
