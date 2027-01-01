@@ -1076,6 +1076,7 @@ static int ReadPlan(const wchar_t* path)
 #include "netapply.c" /* after live.c: the co-op role */
 #include "lua_bridge.c"
 #include "live_mods.c" /* after lua_bridge.c: it adds mods under the bridge's lock; after netapply.c: live weapons extend its switch */
+#include "player_keys.c" /* SDK 126: after overlay.c (its modal screens, the game's window) and event_polls.c */
 #include "world_calls.c" /* SDK 21: after channel.c (its live pipe lines), actions.c and event_polls.c (their reads) */
 #include "boss_missions.c" /* SDK 117: after world_calls.c (WcGameThread) */
 #include "netreap.c"

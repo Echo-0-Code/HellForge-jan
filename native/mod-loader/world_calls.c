@@ -606,3 +606,17 @@ static void WorldCallsStart(void)
 #include "visibility.c"    /* SDK 55: after this file (WcGameThread); behaviours.c (BhvMapFind) comes first */
 #include "item_traits.c"   /* SDK 34: after this file; fields.c (its deferred edits) and registry.c (the mods' texts) come first */
 #include "list_filter.c"   /* SDK 38: after item_traits.c (ItStub, ItPoint, ItCallsTo); stratagems.c (its table) comes first */
+
+/* SDK 126, entity_unit. The engine's calls read through a unit's handle unchecked, so a unit that is gone is given as 0. */
+static uint8_t* (*g_euDescriptor)(uint32_t entity);
+static uint8_t (*g_euAlive)(uint32_t unit);
+static uint32_t ApiEntityUnit(HfMod* mod, uint32_t entity)
+{
+    uint32_t unit = 0;
+    if (!entity || GetCurrentThreadId() != g_gameThread) return 0;
+    if (!g_euDescriptor) g_euDescriptor = (uint8_t* (*)(uint32_t))ApiFunction(mod, "EntityDescriptor");
+    if (!g_euAlive) g_euAlive = (uint8_t (*)(uint32_t))ApiFunction(mod, "UnitAlive");
+    const uint8_t* d = g_euDescriptor && g_euAlive ? g_euDescriptor(entity) : NULL;
+    if (d == NULL || SafeRead((uintptr_t)d + 0xC, &unit, 4) || unit == 0 || unit == 0xFFFFFFFFu || !(g_euAlive(unit) & 1)) return 0;
+    return unit;
+}

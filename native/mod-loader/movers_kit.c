@@ -120,9 +120,7 @@ static void KitInit(MvUnit* m)
 static int KitTrigger(uint32_t trigger)
 {
     if (g_overlayModalOpen > 0) return 0;
-    DWORD process = 0;
-    const HWND w = GetForegroundWindow();
-    if (w == NULL || !GetWindowThreadProcessId(w, &process) || process != GetCurrentProcessId()) return 0;
+    if (!PkInFront()) return 0;
     return (GetAsyncKeyState(trigger == HF_TRIGGER_ALT ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
 }
 

@@ -614,6 +614,7 @@ HfStratagem sentry = {sizeof sentry, .base = HF_STRATAGEM_AG16_GATLING_SENTRY, .
   registering the same fully qualified name with an identical definition; a conflicting title or order is refused.
 - A heading's `title` is required, UTF-8, under 192 bytes.
 - There is room for 28 headings across all mods. `selection_category = 0` keeps the vanilla section.
+- SDK 126's role headings, such as `HF_HEADING_VEHICLES`, need no handle and are shared by every mod naming one.
 - Handles are for the session only; never save them.
 
 ### Vanilla stratagems under your headings

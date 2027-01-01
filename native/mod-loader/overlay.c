@@ -73,15 +73,23 @@ static const char kOverlayEngineCode[] = "4C 8B 0D 01 7D 6E 01 33 FF 48 8B F2 48
 static const char kOverlaySetCode[] = "48 8B 48 28 48 89 4B 68";
 static const char kOverlayShowCode[] = "80 79 41 00 75 0D 48 8B 79 68 48 85 FF 75 04 48 8B 79 70 48 8B CF FF 15 ?? ?? ?? ?? 48 8B 4B 50 4C 8B C7 BA F4 FF FF FF";
 
+/* The engine's first window, the game's; 0 when it has none. */
+static uintptr_t OverlayGameWindow(uintptr_t exe)
+{
+    uintptr_t engine = 0, windows = 0, w = 0;
+    uint32_t count = 0;
+    return SafeRead(exe + OVERLAY_ENGINE, &engine, 8) || SafeRead(engine + 0x3B8, &count, 4) || count == 0 ||
+        SafeRead(engine + 0x3C0, &windows, 8) || SafeRead(windows, &w, 8) ? 0 : w;
+}
+
 /* NULL when the code is not the reviewed one, the engine has no window, or the window is not `window`. */
 static void* OverlayGameCursorIn(uintptr_t exe, void* window)
 {
-    uintptr_t engine = 0, windows = 0, w = 0, hwnd = 0, cursor = 0, arrow = 0;
-    uint32_t count = 0;
+    uintptr_t hwnd = 0, cursor = 0, arrow = 0;
     if (!ApiCodeMatches(exe + 0x328508u, kOverlayEngineCode) || !ApiCodeMatches(exe + 0x3285E4u, kOverlaySetCode) ||
         !ApiCodeMatches(exe + 0x616815u, kOverlayShowCode)) return NULL;
-    if (SafeRead(exe + OVERLAY_ENGINE, &engine, 8) || SafeRead(engine + 0x3B8, &count, 4) || count == 0 ||
-        SafeRead(engine + 0x3C0, &windows, 8) || SafeRead(windows, &w, 8) || SafeRead(w + 0x50, &hwnd, 8) ||
+    const uintptr_t w = OverlayGameWindow(exe);
+    if (!w || SafeRead(w + 0x50, &hwnd, 8) ||
         SafeRead(w + 0x68, &cursor, 8) || SafeRead(w + 0x70, &arrow, 8)) return NULL;
     if ((window != NULL && hwnd != (uintptr_t)window) || arrow != (uintptr_t)LoadCursorW(NULL, MAKEINTRESOURCEW(32512))) return NULL; /* IDC_ARROW */
     return (void*)cursor;

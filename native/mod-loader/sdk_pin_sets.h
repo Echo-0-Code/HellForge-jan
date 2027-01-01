@@ -305,6 +305,10 @@ static const SdkPin kSdkSetPins[] = {
     {"the motion pass's insert", "game.dll", 0x59F310u, "00 24 00 00 48 8D 54 24 20 F2 0F 10 00 8B 40 08 F2 0F 11 44 24 20 89 44 24 28 E8 51 5F 19 01 8B C8 40 84 F6 BA 00 00 02 00 F3 0F 11 34 CF B9 00 00 01 00 0F 45 CA 0B C8"},
     {"the motion start's insert", "game.dll", 0x59E4E2u, "48 8D 8F 00 24 00 00 48 8D 54 24 20 F2 0F 10 00 8B 40 08 F2 0F 11 44 24 20 89 44 24 28 E8 7C 6D 19 01 40 84 F6 8B C8 48 8B 74 24 60 BA 00 00 02 00 F3 0F 11 34 CF B9 00 00 01 00 0F 28 74 24 30 0F 45 CA 48 8B 7C 24 68 0B C8 89 4D"},
     {"the static mover's insert", "game.dll", 0x550EFBu, "48 8D 8F 18 24 00 00 F2 0F 11 44 24 20 89 44 24 28 E8 6F 43 1E 01 48 8B 6C 24 58 8B C8 0F BA E8 10 F3 0F 11 74 CF 18 48 8B 4E 38 48 8B"},
+    {"the HUD's object, from its cell 0x346D538", "game.dll", 0x12F1C6Au, "48 8B 1D C7 B8 17 02"},
+    {"the chat's state byte, written by the chat's own open and close (the HUD's +0x27E50)", "game.dll", 0x185F566u, "40 88 BB B8 39 01 00"},
+    {"the chat's place in the HUD, +0x14498", "game.dll", 0x12F37A6u, "48 8D 8F 98 44 01 00"},
+    {"the map's open byte, +0x46D8F2", "game.dll", 0x12F1CABu, "C6 83 F2 D8 46 00 01"},
     {"the recording: 7 arguments, the 7th at entry rsp+0x38", "helldivers2.exe", 0x6FD1B0u, "45 85 C9 0F 84 0D 09 00 00 48 8B C4 44 89 48 20 48 89 50 10 48 89 48 08 55 56 57 41 56 48 81 EC E8 00 00 00 4C 8B 9C 24 40 01 00 00 33 FF 44 8B"},
     {"helldivers2.exe+0x6FD1E0", "helldivers2.exe", 0x6FD1E0u, "8C 24 38 01 00"},
     {"the update pass reads its own job context only", "helldivers2.exe", 0x6C9FF4u, "48 8B 4B 08 44 8B 0C B0 48 8B 81 B0 03 00 00"},
@@ -516,22 +520,23 @@ static const SdkPinSet kSdkPinSets[] = {
     {"MenuTabs", 251, 33, 1}, /* menu_tabs.c */
     {"MissionTimer", 284, 6, 1}, /* actions.c */
     {"MotionGrid", 290, 14, 0}, /* perf_motion_grid.c */
-    {"RenderJobCopies", 304, 48, 0}, /* perf_render_job_copies.c */
-    {"RenderVersionRehash", 352, 13, 0}, /* perf_render_version_rehash.c */
-    {"RoundPool", 365, 2, 1}, /* world_sight.c */
-    {"SightQueries", 367, 4, 1}, /* world_sight.c */
-    {"SpanRescue", 371, 39, 0}, /* perf_span_rescue.c */
-    {"SpanRescueHavok", 410, 7, 0}, /* perf_span_rescue.c */
-    {"SpanRescueRenderer", 417, 4, 0}, /* perf_span_rescue.c */
-    {"StatusQueue", 421, 2, 1}, /* actions.c */
-    {"SteerLod", 423, 2, 0}, /* perf_steer_lod.c */
-    {"StratagemCategories", 425, 14, 0}, /* stratagem_categories.c */
-    {"StratagemCodes", 439, 11, 0}, /* stratagem_codes.c */
-    {"StratagemRearm", 450, 8, 0}, /* stratagem_rearm.c */
-    {"SupplyPack", 458, 5, 1}, /* actions.c */
-    {"TreeCellLimits", 463, 14, 0}, /* perf_tree_cell_limits.c */
-    {"Velocity", 477, 3, 1}, /* actions.c */
-    {"WorldRead", 480, 2, 1}, /* world_calls.c */
+    {"PlayerKeys", 304, 4, 1}, /* player_keys.c */
+    {"RenderJobCopies", 308, 48, 0}, /* perf_render_job_copies.c */
+    {"RenderVersionRehash", 356, 13, 0}, /* perf_render_version_rehash.c */
+    {"RoundPool", 369, 2, 1}, /* world_sight.c */
+    {"SightQueries", 371, 4, 1}, /* world_sight.c */
+    {"SpanRescue", 375, 39, 0}, /* perf_span_rescue.c */
+    {"SpanRescueHavok", 414, 7, 0}, /* perf_span_rescue.c */
+    {"SpanRescueRenderer", 421, 4, 0}, /* perf_span_rescue.c */
+    {"StatusQueue", 425, 2, 1}, /* actions.c */
+    {"SteerLod", 427, 2, 0}, /* perf_steer_lod.c */
+    {"StratagemCategories", 429, 14, 0}, /* stratagem_categories.c */
+    {"StratagemCodes", 443, 11, 0}, /* stratagem_codes.c */
+    {"StratagemRearm", 454, 8, 0}, /* stratagem_rearm.c */
+    {"SupplyPack", 462, 5, 1}, /* actions.c */
+    {"TreeCellLimits", 467, 14, 0}, /* perf_tree_cell_limits.c */
+    {"Velocity", 481, 3, 1}, /* actions.c */
+    {"WorldRead", 484, 2, 1}, /* world_calls.c */
     {0},
 };
 #define SDK_PINS_ActorLookup 0
@@ -564,20 +569,21 @@ static const SdkPinSet kSdkPinSets[] = {
 #define SDK_PINS_MenuTabs 27
 #define SDK_PINS_MissionTimer 28
 #define SDK_PINS_MotionGrid 29
-#define SDK_PINS_RenderJobCopies 30
-#define SDK_PINS_RenderVersionRehash 31
-#define SDK_PINS_RoundPool 32
-#define SDK_PINS_SightQueries 33
-#define SDK_PINS_SpanRescue 34
-#define SDK_PINS_SpanRescueHavok 35
-#define SDK_PINS_SpanRescueRenderer 36
-#define SDK_PINS_StatusQueue 37
-#define SDK_PINS_SteerLod 38
-#define SDK_PINS_StratagemCategories 39
-#define SDK_PINS_StratagemCodes 40
-#define SDK_PINS_StratagemRearm 41
-#define SDK_PINS_SupplyPack 42
-#define SDK_PINS_TreeCellLimits 43
-#define SDK_PINS_Velocity 44
-#define SDK_PINS_WorldRead 45
-#define SDK_PIN_SETS 46
+#define SDK_PINS_PlayerKeys 30
+#define SDK_PINS_RenderJobCopies 31
+#define SDK_PINS_RenderVersionRehash 32
+#define SDK_PINS_RoundPool 33
+#define SDK_PINS_SightQueries 34
+#define SDK_PINS_SpanRescue 35
+#define SDK_PINS_SpanRescueHavok 36
+#define SDK_PINS_SpanRescueRenderer 37
+#define SDK_PINS_StatusQueue 38
+#define SDK_PINS_SteerLod 39
+#define SDK_PINS_StratagemCategories 40
+#define SDK_PINS_StratagemCodes 41
+#define SDK_PINS_StratagemRearm 42
+#define SDK_PINS_SupplyPack 43
+#define SDK_PINS_TreeCellLimits 44
+#define SDK_PINS_Velocity 45
+#define SDK_PINS_WorldRead 46
+#define SDK_PIN_SETS 47

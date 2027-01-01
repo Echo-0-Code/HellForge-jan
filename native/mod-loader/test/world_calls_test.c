@@ -156,3 +156,42 @@ static void WorldCallsFixture(void)
     fq.resource = 0; fq.faction = 4;
     assert(WcAdmits(&fq, HF_SIDE_HOSTILE, 7, 6) && !WcAdmits(&fq, HF_SIDE_HOSTILE, 7, 8) && !WcAdmits(&fq, HF_SIDE_NEUTRAL, 7, 0));
 }
+
+/* entity_unit: a live entity's unit on the game thread; 0 for none, for one without a unit and for a unit that is gone. */
+static uint8_t g_euRecord[24];
+static uint8_t* EuDescriptor(uint32_t entity) { return entity == 5 ? g_euRecord : NULL; }
+static uint8_t EuAlive(uint32_t unit) { return unit == 77 ? 0xFF : 0; }
+static void EntityUnitFixture(void)
+{
+    HfMod a = {0};
+    const DWORD thread = g_gameThread;
+    g_euDescriptor = EuDescriptor; g_euAlive = EuAlive;
+    g_gameThread = GetCurrentThreadId();
+    WcPut32(g_euRecord + 0xC, 77);
+    assert(ApiEntityUnit(&a, 5) == 77 && !ApiEntityUnit(&a, 0) && !ApiEntityUnit(&a, 6));
+    WcPut32(g_euRecord + 0xC, 78); assert(!ApiEntityUnit(&a, 5));
+    WcPut32(g_euRecord + 0xC, 0xFFFFFFFFu); assert(!ApiEntityUnit(&a, 5));
+    WcPut32(g_euRecord + 0xC, 77);
+    g_gameThread = GetCurrentThreadId() + 1; assert(!ApiEntityUnit(&a, 5));
+    g_gameThread = thread; g_euDescriptor = NULL; g_euAlive = NULL;
+}
+
+/* key_held: what is open over the game, and which keys count then. */
+static void PlayerKeysFixture(void)
+{
+    HfMod a = {0};
+    uint8_t* hud = calloc(1, PK_HUD_MAP + 1);
+    uint8_t window[PK_WINDOW_CURSOR + 1] = {0};
+    const LONG modal = InterlockedExchange(&g_overlayModalOpen, 0);
+    assert(hud && PkOpenIn((uintptr_t)hud, (uintptr_t)window) == 0 && PkOpenIn(0, 0) == 0);
+    hud[PK_HUD_CHAT] = 1; assert(PkOpenIn((uintptr_t)hud, (uintptr_t)window) == PK_CHAT);
+    hud[PK_HUD_CHAT] = 7; hud[PK_HUD_MAP] = 1; assert(PkOpenIn((uintptr_t)hud, (uintptr_t)window) == PK_MAP);
+    window[PK_WINDOW_CURSOR] = 1; assert(PkOpenIn((uintptr_t)hud, (uintptr_t)window) == (PK_MAP | PK_POINTER));
+    g_overlayModalOpen = 1; assert(PkOpenIn(0, 0) == PK_SCREEN);
+    g_overlayModalOpen = modal;
+    free(hud);
+    assert(PkCounts(HF_KEY_FREE, 0) && !PkCounts(HF_KEY_FREE, PK_MAP) && !PkCounts(HF_KEY_FREE, PK_POINTER));
+    assert(PkCounts(HF_KEY_MAP, PK_MAP | PK_POINTER) && !PkCounts(HF_KEY_MAP, PK_CHAT) && !PkCounts(HF_KEY_MAP, PK_SCREEN));
+    assert(PkCounts(HF_KEY_ANY, PK_CHAT | PK_SCREEN));
+    assert(!ApiKeyHeld(&a, 0, HF_KEY_FREE) && !ApiKeyHeld(&a, 0x1FF, HF_KEY_FREE) && !ApiKeyHeld(&a, 'W', HF_KEY_ANY + 1));
+}

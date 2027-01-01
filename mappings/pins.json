@@ -516,6 +516,12 @@
       {"rva": "0x59E4E2", "code": "48 8D 8F 00 24 00 00 48 8D 54 24 20 F2 0F 10 00 8B 40 08 F2 0F 11 44 24 20 89 44 24 28 E8 7C 6D 19 01 40 84 F6 8B C8 48 8B 74 24 60 BA 00 00 02 00 F3 0F 11 34 CF B9 00 00 01 00 0F 28 74 24 30 0F 45 CA 48 8B 7C 24 68 0B C8 89 4D", "meaning": "the motion start's insert"},
       {"rva": "0x550EFB", "code": "48 8D 8F 18 24 00 00 F2 0F 11 44 24 20 89 44 24 28 E8 6F 43 1E 01 48 8B 6C 24 58 8B C8 0F BA E8 10 F3 0F 11 74 CF 18 48 8B 4E 38 48 8B", "meaning": "the static mover's insert"}
     ]},
+    "PlayerKeys": {"file": "player_keys.c", "moved": true, "pins": [
+      {"rva": "0x12F1C6A", "code": "48 8B 1D C7 B8 17 02", "meaning": "the HUD's object, from its cell 0x346D538"},
+      {"rva": "0x185F566", "code": "40 88 BB B8 39 01 00", "meaning": "the chat's state byte, written by the chat's own open and close (the HUD's +0x27E50)"},
+      {"rva": "0x12F37A6", "code": "48 8D 8F 98 44 01 00", "meaning": "the chat's place in the HUD, +0x14498"},
+      {"rva": "0x12F1CAB", "code": "C6 83 F2 D8 46 00 01", "meaning": "the map's open byte, +0x46D8F2"}
+    ]},
     "RenderJobCopies": {"file": "perf_render_job_copies.c", "note": "Every instruction the free relies on. The tail after the call reads only X's barrier lists (+0x60, +0x78, +0x90), then sets the done flag the dispatch waits on before it empties the copy.", "pins": [
       {"module": "helldivers2.exe", "rva": "0x6FD1B0", "define": "RJC_RECORD", "code": "45 85 C9 0F 84 0D 09 00 00 48 8B C4 44 89 48 20 48 89 50 10 48 89 48 08 55 56 57 41 56 48 81 EC E8 00 00 00 4C 8B 9C 24 40 01 00 00 33 FF 44 8B", "meaning": "the recording: 7 arguments, the 7th at entry rsp+0x38"},
       {"module": "helldivers2.exe", "rva": "0x6FD1E0", "code": "8C 24 38 01 00"},
