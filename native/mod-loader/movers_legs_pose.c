@@ -59,6 +59,7 @@ typedef struct LgUnit
     float lost[HF_LEGS_MAX];               /* 0 walking .. 1 held up as a lost leg (disabled), moving there */
     float ahead[HF_LEGS_MAX], under[HF_LEGS_MAX], land[HF_LEGS_MAX]; /* SDK 101: world height of the ground under each foot and where it steps to */
     float miss[HF_LEGS_MAX];               /* seconds since a ray last found it (LG_MISS_S and over: no ground known) */
+    uint32_t on[HF_LEGS_MAX];              /* the unit each foot was last found to stand on (0: the ground, or none known) */
     float ground[HF_LEGS_MAX];             /* m each foot stands over its level point */
     float from[HF_LEGS_MAX];               /* world height each foot stood at as it lifted off */
     float let[HF_LEGS_MAX];                /* how far its swing was as a lifting foot let go of its spot, 0 before (LgHeld) */

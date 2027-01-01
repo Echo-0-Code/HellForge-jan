@@ -222,6 +222,7 @@ static void LgFeet(const MvUnit* m, LgUnit* s, const HfLegsDef* d, const float* 
         const int known = s->rayed && s->miss[i] < LG_MISS_S;
         LgFoot(s, d, i, foot);
         const int found = LgFind(&k, i, foot, known ? s->under[i] : -INFINITY, &under);
+        if (found > 0) s->on[i] = m->lastHit;
         /* ground deeper than its reach still counts: the body comes down and leans for it (LgRideOff, LgLean), or the foot would hang */
         if (LgNoGround(found, under, known)) continue;
         if (found < 0) /* no ground for it: it keeps the height it had */

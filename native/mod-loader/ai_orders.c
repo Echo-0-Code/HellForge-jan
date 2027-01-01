@@ -75,7 +75,7 @@ static int AcStep(AiUnit* u, AiCtx* c, const float pos[3]); /* ai_combat.c: SDK 
 static int AcObeys(const AiUnit* u, uint64_t peer);
 static void AcForget(uint32_t entity);
 static int AcReversing(uint32_t entity);
-static const char* AcSet(uint64_t entity, const HfAiDrive* in); static int MvAiDriven(uint64_t resource); /* movers.c */
+static const char* AcSet(uint64_t entity, const HfAiDrive* in, int keep); static int MvAiDriven(uint64_t resource); /* movers.c */
 static volatile LONG g_aiTicking;
 static int g_aiState;                        /* 0 waiting for the game, 1 ready, -1 off (logged) */
 static int g_aiHooked, g_aiListening;

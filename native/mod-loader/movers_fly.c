@@ -49,6 +49,8 @@ static float FlGap(MvUnit* m, const MvDef* def, const float p[3], float dt)
 /* Its crew is aboard: hands off the keys, it still flies. Under g_mvLock. */
 static int FlCrewed(const MvUnit* m) { return m->driver != HF_DRIVER_NONE || (SeatsTaken(m->entity, g_mvDefs[m->def - 1].def.entity) & 1); }
 
+static void FlIdle(MvUnit* m, float dt) { m->flIdle = FlCrewed(m) ? 0 : m->flIdle + dt; }
+
 /* This machine had another's copy of it and now moves it, in the air: it flies on at the height it has. Without this it
  * would wait for the ground to take hold of, and fall. What a transport still carries is not flying yet. */
 static void FlTakeOver(MvUnit* m, const MvDef* def, const float p[3], float gap)
@@ -78,7 +80,7 @@ static void FlWings(MvUnit* m, const MvConf* d, const float v[3], int onGround, 
     const MvHover* h = &d->hover;
     const float vh = sqrtf(v[0] * v[0] + v[1] * v[1]), V = sqrtf(vh * vh + v[2] * v[2]);
     const float gamma = vh > 1.0f ? atan2f(v[2], vh) : 0.0f, weight = 1.0f - h->carried, alt = m->pos[2] - m->flDatum;
-    m->flIdle = FlCrewed(m) ? 0 : m->flIdle + dt;
+    FlIdle(m, dt);
     if (m->jet.hover <= 0) m->flAskOn = 0; /* its nozzles hold an asked height, its wings don't */
     const float climbMax = d->climb_max;
     float want = m->lift * climbMax;
@@ -122,6 +124,22 @@ static float FlLower(const MvUnit* m, const MvHover* h, float over, float dt)
     return m->height < h->height_min + FL_GEAR && over < h->height_min && m->lift <= 0 ? h->climb_rate * dt : 0;
 }
 
+/* Where its collective goes this update: down for a broken rotor or with nobody aboard, to a height mover_height asked, or
+ * as its pilot moves it. alt, groundAlt: its own and the ground's altitude over flDatum. */
+static void FlCollective(MvUnit* m, const MvConf* d, float alt, float groundAlt, float dt)
+{
+    const MvHover* h = &d->hover;
+    FlIdle(m, dt);
+    if (fabsf(m->lift) > 0.02f) m->flAskOn = 0;
+    if (m->znSink > 0) m->flWant = fminf(m->flWant, alt) - m->znSink * dt; /* it can only come down */
+    else if (m->flAskOn) m->flWant = MvToward(m->flWant, m->flAsk, SlClimb(m, h->climb_rate) * dt);
+    else if (FlUnmanned(m, d)) m->flWant -= d->land_rate * dt; /* nobody flies it: it lowers the collective at land_rate */
+    else m->flWant += m->lift * SlClimb(m, h->climb_rate) * dt;
+    m->flWant -= FlLower(m, h, m->flWant - groundAlt, dt);
+    m->flWant = MvClamp(m->flWant, groundAlt - 2.0f, h->height_max); /* 2 m under the ground: it sits on its gear */
+    m->targetHeight = m->flWant - groundAlt;
+}
+
 /* A helicopter's collective (Jan's design): the keys move the altitude where its thrust equals its weight, and it stays
  * there when they let go. Thrust falls with air density, exp(-alt / H). Real air's H is 8.4 km; H = height_max / ln
  * thrust_max puts its ceiling at height_max over flDatum. No ground effect: at this H its real 10 % would hold it 15 m
@@ -131,15 +149,7 @@ static float FlHeliHeave(MvUnit* m, const MvConf* d, const float p[3], float gap
     const MvHover* h = &d->hover;
     const float scale = h->height_max / logf(d->thrust_max), alt = p[2] - m->flDatum, groundAlt = alt - gap;
     const float wn = sqrtf(MV_G / scale); /* thinning air acts as a spring of g / H, damped by damping x critical */
-    m->flIdle = FlCrewed(m) ? 0 : m->flIdle + dt;
-    if (fabsf(m->lift) > 0.02f) m->flAskOn = 0;
-    if (m->znSink > 0) m->flWant = fminf(m->flWant, alt) - m->znSink * dt; /* it can only come down */
-    else if (m->flAskOn) m->flWant = MvToward(m->flWant, m->flAsk, SlClimb(m, h->climb_rate) * dt);
-    else if (FlUnmanned(m, d)) m->flWant -= d->land_rate * dt; /* nobody flies it: it lowers the collective at land_rate */
-    else m->flWant += m->lift * SlClimb(m, h->climb_rate) * dt;
-    m->flWant -= FlLower(m, h, m->flWant - groundAlt, dt);
-    m->flWant = MvClamp(m->flWant, groundAlt - 2.0f, h->height_max); /* 2 m under the ground: it sits on its gear */
-    m->targetHeight = m->flWant - groundAlt;
+    FlCollective(m, d, alt, groundAlt, dt);
     /* The collective's floor still gives ~97 % of its weight at this H, so it would ride its gear springs at full droop.
      * Resting there with the collective down, it flattens its blades, as a pilot does, and its weight settles it. */
     const int down = m->flWant <= groundAlt - 1.95f, low = gap < h->height_min + FL_REST;

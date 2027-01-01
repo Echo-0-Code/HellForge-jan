@@ -155,13 +155,13 @@ static void RsMiddle(const MvStand* n, float s[16])
     s[15] = 1;
 }
 
-/* A tracked vehicle that stands keeps the middle of its last swings, as one set down does, until it is driven. Its wheels are
+/* A tracked vehicle, or one with walk.stands, that stands keeps the middle of its last swings, as one set down does, until it is driven. Its wheels are
  * thin rays on stiff springs: at a rock's edge one is on the rock or beside it and nothing between, so a long hull has no pose
  * to rest in and rocks for good (the 22 m Bastille by 2 to 8 degrees, run 207d). */
 static void RsStand(MvUnit* m, const MvDef* def, const float w[16], const float v[3], float dt)
 {
     MvStand* n = &m->stand;
-    if (def->asked != HF_MOVE_TRACKS) return;
+    if (def->asked != HF_MOVE_TRACKS && !def->def.walk_stands) return;
     if (RsDriven(m) || v[0] * v[0] + v[1] * v[1] + v[2] * v[2] > RS_LOOSE * RS_LOOSE) { memset(n, 0, sizeof *n); return; }
     if ((n->age += dt) < RS_CALM) return;
     if (!n->own) { memcpy(n->from, w + 12, 12); n->own = 1; }

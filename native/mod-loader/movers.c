@@ -1131,20 +1131,28 @@ static uint32_t ApiMoverState(HfMod* mod, uint32_t entity, HfMoverState* state)
 /* SDK 35, ai_drive: the custom AI drives the mover of `entity` (add_mover first). Any time. 0 done, 1 refused. */
 static int ApiAiDrive(HfMod* mod, uint64_t entity, const HfAiDrive* in)
 {
-    if (in == NULL || in->size < offsetof(HfAiDrive, engage_range)) { ApiLog(mod, "ai_drive: refused: no HfAiDrive or its size"); return 1; }
-    const char* fight = AcSet(entity, in);
+    if (in != NULL && in->size < offsetof(HfAiDrive, engage_range)) { ApiLog(mod, "ai_drive: refused: HfAiDrive's size"); return 1; }
+    const char* fight = in != NULL ? AcSet(entity, in, 0) : NULL;
     if (fight) { ApiLog(mod, "ai_drive(%016llx): refused: %s", (unsigned long long)entity, fight); return 1; }
     LONG d = 0;
     while (d < g_mvDefCount && g_mvDefs[d].def.entity != entity) d++;
     if (d == g_mvDefCount) { ApiLog(mod, "ai_drive(%016llx): refused: add_mover it first", (unsigned long long)entity); return 1; }
     MvDef* m = MvDefFor(mod, d);
+    if (in == NULL)
+    {
+        if (m->mod != mod) { ApiLog(mod, "ai_drive(%016llx): refused: another mod's mover", (unsigned long long)entity); return 1; }
+        m->ai = 0;
+        ApiLog(mod, "ai_drive(%016llx): the custom AI lets go of it", (unsigned long long)entity);
+        return 0;
+    }
     if (m->def.mode == HF_MOVE_WHEELS) { ApiLog(mod, "ai_drive(%016llx): refused: an empty wheeled vehicle ignores inputs", (unsigned long long)entity); return 1; }
     if (m->def.mode == HF_MOVE_GAME) { ApiLog(mod, "ai_drive(%016llx): refused: the game moves an HF_MOVE_GAME vehicle", (unsigned long long)entity); return 1; }
     HfAiObey obey;
     memset(&obey, 0, sizeof obey);
     obey.size = sizeof obey; obey.entity = entity; obey.range = in->range; obey.follow_distance = in->follow_distance;
     obey.hold_radius = in->hold_radius; obey.start_order = in->start_order; obey.nav_preset = in->nav_preset;
-    if (ApiAiObey(mod, &obey)) return 1;
+    if (ApiAiObey(mod, &obey)) return 1; /* the owner rule: another mod's units keep their fight settings */
+    AcSet(entity, in, 1);
     m->arrive = in->arrive_distance > 0 ? in->arrive_distance : 3.0f;
     m->ai = 1;
     ApiLog(mod, "ai_drive(%016llx): the custom AI drives it (slows within %.1f m)", (unsigned long long)entity, (double)m->arrive);

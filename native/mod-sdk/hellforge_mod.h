@@ -1755,7 +1755,7 @@ typedef struct HfApi
     /* A driver's throttle and steer, holding half a second. Game thread, on the host. 0 taken, 1 not a mover's unit here. */
     int (*mover_input)(HfMod* mod, uint32_t entity, const HfMoverInput* input);
     uint32_t (*mover_state)(HfMod* mod, uint32_t entity, HfMoverState* state); /* how it moves (HF_MOVER_...). Any thread */
-    int (*ai_drive)(HfMod* mod, uint64_t entity, const HfAiDrive* ai); /* the custom AI drives its mover. 0 done, 1 refused */
+    int (*ai_drive)(HfMod* mod, uint64_t entity, const HfAiDrive* ai); /* the custom AI drives its mover (SDK 124: NULL: no longer). 0 done, 1 refused */
     /* ---- SDK 37: turrets on movers and objects (hellforge_turret.h, docs/modding/turrets.md; check hf->size) --------- */
     /* A turret's turning, sight, fire rate and aimer, and optionally the host that carries it, as deferred edits of the
      * game's records. From hellforge_mod_init. 0 done, 1 refused (the mod's log says why). */
@@ -1903,7 +1903,7 @@ typedef struct HfApi
     /* fixed_gun_spread: the cone from now on, 0 .. 30 degrees; negative back to the gun's own. gun 0: every gun. Host. */
     int (*fixed_gun_spread)(HfMod* mod, uint32_t entity, uint32_t gun, float degrees);
     /* ---- SDK 87 (mover-damage.md, hellforge_move.h) ---- Also gun lock-on, zones that slow, burn or silence a gun. */
-    /* add_mover_crash: impacts damage a HOVER, HELI, PLANE or BOAT mover, on the machine that moves it. Call it again to
+    /* add_mover_crash: impacts damage a mover with a physics body (SDK 124: wheels, walkers and drivers too), on the machine that moves it. Call it again to
      * replace it. 0 done, 1 refused (logged). */
     int (*add_mover_crash)(HfMod* mod, const HfMoverCrashDef* def);
     /* ---- SDK 88 (jets.md, hellforge_flight.h) ---- This machine's Helldiver only; 0 done, 1 refused. */
@@ -2055,6 +2055,9 @@ typedef struct HfApi
     /* turret_hold: hold 1: the AI of one spawned add_turret unit (its HfSpawnEvent.entity) lets its target go and holds its
      * fire until hold 0. Game thread, on the host. 0 done, 1 refused (logged): not such a unit here. */
     int (*turret_hold)(HfMod* mod, uint32_t entity, uint32_t hold);
+    /* legs_state: one leg (0 .. 7) of a spawned unit with add_legs as it is now: its foot, whether it stands, on what, and
+     * whether it found no foothold. Set state->size first. Game thread, any machine. 1 filled in, 0 no such leg here. */
+    int (*legs_state)(HfMod* mod, uint32_t entity, uint32_t leg, HfLegState* state);
 } HfApi;
 
 /* SDK 6: an HfMod starts with the API, so these need only the mod. */

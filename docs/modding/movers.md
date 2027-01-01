@@ -698,6 +698,7 @@ A mover on a unit the game moves as an AI body, such as a copy of an enemy, owns
 - The unit's brain still runs (perception, animation events), but its path agent moves it no more. `ai_drive` walks it
   on HellForge's routes.
 - Its speed goes to the game as the body's velocity, so its own walk animation plays at that speed.
+- `walk.stands` 1 (SDK 124): with a physics body, it keeps its resting pose until driven. `walk` now also works for drivers.
 - `walk.lateral` (`HF_MOVE_WALK`, m/s²) keeps speed × turn rate under a narrow stance's tip-over limit: it brakes
   before a sharp turn and turns only as tight as its speed allows.
 - `walk.turn_lever` (`HF_MOVE_WALK`, m, SDK 110): turns a long body with up to `ground.grip` × weight, out of

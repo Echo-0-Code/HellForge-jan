@@ -547,11 +547,11 @@ static int ZnBump(MvUnit* m, const KitZone* z, const float hub[3], const HfSight
 static struct { HfMod* mod; uint32_t type; float at[3]; } g_znBlasts[ZN_BLASTS];
 static uint32_t g_znBlastCount;
 
-static void ZnBlast(const KitZone* z, const float at[3])
+static void ZnBlast(const KitZone* z, uint32_t type, const float at[3])
 {
-    if (!z->def.strike_explosion || g_znBlastCount >= ZN_BLASTS) return;
+    if (!type || g_znBlastCount >= ZN_BLASTS) return;
     g_znBlasts[g_znBlastCount].mod = z->mod;
-    g_znBlasts[g_znBlastCount].type = z->def.strike_explosion;
+    g_znBlasts[g_znBlastCount].type = type;
     memcpy(g_znBlasts[g_znBlastCount++].at, at, 12);
 }
 
@@ -575,7 +575,7 @@ static void ZnSweep(MvUnit* m, const KitZone* z, const float w[16], const uint32
     {
         if (ZnBump(m, z, hub, &hit)) { m->znContact[s] = 0; return; }
         take = m->znHealth[s];
-        ZnBlast(z, hit.position);
+        ZnBlast(z, z->def.strike_explosion, hit.position);
     }
     else if (!fresh) return;
     m->znHealth[s] = m->znHealth[s] > take ? m->znHealth[s] - take : 0;
@@ -679,48 +679,11 @@ static void ZnBreak(MvUnit* m, const struct KitZone* z)
     if (z->def.effect == HF_ZONE_GUN_OUT) m->znGunsOut |= guns;
 }
 
-/* Whether a hit at `local` lands in the zone. A rotor (strike_damage) is a thin disc, not a sphere, so a 3.6 m main
- * rotor doesn't swallow the hits on the cabin under it. */
-static int ZnInside(const HfDamageZoneDef* z, const float local[3])
-{
-    const float d[3] = {local[0] - z->center[0], local[1] - z->center[1], local[2] - z->center[2]};
-    const float all = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
-    if (z->strike_damage <= 0) return all <= z->radius * z->radius;
-    float n[3] = {z->disc[0], z->disc[1], z->disc[2]};
-    float l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-    if (l < 1e-6f) { n[0] = 0; n[1] = 0; n[2] = 1; l = 1; }
-    const float along = (d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) / l;
-    return fabsf(along) <= ZN_DISC_HALF && all - along * along <= z->radius * z->radius;
-}
-
-static int LgHits(const MvUnit* m, uint32_t leg, const float p[3], float within, uint32_t* half); /* movers_legs.c */
-static int LgOffHit(const MvUnit* m, const float p[3]);
-
-/* Whether a hit at p (world; `local` in the mover's frame) lands in the zone where the unit's parts stand now. A leg or
- * joint that doesn't read takes no hits. */
-static int ZnTakes(const MvUnit* m, const KitZone* z, const float p[3], const float local[3], uint32_t* half)
-{
-    float w[16], at[3];
-    if (z->def.leg) return LgHits(m, z->def.leg, p, z->def.radius, half);
-    if (!z->node) return ZnInside(&z->def, local);
-    if (!ApiJointPose(&g_mvMod, m->unit, z->node, HF_POSE_WORLD, w)) return 0;
-    KitToLocal(w, p, at);
-    return ZnInside(&z->def, at);
-}
-
-/* The first zone of the unit a hit at p lands in, or NULL. half: which half of a leg (HF_LEG_UPPER, _LOWER), else 0. */
-static const KitZone* ZnAt(const MvUnit* m, const float p[3], const float local[3], uint32_t* half)
-{
-    const uint64_t resource = g_mvDefs[m->def - 1].def.entity;
-    *half = 0;
-    for (LONG i = 0; i < g_kitZoneCount; i++)
-        if (g_kitZones[i].def.entity == resource && !g_kitZones[i].orphan && ZnTakes(m, &g_kitZones[i], p, local, half)) return &g_kitZones[i];
-    return NULL;
-}
+#include "movers_zone_at.c" /* ZnAt: the zone a hit lands in */
 
 /* A hit off a zone's health. The game consumes a hit on the machine that computed it, whoever simulates the target,
  * and a break only acts where the unit is moved: a machine that does not simulate it keeps no count. */
-static void ZnCount(MvUnit* m, const KitZone* z, int32_t amount, uint32_t half)
+static void ZnCount(MvUnit* m, const KitZone* z, int32_t amount, uint32_t half, const float p[3])
 {
     if (ApiIsAuthority(&g_mvMod, m->entity) == 0) return;
     int32_t* hp = &m->znHealth[z->slot];
@@ -729,6 +692,7 @@ static void ZnCount(MvUnit* m, const KitZone* z, int32_t amount, uint32_t half)
     if (*hp > 0 && *hp <= amount)
     {
         ZnBreak(m, z);
+        ZnBlast(z, z->def.break_explosion, p);
         static const char* const kEffect[] = {"", ": it comes down", ": it spins and comes down", ": it is slower", ": it burns", ": its guns are out"};
         ApiLog(z->mod, "damage zone %u on unit %u broke%s", z->slot + 1, m->entity, kEffect[z->def.effect]);
     }
@@ -736,6 +700,15 @@ static void ZnCount(MvUnit* m, const KitZone* z, int32_t amount, uint32_t half)
 }
 
 static int32_t DapAgainst(const uint8_t* event, uint32_t armor); /* damage_ap.c */
+
+/* A hit of `amount` in the zone: what the vehicle itself takes of it. */
+static int32_t ZnHit(MvUnit* m, const KitZone* z, const uint8_t* event, int32_t amount, uint32_t half, const float p[3])
+{
+    /* read before the hit counts: the shot that breaks a plate is still stopped by it */
+    const float scale = m->znHealth[z->slot] > 0 || z->def.broken_scale == 0 ? z->def.scale : z->def.broken_scale;
+    ZnCount(m, z, z->def.armor ? DapAgainst(event, z->def.armor) : amount, half, p);
+    return scale < 0 ? 0 : (int32_t)lroundf((float)amount * scale);
+}
 
 /* Before the mods' damage listeners (ConsumeDamageDetour), on the game thread: hits landing in a zone. The amount is what
  * the vehicle's armour let through, 0 for a round it stops: a zone with its own `armor` counts the round against that. */
@@ -768,8 +741,7 @@ static void ZnDamage(uint8_t* event)
     }
     if (z != NULL)
     {
-        ZnCount(m, z, z->def.armor ? DapAgainst(event, z->def.armor) : amount, half);
-        const int32_t scaled = z->def.scale < 0 ? 0 : (int32_t)lroundf((float)amount * z->def.scale);
+        const int32_t scaled = ZnHit(m, z, event, amount, half, p);
         memcpy(event + 0x2C, &scaled, 4);
     }
     ReleaseSRWLockExclusive(&g_mvLock);

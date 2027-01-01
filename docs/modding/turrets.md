@@ -58,7 +58,7 @@ Every field left at 0 keeps the game's value.
 | `projectile` | What it fires: a vanilla `HF_PROJECTILE_` type or one from `add_projectile`. 0 keeps its own |
 | `fire_rate` | Rounds or beam pulses a minute |
 | `rounds` | Rounds a magazine, at most 2047 |
-| `face` | SDK 41: `HF_FACE_AWAY` turns it away from the Helldiver who called it in, once it lands. Not with a `host` |
+| `face` | SDK 41: `HF_FACE_AWAY` turns it away from the Helldiver who called it in, once it lands, `face_yaw` degrees off that line (SDK 124; 180 faces the caller). Not with a `host` |
 
 A thrown sentry lands facing the world's +Y, whichever way it was thrown. With yaw limits that guards the same compass
 direction every time, so set `face` to `HF_FACE_AWAY`. A turret on a host turns with its host.
@@ -109,11 +109,13 @@ How the game routes the buttons: `game-code/VEHICLE-GUNNER-TRIGGERS.md`.
 |---|---|---|
 | `HF_AIM_AI` | 0 | The game's turret AI picks targets, aims and fires, as for a sentry |
 | `HF_AIM_PLAYER` | a seat | Only the player in that seat of the host, counted from 1 |
-| `HF_AIM_BOTH` | a seat | The AI while the host's seat is empty; it holds its fire while a player sits there (SDK 87) |
+| `HF_AIM_BOTH` | a seat, or `hold_seats` (SDK 124: a bit for each seat that holds its fire) | The AI while the host's seat is empty; it holds its fire while a player sits there (SDK 87) |
 | `HF_AIM_CUSTOM` | 0 | Only your mod's code |
 
 `HF_AIM_PLAYER` and `HF_AIM_CUSTOM` shut the turret's sight, so it never picks a target. Leave the ranges at 0 with
 them. Its behaviour still runs, because the behaviour also deploys it and feeds its gun.
+
+`turret_hold(entity, 1)` (SDK 124) makes one spawned turret's AI let go and hold its fire, until `turret_hold(entity, 0)`.
 
 Seats aim turrets from a later SDK. Until then the seat is kept, and `HF_AIM_BOTH` only [yields to the player](mover-damage.md#an-ai-gun-that-yields-to-a-player). A gun one
 seat aims and fires is a camera-aimed fixed gun with `game_seat` ([movers](movers.md#a-gun-for-one-game-seat-on-a-vanilla-vehicle-sdk-64)).

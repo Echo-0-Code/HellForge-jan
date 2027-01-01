@@ -16,6 +16,15 @@ static void MvRide(MvUnit* m, const MvDef* def, float dt)
     m->height = m->rideOff;
 }
 
+/* A flier's: over the ground under it now; from there it holds that altitude, as a pilot would. 1 taken. */
+static int FlAskHeight(MvUnit* m, const MvConf* d, float metres)
+{
+    if (!m->engaged || (d->mode != HF_MOVE_HELI && !(JtVtol(d) && m->jet.hover > 0.5f))) return 0;
+    m->flAskOn = metres >= 0;
+    m->flAsk = MvClamp(m->pos[2] - m->height + metres - m->flDatum, -500, d->hover.height_max);
+    return 1;
+}
+
 /* SDK 72: one unit's ride or hover height. A hover's target height is the one its lift input moves, so this sets it. */
 static int ApiMoverHeight(HfMod* mod, uint32_t entity, float metres)
 {
@@ -29,12 +38,7 @@ static int ApiMoverHeight(HfMod* mod, uint32_t entity, float metres)
         m->targetHeight = metres < 0 ? d->hover.height : MvClamp(metres, RsLowest(d), d->hover.height_max);
         done = 1;
     }
-    else if (d != NULL && (d->mode == HF_MOVE_HELI || (JtVtol(d) && m->jet.hover > 0.5f)) && m->engaged)
-    {   /* over the ground under it now; from there it holds that altitude, as a pilot would */
-        m->flAskOn = metres >= 0;
-        m->flAsk = MvClamp(m->pos[2] - m->height + metres - m->flDatum, -500, d->hover.height_max);
-        done = 1;
-    }
+    else if (d != NULL && MvFlier(d->mode)) done = FlAskHeight(m, d, metres);
     else if (d != NULL && !MvPhysical(d->mode) && (d->ride_height > 0 || metres > 0 || m->rideWant >= 0)) /* one raised before may go back to 0 */
     {
         m->rideWant = metres < 0 ? -1.0f : MvClamp(metres, 0, 25);

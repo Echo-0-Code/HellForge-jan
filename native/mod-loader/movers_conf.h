@@ -53,6 +53,7 @@ typedef struct MvConf
     /* SDK 72: ride (HfMoverRide), a root-writing mover's height over its ground */
     float ride_height, ride_climb, ride_sink;
     float walk_lateral, walk_lever; /* SDK 79 and 110: HfMoverWalk.lateral, turn_lever */
+    uint32_t walk_stands;
     HfMoverLaunch launch; /* SDK 86: plane */
     HfMoverVtol vtol;
 } MvConf;
@@ -62,7 +63,7 @@ typedef struct MvConf
 typedef struct MvCrashKept { float v[3], dt; } MvCrashKept;
 typedef struct MvCrash
 {
-    uint32_t armed;       /* it has had a driver */
+    uint32_t armed, told; /* it has had a driver; logged that it has no body */
     float push[3];        /* newton seconds this update's own pushes gave it (HvPush) */
     float v[3];           /* its velocity at the last update */
     uint32_t at;          /* the newest of kept: what the last updates left unexplained */
