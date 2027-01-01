@@ -207,7 +207,7 @@ static int SpawnGuardsInstallAt(uintptr_t game)
 static void SpawnGuardsInstall(void)
 {
     if (g_sgState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_sgState = -1; return; }
+    if (!BuildReviewed()) { g_sgState = -1; return; }
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     if (game == 0 || !SgPinned(game))
     {

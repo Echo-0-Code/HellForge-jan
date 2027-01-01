@@ -85,7 +85,7 @@ static void ScWatchAt(uintptr_t exe, uintptr_t game)
 {
     if (g_scState == 0)
     {
-        if (strcmp(g_build, "25480438")) { g_scState = -1; Note("performance fix scatter-cameras: not installed; not build 25480438"); return; }
+        if (!BuildReviewed()) { g_scState = -1; Note("performance fix scatter-cameras: not installed; not build " SDK_PINS_BUILD); return; }
         if (!PerfFixOn("scatter-cameras")) { g_scState = -1; return; }
         g_scState = 2;
     }

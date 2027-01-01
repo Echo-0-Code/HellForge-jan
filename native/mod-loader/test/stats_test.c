@@ -2,6 +2,7 @@
 #include "../hellforge_modloader.c"
 #undef NDEBUG
 #include <assert.h>
+#include "pin_sets_test.c"
 #include "stratagem_categories_test.c"
 #include "weapon_picks_test.c"
 #include "loadout_preview_test.c"
@@ -5504,6 +5505,7 @@ int main(int argc, char** argv)
     for (int i = 0; i < 2; i++) { g_mods[i].loaded = 1; g_mods[i].log = INVALID_HANDLE_VALUE; }
     strcpy(g_mods[0].id, "a"); strcpy(g_mods[1].id, "b");
     g_modCount = 2;
+    PinSetsFixture();
     FieldsFixture();
     GrowableLimitsFixture();
     LiveFixture();

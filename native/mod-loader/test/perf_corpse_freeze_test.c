@@ -86,15 +86,8 @@ static void PerfCorpseFreezeFixture(void)
     uint8_t* game = (uint8_t*)VirtualAlloc(NULL, CF_GAME_IMAGE, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     uint8_t* exe = (uint8_t*)VirtualAlloc(NULL, CF_EXE_IMAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(game != NULL && exe != NULL);
-    for (size_t i = 0; i < CF_PINS; i++) memcpy((kCfPins[i].exe ? exe : game) + kCfPins[i].rva, kCfPins[i].bytes, kCfPins[i].length);
-    assert(CfPinned((uintptr_t)game, (uintptr_t)exe));
-    for (size_t i = 0; i < CF_PINS; i++) /* every pin refuses another build's byte */
-    {
-        uint8_t* at = (kCfPins[i].exe ? exe : game) + kCfPins[i].rva + kCfPins[i].length - 1;
-        *at ^= 0x40;
-        assert(!CfPinned((uintptr_t)game, (uintptr_t)exe));
-        *at ^= 0x40;
-    }
+    PinSetPlant(SDK_PINS_CorpseFreeze, game, exe);
+    PinSetEachRefuses(SDK_PINS_CorpseFreeze, game, exe);
 
     memset(&g_cf, 0, sizeof g_cf);
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", "safe-read, corpse-freeze");

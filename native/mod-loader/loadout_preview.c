@@ -63,7 +63,7 @@ static void InstallLoadoutPreview(void)
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     ULONGLONG now = GetTickCount64();
     if (!g_loadoutPreviewFirstTry) g_loadoutPreviewFirstTry = now;
-    if (strcmp(g_build, "25480438")) { g_loadoutPreviewState = -1; return; }
+    if (!BuildReviewed()) { g_loadoutPreviewState = -1; return; }
     if (!game || !LoadoutPreviewPinsMatch(game))
     {
         if (now - g_loadoutPreviewFirstTry < 60000) return;

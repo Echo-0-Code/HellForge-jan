@@ -61,20 +61,9 @@ static void RenderJobCopiesFixture(void)
     uint8_t* image = (uint8_t*)VirtualAlloc(NULL, RJC_IMAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(image != NULL);
     uintptr_t exe = (uintptr_t)image;
-    for (size_t i = 0; i < RJC_PINS; i++)
-    {
-        uint8_t bytes[256], mask[256];
-        size_t count = ParsePattern(kRjcPins[i].hex, bytes, mask);
-        memcpy(image + kRjcPins[i].rva, bytes, count);
-    }
+    PinSetPlant(SDK_PINS_RenderJobCopies, NULL, image);
     assert(RjcPinned(exe));
-    const uint32_t changed[] = {RJC_CALL + 1, 0x6CA45F, RJC_RESIZE + 0x41, 0x6CD646, 0x6E2230};
-    for (size_t i = 0; i < sizeof changed / sizeof changed[0]; i++)
-    {
-        image[changed[i]] ^= 1;
-        assert(!RjcPinned(exe)); /* another build's code is left alone */
-        image[changed[i]] ^= 1;
-    }
+    PinSetEachRefuses(SDK_PINS_RenderJobCopies, NULL, image);
 
     uint8_t before[5];
     memcpy(before, image + RJC_CALL, 5);

@@ -84,7 +84,7 @@ static uintptr_t PerkRow(const char* kind, uint64_t id, int* ready)
     const PerkEntry* e = PerkEntryOf(passive);
     if (e == NULL || index >= (modifier ? e->modifiers : e->stats)) return 0;
     uintptr_t game = g_perksGame ? g_perksGame : ApiModuleBase("game.dll", NULL);
-    if (!game || strcmp(g_build, "25480438")) return 0;
+    if (!game || !BuildReviewed()) return 0;
     if (!PerksProve(game)) { *ready = 0; return 0; }
     uintptr_t row = PerkPassiveRow(game, passive, ready);
     if (!row) return 0;

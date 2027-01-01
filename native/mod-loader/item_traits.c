@@ -201,7 +201,7 @@ static void ItTick(HfMod* mod, float dt, void* user)
     (void)mod, (void)dt, (void)user;
     if (g_itState != 0 || !g_fired[HF_EVENT_GAME_LOADED]) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
-    const char* why = strcmp(g_build, "25480438") ? "unsupported game build" : game == 0 ? "game.dll is not loaded" : NULL;
+    const char* why = !BuildReviewed() ? "unsupported game build" : game == 0 ? "game.dll is not loaded" : NULL;
     if (why == NULL && !PinMapped(SDK_PIN_TraitsCardBuild))
     {
         if (g_itWaitSince == 0) g_itWaitSince = GetTickCount64();

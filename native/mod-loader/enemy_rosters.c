@@ -637,7 +637,7 @@ static const char* ErGrow(void)
 {
     size_t size = 0;
     uintptr_t game = g_directorImage(&size);
-    if (game == 0 || size != DIR_IMAGE || strcmp(g_build, "25480438")) return "unsupported game build";
+    if (game == 0 || size != DIR_IMAGE || !BuildReviewed()) return "unsupported game build";
     int moved = DirectorWeightsMoved(game);
     if (moved < 0) return "an enemy weight read is not the reviewed one";
     const char* why = ErPairGuardInstall(game);

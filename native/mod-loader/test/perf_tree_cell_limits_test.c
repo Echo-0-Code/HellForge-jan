@@ -51,17 +51,14 @@ static void TreeCellLimitsFixture(void)
     uint8_t* image = (uint8_t*)VirtualAlloc(NULL, TL_TEST_IMAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(image != NULL);
     uintptr_t exe = (uintptr_t)image;
-    for (size_t i = 0; i < TL_PINS; i++) memcpy(image + kTlPins[i].rva, kTlPins[i].bytes, kTlPins[i].size);
+    PinSetPlant(SDK_PINS_TreeCellLimits, NULL, image);
     /* the push's end after its pin: its frame undone, the call counted, back */
     static const uint8_t end[] = {0x48,0x83,0xc4,0x20, 0x41,0x5f, 0x41,0x5e, 0x5f, 0xff,0x81,0x90,0x03,0x00,0x00, 0xc3};
-    memcpy(image + TL_PUSH + sizeof kTlPushPin, end, sizeof end);
+    const SdkPin* push = PinSetAt(SDK_PINS_TreeCellLimits, 0);
+    for (size_t i = 1; push->rva != TL_PUSH; i++) push = PinSetAt(SDK_PINS_TreeCellLimits, i);
+    memcpy(image + TL_PUSH + (strlen(push->code) + 1) / 3, end, sizeof end);
     assert(TreeLimitsPinned(exe));
-    for (size_t i = 0; i < TL_PINS; i++)
-    {
-        image[kTlPins[i].rva + kTlPins[i].size - 1] ^= 1;
-        assert(!TreeLimitsPinned(exe)); /* another build's code is left alone */
-        image[kTlPins[i].rva + kTlPins[i].size - 1] ^= 1;
-    }
+    PinSetEachRefuses(SDK_PINS_TreeCellLimits, NULL, image);
 
     assert(SetEnvironmentVariableA("HELLFORGE_PERF_OFF", "corpse-freeze, tree-cell-limits"));
     assert(!TreeLimitsInstallAt(exe) && image[TL_PUSH] == 0x48);

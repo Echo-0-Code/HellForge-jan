@@ -144,10 +144,10 @@ static int VehicleBoxTry(uintptr_t exe, uintptr_t game, int lastTry)
 static void VehicleBoxWatch(void)
 {
     if (g_vbState != 0) return;
-    if (strcmp(g_build, "25480438"))
+    if (!BuildReviewed())
     {
         g_vbState = -1;
-        Note("performance fix vehicle-box: not installed; build %s is not the reviewed 25480438", g_build);
+        Note("performance fix vehicle-box: not installed; build %s is not the reviewed " SDK_PINS_BUILD, g_build);
         return;
     }
     if (g_vbFirstTry == 0) g_vbFirstTry = GetTickCount64();

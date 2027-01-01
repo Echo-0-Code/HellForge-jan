@@ -399,7 +399,7 @@ static void ShotsEmit(uint8_t* stub, uintptr_t game)
 static void ShotsInstall(uintptr_t game, ULONGLONG now)
 {
     if (!g_shotFirstTry) g_shotFirstTry = now;
-    if (strcmp(g_build, "25480438")) { g_shotState = -1; Note("shots: not hooked (unsupported build)"); return; }
+    if (!BuildReviewed()) { g_shotState = -1; Note("shots: not hooked (unsupported build)"); return; }
     if (!PinMatches(game + SHOT_FIRE, kShotFirePin, sizeof kShotFirePin) || !PinMatches(game + SHOT_SITE, kShotSitePin, sizeof kShotSitePin))
     {
         if (now - g_shotFirstTry < 60000) return;

@@ -59,6 +59,6 @@ static void RecordHashInstallAt(uintptr_t game)
 static void RecordHashInstall(void)
 {
     if (g_rhState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_rhState = -1; Note("performance fix record-hash: not installed; not game build 25480438"); return; }
+    if (!BuildReviewed()) { g_rhState = -1; Note("performance fix record-hash: not installed; not game build " SDK_PINS_BUILD); return; }
     RecordHashInstallAt(ApiModuleBase("game.dll", NULL));
 }

@@ -56,7 +56,7 @@ static void InstallForgeCreditsColour(void)
     if (g_forgeCreditsState) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     g_forgeCreditsState = -1;
-    if (strcmp(g_build, "25480438") || !game) return;
+    if (!BuildReviewed() || !game) return;
     size_t count = sizeof kForgeCreditsPatches / sizeof *kForgeCreditsPatches;
     for (size_t i = 0; i < count; i++)
         if (!PinMatches(game + kForgeCreditsPatches[i].rva, kForgeCreditsPatches[i].pin, kForgeCreditsPatches[i].length))
@@ -180,7 +180,7 @@ static void InstallForgeCreditsRoll(void)
     if (g_forgeCreditsRollState || g_forgeCreditChance < 0) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     g_forgeCreditsRollState = -1;
-    if (strcmp(g_build, "25480438") || !game) return;
+    if (!BuildReviewed() || !game) return;
     if (!PinMatches(game + FORGE_CREDITS_ROLL, kForgeCreditsRoll, sizeof kForgeCreditsRoll))
     {
         Note("forge credits: loot chance not applied; the loot roll does not match the reviewed build");
@@ -228,7 +228,7 @@ static void InstallLockedWarbonds(void)
     if (g_lockedWarbondsState) return;
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     g_lockedWarbondsState = -1;
-    if (strcmp(g_build, "25480438") || !game) return;
+    if (!BuildReviewed() || !game) return;
     size_t count = sizeof kLockedWarbondPatches / sizeof *kLockedWarbondPatches;
     for (size_t i = 0; i < count; i++)
         if (!PinMatches(game + kLockedWarbondPatches[i].rva, kLockedWarbondPatches[i].pin, kLockedWarbondPatches[i].length))

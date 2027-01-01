@@ -269,7 +269,7 @@ static void RgPinQuit(uintptr_t exe)
 static void RenderGuardsInstall(void)
 {
     if (g_rgState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_rgState = -1; return; }
+    if (!BuildReviewed()) { g_rgState = -1; return; }
     uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
     if (!RgPinned(exe))
     {

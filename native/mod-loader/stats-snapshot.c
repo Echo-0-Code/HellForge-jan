@@ -138,7 +138,7 @@ static void StatsProbeRead(StatEdit* e, uintptr_t address)
 
 static void StatsSnapshotReady(uintptr_t game)
 {
-    if (!g_statsProbeCount || strcmp(g_build, "25480438")) return;
+    if (!g_statsProbeCount || !BuildReviewed()) return;
     int components = g_statsComponentsReady && g_statsSeen.componentGeneration != g_statsGeneration;
     if (!StatsSnapshotChanged(components)) return;
     AcquireSRWLockExclusive(&g_statsLock);

@@ -209,7 +209,7 @@ static int EventHookWanted(const EventHook* h)
 static void EventHookInstall(EventHook* h, uintptr_t game, ULONGLONG now)
 {
     if (h->state != 0 || !EventHookWanted(h)) return;
-    if (strcmp(g_build, "25480438")) { h->state = -1; Note("events: %s not hooked (unsupported build); no %s events", h->what, EventName(h->kind)); return; }
+    if (!BuildReviewed()) { h->state = -1; Note("events: %s not hooked (unsupported build); no %s events", h->what, EventName(h->kind)); return; }
     if (!PinMatches(game + h->rva, h->pin, h->pinSize))
     {
         if (now - g_eventHooksFirstTry < 60000) return;

@@ -529,8 +529,8 @@ static void ContentInstallFixture(void)
     memcpy(game + LS_HISTORY, &history, 8);
     memcpy(game + LS_PROFILE, &profile, 8);
     memcpy(game + LS_MANAGER, &g_fakeCatalogue, 8);
-    for (size_t i = 0; i < sizeof kLoadoutPins / sizeof kLoadoutPins[0]; i++) memcpy(game + kLoadoutPins[i].rva, kLoadoutPins[i].bytes, kLoadoutPins[i].size);
-    for (size_t i = 0; i < sizeof kHeldPins / sizeof kHeldPins[0]; i++) memcpy(game + kHeldPins[i].rva, kHeldPins[i].bytes, kHeldPins[i].size);
+    PinSetPlant(SDK_PINS_LoadoutScrub, game, NULL);
+    PinSetPlant(SDK_PINS_LoadoutHolds, game, NULL);
     ContentChange(n, NULL);
     assert(ContentCommit() && LiveTomb(LC_STRATAGEM, 1) && g_fakeTakes == 1 && ApiStratagemRow(STR_VANILLA + 1) == 0 && BoundsAt(g, 2));
     assert(*(uint32_t*)(loadout + LS_SLOT_COUNT) == 2 && *(uint32_t*)(loadout + LS_SLOTS) == STR_VANILLA && *(uint32_t*)(loadout + LS_SLOTS + LS_SLOT) == 118 &&

@@ -25,7 +25,7 @@ static const PaidGuardRange kPaidGuardRanges[] = {
 /* What [address, address + size) overlaps in game (its base), or NULL. Only for game build 25480438 (g_build). */
 static const char* PaidGuardProtected(uintptr_t game, uintptr_t address, size_t size)
 {
-    if (game == 0 || size == 0 || address < game || strcmp(g_build, "25480438") != 0) return NULL;
+    if (game == 0 || size == 0 || address < game || !BuildReviewed()) return NULL;
     uintptr_t from = address - game, to = from + size;
     for (size_t i = 0; i < sizeof kPaidGuardRanges / sizeof kPaidGuardRanges[0]; i++)
         if (from < kPaidGuardRanges[i].end && to > kPaidGuardRanges[i].start) return kPaidGuardRanges[i].what;

@@ -300,7 +300,7 @@ static void InstallTerminalCamera(void)
     if (g_tcamState) return;
     g_tcamState = -1;
     uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
-    if (strcmp(g_build, "25480438") || exe == 0) return;
+    if (!BuildReviewed() || exe == 0) return;
     if (!PinMatches(exe + TCAM_RENDER_STEP, kTcamStep, sizeof kTcamStep) || !PinMatches(exe + TCAM_SET_LOCAL_POSE, kTcamSetPose, sizeof kTcamSetPose) ||
         !PinMatches(exe + TCAM_UPDATE_UNIT, kTcamUpdate, sizeof kTcamUpdate) || !PinMatches(exe + TCAM_UNIT, kTcamUnit, sizeof kTcamUnit) ||
         !PinMatches(exe + TCAM_MAIN_WORLD, kTcamWorld, sizeof kTcamWorld))

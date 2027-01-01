@@ -522,7 +522,7 @@ static void InstallModWarbonds(void)
     g_modWarbondsState = -1;
     WarbondPlanNotes();
     if (g_wbItemCount > 1) qsort(g_wbItems, (size_t)g_wbItemCount, sizeof *g_wbItems, CompareWbItems);
-    if (strcmp(g_build, "25480438") || !game) return;
+    if (!BuildReviewed() || !game) return;
     const char* list = InstallWarbondList(game);
     if (list) Note("warbonds: the game lists its 32 warbonds at most, mods' past them wait: %s", list);
     const char* pager = list ? NULL : InstallWarbondPager(game);

@@ -83,7 +83,7 @@ static void DeathExplosionsTick(void)
     if (changed == 0) return;
     size_t size = 0;
     uintptr_t game = g_directorImage(&size);
-    if (game == 0 || size != DIR_IMAGE || strcmp(g_build, "25480438")) return;
+    if (game == 0 || size != DIR_IMAGE || !BuildReviewed()) return;
     if (!first) first = GetTickCount64();
     uint8_t b[sizeof kDeathPin];
     if (SafeRead(game + DTH_FUNCTION, b, sizeof b) || memcmp(b, kDeathPin, sizeof b))

@@ -115,7 +115,7 @@ static void SummonsTick(void)
 {
     size_t size = 0;
     uintptr_t game = g_directorImage(&size);
-    if (game == 0 || size != DIR_IMAGE || strcmp(g_build, "25480438")) return;
+    if (game == 0 || size != DIR_IMAGE || !BuildReviewed()) return;
     SummonsRead(game);
     for (size_t i = 0; i < SUM_SITES && g_summonState == 1; i++)
         if (SummonWrite(game, i))

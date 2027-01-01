@@ -761,7 +761,7 @@ static int InstallVanillaOnly(uintptr_t game, int pinsReady)
     uint64_t first = 0;
     if (!g_vanillaPlaced && !g_vanillaIcons) { g_stratagemState = 1; return 1; }
     if (SafeRead(game + STR_TABLE + 8, &first, 8) || first == 0) return 0; /* not loaded yet */
-    const char* why = strcmp(g_build, "25480438") ? "unsupported game build" : StratagemSitesFailed(game);
+    const char* why = !BuildReviewed() ? "unsupported game build" : StratagemSitesFailed(game);
     if (why != NULL && !pinsReady) return 0;
     if (why != NULL) { g_stratagemState = -1; RefuseVanillaStratagems(why); return 1; }
     g_vanillaTable = (uint8_t*)(game + STR_TABLE);

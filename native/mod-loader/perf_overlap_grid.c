@@ -429,10 +429,10 @@ static int OverlapGridInstallAt(uintptr_t game)
 static void OverlapGridWatch(void)
 {
     if (g_ogState != 0) return;
-    if (strcmp(g_build, "25480438"))
+    if (!BuildReviewed())
     {
         g_ogState = -1;
-        Note("performance fix overlap-grid: not installed; build %s is not the reviewed 25480438", g_build);
+        Note("performance fix overlap-grid: not installed; build %s is not the reviewed " SDK_PINS_BUILD, g_build);
         return;
     }
     uintptr_t game = ApiModuleBase("game.dll", NULL);

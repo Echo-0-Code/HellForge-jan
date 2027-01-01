@@ -16,37 +16,6 @@
 #define EJ_DONE_AT 0x65C10u         /* that batch: 12 rows' done flags, 12 bytes apart */
 #define EJ_ROWS 12u
 
-typedef struct EjPin { uint32_t rva; uint16_t size; const char* what; uint8_t bytes[32]; } EjPin;
-
-/* The world update: its start, its join's call (the entity manager in rcx), the vehicle collision, steering and
- * motion passes' calls in that order; the vehicle collision pass's start and its clip call (through 0x59E600); the
- * engine's pending-task call. */
-static const EjPin kEjGamePins[] = {
-    {0x571250u, 0x20, "the world update's start", {
-        0x48,0x8b,0xc4,0x48,0x89,0x58,0x18,0x55,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8d,0x68,0xa8,0x48,0x81,
-        0xec,0x20,0x01,0x00,0x00,0x0f,0x29,0x70}},
-    {0x57194Cu, 0xC, "the world update's join", {
-        0x48,0x8b,0x0d,0x45,0xa6,0xef,0x02,0xe8,0x98,0x98,0xa6,0x00}},
-    {0x573928u, 0xF, "the world update's vehicle collision pass", {
-        0x48,0x8d,0x8f,0x10,0x38,0xee,0x00,0x0f,0x28,0xce,0xe8,0x59,0x57,0x18,0x00}},
-    {0x573D9Au, 0x9, "the world update's steering pass", {
-        0x44,0x8b,0x41,0x1c,0xe8,0xfd,0x61,0x26,0x00}},
-    {0x573F5Cu, 0xC, "the world update's motion pass", {
-        0x44,0x8b,0x80,0x8c,0x48,0x00,0x00,0xe8,0xd8,0xb4,0x02,0x00}},
-    {0x6F9090u, 0x10, "the vehicle collision pass's start", {
-        0x48,0x89,0x5c,0x24,0x20,0x55,0x56,0x57,0x41,0x56,0x41,0x57,0x48,0x8d,0xac,0x24}},
-    {0x6FAE76u, 0xA, "the vehicle collision pass's clip", {
-        0x85,0xf8,0x00,0x00,0x00,0xe8,0x80,0x37,0xea,0xff}},
-    {0x59E803u, 0xA, "the vehicle clip's call", {
-        0x20,0xff,0xff,0xff,0xff,0xe8,0x53,0xc5,0xda,0x00}},
-};
-static const EjPin kEjExePins[] = {
-    {0xA4A40u, 0x15, "the job runner's pending task", {
-        0x48,0x8b,0x05,0x71,0xae,0x96,0x01,0xba,0x02,0x00,0x00,0x00,0x48,0x8b,0x88,0x18,0x03,0x00,0x00,0xe9,0xa8}},
-};
-#define EJ_GAME_PINS (sizeof kEjGamePins / sizeof kEjGamePins[0])
-#define EJ_EXE_PINS (sizeof kEjExePins / sizeof kEjExePins[0])
-
 typedef void (*EjPassFn)(void* self, float dt);
 
 static void* volatile g_ejWorldNext;
@@ -58,15 +27,6 @@ static uintptr_t g_ejBatch;    /* the world batch whose wait moved */
 static int g_ejState;          /* 0 waiting for ai-query-chunks and the code, 1 installed, -1 not */
 static ULONGLONG g_ejFirstTry, g_ejReportedAt;
 static LONG64 g_ejLateTicks, g_ejLate, g_ejAtEnd, g_ejAtKick, g_ejLast[4]; /* the game thread's, the watch's */
-
-static const char* EdgeJoinLateMismatch(uintptr_t exe, uintptr_t game)
-{
-    for (size_t i = 0; i < EJ_GAME_PINS; i++)
-        if (!PinMatches(game + kEjGamePins[i].rva, kEjGamePins[i].bytes, kEjGamePins[i].size)) return kEjGamePins[i].what;
-    for (size_t i = 0; i < EJ_EXE_PINS; i++)
-        if (!PinMatches(exe + kEjExePins[i].rva, kEjExePins[i].bytes, kEjExePins[i].size)) return kEjExePins[i].what;
-    return NULL;
-}
 
 /* In the join, on the game thread: move the edge gathers' wait when this is the world update's join of a kick. */
 static int EdgeJoinLateWanted(void) { return g_ejOn && g_ejInWorld && g_aq[AQ_EDGES].active && !g_ejPending; }
@@ -149,7 +109,7 @@ static int EdgeJoinLateInstallAt(uintptr_t exe, uintptr_t game)
 /* 1 installed, -1 not, 0 not yet. */
 static int EdgeJoinLateTry(uintptr_t exe, uintptr_t game, int lastTry)
 {
-    const char* differs = EdgeJoinLateMismatch(exe, game);
+    const char* differs = PinSetMismatch(SDK_PINS_EdgeJoinLate, game, exe);
     if (differs != NULL)
     {
         if (!lastTry) return 0;

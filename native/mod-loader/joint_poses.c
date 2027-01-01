@@ -25,13 +25,6 @@
 #define JP_GRAPH_NODES 0x10u
 #define JP_ALLOCATE (0x30u / 8) /* an allocator's virtual function */
 
-static const ActPin kJpPins[] = {
-    {1, JP_HAS_NODE, "40534883ec208bdae823f3e9ff488bc84c8b0041ff90e800000033c9448b4010"},
-    {1, JP_NODE, "40534883ec208bdae8d3f2e9ff488bc84c8b0041ff90e8000000488bd033c044"},
-    {1, JP_ALIVE, "4883ec28e807eae9ff4885c00f95c04883c428c3"},
-    {1, JP_WORLD_POSE, "40534883ec204863dae89206eaff488bc84c8b0041ff90e8000000488bcb48c1"},
-    {1, JP_LOCAL_POSE, "40534883ec204863dae89213eaff488bc84c8b0041ff90e8000000488bcb48c1"},
-};
 typedef uint8_t (*JpHasNodeFn)(uint32_t unit, uint32_t name);
 typedef uint32_t (*JpNodeFn)(uint32_t unit, uint32_t name);
 typedef uint8_t (*JpAliveFn)(uint32_t unit);
@@ -71,7 +64,7 @@ static uintptr_t JpExe(void) { return g_jpExe ? g_jpExe : (uintptr_t)GetModuleHa
 /* Checked once the game has loaded: before that the exe's code may still be packed. */
 static int JpCode(void)
 {
-    if (g_jpCodeState == 0 && g_fired[HF_EVENT_GAME_LOADED]) g_jpCodeState = ActPins(0, kJpPins, sizeof kJpPins / sizeof kJpPins[0]) ? 1 : -1;
+    if (g_jpCodeState == 0 && g_fired[HF_EVENT_GAME_LOADED]) g_jpCodeState = PinSetDiffers(SDK_PINS_JointPoses, 0, (uintptr_t)GetModuleHandleW(NULL)) == NULL ? 1 : -1;
     return g_jpCodeState > 0;
 }
 
@@ -277,7 +270,7 @@ static void JointPosesInstall(void)
     if (g_jpState != 0 || !g_jpWanted || !g_fired[HF_EVENT_GAME_LOADED]) return;
     g_jpState = -1;
     uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
-    if (strcmp(g_build, "25480438") || !exe || !JpCode() || !PinMatches(exe + TCAM_RENDER_STEP, kTcamStep, sizeof kTcamStep) ||
+    if (!BuildReviewed() || !exe || !JpCode() || !PinMatches(exe + TCAM_RENDER_STEP, kTcamStep, sizeof kTcamStep) ||
         !PinMatches(exe + TCAM_SET_LOCAL_POSE, kTcamSetPose, sizeof kTcamSetPose) ||
         !PinMatches(exe + TCAM_UPDATE_UNIT, kTcamUpdate, sizeof kTcamUpdate) || !PinMatches(exe + TCAM_UNIT, kTcamUnit, sizeof kTcamUnit) ||
         !PinMatches(exe + TCAM_MAIN_WORLD, kTcamWorld, sizeof kTcamWorld))

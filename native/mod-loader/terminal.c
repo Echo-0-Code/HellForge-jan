@@ -55,7 +55,7 @@ static void InstallTerminal(void)
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     ULONGLONG now = GetTickCount64();
     if (!g_terminalFirstTry) g_terminalFirstTry = now;
-    if (strcmp(g_build, "25480438")) { g_terminalState = -1; return; }
+    if (!BuildReviewed()) { g_terminalState = -1; return; }
     if (!game || !PinMatches(game + TERMINAL_OPEN_PRESENTER, kTerminalOpenEntry, sizeof kTerminalOpenEntry))
     {
         if (now - g_terminalFirstTry < 60000) return;

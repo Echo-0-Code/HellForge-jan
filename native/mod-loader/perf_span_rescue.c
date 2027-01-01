@@ -3,7 +3,6 @@
  * free (0x66A37E). One live block keeps the rest from reuse, so the heap maps new spans. When a load ends, each heap's
  * own thread moves such spans to its partial list, as its own free does with a full span (0x66A3C6). Included by
  * hellforge_modloader.c after perf_record_hash.c: PinMatches, LoaderHook, ReadState, PerfFixOn, Note, g_build. */
-#include "perf_span_rescue_pins.h"
 
 #define SR_MAP_AT 0x27B8C60u      /* rpmalloc's span map and unmap pointers; only init stores them (0x66AABF) */
 #define SR_UNMAP_AT 0x27B8C68u
@@ -384,20 +383,6 @@ static void SpanRescueTick(void)
 }
 
 /* ---- Install ------------------------------------------------------------------------------------------------------ */
-/* -1 when every pin of the group matches, else the first that does not. PinMatches reads up to 512 bytes at a time. */
-static int SrPinMatches(uintptr_t at, const uint8_t* bytes, uint32_t size)
-{
-    for (uint32_t done = 0; done < size; done += 512)
-        if (!PinMatches(at + done, bytes + done, size - done < 512 ? size - done : 512)) return 0;
-    return 1;
-}
-static int SrPinned(uintptr_t exe, int group)
-{
-    for (int i = 0; i < (int)(sizeof kSrPins / sizeof kSrPins[0]); i++)
-        if (kSrPins[i].group == group && !SrPinMatches(exe + kSrPins[i].rva, kSrPins[i].bytes, kSrPins[i].size)) return i;
-    return -1;
-}
-
 /* NULL when rpmalloc is set up as reviewed: its own span map and unmap, no other config, one span a map. The size
  * classes are copied for the scan. */
 static const char* SrReady(uintptr_t exe)
@@ -421,11 +406,11 @@ static const char* SrReady(uintptr_t exe)
 }
 
 /* One more thread kind's reach: a refused one leaves that kind's lists untaken, and no hook. */
-static int SrReach(uintptr_t exe, int group, const char* who, uint32_t rva, void* detour, void** original)
+static int SrReach(uintptr_t exe, int pins, const char* who, uint32_t rva, void* detour, void** original)
 {
     char what[80];
     snprintf(what, sizeof what, "performance fix span-rescue (%s)", who);
-    if (SrPinned(exe, group) >= 0 || LoaderHook(what, exe + rva, detour, original) || *original == NULL)
+    if (PinSetDiffers(pins, 0, exe) != NULL || LoaderHook(what, exe + rva, detour, original) || *original == NULL)
     {
         *original = NULL;
         Note("performance fix span-rescue: %s does not take its lists; its code is not the reviewed one or the hook was refused", who);
@@ -470,7 +455,7 @@ static const char* SrWrap(uintptr_t exe)
 static int SpanRescueInstallAt(uintptr_t exe, uintptr_t game)
 {
     if (g_sr.on != 0) return g_sr.on;
-    if (SrPinned(exe, 0) >= 0) return 0;
+    if (PinSetDiffers(SDK_PINS_SpanRescue, 0, exe) != NULL) return 0;
     g_sr.on = -1;
     if (!PerfFixOn("span-rescue")) return -1;
     HMODULE ntdll = GetModuleHandleA("ntdll.dll");
@@ -478,8 +463,8 @@ static int SpanRescueInstallAt(uintptr_t exe, uintptr_t game)
     const char* why = g_sr.shutdown == NULL ? "no RtlDllShutdownInProgress" : SrReady(exe);
     if (why == NULL) { g_sr.exe = exe; why = SrWrap(exe); }
     if (why != NULL) { Note("performance fix span-rescue: not installed; %s", why); return -1; }
-    int render = SrReach(exe, 1, "the renderer", SR_RENDER_STEP, (void*)SrRendered, (void**)&g_sr.render);
-    int task = SrReach(exe, 2, "threads that run Havok tasks", SR_TASK_STEP, (void*)SrTasked, (void**)&g_sr.task);
+    int render = SrReach(exe, SDK_PINS_SpanRescueRenderer, "the renderer", SR_RENDER_STEP, (void*)SrRendered, (void**)&g_sr.render);
+    int task = SrReach(exe, SDK_PINS_SpanRescueHavok, "threads that run Havok tasks", SR_TASK_STEP, (void*)SrTasked, (void**)&g_sr.task);
     g_sr.game = game;
     g_sr.on = 1;
     Note("performance fix span-rescue: on; when a load ends, full rpmalloc spans that hold blocks freed by other threads go back "
@@ -493,7 +478,7 @@ static int SpanRescueInstallAt(uintptr_t exe, uintptr_t game)
 static void SpanRescueInstall(void)
 {
     if (g_sr.on != 0 || !g_fired[HF_EVENT_GAME_LOADED] || g_tickState == 0) return;
-    const char* why = strcmp(g_build, "25480438") ? "not game build 25480438" : g_tickState < 0 ? "the game thread's update is not hooked" : NULL;
+    const char* why = !BuildReviewed() ? "not game build " SDK_PINS_BUILD : g_tickState < 0 ? "the game thread's update is not hooked" : NULL;
     if (why == NULL)
     {
         if (SpanRescueInstallAt((uintptr_t)GetModuleHandleW(NULL), ApiModuleBase("game.dll", NULL)) != 0) return;

@@ -1153,7 +1153,7 @@ static int EnterUnitCopy(uintptr_t table, uint32_t capacity, int i)
  * loads it anew); a copy whose base is not in it (a weapon's unit, say) is left out, as its base is. */
 static void UnitCopiesTick(uintptr_t game)
 {
-    if (g_unitCopyCount == 0 || game == 0 || strcmp(g_build, "25480438")) return;
+    if (g_unitCopyCount == 0 || game == 0 || !BuildReviewed()) return;
     uintptr_t manager = 0, index = 0, table = 0;
     uint32_t capacity = 0;
     if (SafeRead(game + DESTR_MANAGER, &manager, 8) || manager == 0 || SafeRead(manager, &index, 8) || index == 0 ||

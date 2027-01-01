@@ -28,7 +28,7 @@ static int UploadGuardInstallAt(uintptr_t at)
 static void UploadGuardInstall(void)
 {
     if (g_upState != 0) return;
-    if (strcmp(g_build, "25480438")) { g_upState = -1; return; }
+    if (!BuildReviewed()) { g_upState = -1; return; }
     const uintptr_t at = (uintptr_t)GetModuleHandleW(NULL) + UP_AT;
     if (!PinMatches(at, kUpPin, sizeof kUpPin))
     {

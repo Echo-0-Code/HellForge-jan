@@ -117,7 +117,7 @@ static uintptr_t DirectorRow(const char* kind, uint64_t id, int* ready)
     *ready = 1;
     size_t size = 0;
     uintptr_t game = g_directorImage(&size);
-    if (game == 0 || size != DIR_IMAGE || strcmp(g_build, "25480438")) { *ready = DirectorUnmapped(game); return 0; }
+    if (game == 0 || size != DIR_IMAGE || !BuildReviewed()) { *ready = DirectorUnmapped(game); return 0; }
     if (!strcmp(kind, "DemolitionTemplate")) return DirectorDemolitionRow(game, id, ready);
     if (!strcmp(kind, "EnemySummon")) return SummonRowOf(game, id, ready);
     if (!strcmp(kind, "EnemyDeathExplosion")) return DeathRowOf(id, ready);
@@ -367,7 +367,7 @@ static uintptr_t DifficultyVanillaRow(uint64_t level, int* ready)
     size_t size = 0;
     uintptr_t game = g_directorImage(&size);
     *ready = game != 0;
-    if (game == 0 || size != DIR_IMAGE || strcmp(g_build, "25480438") || level < 1 || level > DIF_VANILLA) return 0;
+    if (game == 0 || size != DIR_IMAGE || !BuildReviewed() || level < 1 || level > DIF_VANILLA) return 0;
     uintptr_t row = game + kDifficultyCopies[DIR_DIFFICULTY_COPY] + (uintptr_t)(level - 1) * DIF_ROW;
     uint32_t stored = 0;
     return !SafeRead(row + 4, &stored, 4) && stored == level ? row : 0; /* its level, as reviewed */

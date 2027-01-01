@@ -823,7 +823,7 @@ static int MtReady(uintptr_t game, float dt)
 {
     const char* why = "unsupported game build";
     g_mtab.waited += dt;
-    if (game == 0 || strcmp(g_build, "25480438")) { g_mtab.state = -1; Note("mods tab: off: %s", why); return 0; }
+    if (game == 0 || !BuildReviewed()) { g_mtab.state = -1; Note("mods tab: off: %s", why); return 0; }
     if (g_mtab.frames++ % 30 != 0) return 0;
     if (!MtVerify(game, &why))
     {

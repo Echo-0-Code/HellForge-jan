@@ -79,13 +79,7 @@ static uint8_t* RvrTestImage(void)
 {
     uint8_t* image = (uint8_t*)VirtualAlloc(NULL, RVR_IMAGE, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
     assert(image != NULL);
-    for (size_t i = 0; i < RVR_PINS; i++)
-    {
-        uint8_t bytes[256], mask[256];
-        size_t count = ParsePattern(kRvrPins[i].hex, bytes, mask);
-        assert(count > 0);
-        memcpy(image + kRvrPins[i].rva, bytes, count);
-    }
+    PinSetPlant(SDK_PINS_RenderVersionRehash, NULL, image);
     uint64_t copy = (uint64_t)(uintptr_t)memcpy;
     uint8_t* c = image + RVR_MEMCPY;
     *c++ = 0x48; *c++ = 0xb8; memcpy(c, &copy, 8); c += 8; /* mov rax, memcpy */
@@ -98,14 +92,7 @@ static void RvrTestInstall(uint8_t* image)
 {
     uintptr_t exe = (uintptr_t)image;
     assert(RvrPinned(exe));
-    for (size_t i = 0; i < RVR_PINS; i++)
-    {
-        uint8_t bytes[256], mask[256];
-        uint8_t* at = image + kRvrPins[i].rva + ParsePattern(kRvrPins[i].hex, bytes, mask) / 2;
-        *at ^= 0x10;
-        assert(!RvrPinned(exe)); /* another build's code is left alone */
-        *at ^= 0x10;
-    }
+    PinSetEachRefuses(SDK_PINS_RenderVersionRehash, NULL, image);
     g_rvrState = 0;
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", "safe-read, Render-Version-Rehash");
     RvrInstallPolled(exe, 0);

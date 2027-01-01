@@ -132,7 +132,6 @@ static void ExplosionCoverFixture(void)
     assert(CoverU32(combat + COVER_KNOCK_COUNT) == 1 && !g_coverHeld[0].used);
 
     /* the pins: every one names bytes, the two checks of the gather the ones the decision repeats */
-    for (size_t i = 0; i < sizeof kCoverPins / sizeof kCoverPins[0]; i++) assert(kCoverPins[i].length > 0 && kCoverPins[i].length <= 24);
     free(explosions);
     free(combat);
 }

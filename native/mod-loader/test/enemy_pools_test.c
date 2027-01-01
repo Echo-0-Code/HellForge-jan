@@ -70,14 +70,8 @@ static void EdgeBatchFixture(void)
     uint8_t* records = (uint8_t*)VirtualAlloc(NULL, EBT_AGENTS * 0xA4u, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE);
     assert(g_ebtGame != NULL && g_ebtComponent != NULL && world != NULL && records != NULL);
     uintptr_t game = (uintptr_t)g_ebtGame;
-    for (size_t i = 0; i < EB_PINS; i++) memcpy(g_ebtGame + kEbPins[i].rva, kEbPins[i].bytes, kEbPins[i].size);
-    assert(EdgeBatchMismatch(game) == NULL);
-    for (size_t i = 0; i < EB_PINS; i++)
-    {
-        g_ebtGame[kEbPins[i].rva + kEbPins[i].size - 1] ^= 1;
-        assert(EdgeBatchMismatch(game) == kEbPins[i].what);
-        g_ebtGame[kEbPins[i].rva + kEbPins[i].size - 1] ^= 1;
-    }
+    PinSetPlant(SDK_PINS_EdgeBatch, g_ebtGame, NULL);
+    PinSetEachRefuses(SDK_PINS_EdgeBatch, g_ebtGame, NULL);
 
     /* refused: switched off, then code not yet decoded and never decoded; nothing is hooked */
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", "vehicle-box,edge-batch");
@@ -89,7 +83,7 @@ static void EdgeBatchFixture(void)
     assert(g_ebtGame[EB_PASS] == 0x4c && g_ebNext == NULL);
 
     assert(EdgeBatchTry(game, 0) == 1 && g_ebBatch != NULL && g_ebCapacity == EB_CAPACITY);
-    assert(EdgeBatchMismatch(game) == NULL); /* the pins read through the hook */
+    assert(PinSetMismatch(SDK_PINS_EdgeBatch, game, 0) == NULL); /* the pins read through the hook */
     static const uint8_t pops[] = {0x5e, 0x5d}; /* pop rsi; pop rbp */
     memcpy(g_ebtGame + EB_PASS + 5, pops, sizeof pops);
     VbtFar(g_ebtGame + EB_PASS + 7, (void*)EbtPassBody);

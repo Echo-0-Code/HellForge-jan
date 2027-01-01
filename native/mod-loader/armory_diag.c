@@ -178,7 +178,7 @@ static void ArmoryDiagTick(void)
     ULONGLONG now = GetTickCount64();
     if (g_armoryDiagOff || now < g_armoryDiag.next) return;
     g_armoryDiag.next = now + 1000;
-    if (strcmp(g_build, "25480438")) { g_armoryDiagOff = 1; return; }
+    if (!BuildReviewed()) { g_armoryDiagOff = 1; return; }
     uintptr_t game = ApiModuleBase("game.dll", NULL), states = 0, manager = 0;
     uint32_t stack[6] = {0}, screen = 0;
     if (game && !SafeRead(game + ARMORY_STATES, &states, 8) && states && !SafeRead(states + ARMORY_STACK, stack, sizeof stack) &&

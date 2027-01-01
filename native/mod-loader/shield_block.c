@@ -550,7 +550,7 @@ static void ShieldBlockInstall(void)
     uintptr_t exe = (uintptr_t)GetModuleHandleW(NULL);
     ULONGLONG now = GetTickCount64();
     if (!g_sbFirstTry) g_sbFirstTry = now;
-    if (strcmp(g_build, "25480438")) { g_sbState = -1; return; }
+    if (!BuildReviewed()) { g_sbState = -1; return; }
     if (!PinMatches(exe + SB_FILTER_PAIRS, kShieldBlockPin, sizeof kShieldBlockPin))
     {
         if (now - g_sbFirstTry < 60000) return;

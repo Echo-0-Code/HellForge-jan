@@ -390,7 +390,7 @@ static void TickInstall(void)
     uintptr_t game = ApiModuleBase("game.dll", NULL);
     ULONGLONG now = GetTickCount64();
     if (!g_tickFirstTry) g_tickFirstTry = now;
-    if (!game || strcmp(g_build, "25480438")) { g_tickState = -1; Note("game thread: not hooked (unsupported build)"); return; }
+    if (!game || !BuildReviewed()) { g_tickState = -1; Note("game thread: not hooked (unsupported build)"); return; }
     if (!PinMatches(game + TICK_UPDATE, kTickPin, sizeof kTickPin))
     {
         if (now - g_tickFirstTry < 60000) return;

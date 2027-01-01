@@ -169,7 +169,7 @@ static void EsptReset(void)
 /* Pins, the off switch and the install on the images; the stubs and markers after it. */
 static void EsptImages(uint8_t* game, uint8_t* exe)
 {
-    for (size_t i = 0; i < ESP_PINS; i++) memcpy((kEspPins[i].game ? game : exe) + kEspPins[i].rva, kEspPins[i].bytes, kEspPins[i].size);
+    PinSetPlant(SDK_PINS_EarlyStampPackages, game, exe);
     static uint8_t api[0x20], table[0x400];
     uintptr_t at = (uintptr_t)api, tableAt = (uintptr_t)table;
     memcpy(game + ESP_API, &at, 8);
@@ -189,11 +189,14 @@ static void EsptImages(uint8_t* game, uint8_t* exe)
     memcpy(table + 0x310, &slot, 8);
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", "safe-read, early-stamp-packages");
     assert(EarlyStampPackagesInstallAt((uintptr_t)exe, (uintptr_t)game) == -1);
-    assert(memcmp(game + 0xF74090, kEspStepPin, sizeof kEspStepPin) == 0 && memcmp(game + 0xF74430, kEspEndPin, sizeof kEspEndPin) == 0);
+    assert(PinSetDiffers(SDK_PINS_EarlyStampPackages, (uintptr_t)game, (uintptr_t)exe) == NULL);
+    uint8_t stepWas[5], endWas[5];
+    memcpy(stepWas, game + ESP_STEP_CALL, 5);
+    memcpy(endWas, game + ESP_END_CALL, 5);
     SetEnvironmentVariableA("HELLFORGE_PERF_OFF", NULL);
     assert(EarlyStampPackagesInstallAt((uintptr_t)exe, (uintptr_t)game) == 1);
-    assert(game[ESP_STEP_CALL] == 0xe8 && memcmp(game + ESP_STEP_CALL + 1, kEspStepPin + 26, 4) != 0);
-    assert(game[ESP_END_CALL] == 0xe8 && memcmp(game + ESP_END_CALL + 1, kEspEndPin + 27, 4) != 0);
+    assert(game[ESP_STEP_CALL] == 0xe8 && memcmp(game + ESP_STEP_CALL + 1, stepWas + 1, 4) != 0);
+    assert(game[ESP_END_CALL] == 0xe8 && memcmp(game + ESP_END_CALL + 1, endWas + 1, 4) != 0);
     EsptJumpTo(exe + 0x320DD0u, (void*)EsptLoad);
     EsptJumpTo(exe + 0x321050u, (void*)EsptRelease);
     EsptJumpTo(exe + 0x321330u, (void*)EsptLoaded);
