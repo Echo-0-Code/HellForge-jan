@@ -44,6 +44,22 @@ static void CatapultThrows(int drives, float fps)
     assert(r.m.thrown.state == HF_LAUNCH_DONE && side < 0.5f && out > 25 && out < 32 && burn > 1.5f && burn < 3.5f && low > 0.3f && g_deckCraft.w[14] - start - 16 > 8);
 }
 
+/* Hooked while it still rolls at 5 m/s: stopped within the reach of the hook, and drawn back. */
+static void CatapultCatches(float fps)
+{
+    static DeckRun r;
+    const HfDeckLaunch l = CatapultArk();
+    float most = 0;
+    DeckStart(&r, 0, -12, 41, 0, 0);
+    DeckGo(&r, 0, 3, 1 / fps);
+    g_deckCraft.v[1] = 5; r.m.driver = HF_DRIVER_SEAT;
+    while (r.m.deck.at[1] < 48) DeckTick(&r, 0, 1 / fps);
+    assert(CtHook(&r.m, &l) == NULL);
+    for (float t = 0; t < 8; t += 1 / fps) { DeckTick(&r, 0, 1 / fps); most = fmaxf(most, CatapultOff(&r)); }
+    printf("catapult: Wren caught at 5 m/s at %.0f fps: %.1f m off at most, then %.2f m\n", (double)fps, (double)most, (double)CatapultOff(&r));
+    assert(r.m.thrown.state == HF_LAUNCH_RAIL && most < CT_HOOK_M && CatapultOff(&r) < CT_READY);
+}
+
 /* What lets it go again, and that only a throttle closed since it was hooked fires it. */
 static void CatapultLetsGo(void)
 {
@@ -103,6 +119,7 @@ static void CatapultFixture(void)
     static const float kFps[3] = {60, 30, 25}; /* the game steps physics by 50 ms at most, and the frames here differ by a fifth */
     g_hvImpulse = DeckImpulse; g_hvAngular = DeckAngular;
     for (int i = 0; i < 3; i++) for (int drives = 0; drives < 2; drives++) CatapultThrows(drives, kFps[i]);
+    CatapultCatches(60); CatapultCatches(25);
     CatapultLetsGo();
     CatapultCalls();
     memset(g_dk, 0, sizeof g_dk);
