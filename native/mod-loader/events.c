@@ -143,4 +143,17 @@ static int ApiSubscribe(HfMod* mod, uint32_t kind, HfListener listener, void* us
     return ok;
 }
 
+/* A mod taken out: its listeners. */
+static void ListenersForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_eventsLock);
+    int listeners = 0;
+    LONG listening = 0;
+    for (int i = 0; i < g_listenerCount; i++)
+        if (g_listeners[i].mod != mod) { g_listeners[listeners++] = g_listeners[i]; listening |= 1L << g_listeners[i].kind; }
+    g_listenerCount = listeners;
+    InterlockedExchange(&g_listening, listening);
+    ReleaseSRWLockExclusive(&g_eventsLock);
+}
+
 #include "event_sources.c"

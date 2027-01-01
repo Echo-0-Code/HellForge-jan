@@ -35,6 +35,8 @@ A few things the engine uses live elsewhere in the repository:
   generated from `mappings/` first.
 - `native/common/hf_privacy.h`: keeps native logs from naming the PC they ran on.
 - `native/mod-loader/hellforge_modloader.c` includes the loader's other `.c` files, so the loader builds as one unit.
+- `native/mod-loader/features.c` has a row per loader feature: when it installs itself, what it does each game update and
+  how it lets a mod go. `scripts/lint/held_mods.py` checks that every place that keeps a mod lets it go.
 
 Some parts are not in the engine package. The in-game editor (`native/editor`) is a bundled code mod built by
 `scripts/Build-Editor.ps1`. `native/launcher-stub` is the top-level `HellForge.exe`, which starts

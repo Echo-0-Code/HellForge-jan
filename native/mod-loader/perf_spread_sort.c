@@ -115,7 +115,7 @@ static int PerfSpreadSortInstallAt(uintptr_t game)
     return 1;
 }
 
-/* After the game loaded (WatchInstalls). game.dll's code is decoded some time after; a minute later it never will be
+/* After the game loaded (features.c). game.dll's code is decoded some time after; a minute later it never will be
  * the reviewed one. */
 static void PerfSpreadSortInstall(void)
 {

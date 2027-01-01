@@ -345,59 +345,35 @@ static void PackagesRequest(void)
 #include "attachments.c" /* mods' weapon attachments, made on this file's game-thread update */
 #include "ui.c"          /* mods' screens in the game's own UI, run on this file's game-thread update */
 
-static void EventsTick(void); /* events.c */
 static uint32_t ApiGameState(HfMod* mod); /* event_sources.c */
-static void ArmoryDiagTick(void); /* armory_diag.c */
-static void SpanRescueTick(void); /* perf_span_rescue.c */
+static void PackagesTick(void)
+{
+    PackagesMissionTick(ApiGameState(NULL));
+    PackagesRequest();
+}
 
-static void ShieldBlockTick(float dt); /* shield_block.c */
-static void CodesTick(void);            /* stratagem_codes.c */
-static void RearmTick(void);            /* stratagem_rearm.c */
-static void StratagemPackagesTick(void); /* stratagem_packages.c */
-static void WeaponPackagesTick(void); /* weapon_packages.c */
-static void AiPathBudgetTick(void); /* perf_ai_path_budget.c */
-static void PerfCorpseFreezeTick(void); /* perf_corpse_freeze.c */
-static void HeapTrimTick(void); /* perf_heap_trim.c */
-static void ArmoryHoldTick(void); /* perf_armory_hold.c */
-static void EnemyDensityTick(void); /* perf_steer_lod.c: HELLFORGE_PERF_DENSITY only */
-static void CopyUnitNamesTick(void); /* copy_units.c: copies found by their id (minefield mines) */
-static void BossMissionsTick(void); /* boss_missions.c */
-static void ProviderTick(void); /* provider.c */
 static void TickDetour(void* manager, float dt)
 {
     InterlockedExchange64(&g_tickLast, (LONG64)GetTickCount64());
     HooksBatchBegin(); /* hooks.c: hooks placed by this update's callbacks go live together, before the game's update */
-    EventsTick();
-    ModPackagesTick();
-    PackagesMissionTick(ApiGameState(NULL));
-    PackagesRequest();
-    SoundBanksTick();
-    AttachmentsTick();
-    /* After the attachments, on the same thread: both replace the entity delta table's arrays, and neither may read
-     * the table while the other writes it. */
-    if (g_difficultyState == 1 && g_game != 0) DifficultyDelta(g_game);
-    if (g_game != 0) ScopedCountdownTick(g_game);
-    UiTick();
-    ProviderTick();
-    ArmoryDiagTick();
-    SpanRescueTick();
-    ShieldBlockTick(dt);
-    CodesTick();
-    RearmTick();
-    StratagemPackagesTick();
-    WeaponPackagesTick();
-    AiPathBudgetTick();
-    PerfCorpseFreezeTick();
-    HeapTrimTick();
-    ArmoryHoldTick();
-    EnemyDensityTick();
-    CopyUnitNamesTick();
-    BossMissionsTick();
+    FeaturesTick(dt);
     TickTable* ticks = g_ticks;
     LONG count = ticks ? ticks->count : 0;
     for (LONG i = 0; i < count; i++) ticks->entries[i].callback(ticks->entries[i].mod, dt, ticks->entries[i].user);
     HooksUpdateEnd();
     g_tickOriginal(manager, dt);
+}
+
+/* A mod taken out: its callbacks. In place: TickDetour, which reads the table without the lock, runs on this thread and
+ * not now. */
+static void TicksForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_lock);
+    TickTable* ticks = g_ticks;
+    LONG kept = 0, count = ticks != NULL ? ticks->count : 0;
+    for (LONG i = 0; i < count; i++) if (ticks->entries[i].mod != mod) ticks->entries[kept++] = ticks->entries[i];
+    if (ticks != NULL) InterlockedExchange(&ticks->count, kept);
+    ReleaseSRWLockExclusive(&g_lock);
 }
 
 /* The watch loop, after HF_EVENT_GAME_LOADED: hooks the update once its bytes are decoded and as reviewed (60 s). */

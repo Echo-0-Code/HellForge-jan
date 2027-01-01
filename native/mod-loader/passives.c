@@ -279,6 +279,15 @@ static int ApiSetPassives(HfMod* mod, uint32_t armor, uint32_t second)
     return 1;
 }
 
+/* A mod taken out: the kit's own passives again, if the ones shown are its. */
+static void PassivesForget(const HfMod* mod)
+{
+    AcquireSRWLockShared(&g_passivesLock);
+    HfMod* const holder = g_passivesMod;
+    ReleaseSRWLockShared(&g_passivesLock);
+    if (holder == mod) ApiSetPassives(holder, HF_PASSIVE_KIT, HF_PASSIVE_KIT);
+}
+
 /* SDK 6, get_passives: what the local player's record holds and what the kits give, and the override's state. */
 static int ApiGetPassives(HfMod* mod, HfPassives* out)
 {

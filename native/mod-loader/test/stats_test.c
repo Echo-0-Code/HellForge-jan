@@ -4999,6 +4999,11 @@ static void RowCopyFixture(void)
     assert(!memcmp(g_copyRows[3] + spec->offset, g_copyRows[1] + spec->offset, spec->size) && !memcmp(g_copyRows[3], followerOwn, spec->offset));
     assert(ApiCopyRow(mod, "ExplosionSettings", spec->row, 0, spec->offset, spec->size) == HF_APPLIES_NOW); /* its own back */
     assert(!memcmp(g_copyRows[0], own, 152) && !memcmp(g_copyRows[3], followerOwn, 152) && g_rowCopyCount == 0);
+    assert(ApiCopyRow(mod, "ExplosionSettings", spec->row, donor, spec->offset, spec->size) == HF_APPLIES_NOW);
+    FeaturesLeave(&g_mods[1]); /* another mod leaves: the copy stays */
+    assert(g_rowCopyCount == 2 && memcmp(g_copyRows[0], own, 152)); /* with the row that follows it */
+    FeaturesLeave(mod); /* its own mod is taken out */
+    assert(!memcmp(g_copyRows[0], own, 152) && !memcmp(g_copyRows[3], followerOwn, 152) && g_rowCopyCount == 0);
     g_rowCopyCount = 0; g_rowCopiesWaiting = 0; g_tableRow = TableRowOf;
     g_heldCount = 0; g_packagesProven = 0; g_tickState = 0; g_packagesGame = 0; g_packageState = NULL; g_packageRequest = NULL;
     memset(g_mountResident, 0, sizeof g_mountResident);

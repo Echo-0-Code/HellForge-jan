@@ -419,6 +419,8 @@ On `dev`, since 0.5.0-beta.
 
 ### Fixed
 
+- **A row a mod copied (`copy_row`) gets its own values back when the mod is taken out while the game runs.** They stayed
+  until the next session.
 - **Two programs that save a setting at the same moment no longer undo each other.** The app, the launcher and the CLI
   now wait for one another, and a crash or power cut leaves the old file or the new one, never half.
 - **Walkers move and stand better.** A sidestep works at high frame rates, a tilting one no longer flips at low ones, and a

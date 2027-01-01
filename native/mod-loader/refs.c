@@ -285,6 +285,15 @@ static int RowCopyInto(HfMod* mod, const RefRowCopy* spec, uint32_t from)
     return state;
 }
 
+/* A mod taken out: the rows it copied get their own bytes back. */
+static void RowCopiesForget(const HfMod* mod)
+{
+    AcquireSRWLockExclusive(&g_rowCopyLock);
+    for (int i = g_rowCopyCount - 1; i >= 0; i--)
+        if (g_rowCopies[i].mod == mod) RowCopyInto(g_rowCopies[i].mod, g_rowCopies[i].spec, 0);
+    ReleaseSRWLockExclusive(&g_rowCopyLock);
+}
+
 /* The catalogue's row a copy goes into (its table, row, offset and size); NULL none. */
 static const RefRowCopy* RowCopySpec(const char* table, uint64_t row, uint32_t offset, uint32_t size)
 {
