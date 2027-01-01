@@ -104,6 +104,17 @@ static class ModelClipsTests
             var marching = ModelClips.Build("test/mod/bug", spec with { Add = [new("march", "march", true, 0.2f)] }, unit, main, game, [.. animations, march]);
             var walking = AnimationStateMachine.Read(marching.Machine);
             check(walking.Masks.Count == 1 && walking.Layers[1].States[1].BlendMask == -1, "A clip that moves the root does not keep it.");
+
+            // a STEP track jumps at its key, a pose takes "seconds" or the game clip's length
+            AnimationClip.Clip Put(Gltf.Animation animation, double? seconds, Dictionary<ulong, byte[]>? with = null) => AnimationClip.Read(ModelClips.Build("test/mod/bug",
+                new ClipsSpec(new Dictionary<ulong, ClipUse> { [0xA] = new(animation.Name, seconds) }, []), unit, main, game with { Clips = with ?? clips }, [animation])
+                .Clips[Id("000000000000000a")]);
+            var jaw = Put(new Gltf.Animation("jaw", 2, [new("sac", "translation", [0, 1, 2], [[0, 1, 0], [0, 2, 0], [0, 2, 0]], true)]), null).Keys.Where(k => k.Bone == 4).ToList();
+            check(jaw.Select(k => k.Ms).SequenceEqual([0, 999, 1000, 2000]) && jaw[0].Vector!.SequenceEqual(jaw[1].Vector!) && !jaw[1].Vector!.SequenceEqual(jaw[2].Vector!),
+                "A STEP track blends to its next value: " + string.Join(", ", jaw.Select(k => k.Ms)));
+            var pose = new Gltf.Animation("pose", 0, [new("sac", "translation", [0], [[0, 2, 0]], false)]);
+            check(Put(pose, 2).Length == 2 && Put(pose, 2).Triggers.Single().Time == 1 && Put(pose, null).Length == 1 && Put(pose, null).Triggers.Single().Time == 0.5f,
+                "A pose does not last as asked, or as long as the clip it replaces.");
         });
         test("Animation clips: float positions and value tracks read, write back and move", () =>
         {

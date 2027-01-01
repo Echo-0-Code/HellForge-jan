@@ -990,6 +990,27 @@ static class DataBuilderTests
                 catch (InvalidDataException error) { check(error.Message.Contains(why), "Refused for another reason: " + error.Message); }
         });
 
+        test("Edits of a unit's meshes read each material group through its own remap list", () =>
+        {
+            // hull and hatch have a material each, so the mesh's two remap lists are as long as each other and name other joints
+            var unit = UnitWriter.Write(ModelUnit.Build(Gltf.Read(Glb([
+                new("hull", -1, [0, 0, 0], [("Body", [-1, -2, 1], [1, 2, 2])]),
+                new("hinge", 0, [0, 1, 2], []),
+                new("hatch", 0, [0, 0, 2.5], [("Glass", [-0.2, -0.2, 2.5], [0.2, 0.2, 2.6])]),
+            ]), _ => throw new Exception("no external buffers")), new Dictionary<string, ulong> { ["Body"] = 0x1111, ["Glass"] = 0x2222 }, null));
+            uint J(string name) => EngineHash.Id32(name);
+            var hatch = new UnitRig.Box(J("hatch"), [-0.3, -0.3, -0.1], [0.3, 0.3, 0.2]);
+            var still = UnitRig.Cut(unit.Main, unit.Gpu, [hatch], []).Taken[0];
+            var moved = unit.Main.ToArray();
+            UnitJoints.Move(moved, new Dictionary<string, double[]> { ["hatch"] = [5, 0, 2.5] });
+            check(still > 0 && UnitRig.Cut(moved, unit.Gpu, [hatch], []).Taken[0] == still, "The hatch's vertices are not read on the hatch's joint.");
+            var rigged = UnitRig.Apply(unit.Main, unit.Gpu, [new(J("hinge"), J("hatch"), hatch.Lo, hatch.Hi)]);
+            var opened = rigged.Main.ToArray();
+            UnitJoints.Move(opened, new Dictionary<string, double[]> { ["hinge"] = [5, 1, 2] });
+            var beside = hatch with { Lo = [4.7, -0.3, -0.1], Hi = [5.3, 0.3, 0.2] };
+            check(UnitRig.Cut(opened, rigged.Gpu, [hatch, beside], []).Taken.SequenceEqual([0, still]), "The rigged hatch does not follow its new joint.");
+        });
+
         test("A mod's own model: glTF nodes become joints turned Z-up, meshes rigid on their nodes, LODs and shadow casters by name", () =>
         {
             var nodes = Gltf.Read(Glb([
