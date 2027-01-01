@@ -16,10 +16,10 @@ jobs:
       - name: Download the artifact and publish it
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: "53084317914"
-          TAG: "test-a1676da"
-          TARGET: "a1676da4a80dfc619078f164b05ef00568ee06f4"
-          TITLE: "Test build a1676da, SDK 123: pose stage before world poses, fixes flickering moving parts (run 53084317914)"
+          RUN_ID: "53115633714"
+          TAG: "test-ef83353"
+          TARGET: "ef83353fa8464c34ed71eb0277848110eb80c05e"
+          TITLE: "Test build ef83353, Mind Stalker caves on a normal game (run 53115633714)"
         run: |
           gh run download "$RUN_ID" -R "$GITHUB_REPOSITORY" -n test-package -D pkg
           find pkg -type f -exec ls -la {} \;
